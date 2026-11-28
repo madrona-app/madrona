@@ -18,6 +18,7 @@ from unittest.mock import MagicMock, patch
 
 from app.fastapi_app.routers import discover_public
 from app.models import CollectionObject, Exhibition, ExhibitionObject, Organization, ObjectTitle
+from tests.conftest import enable_app
 
 PRIVATE_SENTINEL = "PRIVATE-SENTINEL-7f3a"
 
@@ -41,6 +42,7 @@ def _org(db, slug):
     org = Organization(name=f"{slug} museum", slug=slug, is_demo=False, status="active")
     db.add(org)
     db.flush()
+    enable_app(db, org.organization_id, "discover")
     return org
 
 

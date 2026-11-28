@@ -1107,6 +1107,8 @@ def disable_organization_application(
         db.commit()
 
         logger.info(f"Platform admin disabled application '{app_key}' for org {organization_id}")
+        from app.services.discovery_service import portal_app_changed
+        portal_app_changed(organization_id, org.slug, app_key)
 
         return {
             "message": "Application disabled successfully",

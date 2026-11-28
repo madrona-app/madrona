@@ -26,6 +26,7 @@ from app.models import (
     Exhibition,
     Venue,
 )
+from tests.conftest import enable_app
 
 
 # =============================================================================
@@ -42,6 +43,7 @@ def _create_org(db_session, slug="test-museum", name="Test Museum"):
     )
     db_session.add(org)
     db_session.flush()
+    enable_app(db_session, org.organization_id, "discover")
     return org
 
 

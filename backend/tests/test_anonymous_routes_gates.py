@@ -23,6 +23,8 @@ from unittest.mock import patch
 
 import pytest
 
+from tests.conftest import enable_app
+
 MASTER = "MASTER-DO-NOT-SERVE"
 SECRET = "Internal: shelf 4, vault B"
 
@@ -60,6 +62,7 @@ def org(db_session):
     )
     db_session.add(o)
     db_session.flush()
+    enable_app(db_session, o.organization_id, "discover")
     return o
 
 
@@ -353,6 +356,7 @@ class TestCmsImageBlocks:
         other = Organization(name="Other", slug=f"o-{uuid.uuid4().hex[:8]}", status="active")
         db_session.add(other)
         db_session.flush()
+        enable_app(db_session, other.organization_id, "discover")
         foreign = _media(db_session, other)
         assert _build_block_srcset(db_session, foreign.media_id, org.organization_id) == (None, None)
 
@@ -382,6 +386,7 @@ class TestDiscoverImages:
         other = Organization(name="Other", slug=f"o-{uuid.uuid4().hex[:8]}", status="active")
         db_session.add(other)
         db_session.flush()
+        enable_app(db_session, other.organization_id, "discover")
         foreign = _media(db_session, other)
         assert get_media_url(foreign.media_id, org.organization_id, db_session) is None
 
