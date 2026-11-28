@@ -412,6 +412,11 @@ export function useProcedureCompliance(
     return validateStatusTransition('object_entry', targetStatus, record);
   }, [formData, entryNumber]);
 
+  // The pending scroll from navigateToSection: replaced by a newer navigation,
+  // cancelled on unmount.
+  const cancelNavigationRef = useRef<(() => void) | null>(null);
+  useEffect(() => () => cancelNavigationRef.current?.(), []);
+
   const handleSectionNavigate = useCallback((
     sectionId: string,
     fieldPath?: string,
@@ -432,7 +437,8 @@ export function useProcedureCompliance(
       ? `Required to continue: ${requirement.requirement.label}`
       : undefined;
 
-    navigateToSection(sectionId, fieldPath, {
+    cancelNavigationRef.current?.();
+    cancelNavigationRef.current = navigateToSection(sectionId, fieldPath, {
       expandSection: setExpandedSections
         ? (id: string) => setExpandedSections(prev => ({ ...prev, [id]: true }))
         : undefined,

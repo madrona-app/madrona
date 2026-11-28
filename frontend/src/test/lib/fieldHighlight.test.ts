@@ -211,5 +211,19 @@ describe('fieldHighlight', () => {
 
       expect(input.classList.contains('field-highlight-missing')).toBe(true);
     });
+
+    it('returns a function that cancels the pending scroll', () => {
+      const section = document.createElement('div');
+      section.id = 'section-mySection';
+      const scrollSpy = vi.fn();
+      section.scrollIntoView = scrollSpy;
+      document.body.appendChild(section);
+
+      const cancel = navigateToSection('mySection');
+      cancel();
+      vi.advanceTimersByTime(150);
+
+      expect(scrollSpy).not.toHaveBeenCalled();
+    });
   });
 });

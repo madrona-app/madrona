@@ -10,7 +10,11 @@ const HELPER_CLASS = 'field-helper-required';
 const HIGHLIGHT_DURATION = 5000; // 5 seconds
 
 /**
- * Scroll to a section and optionally highlight a specific field
+ * Scroll to a section and optionally highlight a specific field.
+ *
+ * The scroll waits briefly for the section to expand. Returns a function
+ * that cancels it; a component calling this should cancel on unmount, since
+ * the delayed step reads `document`.
  */
 export function navigateToSection(
   sectionId: string,
@@ -20,14 +24,14 @@ export function navigateToSection(
     highlightDuration?: number;
     helperText?: string;
   } = {}
-): void {
+): () => void {
   const { expandSection, highlightDuration = HIGHLIGHT_DURATION, helperText } = options;
 
   // Expand the section if callback provided
   expandSection?.(sectionId);
 
   // Small delay to allow section to expand
-  setTimeout(() => {
+  const timer = setTimeout(() => {
     // Find the section element
     // Try with section- prefix first (WorkspaceSection format), then without
     const sectionElement = document.getElementById(`section-${sectionId}`) || document.getElementById(sectionId);
@@ -45,6 +49,7 @@ export function navigateToSection(
       }
     }
   }, 150);
+  return () => clearTimeout(timer);
 }
 
 /**

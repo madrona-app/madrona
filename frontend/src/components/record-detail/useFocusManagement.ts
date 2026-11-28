@@ -10,6 +10,7 @@
  */
 
 import { useCallback, useRef } from 'react';
+import { useTimeouts } from '../../hooks/useTimeouts';
 
 // =============================================================================
 // TYPES
@@ -45,6 +46,7 @@ const FOCUSABLE_SELECTOR = [
 
 export function useFocusManagement(): UseFocusManagementReturn {
   const savedFocusRef = useRef<HTMLElement | null>(null);
+  const timeouts = useTimeouts();
 
   /**
    * Save the currently focused element
@@ -68,7 +70,8 @@ export function useFocusManagement(): UseFocusManagementReturn {
    * Per spec: Focus the section's h2 or accordion trigger button
    */
   const focusSection = useCallback((sectionId: string, delay = 500) => {
-    setTimeout(() => {
+    // Keyed: focusing another section first cancels this one.
+    timeouts.schedule(() => {
       // Try with section- prefix first (WorkspaceSection format), then without
       const section = document.getElementById(`section-${sectionId}`) || document.getElementById(sectionId);
       if (!section) return;
@@ -86,8 +89,8 @@ export function useFocusManagement(): UseFocusManagementReturn {
         section.setAttribute('tabindex', '-1');
         section.focus();
       }
-    }, delay);
-  }, []);
+    }, delay, 'focus-section');
+  }, [timeouts]);
 
   /**
    * Focus the first focusable element within a container
