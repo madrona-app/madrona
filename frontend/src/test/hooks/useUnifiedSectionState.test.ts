@@ -468,4 +468,70 @@ describe('useUnifiedSectionState', () => {
     expect(mockElement.classList.add).toHaveBeenCalledWith('section-raise-enter', 'section-raised');
     expect(mockElement.scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'nearest' });
   });
+
+  // The raise runs 50 ms later and reads `document`. Uncancelled, it fired
+  // after a test had torn the DOM down and failed the run with
+  // "ReferenceError: document is not defined".
+  it('cancels a pending raise when the hook unmounts', () => {
+    const getElementById = vi.spyOn(document, 'getElementById');
+
+    const { result, unmount } = renderHook(() => useUnifiedSectionState(defaultOptions));
+    act(() => {
+      result.current.handleEnterEditMode('notes');
+    });
+    getElementById.mockClear();
+    unmount();
+
+    expect(vi.getTimerCount()).toBe(0);
+    vi.runAllTimers();
+    expect(getElementById).not.toHaveBeenCalled();
+  });
+
+  it('raising another section before the first raise runs raises only the second', () => {
+    const notes = createMockElement();
+    const objects = createMockElement();
+    vi.spyOn(document, 'getElementById').mockImplementation((id: string) => {
+      if (id === 'section-notes') return notes as unknown as HTMLElement;
+      if (id === 'section-objects') return objects as unknown as HTMLElement;
+      return null;
+    });
+
+    const { result } = renderHook(() => useUnifiedSectionState(defaultOptions));
+    act(() => {
+      result.current.handleEnterEditMode('notes');
+    });
+    act(() => {
+      vi.advanceTimersByTime(10);
+      result.current.handleEnterEditMode('objects');
+    });
+    act(() => {
+      vi.advanceTimersByTime(50);
+    });
+
+    expect(notes.classList.add).not.toHaveBeenCalledWith('section-raise-enter', 'section-raised');
+    expect(objects.classList.add).toHaveBeenCalledWith('section-raise-enter', 'section-raised');
+  });
+
+  it('collapsing a section before its raise runs leaves it lowered', () => {
+    const contacts = createMockElement();
+    vi.spyOn(document, 'getElementById').mockImplementation((id: string) =>
+      id === 'section-contacts' ? (contacts as unknown as HTMLElement) : null
+    );
+
+    const { result } = renderHook(() => useUnifiedSectionState(defaultOptions));
+    act(() => {
+      result.current.toggleSection('contacts');
+    });
+    act(() => {
+      vi.advanceTimersByTime(10);
+      result.current.toggleSection('contacts');
+    });
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+
+    expect(result.current.expandedSections.contacts).toBe(false);
+    expect(result.current.raisedSectionId).toBeNull();
+    expect(contacts.classList.add).not.toHaveBeenCalledWith('section-raise-enter', 'section-raised');
+  });
 });

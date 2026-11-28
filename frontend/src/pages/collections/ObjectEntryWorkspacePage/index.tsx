@@ -89,6 +89,7 @@ import type {
   BlockingDialogState,
 } from './types';
 import { MadronaLoader } from '../../../components/ui/MadronaLoader';
+import { useTimeouts } from '../../../hooks/useTimeouts';
 
 /**
  * Outer wrapper that provides section order context.
@@ -117,6 +118,9 @@ function ObjectEntryWorkspacePageContent() {
 
   // Section order from context
   const [sectionOrder] = useSectionOrder();
+
+  // Delayed scrolls after closing a dialog, cancelled on unmount
+  const timeouts = useTimeouts();
 
   // procedure requirements from API
   const { requirementGroups, statusOrder, enforcementEnabled } = useProcedureRequirements('object_entry', orgId);
@@ -878,13 +882,13 @@ function ObjectEntryWorkspacePageContent() {
         onClose={() => setBlockingDialog(prev => ({ ...prev, isOpen: false }))}
         onConfirm={() => {
           setBlockingDialog(prev => ({ ...prev, isOpen: false }));
-          setTimeout(() => {
+          timeouts.schedule(() => {
             const reqCard = document.querySelector('[data-requirements-card]');
             if (reqCard) {
               reqCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
             }
           }, 100);
-          setTimeout(() => {
+          timeouts.schedule(() => {
             handleRequirementsSectionNavigate(blockingDialog.sectionId, blockingDialog.fieldPath);
           }, 300);
         }}

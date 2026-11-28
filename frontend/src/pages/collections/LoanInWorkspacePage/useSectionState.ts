@@ -1,6 +1,7 @@
 import { useState, useCallback } from 'react';
 import type { useQueryClient } from '@tanstack/react-query';
 import { useSectionOrder } from '../../../components/record-detail';
+import { useTimeouts } from '../../../hooks/useTimeouts';
 import { SECTION_GROUPS, GROUP_ORDER, INITIAL_EXPANDED_SECTIONS } from './types';
 
 interface UseSectionStateParams {
@@ -37,6 +38,9 @@ export function useSectionState({
   // Section order for drag/drop reordering
   const [sectionOrder] = useSectionOrder();
 
+  // Animation timers, cancelled on unmount
+  const timeouts = useTimeouts();
+
   // Get CSS order value for a section
   const getSectionOrder = useCallback((sectionId: string): number | undefined => {
     const groupId = SECTION_GROUPS[sectionId];
@@ -56,18 +60,19 @@ export function useSectionState({
 
   // Lower all raised sections
   const lowerAllSections = useCallback(() => {
+    timeouts.cancel('raise');
     if (raisedSectionId) {
       const section = document.getElementById(`section-${raisedSectionId}`) || document.getElementById(raisedSectionId);
       if (section) {
         section.classList.remove('section-raised', 'section-raise-enter');
         section.classList.add('section-raise-exit');
-        setTimeout(() => {
+        timeouts.schedule(() => {
           section.classList.remove('section-raise-exit');
         }, 200);
       }
       setRaisedSectionId(null);
     }
-  }, [raisedSectionId]);
+  }, [raisedSectionId, timeouts]);
 
   // Toggle mode
   const handleToggleMode = useCallback(() => {
@@ -97,7 +102,7 @@ export function useSectionState({
       if (prevSection) {
         prevSection.classList.remove('section-raised', 'section-raise-enter');
         prevSection.classList.add('section-raise-exit');
-        setTimeout(() => {
+        timeouts.schedule(() => {
           prevSection.classList.remove('section-raise-exit');
         }, 200);
       }
@@ -105,24 +110,23 @@ export function useSectionState({
 
     setRaisedSectionId(sectionId);
 
-    setTimeout(() => {
-      // The component may have unmounted before this fires (e.g. in tests the
-      // jsdom document is torn down) — guard against a ReferenceError.
-      if (typeof document === 'undefined') return;
+    // Keyed: raising another section first cancels this one. Cancelled on
+    // unmount too, so it never runs against a torn-down document.
+    timeouts.schedule(() => {
       const section = document.getElementById(`section-${sectionId}`) || document.getElementById(sectionId);
       if (section) {
         section.classList.remove('section-raise-exit');
         section.classList.add('section-raise-enter', 'section-raised');
         section.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       }
-    }, 50);
+    }, 50, 'raise');
 
     if (!isEditing && !isCreateMode && canEdit) {
       setIsEditing(true);
       const basePath = `/organizations/${orgId}/collections/loans-in/${loanId}`;
       window.history.replaceState(null, '', `${basePath}/edit`);
     }
-  }, [raisedSectionId, isEditing, isCreateMode, canEdit, orgId, loanId, setIsEditing]);
+  }, [raisedSectionId, isEditing, isCreateMode, canEdit, orgId, loanId, setIsEditing, timeouts]);
 
   // Section toggle - accordion behavior
   const toggleSection = useCallback((sectionId: string) => {

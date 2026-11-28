@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
+import { useTimeouts } from './useTimeouts';
 import { useSectionOrder } from '../components/record-detail';
 
 /**
@@ -133,6 +134,7 @@ export function useUnifiedSectionState(
   const [raisedSectionId, setRaisedSectionId] = useState<string | null>(null);
   const [sectionOrder] = useSectionOrder();
   const smartExpandDone = useRef(false);
+  const timeouts = useTimeouts();
 
   // Smart auto-expand on initial load
   useEffect(() => {
@@ -182,6 +184,8 @@ export function useUnifiedSectionState(
 
   // Lower all raised sections (animation)
   const lowerAllSections = useCallback(() => {
+    // A raise still waiting to run would re-raise the section after this.
+    timeouts.cancel('raise');
     if (raisedSectionId) {
       const section =
         document.getElementById(`section-${raisedSectionId}`) ||
@@ -189,13 +193,13 @@ export function useUnifiedSectionState(
       if (section) {
         section.classList.remove('section-raised', 'section-raise-enter');
         section.classList.add('section-raise-exit');
-        setTimeout(() => {
+        timeouts.schedule(() => {
           section.classList.remove('section-raise-exit');
         }, 200);
       }
       setRaisedSectionId(null);
     }
-  }, [raisedSectionId]);
+  }, [raisedSectionId, timeouts]);
 
   // Raise a section (animation + optional edit mode entry)
   const raiseSection = useCallback(
@@ -208,7 +212,7 @@ export function useUnifiedSectionState(
         if (prevSection) {
           prevSection.classList.remove('section-raised', 'section-raise-enter');
           prevSection.classList.add('section-raise-exit');
-          setTimeout(() => {
+          timeouts.schedule(() => {
             prevSection.classList.remove('section-raise-exit');
           }, 200);
         }
@@ -216,8 +220,9 @@ export function useUnifiedSectionState(
 
       setRaisedSectionId(sectionId);
 
-      // Raise new section with brief delay for animation
-      setTimeout(() => {
+      // Raise new section with brief delay for animation. Keyed, so raising
+      // another section first cancels this one rather than raising both.
+      timeouts.schedule(() => {
         const section =
           document.getElementById(`section-${sectionId}`) ||
           document.getElementById(sectionId);
@@ -226,7 +231,7 @@ export function useUnifiedSectionState(
           section.classList.add('section-raise-enter', 'section-raised');
           section.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         }
-      }, 50);
+      }, 50, 'raise');
 
       // Enter edit mode if needed
       if (editMode && !editMode.isEditing && !editMode.isCreateMode && editMode.canEdit) {
@@ -234,7 +239,7 @@ export function useUnifiedSectionState(
         window.history.replaceState(null, '', `${editMode.basePath}/edit`);
       }
     },
-    [raisedSectionId, editMode]
+    [raisedSectionId, editMode, timeouts]
   );
 
   // Toggle section expansion (accordion-style)

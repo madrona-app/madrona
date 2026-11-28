@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSectionOrder } from '../../../components/record-detail';
+import { useTimeouts } from '../../../hooks/useTimeouts';
 import {
   createPlaceAuthority,
   updatePlaceAuthority,
@@ -263,6 +264,7 @@ export function useSectionState({
   );
   const [raisedSectionId, setRaisedSectionId] = useState<string | null>(null);
   const [sectionOrder] = useSectionOrder();
+  const timeouts = useTimeouts();
 
   const getSectionOrder = useCallback((sectionId: string): number | undefined => {
     const groupId = SECTION_GROUPS[sectionId];
@@ -276,16 +278,17 @@ export function useSectionState({
   }, [sectionOrder]);
 
   const lowerAllSections = useCallback(() => {
+    timeouts.cancel('raise');
     if (raisedSectionId) {
       const section = document.getElementById(`section-${raisedSectionId}`) || document.getElementById(raisedSectionId);
       if (section) {
         section.classList.remove('section-raised', 'section-raise-enter');
         section.classList.add('section-raise-exit');
-        setTimeout(() => { section.classList.remove('section-raise-exit'); }, 200);
+        timeouts.schedule(() => { section.classList.remove('section-raise-exit'); }, 200);
       }
       setRaisedSectionId(null);
     }
-  }, [raisedSectionId]);
+  }, [raisedSectionId, timeouts]);
 
   const handleToggleMode = useCallback(() => {
     const newMode = !isEditing;
@@ -307,24 +310,24 @@ export function useSectionState({
       if (prevSection) {
         prevSection.classList.remove('section-raised', 'section-raise-enter');
         prevSection.classList.add('section-raise-exit');
-        setTimeout(() => { prevSection.classList.remove('section-raise-exit'); }, 200);
+        timeouts.schedule(() => { prevSection.classList.remove('section-raise-exit'); }, 200);
       }
     }
     setRaisedSectionId(sectionId);
-    setTimeout(() => {
+    timeouts.schedule(() => {
       const section = document.getElementById(`section-${sectionId}`) || document.getElementById(sectionId);
       if (section) {
         section.classList.remove('section-raise-exit');
         section.classList.add('section-raise-enter', 'section-raised');
         section.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       }
-    }, 50);
+    }, 50, 'raise');
     if (!isEditing && !isCreateMode && canEdit) {
       setIsEditing(true);
       const basePath = `/organizations/${orgId}/collections/place-authorities/${placeId}`;
       window.history.replaceState(null, '', `${basePath}/edit`);
     }
-  }, [raisedSectionId, isEditing, isCreateMode, canEdit, orgId, placeId, setIsEditing]);
+  }, [raisedSectionId, isEditing, isCreateMode, canEdit, orgId, placeId, setIsEditing, timeouts]);
 
   const toggleSection = useCallback((sectionId: string) => {
     const isCurrentlyExpanded = expandedSections[sectionId];
