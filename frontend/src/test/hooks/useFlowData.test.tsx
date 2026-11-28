@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { renderHook, waitFor } from '@testing-library/react';
+import { renderHook, waitFor, act } from '@testing-library/react';
+import { deferred } from '../utils/deferred';
 import { useFlowData } from '../../hooks/useFlowData';
 import * as api from '../../lib/api';
 import { AuthContext } from '../../contexts/AuthContext';
@@ -156,9 +157,8 @@ describe('useFlowData', () => {
 
   describe('loading and error states', () => {
     it('sets loading to true during fetch', async () => {
-      vi.mocked(api.getPipelines).mockImplementation(
-        () => new Promise((resolve) => setTimeout(() => resolve([]), 100))
-      );
+      const pipelines = deferred<Awaited<ReturnType<typeof api.getPipelines>>>();
+      vi.mocked(api.getPipelines).mockReturnValue(pipelines.promise);
       vi.mocked(api.getConnectorInstances).mockResolvedValue([]);
       vi.mocked(api.getDatasets).mockResolvedValue([]);
       vi.mocked(api.getRuns).mockResolvedValue({ items: [], total: 0 });
@@ -170,6 +170,7 @@ describe('useFlowData', () => {
 
       expect(result.current.loading).toBe(true);
 
+      await act(async () => pipelines.resolve([]));
       await waitFor(() => {
         expect(result.current.loading).toBe(false);
       });

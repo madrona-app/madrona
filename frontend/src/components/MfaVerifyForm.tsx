@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { ShieldCheck, AlertCircle, Loader2 } from 'lucide-react';
 import { ApiError } from '../lib/apiClient';
+import { useTimeouts } from '../hooks/useTimeouts';
 
 export type MfaFactorType = 'totp' | 'sms' | 'email';
 
@@ -29,6 +30,7 @@ export default function MfaVerifyForm({
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const timeouts = useTimeouts();
 
   // Auto-focus code input on mount
   useEffect(() => {
@@ -62,7 +64,9 @@ export default function MfaVerifyForm({
       if (message.toLowerCase().includes('session expired')) {
         setError('Your session has expired. Please sign in again.');
         // Reset to login after a short delay
-        setTimeout(() => onCancel(), 3000);
+        // Cancelled if the form unmounts first, so it can't reset a
+        // screen the user has already left.
+        timeouts.schedule(() => onCancel(), 3000);
       } else {
         setError('Invalid code. Please check and try again.');
       }

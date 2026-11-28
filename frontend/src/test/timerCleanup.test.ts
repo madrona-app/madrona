@@ -68,6 +68,35 @@ function uncancellableTimers(source: string): number[] {
   return lines;
 }
 
+/**
+ * Mocks that resolve on a real-time timer, in test files.
+ *
+ * `mockImplementation(() => new Promise(r => setTimeout(r, 100)))` holds a
+ * request open so a test can see the loading state, but the test then ends
+ * with the request still pending. It resolves 100 ms later, during the next
+ * test (whose mocks the component's handler then calls) or after the file's
+ * DOM is torn down, where React's `window` read failed main's CI with
+ * "ReferenceError: window is not defined". Nine tests did this.
+ *
+ * Hold the request with deferred() from test/utils/deferred instead, and
+ * settle it before the test ends.
+ */
+function delayedMockResolutions(source: string): number[] {
+  const pattern =
+    /(?:\.mock(?:Implementation|ImplementationOnce|ReturnValue|ReturnValueOnce|ResolvedValue)\s*\(|vi\.fn\s*\()\s*(?:async\s*)?(?:\([^)]*\)|\w+)\s*=>\s*(?:\{\s*return\s+)?new Promise[^;]{0,120}?setTimeout\(/g;
+  return [...source.matchAll(pattern)].map((m) => source.slice(0, m.index).split('\n').length);
+}
+
+function testFiles(dir: string): string[] {
+  const out: string[] = [];
+  for (const entry of readdirSync(dir)) {
+    const full = join(dir, entry);
+    if (statSync(full).isDirectory()) out.push(...testFiles(full));
+    else if (/\.test\.tsx?$/.test(entry)) out.push(full);
+  }
+  return out;
+}
+
 describe('timer cleanup', () => {
   it('never leaves a timer that reads a browser global uncancellable', () => {
     const offenders: string[] = [];
@@ -84,6 +113,25 @@ describe('timer cleanup', () => {
       'These setTimeout callbacks read document/window but their timers cannot be ' +
         'cancelled, so they can fire after unmount (or after a test tears the DOM ' +
         'down). Use useTimeouts from src/hooks/useTimeouts.ts:\n  ' +
+        offenders.join('\n  '),
+    ).toEqual([]);
+  });
+
+  it('never resolves a mocked request on a real-time timer in a test', () => {
+    const offenders: string[] = [];
+    for (const file of testFiles(join(SRC, 'test'))) {
+      if (file === __filename) continue;
+      const source = readFileSync(file, 'utf8');
+      for (const line of delayedMockResolutions(source)) {
+        offenders.push(`${file.slice(SRC.length + 1)}:${line}`);
+      }
+    }
+
+    expect(
+      offenders,
+      'These mocks resolve on a real-time setTimeout, so the request is still pending ' +
+        'when the test ends and the component finishes afterwards. Hold it with ' +
+        'deferred() from test/utils/deferred and settle it before the test ends:\n  ' +
         offenders.join('\n  '),
     ).toEqual([]);
   });
