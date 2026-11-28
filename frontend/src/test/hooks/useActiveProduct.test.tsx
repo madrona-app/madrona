@@ -137,6 +137,10 @@ describe('getProductLandingPath', () => {
     expect(getProductLandingPath('collections', 'org-1')).toBe('/organizations/org-1/collections/objects');
   });
 
+  it('returns the catalog for library', () => {
+    expect(getProductLandingPath('library', 'org-1')).toBe('/organizations/org-1/library');
+  });
+
   it('returns default path for unknown product', () => {
     expect(getProductLandingPath('unknown', 'org-1')).toBe('/organizations/org-1/collections/objects');
   });
@@ -165,7 +169,7 @@ describe('getDefaultLandingPath', () => {
   });
 
   it('falls back to first enabled app by display order', () => {
-    // productOrder is ['collections', 'bridge', 'media', 'content', 'guide']
+    // productOrder is ['collections', 'library', 'bridge', 'media', 'content', 'guide']
     // so collections wins even though bridge is first in the apps array
     const apps = [makeApp('bridge'), makeApp('collections')];
     expect(getDefaultLandingPath('org-1', apps)).toBe('/organizations/org-1/collections/objects');

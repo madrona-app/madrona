@@ -21,9 +21,10 @@ from tests.conftest import (
     _RLS_TEST_ROLE,
     _create_permission,
     _create_role_permission,
+    enable_app,
 )
 
-_PERMISSIONS = ("collections.view", "collections.create", "collections.edit", "collections.delete")
+_PERMISSIONS = ("library.view", "library.create", "library.edit", "library.delete")
 
 _TABLES = [
     ("collections.bib_records", "bib_record_id", "record_id"),
@@ -69,6 +70,7 @@ def _seed(session, *, name, slug):
         organization_id=org.organization_id, user_id=user.user_id,
         role="admin", role_id=role.role_id, status="active",
     ))
+    enable_app(session, org.organization_id, "library")
     obj = CollectionObject(organization_id=org.organization_id, object_number=f"{slug}-OBJ", object_name="Object")
     subject = SubjectAuthority(organization_id=org.organization_id, preferred_term=f"{name} subject")
     person = Constituent(organization_id=org.organization_id, constituent_type="person", name=f"{name} author")
@@ -121,7 +123,7 @@ def tenants(rls_db_session):
 
 
 def _base(org_id):
-    return f"/api/organizations/{org_id}/collections/library/records"
+    return f"/api/organizations/{org_id}/library/records"
 
 
 class TestPoliciesAtTheSqlLevel:

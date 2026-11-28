@@ -139,3 +139,10 @@ export function RedirectGlobalWorkWorkspaceEdit() {
   const segment = getWorkProductSegment();
   return <Navigate to={`/organizations/${orgId}/${segment}/work/workspaces/${workspaceId}/edit`} replace />;
 }
+
+// The library catalog moved from Collections to its own Library app
+// (/collections/library/... -> /library/...). Keeps old links and bookmarks working.
+export function RedirectLegacyLibrary() {
+  const { orgId, '*': rest } = useParams();
+  return <Navigate to={`/organizations/${orgId}/library${rest ? `/${rest}` : ''}`} replace />;
+}

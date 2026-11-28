@@ -137,6 +137,7 @@ export function resolveWorkProductId(): 'collections' | 'media' {
 export function getProductLandingPath(productId: string, orgId: string): string {
   const defaultPaths: Record<string, string> = {
     collections: `/organizations/${orgId}/collections/objects`,
+    library: `/organizations/${orgId}/library`,
     media: `/organizations/${orgId}/media`,
     bridge: `/organizations/${orgId}/bridge`,
     content: `/organizations/${orgId}/content/pages`,
@@ -163,7 +164,7 @@ export function getDefaultLandingPath(orgId: string, applications: Application[]
   }
 
   // 2. First enabled app by display order
-  const productOrder = ['collections', 'bridge', 'media', 'content', 'guide'];
+  const productOrder = ['collections', 'library', 'bridge', 'media', 'content', 'guide'];
   for (const key of productOrder) {
     if (isEnabled(key)) {
       return getProductLandingPath(key, orgId);

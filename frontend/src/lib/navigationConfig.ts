@@ -258,13 +258,6 @@ export const products: Product[] = [
             requiresPermission: 'collections.view',
           },
           {
-            id: 'library-catalog',
-            label: 'Library',
-            path: '/organizations/:orgId/collections/library',
-            icon: Library,
-            requiresPermission: 'collections.view',
-          },
-          {
             id: 'ead-import',
             label: 'Import Finding Aid (EAD)',
             path: '/organizations/:orgId/collections/ead-import',
@@ -566,6 +559,24 @@ export const products: Product[] = [
         path: '/organizations/:orgId/collections/config',
         icon: Wrench,
         requiresPermission: 'org.manage_settings',
+      },
+    ],
+  },
+  // Library is its own app: published works (bibliographic records,
+  // holdings, items), not museum objects. Its URL segment must equal its id
+  // (useActiveProduct derives the active product from the path).
+  {
+    id: 'library',
+    label: 'Library',
+    icon: Library,
+    appKey: 'library',
+    items: [
+      {
+        id: 'library-catalog',
+        label: 'Catalog',
+        path: '/organizations/:orgId/library',
+        icon: BookOpen,
+        requiresPermission: 'library.view',
       },
     ],
   },

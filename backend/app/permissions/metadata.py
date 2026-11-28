@@ -268,6 +268,36 @@ PERMISSION_REGISTRY: Dict[Permission, PermissionMetadata] = {
         display_name='Delete Collections',
         description='Delete collection objects'
     ),
+
+    # Library
+    Permission.LIBRARY_VIEW: PermissionMetadata(
+        key=Permission.LIBRARY_VIEW.value,
+        scope='library',
+        action='view',
+        display_name='View Library',
+        description='View library records, holdings and items'
+    ),
+    Permission.LIBRARY_CREATE: PermissionMetadata(
+        key=Permission.LIBRARY_CREATE.value,
+        scope='library',
+        action='create',
+        display_name='Create Library Records',
+        description='Create new library records'
+    ),
+    Permission.LIBRARY_EDIT: PermissionMetadata(
+        key=Permission.LIBRARY_EDIT.value,
+        scope='library',
+        action='edit',
+        display_name='Edit Library Records',
+        description='Edit library records, their holdings, items, subjects and names'
+    ),
+    Permission.LIBRARY_DELETE: PermissionMetadata(
+        key=Permission.LIBRARY_DELETE.value,
+        scope='library',
+        action='delete',
+        display_name='Delete Library Records',
+        description='Delete library records and everything under them'
+    ),
     Permission.DISCOVER_PUBLISH: PermissionMetadata(
         key=Permission.DISCOVER_PUBLISH.value,
         scope='discover',

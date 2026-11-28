@@ -170,6 +170,21 @@ class Permission(str, Enum):
     COLLECTIONS_DELETE = "collections.delete"
     """Delete collection objects"""
 
+    # ==================== Library ====================
+    # Library catalog: bibliographic records, holdings and items
+
+    LIBRARY_VIEW = "library.view"
+    """View library records, holdings and items"""
+
+    LIBRARY_CREATE = "library.create"
+    """Create new library records"""
+
+    LIBRARY_EDIT = "library.edit"
+    """Edit library records, their holdings, items, subjects and names"""
+
+    LIBRARY_DELETE = "library.delete"
+    """Delete library records and everything under them"""
+
     DISCOVER_PUBLISH = "discover.publish"
     """Bulk publish, schedule, and manage public discovery of collection objects"""
 

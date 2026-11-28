@@ -76,6 +76,21 @@ APPLICATIONS = [
         4,
         "active",
     ),
+    # Library is its own app, not a mode of Collections: a library record
+    # describes a published work (MARC, holdings, items), not a unique object,
+    # so it shares the platform (auth, RLS, audit, Discover) but none of the
+    # museum procedures. Sort order 5 was donor's (retired 2026-09-01).
+    (
+        "81104537-d03b-4c9c-a554-dc1441f9360f",
+        "library",
+        "Library",
+        "Library catalog — bibliographic records, holdings and items for books, serials and other published materials",
+        "Library",
+        False,
+        True,
+        5,
+        "active",
+    ),
     (
         "991bc4c5-3843-4244-b64c-2252ff7b1610",
         "discover",

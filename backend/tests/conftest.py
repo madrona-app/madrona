@@ -1463,6 +1463,29 @@ def _create_role_permission(db_session, role, permission):
     return rp
 
 
+def enable_app(db_session, organization_id, key: str, *, enabled: bool = True):
+    """Get-or-create the Application row for ``key`` and set it on or off for
+    the organization. Routes behind ``require_app_permission`` refuse orgs
+    without the app, and tests build the schema without running the seeds."""
+    from app.models import Application, OrganizationApplication
+
+    app_row = db_session.query(Application).filter_by(key=key).first()
+    if app_row is None:
+        app_row = Application(key=key, display_name=key.title(), status="active")
+        db_session.add(app_row)
+        db_session.flush()
+    sub = db_session.get(OrganizationApplication, (organization_id, app_row.application_id))
+    if sub is None:
+        sub = OrganizationApplication(
+            organization_id=organization_id, application_id=app_row.application_id, enabled=enabled,
+        )
+        db_session.add(sub)
+    else:
+        sub.enabled = enabled
+    db_session.flush()
+    return app_row
+
+
 @pytest.fixture
 def auth_setup(client, db_session):
     """Authenticated test client with org, admin user, and broad permissions."""
@@ -1494,6 +1517,7 @@ def auth_setup(client, db_session):
 
     permission_keys = [
         "collections.view", "collections.create", "collections.edit", "collections.delete",
+        "library.view", "library.create", "library.edit", "library.delete",
         "locations.view", "locations.edit",
         "media.view", "media.edit", "media.delete",
         "data.view", "data.query", "data.export", "data.manage",

@@ -8,6 +8,7 @@ import {
   RedirectGlobalWorkWorkspaceDetail,
   RedirectGlobalWorkWorkspaceEdit,
   OrgDefaultRedirect,
+  RedirectLegacyLibrary,
 } from '../../app/redirects';
 
 vi.mock('../../hooks/useAuth', () => ({
@@ -167,5 +168,34 @@ describe('OrgDefaultRedirect', () => {
     );
     // Collections is enabled — should land on collections/objects
     expect(screen.getByTestId('collections')).toBeInTheDocument();
+  });
+});
+
+describe('RedirectLegacyLibrary', () => {
+  const renderAt = (path: string) =>
+    render(
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/organizations/:orgId/collections/library/*" element={<RedirectLegacyLibrary />} />
+          <Route path="/organizations/:orgId/library" element={<div>library list</div>} />
+          <Route path="/organizations/:orgId/library/create" element={<div>library create</div>} />
+          <Route path="/organizations/:orgId/library/:recordId" element={<div>library record</div>} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+  it('sends the old catalog list to the Library app', () => {
+    renderAt('/organizations/org-1/collections/library');
+    expect(screen.getByText('library list')).toBeInTheDocument();
+  });
+
+  it('keeps the rest of the path for records and create', () => {
+    renderAt('/organizations/org-1/collections/library/rec-1');
+    expect(screen.getByText('library record')).toBeInTheDocument();
+  });
+
+  it('keeps the create path', () => {
+    renderAt('/organizations/org-1/collections/library/create');
+    expect(screen.getByText('library create')).toBeInTheDocument();
   });
 });

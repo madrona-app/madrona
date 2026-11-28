@@ -54,7 +54,7 @@ interface InviteUserForm {
   app_roles: Record<string, string>; // app_key -> role_id
 }
 
-const APP_KEYS = ['bridge', 'collections', 'media', 'reports'] as const;
+const APP_KEYS = ['bridge', 'collections', 'library', 'media', 'reports'] as const;
 
 export default function OrganizationUsersPage() {
   const { orgId } = useParams<{ orgId: string }>();

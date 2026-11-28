@@ -1,9 +1,9 @@
 import { useId, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { getSubjectAuthorities } from '../../../lib/api/authorities';
-import { getConstituents, type Constituent } from '../../../lib/api/constituents';
-import type { SubjectAuthority } from '../../../lib/schemas';
+import { getSubjectAuthorities } from '../../lib/api/authorities';
+import { getConstituents, type Constituent } from '../../lib/api/constituents';
+import type { SubjectAuthority } from '../../lib/schemas';
 import {
   addBibName,
   addBibSubject,
@@ -14,8 +14,8 @@ import {
   type BibName,
   type BibSubject,
   type NameRole,
-} from '../../../lib/api/library';
-import { RecordSearch } from '../research-visits/RecordSearch';
+} from '../../lib/api/library';
+import { RecordSearch } from '../collections/research-visits/RecordSearch';
 
 const focusRing = 'focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
 const fieldClass =

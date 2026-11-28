@@ -94,9 +94,9 @@ export default function LibraryRecordsPage() {
               </p>
             </div>
           </div>
-          {hasPermission('collections.create') && (
+          {hasPermission('library.create') && (
             <Link
-              to={`/organizations/${orgId}/collections/library/create`}
+              to={`/organizations/${orgId}/library/create`}
               className={`btn btn-secondary flex items-center gap-2 no-underline min-h-[44px] ${focusRing}`}
             >
               <Plus size={18} aria-hidden="true" />
@@ -182,7 +182,7 @@ export default function LibraryRecordsPage() {
                 <tr key={r.bib_record_id} className="align-top">
                   <th scope="row" className="px-4 py-3 text-left font-normal">
                     <Link
-                      to={`/organizations/${orgId}/collections/library/${r.bib_record_id}`}
+                      to={`/organizations/${orgId}/library/${r.bib_record_id}`}
                       className={`text-bark hover:text-copper-dark font-medium rounded ${focusRing}`}
                     >
                       {r.title || 'Untitled'}

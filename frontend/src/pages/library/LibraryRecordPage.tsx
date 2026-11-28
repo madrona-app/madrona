@@ -17,8 +17,8 @@ import {
 import { usePermissions } from '../../hooks/usePermissions';
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
 import ConfirmDialog from '../../components/ConfirmDialog';
-import { LibraryHoldings } from '../../components/collections/library/LibraryHoldings';
-import { LibraryAuthorityLinks } from '../../components/collections/library/LibraryAuthorityLinks';
+import { LibraryHoldings } from '../../components/library/LibraryHoldings';
+import { LibraryAuthorityLinks } from '../../components/library/LibraryAuthorityLinks';
 import { RecordAuditHistory } from '../../components/workspace/RecordAuditHistory';
 
 const fieldClass =
@@ -109,9 +109,9 @@ export default function LibraryRecordPage() {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const fieldRefs = useRef<Partial<Record<FieldKey, HTMLInputElement | null>>>({});
 
-  const canEdit = isCreate ? hasPermission('collections.create') : hasPermission('collections.edit');
-  const canDelete = !isCreate && hasPermission('collections.delete');
-  const listPath = `/organizations/${orgId}/collections/library`;
+  const canEdit = isCreate ? hasPermission('library.create') : hasPermission('library.edit');
+  const canDelete = !isCreate && hasPermission('library.delete');
+  const listPath = `/organizations/${orgId}/library`;
 
   const { data: record, isLoading, error: loadError } = useQuery({
     queryKey: ['library-record', orgId, recordId],

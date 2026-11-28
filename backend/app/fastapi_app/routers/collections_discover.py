@@ -170,7 +170,7 @@ ENTITY_TYPE_PERMISSIONS: dict[str, Permission] = {
     "watermark_template": Permission.MEDIA_VIEW,
     "media_tag_definition": Permission.MEDIA_VIEW,
     "media_folder": Permission.MEDIA_VIEW,
-    "bib_record": Permission.COLLECTIONS_VIEW,
+    "bib_record": Permission.LIBRARY_VIEW,
     "research_visit": Permission.USE_REQUESTS_VIEW,
     "insurance": Permission.INSURANCE_VIEW,
     "indemnity_arrangement": Permission.INSURANCE_VIEW,

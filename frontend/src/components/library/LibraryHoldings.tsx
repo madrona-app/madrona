@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { getLocations } from '../../../lib/api/collections';
+import { getLocations } from '../../lib/api/collections';
 import {
   addBibHolding,
   addBibItem,
@@ -16,8 +16,8 @@ import {
   type BibItem,
   type BibItemInput,
   type ItemStatus,
-} from '../../../lib/api/library';
-import ConfirmDialog from '../../ConfirmDialog';
+} from '../../lib/api/library';
+import ConfirmDialog from '../ConfirmDialog';
 
 const focusRing = 'focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
 const fieldClass =

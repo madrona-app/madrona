@@ -150,7 +150,7 @@ export interface BibItemInput {
   collection_object_id?: string | null;
 }
 
-const base = (orgId: string) => `/organizations/${orgId}/collections/library/records`;
+const base = (orgId: string) => `/organizations/${orgId}/library/records`;
 const json = (method: string, body: unknown) => ({ method, body: JSON.stringify(body) });
 
 export function getBibRecords(

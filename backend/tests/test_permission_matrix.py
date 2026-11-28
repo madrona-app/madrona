@@ -30,7 +30,7 @@ EXPECTED_VIEWER = {
     "emergency_plans.view", "entries.view", "events.view",
     "exhibit.content.view", "exhibit.view", "exits.view",
     "incidents.view", "indemnity.view", "insurance.view",
-    "labels.view", "loans.view", "locations.view", "lookups.view",
+    "labels.view", "library.view", "loans.view", "locations.view", "lookups.view",
     "media.download_derivatives", "media.view",
     "media_workspaces.view",
     "movements.view", "nagpra.view",
@@ -48,6 +48,7 @@ EXPECTED_VIEWER = {
 
 EXPECTED_PUBLISHER = EXPECTED_VIEWER | {
     "collections.create", "collections.edit", "data.export", "data.query",
+    "library.create", "library.edit",
     "data.view", "discover.publish", "documents.generate", "documents.templates.view",
     "lookups.view", "media.download_original", "media.edit", "media.publish",
     "media.view_unpublished", "media_workspaces.create", "media_workspaces.delete",
@@ -79,6 +80,7 @@ EXPECTED_REGISTRAR = EXPECTED_CURATOR | {
     "acquisitions.approve", "acquisitions.create", "acquisitions.edit", "acquisitions.rollback",
     "audits.create", "audits.edit", "audits.view", "authorities.delete", "authorities.merge",
     "barcodes.manage", "barcodes.scan", "collections.delete", "condition_reports.delete",
+    "library.delete",
     "condition_reports.review", "connectors.edit", "connectors.view", "conservation.approve",
     "conservation.create", "conservation.edit", "constituents.merge", "contacts.edit",
     "data.manage", "deaccession.create", "deaccession.edit", "deaccession.review",

@@ -71,6 +71,7 @@ interface UserWithAppRoles extends OrgUser {
 const APP_TABS = [
   { key: 'bridge', label: 'Bridge', description: 'Data pipelines and connectors' },
   { key: 'collections', label: 'Collections', description: 'Collection management' },
+  { key: 'library', label: 'Library', description: 'Library catalog' },
   { key: 'media', label: 'Media', description: 'Digital asset management' },
 ] as const;
 
