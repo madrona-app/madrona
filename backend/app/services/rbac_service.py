@@ -220,7 +220,7 @@ def get_user_permissions(user_id: UUID | str, organization_id: UUID | str, sessi
 # ==================== App-Specific Role Management ====================
 
 # Valid app keys for app-specific role assignments
-VALID_APP_KEYS = frozenset({'bridge', 'collections', 'library', 'media', 'reports'})
+VALID_APP_KEYS = frozenset({'bridge', 'collections', 'library', 'media'})
 
 
 def get_user_role_for_app(
@@ -239,7 +239,7 @@ def get_user_role_for_app(
     Args:
         user_id: User UUID
         organization_id: Organization UUID
-        app_key: App identifier ('bridge', 'collections', 'library', 'media', 'reports')
+        app_key: App identifier ('bridge', 'collections', 'library', 'media')
                  If None, returns the org default role
 
     Returns:
@@ -347,7 +347,7 @@ def get_user_permissions_for_app(
     Args:
         user_id: User UUID
         organization_id: Organization UUID
-        app_key: App identifier ('bridge', 'collections', 'library', 'media', 'reports')
+        app_key: App identifier ('bridge', 'collections', 'library', 'media')
                  If None, uses the org default role
 
     Returns:
@@ -448,7 +448,7 @@ def set_user_app_role(
     Args:
         user_id: User UUID
         organization_id: Organization UUID
-        app_key: App identifier ('bridge', 'collections', 'library', 'media', 'reports')
+        app_key: App identifier ('bridge', 'collections', 'library', 'media')
         role_id: Role UUID to assign
         created_by: UUID of the user making this change (optional)
 

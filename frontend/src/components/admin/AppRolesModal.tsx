@@ -4,7 +4,7 @@ import { apiFetch, ApiError } from '../../lib/apiClient';
 import { useAccessibleModal, getModalAriaProps } from '../../hooks/useAccessibleModal';
 import {
   X, Loader2, AlertCircle, CheckCircle,
-  Layers, Library, Film, Workflow, BarChart3,
+  Layers, Library, Film, Workflow,
   RotateCcw
 } from 'lucide-react';
 import { ModalPortal } from '../ModalPortal';
@@ -45,7 +45,6 @@ const APPS = [
   { key: 'library', label: 'Library', icon: Library, description: 'Library catalog' },
   { key: 'media', label: 'Media', icon: Film, description: 'Digital asset management' },
   { key: 'bridge', label: 'Bridge', icon: Workflow, description: 'Data integration' },
-  { key: 'reports', label: 'Reports', icon: BarChart3, description: 'Reporting' },
 ] as const;
 
 export default function AppRolesModal({
