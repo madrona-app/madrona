@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { deferred } from '../utils/deferred';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import ActivateAccountPage from '../../pages/auth/ActivateAccountPage';
 import * as apiClient from '../../lib/apiClient';
@@ -169,9 +170,8 @@ describe('ActivateAccountPage', () => {
     });
 
     it('shows loading state while submitting', async () => {
-      mockApiFetch.mockImplementation(
-        () => new Promise((resolve) => setTimeout(() => resolve({ success: true }), 100))
-      );
+      const request = deferred();
+      mockApiFetch.mockReturnValue(request.promise);
       mockUseAuth.mockReturnValue({
         isAuthenticated: false,
         isLoading: false,
@@ -190,6 +190,12 @@ describe('ActivateAccountPage', () => {
       fireEvent.click(screen.getByRole('button', { name: /activate account/i }));
 
       expect(screen.getByRole('button', { name: /activating/i })).toBeInTheDocument();
+
+      // Settle the request before the test ends (see test/utils/deferred).
+      await act(async () => request.resolve({ success: true }));
+      await waitFor(() =>
+        expect(screen.queryByRole('button', { name: /activating/i })).not.toBeInTheDocument()
+      );
     });
 
     it('shows success message after activation', async () => {

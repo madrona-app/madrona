@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, act } from '@testing-library/react';
+import { deferred } from '../utils/deferred';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import SignInPage from '../../pages/auth/SignInPage';
@@ -119,10 +120,9 @@ describe('SignInPage', () => {
     it('shows loading state during submission', async () => {
       const user = userEvent.setup();
 
-      // Delay the API response to observe loading state
-      vi.mocked(apiClient.apiFetch).mockImplementation(
-        () => new Promise(resolve => setTimeout(resolve, 100))
-      );
+      // Hold the API response open to observe the loading state
+      const request = deferred();
+      vi.mocked(apiClient.apiFetch).mockReturnValue(request.promise);
 
       renderSignInPage();
 
@@ -133,6 +133,12 @@ describe('SignInPage', () => {
       // Should show loading state
       expect(screen.getByRole('button', { name: /signing in/i })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /signing in/i })).toBeDisabled();
+
+      // Settle the request before the test ends (see test/utils/deferred).
+      await act(async () => request.resolve({}));
+      await waitFor(() =>
+        expect(screen.queryByRole('button', { name: /signing in/i })).not.toBeInTheDocument()
+      );
     });
 
     it('calls API with correct credentials', async () => {
@@ -270,9 +276,8 @@ describe('SignInPage', () => {
     it('disables inputs during submission', async () => {
       const user = userEvent.setup();
 
-      vi.mocked(apiClient.apiFetch).mockImplementation(
-        () => new Promise(resolve => setTimeout(resolve, 100))
-      );
+      const request = deferred();
+      vi.mocked(apiClient.apiFetch).mockReturnValue(request.promise);
 
       renderSignInPage();
 
@@ -282,6 +287,12 @@ describe('SignInPage', () => {
 
       expect(screen.getByLabelText(/email address/i)).toBeDisabled();
       expect(screen.getByLabelText(/password/i)).toBeDisabled();
+
+      // Settle the request before the test ends (see test/utils/deferred).
+      await act(async () => request.resolve({}));
+      await waitFor(() =>
+        expect(screen.queryByRole('button', { name: /signing in/i })).not.toBeInTheDocument()
+      );
     });
   });
 });

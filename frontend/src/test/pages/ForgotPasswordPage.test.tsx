@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { deferred } from '../utils/deferred';
 import { MemoryRouter } from 'react-router-dom';
 import ForgotPasswordPage from '../../pages/auth/ForgotPasswordPage';
 import * as apiClient from '../../lib/apiClient';
@@ -134,9 +135,8 @@ describe('ForgotPasswordPage', () => {
 
   describe('loading state', () => {
     it('shows loading text while submitting', async () => {
-      mockApiFetch.mockImplementation(
-        () => new Promise((resolve) => setTimeout(() => resolve({ message: 'ok' }), 100))
-      );
+      const request = deferred();
+      mockApiFetch.mockReturnValue(request.promise);
 
       renderForgotPasswordPage();
 
@@ -146,12 +146,17 @@ describe('ForgotPasswordPage', () => {
       fireEvent.click(screen.getByRole('button', { name: /send reset link/i }));
 
       expect(screen.getByRole('button', { name: /sending/i })).toBeInTheDocument();
+
+      // Settle the request before the test ends (see test/utils/deferred).
+      await act(async () => request.resolve({ message: 'ok' }));
+      await waitFor(() =>
+        expect(screen.queryByRole('button', { name: /sending/i })).not.toBeInTheDocument()
+      );
     });
 
     it('disables button while submitting', async () => {
-      mockApiFetch.mockImplementation(
-        () => new Promise((resolve) => setTimeout(() => resolve({ message: 'ok' }), 100))
-      );
+      const request = deferred();
+      mockApiFetch.mockReturnValue(request.promise);
 
       renderForgotPasswordPage();
 
@@ -161,6 +166,12 @@ describe('ForgotPasswordPage', () => {
       fireEvent.click(screen.getByRole('button', { name: /send reset link/i }));
 
       expect(screen.getByRole('button', { name: /sending/i })).toBeDisabled();
+
+      // Settle the request before the test ends (see test/utils/deferred).
+      await act(async () => request.resolve({ message: 'ok' }));
+      await waitFor(() =>
+        expect(screen.queryByRole('button', { name: /sending/i })).not.toBeInTheDocument()
+      );
     });
   });
 

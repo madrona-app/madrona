@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { apiFetch, ApiError } from '../../lib/apiClient';
 import { useAuth } from '../../hooks/useAuth';
+import { useTimeouts } from '../../hooks/useTimeouts';
 import AuthLayout, {
   AuthInput,
   AuthButton,
@@ -21,6 +22,7 @@ export default function ActivateAccountPage() {
 
   const navigate = useNavigate();
   const auth = useAuth();
+  const timeouts = useTimeouts();
   const token = searchParams.get('token');
 
   // Redirect if already authenticated
@@ -67,8 +69,8 @@ export default function ActivateAccountPage() {
       // Refresh auth context to get user data
       await auth.refreshMe();
 
-      // Show success message briefly then redirect
-      setTimeout(() => {
+      // Show success message briefly then redirect (cancelled on unmount)
+      timeouts.schedule(() => {
         navigate('/', { replace: true });
       }, 2000);
     } catch (err) {

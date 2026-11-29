@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, act } from '@testing-library/react';
+import { deferred } from '../utils/deferred';
 import userEvent from '@testing-library/user-event';
 import MfaVerifyForm from '../../components/MfaVerifyForm';
 
@@ -170,9 +171,8 @@ describe('MfaVerifyForm', () => {
     it('shows loading state during verification', async () => {
       const user = userEvent.setup();
 
-      mockOnVerify.mockImplementation(
-        () => new Promise(resolve => setTimeout(resolve, 100))
-      );
+      const verification = deferred();
+      mockOnVerify.mockReturnValue(verification.promise);
 
       render(<MfaVerifyForm {...defaultProps} />);
 
@@ -182,14 +182,19 @@ describe('MfaVerifyForm', () => {
 
       expect(screen.getByRole('button', { name: /verifying/i })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /verifying/i })).toBeDisabled();
+
+      // Settle the request before the test ends (see test/utils/deferred).
+      await act(async () => verification.resolve(undefined));
+      await waitFor(() =>
+        expect(screen.queryByRole('button', { name: /verifying/i })).not.toBeInTheDocument()
+      );
     });
 
     it('disables input during verification', async () => {
       const user = userEvent.setup();
 
-      mockOnVerify.mockImplementation(
-        () => new Promise(resolve => setTimeout(resolve, 100))
-      );
+      const verification = deferred();
+      mockOnVerify.mockReturnValue(verification.promise);
 
       render(<MfaVerifyForm {...defaultProps} />);
 
@@ -198,6 +203,12 @@ describe('MfaVerifyForm', () => {
       await user.click(screen.getByRole('button', { name: /verify/i }));
 
       expect(input).toBeDisabled();
+
+      // Settle the request before the test ends (see test/utils/deferred).
+      await act(async () => verification.resolve(undefined));
+      await waitFor(() =>
+        expect(screen.queryByRole('button', { name: /verifying/i })).not.toBeInTheDocument()
+      );
     });
   });
 
@@ -262,9 +273,8 @@ describe('MfaVerifyForm', () => {
     it('disables cancel button during verification', async () => {
       const user = userEvent.setup();
 
-      mockOnVerify.mockImplementation(
-        () => new Promise(resolve => setTimeout(resolve, 100))
-      );
+      const verification = deferred();
+      mockOnVerify.mockReturnValue(verification.promise);
 
       render(<MfaVerifyForm {...defaultProps} />);
 
@@ -273,6 +283,12 @@ describe('MfaVerifyForm', () => {
       await user.click(screen.getByRole('button', { name: /verify/i }));
 
       expect(screen.getByRole('button', { name: /cancel/i })).toBeDisabled();
+
+      // Settle the request before the test ends (see test/utils/deferred).
+      await act(async () => verification.resolve(undefined));
+      await waitFor(() =>
+        expect(screen.queryByRole('button', { name: /verifying/i })).not.toBeInTheDocument()
+      );
     });
   });
 
