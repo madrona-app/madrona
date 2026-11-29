@@ -191,6 +191,9 @@ services:
       MEDIACONVERT_ROLE_ARN: ${MEDIACONVERT_ROLE_ARN}
       MEDIA_CDN_URL: ${MEDIA_CDN_URL:-}
       SMITHSONIAN_API_KEY: ${SMITHSONIAN_API_KEY:-}
+      # Library copy cataloging. "-" not ":-": an empty value turns it off.
+      LIBRARY_COPY_CATALOG_SOURCES: ${LIBRARY_COPY_CATALOG_SOURCES-loc,openlibrary}
+      LIBRARY_COPY_CATALOG_TIMEOUT_SECONDS: ${LIBRARY_COPY_CATALOG_TIMEOUT_SECONDS:-15}
     depends_on:
       postgres:
         condition: service_healthy

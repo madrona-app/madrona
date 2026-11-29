@@ -237,7 +237,12 @@ def language_name(code: str | None) -> str | None:
     if not code:
         return None
     code = code.strip().lower()
-    return _LANGUAGES.get(code, code) if code else None
+    # "|||" (no attempt to code) and blanks are not a language. Older records
+    # run several codes together in one 041 $a ("engfre"); the first is the
+    # language of the text.
+    if not re.fullmatch(r"(?:[a-z]{3})+", code):
+        return None
+    return _LANGUAGES.get(code[:3], code[:3])
 
 
 def _years(record: Record, date_display: str | None) -> tuple[int | None, int | None]:

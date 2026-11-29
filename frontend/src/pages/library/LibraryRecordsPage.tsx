@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
-import { Download, FileUp, Library, Plus } from 'lucide-react';
+import { BookCopy, Download, FileUp, Library, Plus } from 'lucide-react';
 import { exportMarc, getBibRecords, RECORD_TYPES, recordTypeLabel, type BibRecord, type MarcFormat } from '../../lib/api/library';
 import { getFriendlyErrorMessage } from '../../lib/apiClient';
 import { formatNumber } from '@/lib/formatters';
@@ -132,6 +132,13 @@ export default function LibraryRecordsPage() {
           </div>
           {hasPermission('library.create') && (
             <div className="flex flex-wrap gap-2">
+              <Link
+                to={`/organizations/${orgId}/library/copy`}
+                className={`btn btn-tertiary flex items-center gap-2 no-underline min-h-[44px] ${focusRing}`}
+              >
+                <BookCopy size={18} aria-hidden="true" />
+                Copy a record
+              </Link>
               <Link
                 to={`/organizations/${orgId}/library/import`}
                 className={`btn btn-tertiary flex items-center gap-2 no-underline min-h-[44px] ${focusRing}`}

@@ -335,3 +335,25 @@ class TestMarcUnderRls:
         assert exported.status_code == 200, exported.text[:300]
         titles = sorted(rec["245"]["a"] for _, rec in read_records(exported.content)[0])
         assert titles == ["Alpha book", "Imported under RLS"]
+
+
+class TestCopyCatalogUnderRls:
+    def test_add_as_the_app_role(self, rls_client, tenants):
+        """Adding a copied record matches names and checks for duplicates
+        through the request session: Beta's record with the same ISBN does not
+        count as a duplicate for Alpha, and Beta's name is not reused."""
+        from tests.test_copy_catalog import made_up_record
+
+        alpha, beta = tenants
+        as_alpha = AuthenticatedClient(rls_client, alpha.token)
+        as_beta = AuthenticatedClient(rls_client, beta.token)
+        assert as_beta.post(_base(beta.org_id), json={"title": "Beta copy", "isbn": "9780000000002"}).status_code == 201
+
+        marc = made_up_record().as_dict()
+        r = as_alpha.post(f"/api/organizations/{alpha.org_id}/library/copy-catalog/records", json={"marc": marc})
+        assert r.status_code == 201, r.text[:300]
+        assert r.get_json()["names_added"] == 1
+        # Now Alpha has one, so a second copy is a duplicate, of Alpha's own record.
+        r = as_alpha.post(f"/api/organizations/{alpha.org_id}/library/copy-catalog/records", json={"marc": marc})
+        assert r.status_code == 409
+        assert [e["title"] for e in r.get_json()["error"]["details"]["existing"]] == ["A made-up book"]

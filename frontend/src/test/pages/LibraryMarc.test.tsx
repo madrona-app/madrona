@@ -133,6 +133,7 @@ describe('LibraryRecordsPage export', () => {
     const { container } = renderAt('/organizations/org-1/library');
     const form = await screen.findByRole('form', { name: 'Export as MARC' });
     expect(screen.getByRole('link', { name: 'Import MARC' })).toHaveAttribute('href', '/organizations/org-1/library/import');
+    expect(screen.getByRole('link', { name: 'Copy a record' })).toHaveAttribute('href', '/organizations/org-1/library/copy');
     fireEvent.change(screen.getByRole('combobox', { name: 'Record type' }), { target: { value: 'book' } });
     fireEvent.change(within(form).getByRole('combobox', { name: 'Export format' }), { target: { value: 'marc' } });
     fireEvent.click(await within(form).findByRole('button', { name: 'Export 1 matching record' }));
