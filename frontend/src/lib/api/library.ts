@@ -123,6 +123,8 @@ export interface BibHolding {
   shelving_notes: string | null;
   public_note: string | null;
   staff_note: string | null;
+  /** Hidden from the public catalog (the record itself may still be shown). */
+  suppressed: boolean;
   items: BibItem[];
   created_at: string | null;
   updated_at: string | null;
@@ -248,6 +250,8 @@ export interface BibRecordFields {
   call_number: string | null;
   format_notes: string | null;
   notes: string | null;
+  /** Hidden from the public catalog, which shows every other record. */
+  suppressed: boolean;
 }
 
 /** Fields may be absent when a field-level policy hides them from the caller. */
@@ -273,6 +277,7 @@ export interface BibHoldingInput {
   shelving_notes?: string | null;
   public_note?: string | null;
   staff_note?: string | null;
+  suppressed?: boolean;
 }
 
 export interface BibItemInput {
@@ -288,11 +293,46 @@ const lib = (orgId: string) => `/organizations/${orgId}/library`;
 const base = (orgId: string) => `${lib(orgId)}/records`;
 const json = (method: string, body: unknown) => ({ method, body: JSON.stringify(body) });
 
+export type LibraryFacetName = 'record_type' | 'language' | 'subject' | 'name' | 'location';
+export interface LibraryFacetBucket {
+  value: string;
+  count: number;
+}
+export type LibraryFacets = Partial<Record<LibraryFacetName, LibraryFacetBucket[]>>;
+export type LibrarySort = 'relevance' | 'title' | 'year_desc' | 'year_asc' | 'added';
+
+/** A search of the catalog and its filters; the list and the MARC export take the same. */
+export interface LibraryRecordFilters {
+  q?: string;
+  record_type?: string | string[];
+  language?: string[];
+  subject?: string[];
+  name?: string[];
+  location?: string[];
+  year_from?: number;
+  year_to?: number;
+  available?: boolean;
+}
+
+export interface LibraryRecordList {
+  items: BibRecord[];
+  total: number;
+  limit: number;
+  offset: number;
+  /** Counts for the current results; null when the search index is not available. */
+  facets?: LibraryFacets | null;
+}
+
 export function getBibRecords(
   orgId: string,
-  params?: { q?: string; record_type?: string; limit?: number; offset?: number },
-): Promise<{ items: BibRecord[]; total: number; limit: number; offset: number }> {
+  params?: LibraryRecordFilters & { sort?: LibrarySort; limit?: number; offset?: number },
+): Promise<LibraryRecordList> {
   return apiFetch(`${base(orgId)}${buildQueryString(params || {})}`);
+}
+
+/** Re-index the organization's records from the database. */
+export function rebuildLibrarySearchIndex(orgId: string): Promise<{ indexed: number; errors: number }> {
+  return apiFetch(`${lib(orgId)}/search-index`, { method: 'POST' });
 }
 
 export function getBibRecord(orgId: string, recordId: string): Promise<BibRecord> {
@@ -544,7 +584,7 @@ export type MarcFormat = 'marcxml' | 'marc';
 /** Export the records a search finds (or all of them) as a MARC file. */
 export async function exportMarc(
   orgId: string,
-  params: { format: MarcFormat; q?: string; record_type?: string },
+  params: { format: MarcFormat } & LibraryRecordFilters,
 ): Promise<{ blob: Blob; filename: string }> {
   const result = await apiFetch<Blob | string>(`${lib(orgId)}/export${buildQueryString(params)}`);
   const type = params.format === 'marc' ? 'application/marc' : 'application/marcxml+xml';

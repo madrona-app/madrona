@@ -135,6 +135,10 @@ class BibRecord(Base):
     # MARC fields kept verbatim from an import that have no column here.
     marc_json: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
 
+    # Hidden from the public catalog. The catalog shows every other record:
+    # libraries publish their catalog whole and hide by exception.
+    suppressed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
+
     created_at: Mapped[datetime] = timestamp_now()
     created_by_id: Mapped[uuid.UUID | None] = _user_fk("created_by")
     updated_at: Mapped[datetime] = timestamp_now()
@@ -184,6 +188,8 @@ class BibHolding(Base):
     shelving_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     public_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     staff_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Hidden from the public catalog, while the record itself stays shown.
+    suppressed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
 
     created_at: Mapped[datetime] = timestamp_now()
     created_by_id: Mapped[uuid.UUID | None] = _user_fk("created_by")

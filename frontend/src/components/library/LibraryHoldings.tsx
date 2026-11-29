@@ -118,10 +118,12 @@ type HoldingDraft = {
   shelving_notes: string;
   public_note: string;
   staff_note: string;
+  suppressed: boolean;
 };
 
 const emptyHolding: HoldingDraft = {
   location_id: '', call_number: '', holdings_statement: '', shelving_notes: '', public_note: '', staff_note: '',
+  suppressed: false,
 };
 
 function holdingDraft(h: BibHolding): HoldingDraft {
@@ -132,6 +134,7 @@ function holdingDraft(h: BibHolding): HoldingDraft {
     shelving_notes: h.shelving_notes ?? '',
     public_note: h.public_note ?? '',
     staff_note: h.staff_note ?? '',
+    suppressed: !!h.suppressed,
   };
 }
 
@@ -143,6 +146,7 @@ function holdingInput(d: HoldingDraft): BibHoldingInput {
     shelving_notes: orNull(d.shelving_notes),
     public_note: orNull(d.public_note),
     staff_note: orNull(d.staff_note),
+    suppressed: d.suppressed,
   };
 }
 
@@ -172,7 +176,7 @@ function HoldingForm({
     if (focusOnMount) firstRef.current?.focus();
   }, [focusOnMount]);
 
-  const set = (key: keyof HoldingDraft) => (v: string) => setDraft((d) => ({ ...d, [key]: v }));
+  const set = (key: Exclude<keyof HoldingDraft, 'suppressed'>) => (v: string) => setDraft((d) => ({ ...d, [key]: v }));
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -226,6 +230,20 @@ function HoldingForm({
       <TextField id={`${id}-shelving`} label="Shelving notes" value={draft.shelving_notes} onChange={set('shelving_notes')} multiline />
       <TextField id={`${id}-public`} label="Public note" value={draft.public_note} onChange={set('public_note')} multiline />
       <TextField id={`${id}-staff`} label="Staff note" value={draft.staff_note} onChange={set('staff_note')} multiline />
+      <div className="flex items-start gap-2">
+        <input
+          type="checkbox"
+          id={`${id}-suppressed`}
+          checked={draft.suppressed}
+          onChange={(e) => setDraft((d) => ({ ...d, suppressed: e.target.checked }))}
+          aria-describedby={`${id}-suppressed-hint`}
+          className="h-4 w-4 mt-1"
+        />
+        <div>
+          <label htmlFor={`${id}-suppressed`} className="text-sm text-ink">Hide this holding from the public catalog</label>
+          <p id={`${id}-suppressed-hint`} className="text-xs text-archive">The record stays in the catalog; this holding and its items do not show.</p>
+        </div>
+      </div>
     </FormShell>
   );
 }
@@ -629,7 +647,10 @@ export function LibraryHoldings({ orgId, recordId, holdings, canEdit }: Props) {
                 const label = holdingLabel(h, index);
                 return (
                   <tr key={h.holding_id} className="align-top">
-                    <th scope="row" className="px-3 py-2 text-left font-medium text-ink">{label}</th>
+                    <th scope="row" className="px-3 py-2 text-left font-medium text-ink">
+                      {label}
+                      {h.suppressed && <div className="text-xs font-normal text-archive">Hidden from the public catalog</div>}
+                    </th>
                     <td className="px-3 py-2 text-ink">{h.holdings_statement || '—'}</td>
                     <td className="px-3 py-2 text-ink whitespace-pre-line">{h.public_note || '—'}</td>
                     <td className="px-3 py-2 text-ink">{h.items.length}</td>

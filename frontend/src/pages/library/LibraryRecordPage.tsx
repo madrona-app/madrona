@@ -26,8 +26,8 @@ const fieldClass =
   'w-full px-3 py-2 border border-lichen rounded-lg bg-parchment text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2 focus-visible:border-bark aria-[invalid=true]:border-semantic-error';
 const focusRing = 'focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
 
-type TextKey = Exclude<keyof BibRecordFields, 'record_type' | 'date_earliest' | 'date_latest'>;
-type FormState = Record<TextKey | 'date_earliest' | 'date_latest', string> & { record_type: RecordType };
+type TextKey = Exclude<keyof BibRecordFields, 'record_type' | 'date_earliest' | 'date_latest' | 'suppressed'>;
+type FormState = Record<TextKey | 'date_earliest' | 'date_latest', string> & { record_type: RecordType; suppressed: boolean };
 type FieldKey = 'title' | 'date_earliest' | 'date_latest';
 const ERROR_ORDER: FieldKey[] = ['title', 'date_earliest', 'date_latest'];
 
@@ -38,7 +38,7 @@ const TEXT_KEYS: TextKey[] = [
 ];
 
 function emptyForm(): FormState {
-  const f = { record_type: 'book' as RecordType, date_earliest: '', date_latest: '' } as FormState;
+  const f = { record_type: 'book' as RecordType, date_earliest: '', date_latest: '', suppressed: false } as FormState;
   for (const k of TEXT_KEYS) f[k] = '';
   return f;
 }
@@ -49,6 +49,7 @@ function fromRecord(r: BibRecord): FormState {
   for (const k of TEXT_KEYS) f[k] = (r[k] as string | null | undefined) ?? '';
   f.date_earliest = r.date_earliest != null ? String(r.date_earliest) : '';
   f.date_latest = r.date_latest != null ? String(r.date_latest) : '';
+  f.suppressed = !!r.suppressed;
   return f;
 }
 
@@ -57,6 +58,7 @@ function toInput(f: FormState, hidden: Set<string>): BibRecordInput {
   for (const k of TEXT_KEYS) out[k] = f[k].trim() ? f[k].trim() : null;
   out.date_earliest = f.date_earliest.trim() ? Number(f.date_earliest) : null;
   out.date_latest = f.date_latest.trim() ? Number(f.date_latest) : null;
+  out.suppressed = f.suppressed;
   // Never send fields this user cannot see: that would blank them.
   for (const k of hidden) delete out[k];
   return out as BibRecordInput;
@@ -367,6 +369,30 @@ export default function LibraryRecordPage() {
           <fieldset className="space-y-4">
             <legend className="text-lg font-semibold text-forest mb-2">Notes</legend>
             {textArea('notes', 'Notes')}
+          </fieldset>
+        )}
+
+        {!hidden.has('suppressed') && (
+          <fieldset className="space-y-2">
+            <legend className="text-lg font-semibold text-forest mb-2">Public catalog</legend>
+            <div className="flex items-start gap-2">
+              <input
+                type="checkbox"
+                id={fid('suppressed')}
+                checked={form.suppressed}
+                onChange={(e) => set('suppressed', e.target.checked)}
+                disabled={!canEdit}
+                aria-describedby={fid('suppressed-hint')}
+                className="h-4 w-4 mt-1"
+              />
+              <div>
+                <label htmlFor={fid('suppressed')} className="text-sm text-ink">Hide this record from the public catalog</label>
+                <p id={fid('suppressed-hint')} className="text-xs text-archive">
+                  The public catalog shows every record that is not hidden. Hide records that are on order, being
+                  processed or for staff only.
+                </p>
+              </div>
+            </div>
           </fieldset>
         )}
 
