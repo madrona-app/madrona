@@ -1927,7 +1927,7 @@ def set_organization_application(
     guards; it does not delete any data, and re-enabling restores access to
     everything that was there.
     """
-    from app.models import Application, OrganizationApplication
+    from app.models import Application, Organization, OrganizationApplication
 
     if "enabled" not in body or not isinstance(body["enabled"], bool):
         raise HTTPException(status_code=422, detail={
@@ -1990,11 +1990,15 @@ def set_organization_application(
     else:
         org_app.enabled = enabled
 
+    # Read before the commit: afterwards the session has no RLS context.
+    org_slug = db.query(Organization.slug).filter(Organization.organization_id == org_id).scalar()
     db.commit()
     logger.info(
         "Application %s %s for org %s", app_key,
         "enabled" if enabled else "disabled", org_id,
     )
+    from app.services.discovery_service import portal_app_changed
+    portal_app_changed(org_id, org_slug, app_key)
     db.refresh(org_app)
     return _serialize_org_app(app, org_app)
 

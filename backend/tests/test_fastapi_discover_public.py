@@ -9,6 +9,7 @@ import pytest
 
 from app.database import get_db
 from app.services.auth_utils import generate_access_token, hash_password
+from tests.conftest import enable_app
 
 
 # ---------------------------------------------------------------------------
@@ -78,6 +79,7 @@ def test_org(db_session):
     )
     db_session.add(org)
     db_session.flush()
+    enable_app(db_session, org.organization_id, "discover")
     return org
 
 

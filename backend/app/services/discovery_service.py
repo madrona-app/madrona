@@ -6,17 +6,73 @@ consumers can use them without cross-router private imports.
 """
 from __future__ import annotations
 
+import logging
+
 from uuid import UUID
 
 from sqlalchemy.orm import Session
 
 from app.models import (
+    Application,
     CollectionObject,
     Media,
     MediaDerivative,
     Organization,
+    OrganizationApplication,
 )
 from app.services.uploads import get_org_media_url
+
+logger = logging.getLogger(__name__)
+
+
+def portal_app_changed(organization_id, org_slug: str | None, app_key: str) -> None:
+    """Call after an organization's app switch is committed.
+
+    Public portal responses are cached (services/public_cache) and the cache
+    is read before the portal looks up its organization, so switching
+    Discover off would leave cached pages up until they expire. Clearing the
+    organization's public cache (Redis, then CDN) makes the switch immediate.
+
+    Pass the slug read *before* the commit: after it the request session has
+    no RLS context and cannot see the organization row.
+    """
+    if app_key != "discover" or not org_slug:
+        return
+    from app.services.public_cache import invalidate_org_cache
+
+    invalidate_org_cache(org_slug)
+    try:
+        from app.services.cdn_purge import purge_cdn_for_org
+
+        purge_cdn_for_org(organization_id)
+    except Exception as e:  # best-effort, as in invalidate_org_cache_by_id
+        logger.debug("CDN purge skipped: %s", e)
+
+
+def get_portal_org(db: Session, slug: str) -> Organization | None:
+    """The organization behind a public Discover portal slug, or None.
+
+    The portal is the public surface that record apps (Collections today,
+    Library later) publish into, and Discover is the app that turns it on.
+    Returns None, so callers answer exactly as for an unknown portal, unless
+    the organization is active AND has the Discover app enabled. Turning
+    Discover off takes the portal offline, not just its settings screens.
+
+    Every public portal router resolves its organization through here
+    (discover_public, discover_ssr, discover_members).
+    """
+    return (
+        db.query(Organization)
+        .join(OrganizationApplication, OrganizationApplication.organization_id == Organization.organization_id)
+        .join(Application, Application.application_id == OrganizationApplication.application_id)
+        .filter(
+            Organization.slug == slug,
+            Organization.status == "active",
+            Application.key == "discover",
+            OrganizationApplication.enabled.is_(True),
+        )
+        .first()
+    )
 
 
 def get_media_url(media_id, organization_id: UUID, db: Session, *, logo: bool = False) -> str | None:

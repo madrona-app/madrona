@@ -31,6 +31,17 @@ from sqlalchemy import text
 
 from app.models import CollectionObject, DiscoverConfig, ObjectTitle, Organization
 from app.services import public_object_fields as pof
+from tests.conftest import enable_app
+
+
+@pytest.fixture
+def auth_setup(auth_setup, db_session):
+    """The shared admin org, with the Discover app on: the public portal
+    refuses organizations that do not have it."""
+    _, org, _ = auth_setup
+    enable_app(db_session, org.organization_id, "discover")
+    db_session.commit()
+    return auth_setup
 
 HIDDEN = "HIDDEN-PROVENANCE-9b1c"
 MAKER = "Hidden Maker 42"
@@ -436,6 +447,8 @@ class TestPublicOutputs:
         other = Organization(name="Other", slug="pf-other", is_demo=False, status="active")
         db_session.add(other)
         db_session.commit()
+        enable_app(db_session, other.organization_id, "discover")
+        db_session.commit()
         other_obj = _obj(db_session, other.organization_id)
         self._hide(auth, org.organization_id, "provenance")
         d = client.get(f"/api/discover/pf-other/objects/{other_obj.object_id}").get_json()
@@ -457,6 +470,7 @@ def _seed_tenant(session, slug):
     org = Organization(name=slug, slug=slug, is_demo=False, status="active")
     session.add(org)
     session.flush()
+    enable_app(session, org.organization_id, "discover")
     role = Role(role_key=f"pub-{slug}", display_name="Publisher", description="", is_system=False)
     session.add(role)
     session.flush()

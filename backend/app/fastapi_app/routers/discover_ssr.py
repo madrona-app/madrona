@@ -133,10 +133,9 @@ def _inject_og_tags(html: str, tags: dict[str, str]) -> str:
 
 
 def _get_org_by_slug(db: Session, slug: str) -> Organization | None:
-    return db.query(Organization).filter(
-        Organization.slug == slug,
-        Organization.status == "active",
-    ).first()
+    """Active organization with the Discover app on; None reads as an unknown portal."""
+    from app.services.discovery_service import get_portal_org
+    return get_portal_org(db, slug)
 
 
 def _get_primary_image_url(db: Session, object_id: UUID, organization_id: UUID) -> str | None:

@@ -8,8 +8,8 @@ comes from the portal slug (active organizations only), and every member
 query also filters on the signed-in member.
 
 Gates, in order, on every route:
-  1. The org slug resolves to an active organization AND that organization has
-     ``DiscoverConfig.member_collections_enabled`` on. Otherwise 404, the same
+  1. The org slug resolves to an active organization that has the Discover
+     app enabled AND ``DiscoverConfig.member_collections_enabled`` on. Otherwise 404, the same
      response as an unknown portal, so the feature's existence is not exposed.
   2. Routes that act for a member require a valid member session cookie
      (services/portal_members.resolve_member_session). The staff bearer token
@@ -127,11 +127,11 @@ def _client_ip(request: Request) -> str:
 
 
 def member_portal(org_slug: str, db: Session = Depends(get_admin_db)) -> Organization:
-    """The portal's organization, if it exists, is active and has the feature on."""
-    org = db.query(Organization).filter(
-        Organization.slug == org_slug,
-        Organization.status == "active",
-    ).first()
+    """The portal's organization, if it exists, is active, has the Discover
+    app on and has member collections on."""
+    from app.services.discovery_service import get_portal_org
+
+    org = get_portal_org(db, org_slug)
     if not org:
         raise _not_found()
     enabled = db.query(DiscoverConfig.member_collections_enabled).filter(

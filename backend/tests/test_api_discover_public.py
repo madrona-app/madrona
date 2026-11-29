@@ -13,6 +13,7 @@ from unittest.mock import patch, MagicMock
 import pytest
 
 from app.models import Organization, CollectionObject, DiscoverConfig
+from tests.conftest import enable_app
 
 
 # =============================================================================
@@ -30,6 +31,7 @@ def _create_org(db_session, slug="test-museum", name="Test Museum"):
     )
     db_session.add(org)
     db_session.flush()
+    enable_app(db_session, org.organization_id, "discover")
     return org
 
 

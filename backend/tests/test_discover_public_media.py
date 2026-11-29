@@ -12,6 +12,7 @@ from unittest.mock import patch
 import pytest
 
 from app.database import get_db
+from tests.conftest import enable_app
 
 
 @pytest.fixture(scope="module")
@@ -67,6 +68,7 @@ def org(db_session):
     )
     db_session.add(o)
     db_session.flush()
+    enable_app(db_session, o.organization_id, "discover")
     return o
 
 
@@ -318,6 +320,7 @@ class TestPublicAlternativeEndpoint:
                              is_demo=False, timezone="UTC")
         db_session.add(other)
         db_session.flush()
+        enable_app(db_session, other.organization_id, "discover")
         audio = _media(db_session, org, "audio", "audio/mpeg")
         alt = _alt(db_session, audio, "subtitle_vtt", "alts/o.vtt")
         _link(db_session, obj, audio)

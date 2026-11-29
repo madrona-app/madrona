@@ -14,7 +14,20 @@ from __future__ import annotations
 import uuid
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from app.models import CollectionObject, DiscoverConfig, ObjectTitle, Organization
+from tests.conftest import enable_app
+
+
+@pytest.fixture
+def auth_setup(auth_setup, db_session):
+    """The shared admin org, with the Discover app on: the public portal
+    refuses organizations that do not have it."""
+    _, org, _ = auth_setup
+    enable_app(db_session, org.organization_id, "discover")
+    db_session.commit()
+    return auth_setup
 
 SETTING = "/api/organizations/{}/collections/settings/deaccessioned-search"
 
@@ -207,6 +220,8 @@ class TestDiscover:
         auth, org, _ = auth_setup
         other = Organization(name="Other", slug="da-other", is_demo=False, status="active")
         db_session.add(other)
+        db_session.commit()
+        enable_app(db_session, other.organization_id, "discover")
         db_session.commit()
         gone = _obj(db_session, other.organization_id, "Other gone", status="deaccessioned")
         auth.put(SETTING.format(org.organization_id), json={"hide_deaccessioned": False})

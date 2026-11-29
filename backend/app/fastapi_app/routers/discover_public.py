@@ -112,10 +112,9 @@ def _widget_info(organization_id: UUID, db: Session) -> dict:
 
 
 def _get_org_by_slug(db: Session, slug: str) -> Organization | None:
-    return db.query(Organization).filter(
-        Organization.slug == slug,
-        Organization.status == "active",
-    ).first()
+    """Active organization with the Discover app on; None reads as an unknown portal."""
+    from app.services.discovery_service import get_portal_org
+    return get_portal_org(db, slug)
 
 
 def _get_media_url(media_id, organization_id: UUID, db: Session, *, logo: bool = False) -> str | None:

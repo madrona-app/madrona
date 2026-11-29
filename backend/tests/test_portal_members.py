@@ -47,6 +47,17 @@ from app.services.auth_utils import (
     hash_portal_member_login_token,
 )
 from app.services.rate_limiter import RateLimiter
+from tests.conftest import enable_app
+
+
+@pytest.fixture
+def auth_setup(auth_setup, db_session):
+    """The shared admin org, with the Discover app on: the public portal
+    refuses organizations that do not have it."""
+    _, org, _ = auth_setup
+    enable_app(db_session, org.organization_id, "discover")
+    db_session.commit()
+    return auth_setup
 
 # Captured at import time, before the autouse fixture patches it to always allow.
 _REAL_ALLOW = RateLimiter.allow
@@ -64,6 +75,7 @@ def _org(db, slug, enabled=True):
     org = Organization(name=f"{slug} museum", slug=slug, is_demo=False, status="active")
     db.add(org)
     db.flush()
+    enable_app(db, org.organization_id, "discover")
     db.add(DiscoverConfig(organization_id=org.organization_id, member_collections_enabled=enabled))
     db.flush()
     return org
@@ -193,6 +205,8 @@ class TestFeatureSwitch:
     def test_no_config_row_means_off(self, client, db_session):
         org = Organization(name="bare", slug="mem-bare", is_demo=False, status="active")
         db_session.add(org)
+        db_session.commit()
+        enable_app(db_session, org.organization_id, "discover")
         db_session.commit()
         assert client.get(f"{_base('mem-bare')}/session").status_code == 404
 
