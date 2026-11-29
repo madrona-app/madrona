@@ -4,17 +4,19 @@ Records describe published works; holdings say what is held at a location;
 items are the physical pieces with barcodes. Subjects and names link to the
 subject authority file and to person/organization records.
 
-Permissions reuse the collections permissions:
+Library is its own app (key ``library``), separate from Collections. Every
+route requires the organization to have the app enabled
+(``require_app_permission``) and one of the library permissions:
 
-  view    -> collections.view
-  create  -> collections.create (new record)
-  edit    -> collections.edit (change a record, its holdings, items, links)
-  delete  -> collections.delete (delete a record and everything under it)
+  view    -> library.view
+  create  -> library.create (new record)
+  edit    -> library.edit (change a record, its holdings, items, links)
+  delete  -> library.delete (delete a record and everything under it)
 
 Field-level write restrictions use the entity name ``bib_record`` in the
-field access service, the same mechanism as object records.
+field access service, under the ``library`` application.
 
-Routes (all under /api/organizations/{org_id}/collections/library/records):
+Routes (all under /api/organizations/{org_id}/library/records):
   GET    ""                                   list / search
   POST   ""                                   create
   GET    /{record_id}                         record with holdings, items, links
@@ -44,8 +46,9 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.fastapi_app.integrity_errors import integrity_http_error
 from app.database import get_db
-from app.fastapi_app.dependencies.auth import AuthContext, require_permission
-from app.fastapi_app.schemas.collections_library import (
+from app.fastapi_app.dependencies.apps import require_app_permission
+from app.fastapi_app.dependencies.auth import AuthContext
+from app.fastapi_app.schemas.library import (
     BibHoldingCreate,
     BibHoldingOut,
     BibHoldingUpdate,
@@ -79,9 +82,10 @@ from app.services.api_security import escape_ilike
 from app.services.field_access_service import apply_field_access, get_write_restricted_fields
 from app.services.validation_utils import parse_uuid_or_raise
 
-router = APIRouter(tags=["collections-library"])
+router = APIRouter(tags=["library"])
 
-_BASE = "/api/organizations/{org_id}/collections/library/records"
+_BASE = "/api/organizations/{org_id}/library/records"
+_APP = "library"
 _ENTITY = "bib_record"
 
 
@@ -201,13 +205,13 @@ def _serialize_record(
 
 def _with_field_access(data: dict, org_id: UUID, auth: AuthContext, db: Session) -> dict:
     return apply_field_access(
-        data, _ENTITY, str(org_id), str(auth.user_id), session=db, role_override=auth.role_override,
+        data, _ENTITY, str(org_id), str(auth.user_id), session=db, role_override=auth.role_override, app_key=_APP,
     )
 
 
 def _drop_write_restricted(values: dict, org_id: UUID, auth: AuthContext, db: Session) -> dict:
     restricted = get_write_restricted_fields(
-        _ENTITY, str(org_id), str(auth.user_id), session=db, role_override=auth.role_override,
+        _ENTITY, str(org_id), str(auth.user_id), session=db, role_override=auth.role_override, app_key=_APP,
     )
     return {k: v for k, v in values.items() if k not in restricted}
 
@@ -311,7 +315,7 @@ def list_bib_records(
     record_type: RecordType | None = Query(None),
     limit: int = Query(25, ge=1, le=200),
     offset: int = Query(0, ge=0),
-    auth: AuthContext = Depends(require_permission(Permission.COLLECTIONS_VIEW)),
+    auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_VIEW)),
     db: Session = Depends(get_db),
 ):
     """List and search bibliographic records, ordered by title."""
@@ -388,7 +392,7 @@ def list_bib_records(
 def create_bib_record(
     org_id: UUID,
     body: BibRecordCreate,
-    auth: AuthContext = Depends(require_permission(Permission.COLLECTIONS_CREATE)),
+    auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_CREATE)),
     db: Session = Depends(get_db),
 ):
     """Create a bibliographic record. Fields the caller may not write are ignored."""
@@ -412,7 +416,7 @@ def create_bib_record(
 def get_bib_record(
     org_id: UUID,
     record_id: UUID,
-    auth: AuthContext = Depends(require_permission(Permission.COLLECTIONS_VIEW)),
+    auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_VIEW)),
     db: Session = Depends(get_db),
 ):
     """Get one record with its holdings, items, subjects and names."""
@@ -425,7 +429,7 @@ def update_bib_record(
     org_id: UUID,
     record_id: UUID,
     body: BibRecordUpdate,
-    auth: AuthContext = Depends(require_permission(Permission.COLLECTIONS_EDIT)),
+    auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_EDIT)),
     db: Session = Depends(get_db),
 ):
     """Change the fields sent; leave the rest. Write-restricted fields are ignored."""
@@ -452,7 +456,7 @@ def update_bib_record(
 def delete_bib_record(
     org_id: UUID,
     record_id: UUID,
-    auth: AuthContext = Depends(require_permission(Permission.COLLECTIONS_DELETE)),
+    auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_DELETE)),
     db: Session = Depends(get_db),
 ):
     """Delete a record with its holdings, items and links (not the linked authorities or objects)."""
@@ -484,7 +488,7 @@ def add_bib_holding(
     org_id: UUID,
     record_id: UUID,
     body: BibHoldingCreate,
-    auth: AuthContext = Depends(require_permission(Permission.COLLECTIONS_EDIT)),
+    auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_EDIT)),
     db: Session = Depends(get_db),
 ):
     record = _get_record(db, org_id, record_id)
@@ -508,7 +512,7 @@ def update_bib_holding(
     record_id: UUID,
     holding_id: UUID,
     body: BibHoldingUpdate,
-    auth: AuthContext = Depends(require_permission(Permission.COLLECTIONS_EDIT)),
+    auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_EDIT)),
     db: Session = Depends(get_db),
 ):
     holding = _get_holding(db, org_id, record_id, holding_id)
@@ -525,7 +529,7 @@ def delete_bib_holding(
     org_id: UUID,
     record_id: UUID,
     holding_id: UUID,
-    auth: AuthContext = Depends(require_permission(Permission.COLLECTIONS_EDIT)),
+    auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_EDIT)),
     db: Session = Depends(get_db),
 ):
     """Remove a holding and its items."""
@@ -558,7 +562,7 @@ def add_bib_item(
     record_id: UUID,
     holding_id: UUID,
     body: BibItemCreate,
-    auth: AuthContext = Depends(require_permission(Permission.COLLECTIONS_EDIT)),
+    auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_EDIT)),
     db: Session = Depends(get_db),
 ):
     _get_holding(db, org_id, record_id, holding_id)
@@ -585,7 +589,7 @@ def update_bib_item(
     holding_id: UUID,
     item_id: UUID,
     body: BibItemUpdate,
-    auth: AuthContext = Depends(require_permission(Permission.COLLECTIONS_EDIT)),
+    auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_EDIT)),
     db: Session = Depends(get_db),
 ):
     _get_holding(db, org_id, record_id, holding_id)
@@ -610,7 +614,7 @@ def delete_bib_item(
     record_id: UUID,
     holding_id: UUID,
     item_id: UUID,
-    auth: AuthContext = Depends(require_permission(Permission.COLLECTIONS_EDIT)),
+    auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_EDIT)),
     db: Session = Depends(get_db),
 ):
     _get_holding(db, org_id, record_id, holding_id)
@@ -629,7 +633,7 @@ def add_bib_subject(
     org_id: UUID,
     record_id: UUID,
     body: BibSubjectAdd,
-    auth: AuthContext = Depends(require_permission(Permission.COLLECTIONS_EDIT)),
+    auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_EDIT)),
     db: Session = Depends(get_db),
 ):
     record = _get_record(db, org_id, record_id)
@@ -658,7 +662,7 @@ def remove_bib_subject(
     org_id: UUID,
     record_id: UUID,
     link_id: UUID,
-    auth: AuthContext = Depends(require_permission(Permission.COLLECTIONS_EDIT)),
+    auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_EDIT)),
     db: Session = Depends(get_db),
 ):
     link = db.query(BibRecordSubject).filter(
@@ -678,7 +682,7 @@ def add_bib_name(
     org_id: UUID,
     record_id: UUID,
     body: BibNameAdd,
-    auth: AuthContext = Depends(require_permission(Permission.COLLECTIONS_EDIT)),
+    auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_EDIT)),
     db: Session = Depends(get_db),
 ):
     record = _get_record(db, org_id, record_id)
@@ -707,7 +711,7 @@ def remove_bib_name(
     org_id: UUID,
     record_id: UUID,
     link_id: UUID,
-    auth: AuthContext = Depends(require_permission(Permission.COLLECTIONS_EDIT)),
+    auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_EDIT)),
     db: Session = Depends(get_db),
 ):
     link = db.query(BibRecordConstituent).filter(

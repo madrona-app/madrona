@@ -2,8 +2,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import LibraryRecordsPage from '../../pages/collections/LibraryRecordsPage';
-import LibraryRecordPage from '../../pages/collections/LibraryRecordPage';
+import LibraryRecordsPage from '../../pages/library/LibraryRecordsPage';
+import LibraryRecordPage from '../../pages/library/LibraryRecordPage';
 import * as libraryApi from '../../lib/api/library';
 import * as collectionsApi from '../../lib/api/collections';
 import * as authoritiesApi from '../../lib/api/authorities';
@@ -105,9 +105,9 @@ function renderAt(path: string) {
     <QueryClientProvider client={qc}>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
-          <Route path="/organizations/:orgId/collections/library" element={<LibraryRecordsPage />} />
-          <Route path="/organizations/:orgId/collections/library/create" element={<LibraryRecordPage />} />
-          <Route path="/organizations/:orgId/collections/library/:recordId" element={<LibraryRecordPage />} />
+          <Route path="/organizations/:orgId/library" element={<LibraryRecordsPage />} />
+          <Route path="/organizations/:orgId/library/create" element={<LibraryRecordPage />} />
+          <Route path="/organizations/:orgId/library/:recordId" element={<LibraryRecordPage />} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -125,7 +125,7 @@ beforeEach(() => {
 describe('LibraryRecordsPage', () => {
   it('lists records in a captioned table with row headers, a labelled search and a type filter', async () => {
     lib.getBibRecords.mockResolvedValue({ items: [RECORD], total: 1, limit: 25, offset: 0 });
-    const { container } = renderAt('/organizations/org-1/collections/library');
+    const { container } = renderAt('/organizations/org-1/library');
 
     const table = await screen.findByRole('table', { name: /library records by title/i });
     for (const name of ['Title', 'Type', 'Responsibility', 'Publication', 'Call number', 'Items']) {
@@ -133,7 +133,7 @@ describe('LibraryRecordsPage', () => {
     }
     expect(within(table).getByRole('rowheader', { name: /Walking Alone/ })).toBeInTheDocument();
     expect(within(table).getByRole('link', { name: 'Walking Alone and Marching Together' })).toHaveAttribute(
-      'href', '/organizations/org-1/collections/library/r1',
+      'href', '/organizations/org-1/library/r1',
     );
     expect(screen.getByRole('searchbox', { name: 'Search library records' })).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Record type' })).toBeInTheDocument();
@@ -145,7 +145,7 @@ describe('LibraryRecordsPage', () => {
   it('filters by type, announces the count and pages with named controls', async () => {
     const many = Array.from({ length: 25 }, (_, i) => ({ ...RECORD, bib_record_id: `r${i}`, title: `Title ${i}` }));
     lib.getBibRecords.mockResolvedValue({ items: many, total: 40, limit: 25, offset: 0 });
-    renderAt('/organizations/org-1/collections/library');
+    renderAt('/organizations/org-1/library');
 
     await screen.findByRole('table', { name: /showing 1 to 25 of 40/i });
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('40 records. Showing 1 to 25.'));
@@ -161,9 +161,9 @@ describe('LibraryRecordsPage', () => {
   });
 
   it('hides "New library record" without create permission', async () => {
-    grant(['collections.view']);
+    grant(['library.view']);
     lib.getBibRecords.mockResolvedValue({ items: [], total: 0, limit: 25, offset: 0 });
-    renderAt('/organizations/org-1/collections/library');
+    renderAt('/organizations/org-1/library');
     expect(await screen.findByRole('heading', { name: 'No library records yet' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'New library record' })).not.toBeInTheDocument();
   });
@@ -171,7 +171,7 @@ describe('LibraryRecordsPage', () => {
 
 describe('LibraryRecordPage — create', () => {
   it('groups fields in fieldsets, labels them, and focuses the first invalid field', async () => {
-    const { container } = renderAt('/organizations/org-1/collections/library/create');
+    const { container } = renderAt('/organizations/org-1/library/create');
     expect(await screen.findByRole('heading', { level: 1, name: 'New library record' })).toBeInTheDocument();
     for (const group of ['Title and responsibility', 'Publication', 'Description', 'Identifiers and classification', 'Notes']) {
       expect(screen.getByRole('group', { name: group })).toBeInTheDocument();
@@ -197,7 +197,7 @@ describe('LibraryRecordPage — create', () => {
   it('creates a record with trimmed values and numeric years', async () => {
     lib.createBibRecord.mockResolvedValue({ ...RECORD, bib_record_id: 'new1' });
     lib.getBibRecord.mockResolvedValue({ ...RECORD, bib_record_id: 'new1' });
-    renderAt('/organizations/org-1/collections/library/create');
+    renderAt('/organizations/org-1/library/create');
     await screen.findByRole('heading', { level: 1, name: 'New library record' });
     fireEvent.change(screen.getByRole('combobox', { name: /Record type/ }), { target: { value: 'audio' } });
     fireEvent.change(screen.getByRole('textbox', { name: /^Title/ }), { target: { value: '  Kernel Book  ' } });
@@ -229,7 +229,7 @@ describe('LibraryRecordPage — existing record', () => {
         },
       ],
     });
-    const { container } = renderAt('/organizations/org-1/collections/library/r1');
+    const { container } = renderAt('/organizations/org-1/library/r1');
     expect(await screen.findByRole('heading', { level: 2, name: 'Change history' })).toBeInTheDocument();
     expect(reports.getRecordAuditHistory).toHaveBeenCalledWith('org-1', 'bib_record', 'r1', expect.anything());
     const list = await screen.findByRole('list', { name: 'Change history, newest first' });
@@ -240,7 +240,7 @@ describe('LibraryRecordPage — existing record', () => {
 
   it('shows names, subjects, holdings and items in accessible tables with row-named controls', async () => {
     lib.getBibRecord.mockResolvedValue(RECORD);
-    const { container } = renderAt('/organizations/org-1/collections/library/r1');
+    const { container } = renderAt('/organizations/org-1/library/r1');
     expect(await screen.findByRole('heading', { level: 1, name: /Walking Alone and Marching Together \(Braille\)/ })).toBeInTheDocument();
 
     const holdings = screen.getByRole('table', { name: '1 holding' });
@@ -268,7 +268,7 @@ describe('LibraryRecordPage — existing record', () => {
     lib.getBibRecord.mockResolvedValue(RECORD);
     const newItem = { ...RECORD.holdings![0].items[0], item_id: 'i3', barcode: 'T0003', enumeration: 'v.3' };
     lib.addBibItem.mockResolvedValue(newItem);
-    renderAt('/organizations/org-1/collections/library/r1');
+    renderAt('/organizations/org-1/library/r1');
     const form = await screen.findByRole('form', { name: 'Add an item to Holding 1: Stacks, TB HV1593' });
 
     lib.getBibRecord.mockResolvedValue({
@@ -288,7 +288,7 @@ describe('LibraryRecordPage — existing record', () => {
   it('edits an item in a labelled form and returns focus to its Edit button', async () => {
     lib.getBibRecord.mockResolvedValue(RECORD);
     lib.updateBibItem.mockResolvedValue({ ...RECORD.holdings![0].items[0], status: 'missing' });
-    renderAt('/organizations/org-1/collections/library/r1');
+    renderAt('/organizations/org-1/library/r1');
     fireEvent.click(await screen.findByRole('button', { name: 'Edit item T0001' }));
     const form = screen.getByRole('form', { name: 'Edit item T0001' });
     await waitFor(() => expect(within(form).getByLabelText(/^Barcode/)).toHaveFocus());
@@ -301,7 +301,7 @@ describe('LibraryRecordPage — existing record', () => {
   it('removes an item and moves focus to the items heading', async () => {
     lib.getBibRecord.mockResolvedValue(RECORD);
     lib.deleteBibItem.mockResolvedValue({ message: 'ok' });
-    renderAt('/organizations/org-1/collections/library/r1');
+    renderAt('/organizations/org-1/library/r1');
     fireEvent.click(await screen.findByRole('button', { name: 'Remove item T0002 from Holding 1: Stacks, TB HV1593' }));
     await waitFor(() => expect(lib.deleteBibItem).toHaveBeenCalledWith('org-1', 'r1', 'h1', 'i2'));
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Items in Holding 1: Stacks, TB HV1593' })).toHaveFocus());
@@ -310,7 +310,7 @@ describe('LibraryRecordPage — existing record', () => {
   it('shows a server error (duplicate barcode) in the item form', async () => {
     lib.getBibRecord.mockResolvedValue(RECORD);
     lib.addBibItem.mockRejectedValue(new Error('Another item in this organization already has that barcode'));
-    renderAt('/organizations/org-1/collections/library/r1');
+    renderAt('/organizations/org-1/library/r1');
     const form = await screen.findByRole('form', { name: 'Add an item to Holding 1: Stacks, TB HV1593' });
     fireEvent.change(within(form).getByLabelText(/^Barcode/), { target: { value: 'T0001' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Add item' }));
@@ -322,7 +322,7 @@ describe('LibraryRecordPage — existing record', () => {
     lib.getBibRecord.mockResolvedValue(RECORD);
     const added = { ...RECORD.holdings![0], holding_id: 'h2', call_number: 'TB2', items: [] };
     lib.addBibHolding.mockResolvedValue(added);
-    renderAt('/organizations/org-1/collections/library/r1');
+    renderAt('/organizations/org-1/library/r1');
     const form = await screen.findByRole('form', { name: 'Add a holding' });
     lib.getBibRecord.mockResolvedValue({ ...RECORD, holdings: [...RECORD.holdings!, added] });
     fireEvent.change(within(form).getByLabelText('Local call number'), { target: { value: 'TB2' } });
@@ -334,7 +334,7 @@ describe('LibraryRecordPage — existing record', () => {
   it('leaves hidden fields out of the form and the save', async () => {
     lib.getBibRecord.mockResolvedValue({ ...RECORD, notes: undefined, _restricted_fields: ['notes'] });
     lib.updateBibRecord.mockResolvedValue(RECORD);
-    renderAt('/organizations/org-1/collections/library/r1');
+    renderAt('/organizations/org-1/library/r1');
     await screen.findByRole('heading', { level: 1, name: /Walking Alone/ });
     expect(screen.queryByRole('group', { name: 'Notes' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
@@ -343,9 +343,9 @@ describe('LibraryRecordPage — existing record', () => {
   });
 
   it('is read-only without edit permission', async () => {
-    grant(['collections.view']);
+    grant(['library.view']);
     lib.getBibRecord.mockResolvedValue(RECORD);
-    const { container } = renderAt('/organizations/org-1/collections/library/r1');
+    const { container } = renderAt('/organizations/org-1/library/r1');
     await screen.findByRole('heading', { level: 1, name: /Walking Alone/ });
     expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Edit item/ })).not.toBeInTheDocument();

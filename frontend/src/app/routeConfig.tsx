@@ -55,6 +55,7 @@ import {
   RedirectGlobalWorkWorkspaces,
   RedirectGlobalWorkWorkspaceDetail,
   RedirectGlobalWorkWorkspaceEdit,
+  RedirectLegacyLibrary,
 } from './redirects';
 
 // All route-level pages are lazy-loaded. See ./lazyPages for the registry
@@ -510,10 +511,6 @@ export function AppRoutes() {
         <Route path="/organizations/:orgId/collections/research-visits" element={<ResearchVisitsPage />} />
         <Route path="/organizations/:orgId/collections/research-visits/create" element={<RemountOnParams><ResearchVisitPage /></RemountOnParams>} />
         <Route path="/organizations/:orgId/collections/research-visits/:visitId" element={<RemountOnParams><ResearchVisitPage /></RemountOnParams>} />
-        {/* Library catalog (bibliographic records, holdings, items) */}
-        <Route path="/organizations/:orgId/collections/library" element={<LibraryRecordsPage />} />
-        <Route path="/organizations/:orgId/collections/library/create" element={<RemountOnParams><LibraryRecordPage /></RemountOnParams>} />
-        <Route path="/organizations/:orgId/collections/library/:recordId" element={<RemountOnParams><LibraryRecordPage /></RemountOnParams>} />
         {/* Valuations */}
         <Route path="/organizations/:orgId/collections/valuations" element={<ValuationsPage />} />
         <Route path="/organizations/:orgId/collections/valuations/create" element={<RemountOnParams><ValuationWorkspacePage /></RemountOnParams>} />
@@ -573,6 +570,14 @@ export function AppRoutes() {
         <Route path="/organizations/:orgId/collections/exhibitions/settings/checklist-templates/:templateId" element={<ChecklistTemplateEditorPage />} />
         <Route path="/organizations/:orgId/collections/exhibitions/settings/label-templates" element={<LabelTemplatesPage />} />
         </Route>
+        {/* Library app routes (bibliographic records, holdings, items) */}
+        <Route element={<AppAccessGuard name="Library" appKey="library" />}>
+          <Route path="/organizations/:orgId/library" element={<LibraryRecordsPage />} />
+          <Route path="/organizations/:orgId/library/create" element={<RemountOnParams><LibraryRecordPage /></RemountOnParams>} />
+          <Route path="/organizations/:orgId/library/:recordId" element={<RemountOnParams><LibraryRecordPage /></RemountOnParams>} />
+        </Route>
+        {/* Legacy library routes (catalog used to live under Collections) */}
+        <Route path="/organizations/:orgId/collections/library/*" element={<RedirectLegacyLibrary />} />
         {/* Media (DAM) app routes */}
         <Route element={<AppAccessGuard name="Media" appKey="media" />}>
           {/* Media Work routes */}

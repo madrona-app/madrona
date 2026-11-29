@@ -1,14 +1,25 @@
 """Library catalog: bibliographic records, holdings, items, subject and name
-links. API round trip, validation, permissions and field-level restrictions."""
+links. API round trip, validation, permissions, the Library app gate and
+field-level restrictions."""
 import json
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from tests.conftest import AuthenticatedClient, _create_permission, _create_role_permission
+import pytest
+
+from tests.conftest import AuthenticatedClient, _create_permission, _create_role_permission, enable_app
 
 
 def _base(org):
-    return f"/api/organizations/{org.organization_id}/collections/library/records"
+    return f"/api/organizations/{org.organization_id}/library/records"
+
+
+@pytest.fixture(autouse=True)
+def _library_enabled(auth_setup, db_session):
+    """Every test here runs in an organization with the Library app on."""
+    _, org, _ = auth_setup
+    enable_app(db_session, org.organization_id, "library")
+    db_session.commit()
 
 
 def _post(client, url, body):
@@ -279,7 +290,7 @@ class TestPermissions:
         rid = _record(admin, org)["bib_record_id"]
         hid = _post(admin, f"{_base(org)}/{rid}/holdings", {}).get_json()["holding_id"]
 
-        token, _ = self._member(db_session, org, ["collections.view"])
+        token, _ = self._member(db_session, org, ["library.view"])
         viewer = AuthenticatedClient(client, token)
         assert viewer.get(_base(org)).status_code == 200
         assert viewer.get(f"{_base(org)}/{rid}").status_code == 200
@@ -292,17 +303,61 @@ class TestPermissions:
     def test_edit_without_delete_cannot_delete_record(self, auth_setup, client, db_session):
         admin, org, _ = auth_setup
         rid = _record(admin, org)["bib_record_id"]
-        token, _ = self._member(db_session, org, ["collections.view", "collections.edit"])
+        token, _ = self._member(db_session, org, ["library.view", "library.edit"])
         editor = AuthenticatedClient(client, token)
         assert _patch(editor, f"{_base(org)}/{rid}", {"edition": "2nd"}).status_code == 200
         assert _post(editor, _base(org), {"title": "B"}).status_code == 403
         assert editor.delete(f"{_base(org)}/{rid}").status_code == 403
 
-    def test_without_collections_view_nothing_is_readable(self, auth_setup, client, db_session):
+    def test_without_library_view_nothing_is_readable(self, auth_setup, client, db_session):
         _, org, _ = auth_setup
         token, _ = self._member(db_session, org, ["use_requests.view"])
         outsider = AuthenticatedClient(client, token)
         assert outsider.get(_base(org)).status_code == 403
+
+    def test_collections_permissions_alone_do_not_open_the_library(self, auth_setup, client, db_session):
+        _, org, _ = auth_setup
+        token, _ = self._member(db_session, org, ["collections.view", "collections.edit"])
+        curator = AuthenticatedClient(client, token)
+        assert curator.get(_base(org)).status_code == 403
+
+
+class TestAppGate:
+    """The Library app being off closes its API, not just its navigation."""
+
+    def test_app_disabled_refuses_every_route(self, auth_setup, db_session):
+        admin, org, _ = auth_setup
+        rid = _record(admin, org)["bib_record_id"]
+        enable_app(db_session, org.organization_id, "library", enabled=False)
+        db_session.commit()
+
+        for resp in (
+            admin.get(_base(org)),
+            admin.get(f"{_base(org)}/{rid}"),
+            _post(admin, _base(org), {"title": "B"}),
+            _patch(admin, f"{_base(org)}/{rid}", {"edition": "2nd"}),
+            admin.delete(f"{_base(org)}/{rid}"),
+        ):
+            assert resp.status_code == 403, resp.get_json()
+            assert resp.get_json()["error"]["code"] == "app_not_enabled"
+
+    def test_org_without_the_app_row_is_refused(self, auth_setup, db_session):
+        from app.models import Application, OrganizationApplication
+
+        admin, org, _ = auth_setup
+        lib = db_session.query(Application).filter_by(key="library").one()
+        db_session.query(OrganizationApplication).filter_by(
+            organization_id=org.organization_id, application_id=lib.application_id,
+        ).delete()
+        db_session.commit()
+        resp = admin.get(_base(org))
+        assert resp.status_code == 403
+        assert resp.get_json()["error"]["code"] == "app_not_enabled"
+
+    def test_old_collections_path_is_gone(self, auth_setup):
+        admin, org, _ = auth_setup
+        old = f"/api/organizations/{org.organization_id}/collections/library/records"
+        assert admin.get(old).status_code == 404
 
 
 class TestFieldLevelRestrictions:
@@ -314,11 +369,7 @@ class TestFieldLevelRestrictions:
         from app.models import Application, FieldAccessPolicy, RoleFieldAccess
 
         admin, org, _ = auth_setup
-        app_row = db_session.query(Application).filter_by(key="collections").first()
-        if app_row is None:
-            app_row = Application(key="collections", display_name="Collections")
-            db_session.add(app_row)
-            db_session.flush()
+        app_row = db_session.query(Application).filter_by(key="library").one()
         hidden = FieldAccessPolicy(
             application_id=app_row.application_id, entity_type="bib_record", field_path="notes",
             policy_type="internal", display_name="Staff notes", default_visible=False,
@@ -333,7 +384,7 @@ class TestFieldLevelRestrictions:
         rid = _record(admin, org, notes="Donated by the estate", call_number="HV1")["bib_record_id"]
 
         token, role = TestPermissions()._member(
-            db_session, org, ["collections.view", "collections.create", "collections.edit"],
+            db_session, org, ["library.view", "library.create", "library.edit"],
         )
         db_session.add(RoleFieldAccess(
             organization_id=org.organization_id, role_id=role.role_id, policy_id=read_only.policy_id,

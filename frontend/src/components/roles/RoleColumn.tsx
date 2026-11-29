@@ -56,6 +56,24 @@ const APP_ROLE_DESCRIPTIONS: Record<string, Record<string, string[]>> = {
       'View collection records',
     ],
   },
+  library: {
+    registrar: [
+      'Catalog and edit library records',
+      'Manage holdings and items',
+      'Delete library records',
+    ],
+    curator: [
+      'Catalog and edit library records',
+      'Manage holdings and items',
+    ],
+    publisher: [
+      'Catalog and edit library records',
+      'Manage holdings and items',
+    ],
+    viewer: [
+      'Browse and view library records',
+    ],
+  },
   media: {
     registrar: [
       'Configure media processing',
@@ -101,6 +119,7 @@ const APP_ROLE_DESCRIPTIONS: Record<string, Record<string, string[]>> = {
 const APP_LABELS: Record<string, string> = {
   bridge: 'Bridge',
   collections: 'Collections',
+  library: 'Library',
   media: 'Media',
   reports: 'Reports',
 };
