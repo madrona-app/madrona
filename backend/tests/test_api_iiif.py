@@ -15,6 +15,17 @@ import pytest
 
 from app.database import current_session
 from app.models import CollectionObject, CollectionObjectMedia, Media, ObjectTitle
+from tests.conftest import enable_app
+
+
+@pytest.fixture
+def auth_setup(auth_setup, db_session):
+    """The shared admin org, with the Discover app on: the anonymous IIIF
+    routes refuse organizations that do not have it."""
+    _, org, _ = auth_setup
+    enable_app(db_session, org.organization_id, "discover")
+    db_session.commit()
+    return auth_setup
 
 
 # ---------------------------------------------------------------------------

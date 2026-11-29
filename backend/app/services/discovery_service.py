@@ -25,28 +25,59 @@ from app.services.uploads import get_org_media_url
 logger = logging.getLogger(__name__)
 
 
+# Apps whose switch takes a public surface on or off: Discover (the portal,
+# IIIF and linked data) and Content (the site's pages and blog). Their public
+# responses share the organization's slug-keyed cache.
+PUBLIC_SURFACE_APPS = frozenset({"discover", "content"})
+
+
 def portal_app_changed(organization_id, org_slug: str | None, app_key: str) -> None:
     """Call after an organization's app switch is committed.
 
-    Public portal responses are cached (services/public_cache) and the cache
-    is read before the portal looks up its organization, so switching
-    Discover off would leave cached pages up until they expire. Clearing the
+    Public responses are cached (services/public_cache) and the cache is read
+    before the route looks up its organization, so switching Discover or
+    Content off would leave cached pages up until they expire. Clearing the
     organization's public cache (Redis, then CDN) makes the switch immediate.
-
-    Pass the slug read *before* the commit: after it the request session has
-    no RLS context and cannot see the organization row.
     """
-    if app_key != "discover" or not org_slug:
+    if app_key not in PUBLIC_SURFACE_APPS or not org_slug:
         return
+    from app.services.cdn_purge import purge_cdn_for_org
     from app.services.public_cache import invalidate_org_cache
 
     invalidate_org_cache(org_slug)
-    try:
-        from app.services.cdn_purge import purge_cdn_for_org
+    purge_cdn_for_org(organization_id)  # best-effort; logs and returns False on failure
 
-        purge_cdn_for_org(organization_id)
-    except Exception as e:  # best-effort, as in invalidate_org_cache_by_id
-        logger.debug("CDN purge skipped: %s", e)
+
+def _public_org_query(db: Session, app_key: str):
+    """Active organizations that have ``app_key`` switched on."""
+    return (
+        db.query(Organization)
+        .join(OrganizationApplication, OrganizationApplication.organization_id == Organization.organization_id)
+        .join(Application, Application.application_id == OrganizationApplication.application_id)
+        .filter(
+            Organization.status == "active",
+            Application.key == app_key,
+            OrganizationApplication.enabled.is_(True),
+        )
+    )
+
+
+def get_public_org(db: Session, slug: str, app_key: str) -> Organization | None:
+    """The active organization behind a public slug, if it has ``app_key`` on.
+
+    None reads as an unknown organization, so a switched-off app's public
+    routes answer exactly as for a slug that does not exist.
+    """
+    return _public_org_query(db, app_key).filter(Organization.slug == slug).first()
+
+
+def public_app_on(db: Session, organization_id, app_key: str) -> bool:
+    """Whether an active organization has ``app_key`` switched on."""
+    return db.query(
+        _public_org_query(db, app_key)
+        .filter(Organization.organization_id == organization_id)
+        .exists()
+    ).scalar()
 
 
 def get_portal_org(db: Session, slug: str) -> Organization | None:
@@ -58,20 +89,71 @@ def get_portal_org(db: Session, slug: str) -> Organization | None:
     the organization is active AND has the Discover app enabled. Turning
     Discover off takes the portal offline, not just its settings screens.
 
-    Every public portal router resolves its organization through here
-    (discover_public, discover_ssr, discover_members).
+    Every anonymous route that publishes an organization's records resolves
+    the organization through here or :func:`get_portal_org_by_id`: the
+    portal (discover_public, discover_ssr, discover_members), IIIF
+    (media_iiif) and linked data (lod_exports).
     """
+    return get_public_org(db, slug, "discover")
+
+
+def get_portal_org_by_id(db: Session, organization_id) -> Organization | None:
+    """:func:`get_portal_org` for routes that name a record, not a slug.
+
+    The anonymous IIIF routes take an object or media id; the record's
+    organization must have the portal on, or the record is not public.
+    """
+    if organization_id is None:
+        return None
     return (
-        db.query(Organization)
-        .join(OrganizationApplication, OrganizationApplication.organization_id == Organization.organization_id)
-        .join(Application, Application.application_id == OrganizationApplication.application_id)
-        .filter(
-            Organization.slug == slug,
-            Organization.status == "active",
-            Application.key == "discover",
-            OrganizationApplication.enabled.is_(True),
-        )
+        _public_org_query(db, "discover")
+        .filter(Organization.organization_id == organization_id)
         .first()
+    )
+
+
+def get_visitor_org(db: Session, slug: str):
+    """Resolve an active org by public slug for anonymous visitor requests.
+
+    Used by the Guide visitor routes (agent, crm), which run on the request
+    session and set an RLS context only once they know the organization.
+
+    Must run BEFORE any RLS context exists, and the organizations table is
+    RLS-protected — the app role sees zero rows without a context (the
+    chicken-and-egg of anonymous slug resolution). Try the request session
+    first (covers tests and session-unified setups), then fall back to a
+    short-lived owner session, mirroring how the public discover router
+    resolves orgs (it uses get_admin_db throughout).
+    """
+    org = db.query(Organization).filter(
+        Organization.slug == slug,
+        Organization.status == "active",
+    ).first()
+    if org:
+        return org
+
+    import types
+    from app.tasks.rls_helpers import admin_db_session
+    try:
+        with admin_db_session() as admin_db:
+            row = admin_db.query(
+                Organization.organization_id,
+                Organization.slug,
+                Organization.status,
+            ).filter(
+                Organization.slug == slug,
+                Organization.status == "active",
+            ).first()
+    except Exception:
+        logger.exception("Owner-session org lookup failed for slug %s", slug)
+        return None
+    if not row:
+        return None
+    # Detached, read-only view — visitor endpoints only use organization_id
+    return types.SimpleNamespace(
+        organization_id=row.organization_id,
+        slug=row.slug,
+        status=row.status,
     )
 
 

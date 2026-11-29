@@ -25,7 +25,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
 from app.fastapi_app.integrity_errors import integrity_http_error
-from app.database import get_db
+from app.database import get_admin_db, get_db
 from app.fastapi_app.dependencies.auth import AuthContext, require_permission
 from app.models import (
     Media,
@@ -103,7 +103,8 @@ def _serialize_collection(
     if include_cover_url and collection.cover_media_id:
         try:
             cover_media = db.query(Media).filter(
-                Media.media_id == collection.cover_media_id
+                Media.media_id == collection.cover_media_id,
+                Media.organization_id == collection.organization_id,
             ).first()
             if cover_media and cover_media.thumbnail_s3_key:
                 result["cover_url"] = get_org_media_url(
@@ -1220,6 +1221,16 @@ def list_my_public_shares(
 # ============================================================================
 # PUBLIC ACCESS (NO AUTH)
 # ============================================================================
+#
+# These routes take ``get_admin_db`` (BYPASSRLS), like the other anonymous
+# surfaces (discover_public, content_public, the IIIF routes). They took
+# ``get_db``: the app role with no organization context, because an anonymous
+# viewer has none, so under RLS the collection was invisible and every share
+# link answered 404 outside the superuser test connection. The code is the
+# access control: the share token selects the collection, the Media app must
+# be on for its organization, and every query below is scoped to that
+# collection and organization. tests/test_anonymous_routes_app_role.py runs
+# them under the production roles.
 
 
 def _resolve_public_collection(
@@ -1231,15 +1242,22 @@ def _resolve_public_collection(
     """
     Resolve a share token into a collection, enforcing enable / expire /
     password. Side-effects: logs auth success/failure. Raises:
-        404 — token unknown or disabled
+        404 — token unknown or disabled, or the Media app is off
         410 — share has expired (logged)
         401 — password required / wrong (logged)
+
+    ``db`` is the owner session (see the PUBLIC ACCESS note above), so the
+    token is the only thing that selects the collection, and everything read
+    afterwards is scoped to the collection's organization in code.
     """
+    from app.services.discovery_service import public_app_on
+
     collection = db.query(MediaCollection).filter(
         MediaCollection.public_share_token == share_token,
         MediaCollection.public_share_enabled == True,  # noqa: E712
     ).first()
-    if not collection:
+    # A switched-off app's public links close with it.
+    if not collection or not public_app_on(db, collection.organization_id, "media"):
         raise HTTPException(status_code=404, detail="Collection not found")
 
     # Expiration
@@ -1273,7 +1291,7 @@ def get_public_collection(
     share_token: str,
     request: Request,
     x_share_password: str | None = Header(default=None),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_admin_db),
 ):
     """
     Return the public collection + items.
@@ -1286,8 +1304,11 @@ def get_public_collection(
 
     items = db.query(MediaCollectionItem).options(
         joinedload(MediaCollectionItem.media),
+    ).join(
+        Media, Media.media_id == MediaCollectionItem.media_id,
     ).filter(
         MediaCollectionItem.collection_id == collection.collection_id,
+        Media.organization_id == collection.organization_id,
     ).order_by(MediaCollectionItem.sort_order).all()
 
     _log_share_access(db, collection, request, "view")
@@ -1308,7 +1329,7 @@ def public_collection_download(
     request: Request,
     variant: str = Query("original", description="'original' or a derivative key"),
     x_share_password: str | None = Header(default=None),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_admin_db),
 ):
     """
     Serve a file from a public share, gated by the share's download_level.
@@ -1332,7 +1353,10 @@ def public_collection_download(
     if not item:
         raise HTTPException(status_code=404, detail="Item not in collection")
 
-    media = db.query(Media).filter(Media.media_id == media_id).first()
+    media = db.query(Media).filter(
+        Media.media_id == media_id,
+        Media.organization_id == collection.organization_id,
+    ).first()
     if not media:
         raise HTTPException(status_code=404, detail="Media not found")
 

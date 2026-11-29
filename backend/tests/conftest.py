@@ -1463,10 +1463,14 @@ def _create_role_permission(db_session, role, permission):
     return rp
 
 
-def enable_app(db_session, organization_id, key: str, *, enabled: bool = True):
+def enable_app(db_session, organization_id, key: str, *, enabled: bool = True, config: dict | None = None):
     """Get-or-create the Application row for ``key`` and set it on or off for
     the organization. Routes behind ``require_app_permission`` refuse orgs
-    without the app, and tests build the schema without running the seeds."""
+    without the app, and tests build the schema without running the seeds.
+
+    Public routes close with their app too: Discover for the portal, IIIF and
+    linked data; Content for its pages; Media for share links; Guide, with
+    ``config={"widget_enabled": True}``, for the visitor widget."""
     from app.models import Application, OrganizationApplication
 
     app_row = db_session.query(Application).filter_by(key=key).first()
@@ -1482,6 +1486,8 @@ def enable_app(db_session, organization_id, key: str, *, enabled: bool = True):
         db_session.add(sub)
     else:
         sub.enabled = enabled
+    if config is not None:
+        sub.config = config
     db_session.flush()
     return app_row
 

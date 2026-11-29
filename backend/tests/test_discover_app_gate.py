@@ -73,26 +73,50 @@ class TestPublicApi:
             assert resp.status_code == 404, path
             assert resp.get_json() == unknown.get_json(), path
 
-    def test_switching_off_takes_a_live_portal_down_at_once(self, auth_setup, client, db_session):
+    @pytest.mark.parametrize("app_key", ["discover", "content"])
+    def test_switching_off_clears_the_public_cache(self, auth_setup, client, db_session, mock_redis, app_key):
         """Public responses are cached and the cache is read before the
-        organization lookup, so the switch has to clear it."""
+        organization lookup, so the switch has to clear it. ``mock_redis``
+        makes the cache live: without it (CI has no Redis) every read misses,
+        and the 404 below would come from the gate alone."""
         import json
 
         admin, org, _ = auth_setup
         enable_app(db_session, org.organization_id, "collections")  # an org can't switch off its last app
         enable_app(db_session, org.organization_id, "discover")
+        enable_app(db_session, org.organization_id, "content")
         db_session.add(DiscoverConfig(organization_id=org.organization_id))
         db_session.commit()
         slug = db_session.get(Organization, org.organization_id).slug
         info = f"/api/discover/{slug}/info"
-        assert client.get(info).status_code == 200   # now cached
+        assert client.get(info).status_code == 200
+        assert mock_redis.client.exists(f"madrona:pub:{slug}:info")  # cached
 
         resp = admin.put(
-            f"/api/organizations/{org.organization_id}/applications/discover",
+            f"/api/organizations/{org.organization_id}/applications/{app_key}",
             data=json.dumps({"enabled": False}), content_type="application/json",
         )
         assert resp.status_code == 200, resp.get_json()
-        assert client.get(info).status_code == 404
+        assert not mock_redis.client.exists(f"madrona:pub:{slug}:info")
+        if app_key == "discover":
+            assert client.get(info).status_code == 404
+
+    def test_switching_another_app_leaves_the_cache(self, auth_setup, client, db_session, mock_redis):
+        import json
+
+        admin, org, _ = auth_setup
+        enable_app(db_session, org.organization_id, "collections")
+        enable_app(db_session, org.organization_id, "discover")
+        enable_app(db_session, org.organization_id, "media")
+        db_session.commit()
+        slug = db_session.get(Organization, org.organization_id).slug
+        assert client.get(f"/api/discover/{slug}/info").status_code == 200
+        resp = admin.put(
+            f"/api/organizations/{org.organization_id}/applications/media",
+            data=json.dumps({"enabled": False}), content_type="application/json",
+        )
+        assert resp.status_code == 200, resp.get_json()
+        assert mock_redis.client.exists(f"madrona:pub:{slug}:info")
 
 
 class TestServerRenderedPages:
@@ -108,6 +132,40 @@ class TestServerRenderedPages:
             resp = client.get(path)
             assert resp.status_code == 404, path
             assert "noindex" in _text(resp), path
+
+
+class TestContentPagesOnThePortal:
+    """CMS pages and blog posts are Content's: on the portal they also need
+    the Content app."""
+
+    @pytest.fixture
+    def site(self, db_session):
+        from app.models import Page
+
+        org, _ = _portal(db_session, discover=True)
+        for slug, page_type in (("about", "page"), ("news", "post")):
+            db_session.add(Page(organization_id=org.organization_id, slug=slug, title=slug.title(),
+                                page_type=page_type, status="published"))
+        db_session.commit()
+        return org
+
+    def test_served_with_content_on(self, client, db_session, ssr_html, site):
+        enable_app(db_session, site.organization_id, "content")
+        db_session.commit()
+        assert client.get(f"/c/{site.slug}/pages/about").status_code == 200
+        assert client.get(f"/c/{site.slug}/blog/news").status_code == 200
+
+    @pytest.mark.parametrize("content", [False, None], ids=["app-disabled", "no-app-row"])
+    def test_not_found_with_content_off(self, client, db_session, ssr_html, site, content):
+        if content is not None:
+            enable_app(db_session, site.organization_id, "content", enabled=content)
+            db_session.commit()
+        for path in (f"/c/{site.slug}/pages/about", f"/c/{site.slug}/blog/news"):
+            resp = client.get(path)
+            assert resp.status_code == 404, path
+            assert "noindex" in _text(resp), path
+        # The rest of the portal stays up.
+        assert client.get(f"/c/{site.slug}").status_code == 200
 
 
 class TestMemberApi:

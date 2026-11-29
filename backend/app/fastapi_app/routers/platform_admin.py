@@ -785,6 +785,19 @@ def update_organization(
 
     logger.info(f"Platform admin updated organization {organization_id}: {list(changes.keys())}")
 
+    # The public site is answered from a slug-keyed cache that is read before
+    # the organization lookup, so without this a suspended organization stays
+    # up, and a renamed one keeps its old name or serves under its old slug,
+    # until the entries expire.
+    if changes.keys() & {"name", "slug", "status"}:
+        from app.services.cdn_purge import purge_cdn_for_org
+        from app.services.public_cache import invalidate_org_cache
+
+        slugs = {org.slug} | ({changes["slug"][0]} if "slug" in changes else set())
+        for slug in sorted(s for s in slugs if s):
+            invalidate_org_cache(slug)
+            purge_cdn_for_org(organization_id, slug=slug)  # best-effort
+
     return {
         "message": "Organization updated successfully",
         "organization_id": str(org.organization_id),
@@ -2439,7 +2452,9 @@ def update_sso_config(
         # Validate default_app_roles if provided
         default_app_roles = data.get("default_app_roles")
         if default_app_roles:
-            valid_app_keys = {'bridge', 'collections', 'library', 'media'}
+            # The per-app role keys; one list, so it cannot drift from the
+            # role-assignment code (tests/test_app_keys.py).
+            from app.services.rbac_service import VALID_APP_KEYS as valid_app_keys
             valid_role_keys = {r.role_key for r in db.query(Role).all()}
             for app_key, role_key in default_app_roles.items():
                 if app_key not in valid_app_keys:

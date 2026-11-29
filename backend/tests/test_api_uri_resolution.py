@@ -22,6 +22,7 @@ import pytest
 
 from app.models import Organization, URIRegistry
 from app.services.uri_persistence import BASE_URI, URIStatus
+from tests.conftest import enable_app
 
 
 # ---------------------------------------------------------------------------
@@ -42,6 +43,7 @@ def _make_org(session, slug="test-museum"):
     )
     session.add(org)
     session.flush()
+    enable_app(session, org.organization_id, "discover")  # stable URIs close with Discover
     return org
 
 

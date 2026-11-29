@@ -137,43 +137,12 @@ def _check_widget_access(organization_id, db: Session) -> None:
 def _get_org_by_slug(db: Session, slug: str) -> Organization | None:
     """Resolve an active org by public slug for anonymous visitor requests.
 
-    Must run BEFORE any RLS context exists, and the organizations table is
-    RLS-protected — the app role sees zero rows without a context (the
-    chicken-and-egg of anonymous slug resolution). Try the request session
-    first (covers tests and session-unified setups), then fall back to a
-    short-lived owner session, mirroring how the public discover router
-    resolves orgs (it uses get_admin_db throughout).
+    See discovery_service.get_visitor_org: the request session cannot see
+    the organizations table before an RLS context exists.
     """
-    org = db.query(Organization).filter(
-        Organization.slug == slug,
-        Organization.status == "active",
-    ).first()
-    if org:
-        return org
+    from app.services.discovery_service import get_visitor_org
 
-    import types
-    from app.tasks.rls_helpers import admin_db_session
-    try:
-        with admin_db_session() as admin_db:
-            row = admin_db.query(
-                Organization.organization_id,
-                Organization.slug,
-                Organization.status,
-            ).filter(
-                Organization.slug == slug,
-                Organization.status == "active",
-            ).first()
-    except Exception:
-        logger.exception("Owner-session org lookup failed for slug %s", slug)
-        return None
-    if not row:
-        return None
-    # Detached, read-only view — visitor endpoints only use organization_id
-    return types.SimpleNamespace(
-        organization_id=row.organization_id,
-        slug=row.slug,
-        status=row.status,
-    )
+    return get_visitor_org(db, slug)
 
 
 def _mint_session_token() -> str:

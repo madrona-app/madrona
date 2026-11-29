@@ -88,3 +88,47 @@ def test_invalidate_by_id_resolves_slug_after_rls_context_cleared(
     )
     assert captured.get("section") == "info"
     assert deleted == 3
+
+
+@pytest.mark.postgres
+def test_cdn_purge_resolves_the_config_without_an_rls_context(rls_db_session, monkeypatch):
+    """purge_cdn_for_org used to read the org's CDN config through
+    current_session(): the request session, scoped by RLS to the caller's
+    organization. A platform admin switching another organization's Discover
+    off could not see its row, so the purge was skipped without a word. It
+    now reads on the owner session."""
+    from app.models import DiscoverConfig, Organization
+    from app.services import cdn_purge
+
+    org_id = uuid4()
+    slug = f"cdn-{uuid4().hex[:8]}"
+    config = {"provider": "cloudflare", "zone_id": "z", "api_token": "t"}
+
+    connection = rls_db_session.connection()
+    connection.execute(text("RESET ROLE"))
+    try:
+        rls_db_session.add(Organization(organization_id=org_id, name="CDN Test", slug=slug, status="active"))
+        rls_db_session.flush()
+        rls_db_session.add(DiscoverConfig(organization_id=org_id, cdn_config=config))
+        rls_db_session.commit()
+    finally:
+        connection.execute(text("SET ROLE madrona_app"))
+    # The caller's session is scoped to some other organization.
+    rls_db_session.execute(text("SELECT set_config('app.current_org_id', :v, true)"), {"v": str(uuid4())})
+    assert rls_db_session.query(Organization).filter_by(organization_id=org_id).first() is None
+
+    @contextmanager
+    def _owner_session():
+        connection.execute(text("RESET ROLE"))
+        try:
+            yield rls_db_session
+        finally:
+            connection.execute(text("SET ROLE madrona_app"))
+
+    monkeypatch.setattr("app.tasks.rls_helpers.admin_db_session", _owner_session)
+    calls = []
+    monkeypatch.setattr(cdn_purge, "purge_cdn_cache", lambda cfg, s: calls.append((cfg, s)) or True)
+
+    assert cdn_purge.purge_cdn_for_org(org_id) is True
+    assert cdn_purge.purge_cdn_for_org(org_id, slug="old-slug") is True
+    assert calls == [(config, slug), (config, "old-slug")]

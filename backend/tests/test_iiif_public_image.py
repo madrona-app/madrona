@@ -17,6 +17,7 @@ from urllib.parse import unquote
 import pytest
 
 from app.services import iiif_public_image as pub
+from tests.conftest import enable_app
 
 MASTER = "MASTER-DO-NOT-SERVE"
 JPEG = b"\xff\xd8\xff\xe0fake-jpeg"
@@ -47,6 +48,7 @@ def org(db_session):
     o = Organization(name="IIIF Museum", slug=f"iiif-{uuid.uuid4().hex[:8]}", status="active", is_demo=False)
     db_session.add(o)
     db_session.flush()
+    enable_app(db_session, o.organization_id, "discover")  # the IIIF routes close with Discover
     return o
 
 

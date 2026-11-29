@@ -6,6 +6,25 @@ This router intercepts /c/* requests and injects Open Graph tags into
 the built index.html before serving it.
 
 Migrated from app/api/discover_ssr.py.
+
+Access control note
+-------------------
+Routes here use ``get_admin_db`` (BYPASSRLS), like discover_public, which
+serves the same records as JSON. They used ``get_db``: the app role with no
+organization context, because an anonymous visitor has none. Under it the
+organizations table returns no rows, so every page answered the 404 shell
+with ``noindex`` and no preview tags, and only the superuser test connection
+made them look working. The code-level gates are the access control:
+
+  * the organization comes from the URL slug, active with the Discover app
+    on (discovery_service.get_portal_org), plus the Content app for CMS pages
+    and blog posts, and every query below is scoped to it;
+  * objects pass the Discover record gates (resolve_discover_object), media
+    must be published, and pages, venues, exhibitions and events must be
+    public.
+
+tests/test_anonymous_routes_app_role.py runs these routes under the
+production roles.
 """
 
 import logging
@@ -19,7 +38,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
-from app.database import get_db
+from app.database import get_admin_db
 from app.models import (
     CollectionObject,
     CollectionObjectMedia,
@@ -132,10 +151,18 @@ def _inject_og_tags(html: str, tags: dict[str, str]) -> str:
     return html
 
 
-def _get_org_by_slug(db: Session, slug: str) -> Organization | None:
-    """Active organization with the Discover app on; None reads as an unknown portal."""
-    from app.services.discovery_service import get_portal_org
-    return get_portal_org(db, slug)
+def _get_org_by_slug(db: Session, slug: str, *, content: bool = False) -> Organization | None:
+    """Active organization with the Discover app on; None reads as an unknown portal.
+
+    ``content``: the page is Content's (a CMS page or blog post), so the
+    Content app must be on too.
+    """
+    from app.services.discovery_service import get_portal_org, public_app_on
+
+    org = get_portal_org(db, slug)
+    if org is not None and content and not public_app_on(db, org.organization_id, "content"):
+        return None
+    return org
 
 
 def _get_primary_image_url(db: Session, object_id: UUID, organization_id: UUID) -> str | None:
@@ -242,7 +269,7 @@ def _check_redirect(db: Session, path: str):
 def discover_collection_page(
     org_slug: str,
     request: Request,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_admin_db),
 ):
     """Serve collection landing page with OG tags."""
     redirect = _check_redirect(db, request.url.path)
@@ -294,7 +321,7 @@ def discover_object_page(
     org_slug: str,
     object_id: str,
     request: Request,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_admin_db),
 ):
     """Serve object detail page with OG tags."""
     redirect = _check_redirect(db, request.url.path)
@@ -361,7 +388,7 @@ def discover_cms_page(
     org_slug: str,
     page_slug: str,
     request: Request,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_admin_db),
 ):
     """Serve CMS page with OG tags."""
     redirect = _check_redirect(db, request.url.path)
@@ -375,7 +402,7 @@ def discover_cms_page(
     settings = get_settings()
     base_url = settings.app_base_url.rstrip("/")
 
-    org = _get_org_by_slug(db, org_slug)
+    org = _get_org_by_slug(db, org_slug, content=True)
     if not org:
         return _serve_404(html)
 
@@ -418,7 +445,7 @@ def discover_blog_post(
     org_slug: str,
     post_slug: str,
     request: Request,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_admin_db),
 ):
     """Serve blog post with OG tags."""
     redirect = _check_redirect(db, request.url.path)
@@ -432,7 +459,7 @@ def discover_blog_post(
     settings = get_settings()
     base_url = settings.app_base_url.rstrip("/")
 
-    org = _get_org_by_slug(db, org_slug)
+    org = _get_org_by_slug(db, org_slug, content=True)
     if not org:
         return _serve_404(html)
 
@@ -480,7 +507,7 @@ def discover_blog_post(
 def discover_venue_list(
     org_slug: str,
     request: Request,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_admin_db),
 ):
     """Serve venue list page with OG tags."""
     redirect = _check_redirect(db, request.url.path)
@@ -514,7 +541,7 @@ def discover_venue_detail(
     org_slug: str,
     venue_slug: str,
     request: Request,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_admin_db),
 ):
     """Serve venue detail page with OG tags."""
     redirect = _check_redirect(db, request.url.path)
@@ -560,7 +587,7 @@ def discover_venue_detail(
 def discover_exhibition_list(
     org_slug: str,
     request: Request,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_admin_db),
 ):
     """Serve exhibition list page with OG tags."""
     redirect = _check_redirect(db, request.url.path)
@@ -594,7 +621,7 @@ def discover_exhibition_detail(
     org_slug: str,
     slug: str,
     request: Request,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_admin_db),
 ):
     """Serve exhibition detail page with OG tags."""
     redirect = _check_redirect(db, request.url.path)
@@ -645,7 +672,7 @@ def discover_exhibition_detail(
 def discover_event_list(
     org_slug: str,
     request: Request,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_admin_db),
 ):
     """Serve event list page with OG tags."""
     redirect = _check_redirect(db, request.url.path)
@@ -679,7 +706,7 @@ def discover_event_detail(
     org_slug: str,
     slug: str,
     request: Request,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_admin_db),
 ):
     """Serve event detail page with OG tags."""
     redirect = _check_redirect(db, request.url.path)
@@ -731,7 +758,7 @@ def discover_event_detail(
 def discover_catch_all(
     org_slug: str,
     rest: str,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_admin_db),
 ):
     """Catch-all for unmatched public site paths -- returns HTTP 404."""
     html = _read_index_html()
