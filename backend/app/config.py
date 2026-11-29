@@ -278,7 +278,9 @@ class Settings(BaseSettings):
     ocr_enabled: bool = Field(default=False, alias="OCR_ENABLED")
     ocr_languages: str = Field(default="eng", alias="OCR_LANGUAGES")
 
-    # TUS Resumable Upload
+    # TUS resumable upload: DEPRECATED, removed in 2.0. Unused by the frontend,
+    # which sends large files in parts to object storage instead. Leave it off;
+    # see routers/media_tus_webhook.py.
     tus_enabled: bool = Field(default=False, alias="TUS_ENABLED")
     tus_endpoint: str = Field(default="http://localhost:1080/files/", alias="TUS_ENDPOINT")
     tus_webhook_secret: str = Field(default="", alias="TUS_WEBHOOK_SECRET")

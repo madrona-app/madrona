@@ -24,7 +24,6 @@ export interface UploadItem {
   file: File;
   organizationId: string;
   folderId?: string;
-  useTus?: boolean;
   status: 'queued' | 'uploading' | 'processing' | 'completed' | 'failed';
   progress: number;
   error?: string;
@@ -40,7 +39,6 @@ export interface UploadStoreState {
 // ---------------------------------------------------------------------------
 
 const MAX_CONCURRENT = 3;
-const TUS_ENDPOINT = import.meta.env.VITE_TUS_ENDPOINT || '';
 
 let state: UploadStoreState = { uploads: [] };
 let activeCount = 0;
@@ -59,42 +57,6 @@ function setUploads(updater: (prev: UploadItem[]) => UploadItem[]): void {
 }
 
 // ---------------------------------------------------------------------------
-// TUS resumable upload (optional, for files >10 MB when endpoint configured)
-// ---------------------------------------------------------------------------
-
-async function tusUpload(
-  file: File,
-  endpoint: string,
-  metadata: Record<string, string>,
-  onProgress: (pct: number) => void,
-): Promise<string> {
-  const tus = await import('tus-js-client');
-  return new Promise<string>((resolve, reject) => {
-    const upload = new tus.Upload(file, {
-      endpoint,
-      retryDelays: [0, 1000, 3000, 5000],
-      metadata: {
-        filename: file.name,
-        filetype: file.type,
-        ...metadata,
-      },
-      onProgress: (bytesUploaded: number, bytesTotal: number) => {
-        onProgress(bytesUploaded / bytesTotal);
-      },
-      onSuccess: () => {
-        const url = upload.url;
-        const mediaId = url ? url.split('/').pop() || '' : '';
-        resolve(mediaId);
-      },
-      onError: (error: Error) => {
-        reject(error instanceof Error ? error : new Error(String(error)));
-      },
-    });
-    upload.start();
-  });
-}
-
-// ---------------------------------------------------------------------------
 // Queue processing
 // ---------------------------------------------------------------------------
 
@@ -107,42 +69,26 @@ async function processItem(item: UploadItem): Promise<void> {
   );
 
   try {
+    const onProgress = (progress: number) => {
+      setUploads((prev) =>
+        prev.map((u) =>
+          u.id === item.id ? { ...u, progress: Math.round(progress * 100) } : u,
+        ),
+      );
+    };
+    // Lazy-load the media API so its schemas/zod graph stays off the
+    // authed-shell boot path. Uploads are async anyway — an extra chunk
+    // fetch on first upload is imperceptible.
+    const { MULTIPART_THRESHOLD, uploadMediaInParts } = await import('../lib/api/mediaMultipart');
     let mediaId: string;
-    const useTus = TUS_ENDPOINT && item.file.size > 10 * 1024 * 1024;
-
-    if (useTus) {
-      mediaId = await tusUpload(
-        item.file,
-        TUS_ENDPOINT,
-        {
-          organization_id: item.organizationId,
-          ...(item.folderId ? { folder_id: item.folderId } : {}),
-        },
-        (progress) => {
-          setUploads((prev) =>
-            prev.map((u) =>
-              u.id === item.id ? { ...u, progress: Math.round(progress * 100) } : u,
-            ),
-          );
-        },
-      );
+    if (item.file.size > MULTIPART_THRESHOLD) {
+      // Large files go in parts straight to object storage, each part
+      // retried on its own (lib/api/mediaMultipart.ts).
+      const result = await uploadMediaInParts(item.organizationId, item.file, { folder_id: item.folderId }, onProgress);
+      mediaId = result.media_id;
     } else {
-      // Lazy-load the media API so its schemas/zod graph stays off the
-      // authed-shell boot path. Uploads are async anyway — an extra chunk
-      // fetch on first upload is imperceptible.
       const { uploadMedia } = await import('../lib/api/media');
-      const result = await uploadMedia(
-        item.organizationId,
-        item.file,
-        { folder_id: item.folderId },
-        (progress) => {
-          setUploads((prev) =>
-            prev.map((u) =>
-              u.id === item.id ? { ...u, progress: Math.round(progress * 100) } : u,
-            ),
-          );
-        },
-      );
+      const result = await uploadMedia(item.organizationId, item.file, { folder_id: item.folderId }, onProgress);
       mediaId = result.media_id;
     }
 

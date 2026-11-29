@@ -2951,3 +2951,34 @@ def cleanup_deleted_media(
             delete_org_media(thumbnail_key)
         except Exception as e:
             logger.warning("Failed to delete thumbnail %s: %s", thumbnail_key, e)
+
+
+@celery_app.task(
+    base=SystemTask,
+    name='app.tasks.media.abort_stale_multipart_uploads',
+    soft_time_limit=300,
+    time_limit=600,
+)
+def abort_stale_multipart_uploads_task() -> dict[str, Any]:
+    """Abort large uploads that were started and never finished.
+
+    Parts of an abandoned multipart upload stay in storage, invisible and
+    taking space, until the upload is aborted. Runs daily (Celery Beat) and
+    aborts those under orgs/ started more than a day ago; an upload's ticket
+    expires after a day anyway. See services/multipart_uploads.py.
+    """
+    from botocore.exceptions import ClientError
+
+    from app.services import uploads
+    from app.services.multipart_uploads import abort_stale
+
+    aborted = 0
+    buckets = {uploads.get_media_bucket(region): region for region in uploads.SUPPORTED_REGIONS}
+    for bucket, region in buckets.items():
+        try:
+            aborted += abort_stale(uploads.get_s3_client(region), bucket)
+        except ClientError as exc:
+            logger.warning("Could not list multipart uploads in %s: %s", bucket, exc)
+    if aborted:
+        logger.info("Aborted %d stale multipart upload(s)", aborted)
+    return {"aborted": aborted}
