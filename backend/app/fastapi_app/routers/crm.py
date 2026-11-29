@@ -376,9 +376,31 @@ def _validate_session_id(session_id: str | None) -> tuple[str | None, str | None
 
 
 def _get_org_by_slug(db: Session, slug: str) -> Organization | None:
-    return db.query(Organization).filter(
-        Organization.slug == slug, Organization.status == "active",
-    ).first()
+    """The active organization behind a visitor slug.
+
+    This used to query the request session, which runs as the app role with
+    no RLS context for an anonymous visitor, so it found no organization and
+    every visitor route answered 404 outside the superuser test connection.
+    """
+    from app.services.discovery_service import get_visitor_org
+
+    return get_visitor_org(db, slug)
+
+
+def _require_visitor_widget(db: Session, organization_id) -> None:
+    """404 unless the Guide visitor widget is on (Guide app + widget_enabled).
+
+    The visitor session these routes record against is only ever created by
+    the widget, so with it off they would collect data for a feature the
+    museum has switched off. 404, the unknown-organization answer, so a dark
+    widget is indistinguishable from none. The monthly query cap is not
+    applied: it meters model calls, and these record none. The profile read
+    is not gated, so a visitor can always see what is held about them.
+    """
+    from app.services.guide_usage import get_widget_access
+
+    if not get_widget_access(organization_id, db).enabled:
+        raise HTTPException(status_code=404, detail="Organization not found")
 
 
 @router.post("/api/guide/{org_slug}/visitor/identify", response_model=VisitorIdentifyResponse, summary="Identify visitor")
@@ -393,6 +415,7 @@ def identify_visitor(
         raise HTTPException(status_code=404, detail="Organization not found")
 
     set_rls_context_for_session(db, str(org.organization_id))
+    _require_visitor_widget(db, org.organization_id)
 
     session_id, err = _validate_session_id(body.get("session_id"))
     if err:
@@ -466,6 +489,7 @@ def record_interaction(
         raise HTTPException(status_code=404, detail="Organization not found")
 
     set_rls_context_for_session(db, str(org.organization_id))
+    _require_visitor_widget(db, org.organization_id)
 
     session_id, err = _validate_session_id(body.get("session_id"))
     if err:

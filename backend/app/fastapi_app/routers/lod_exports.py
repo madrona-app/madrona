@@ -857,10 +857,11 @@ def export_object_jsonld_public(
     except (ValueError, AttributeError):
         raise HTTPException(status_code=404, detail="Object not found or not published")
 
-    org = db.query(Organization).filter(
-        Organization.organization_id == org_uuid,
-        Organization.status == "active",
-    ).first()
+    # Active and publishing through Discover: with the app off, the portal
+    # and everything it publishes are offline (discovery_service).
+    from app.services.discovery_service import get_portal_org_by_id
+
+    org = get_portal_org_by_id(db, org_uuid)
     if not org:
         raise HTTPException(status_code=404, detail="Organization not found")
 
@@ -925,16 +926,15 @@ def _get_preferred_content_type(request: Request) -> str:
 def _find_uri_record(db: Session, org_slug: str, entity_type: str, public_id: str):
     """(org, registry record) for a stable URI, scoped to the URL's org.
 
-    None when the organization (active) or the record does not exist. The
-    fallback lookup by public id used to ignore the organization entirely, so
-    one organization's URL could resolve another organization's record.
+    None when the organization (active, with the Discover app on) or the
+    record does not exist. The fallback lookup by public id used to ignore the
+    organization entirely, so one organization's URL could resolve another
+    organization's record.
     """
+    from app.services.discovery_service import get_portal_org
     from app.services.uri_persistence import URL_SEGMENT_TO_ENTITY
 
-    org = db.query(Organization).filter(
-        Organization.slug == org_slug,
-        Organization.status == "active",
-    ).first()
+    org = get_portal_org(db, org_slug)
     if not org:
         return None, None
 

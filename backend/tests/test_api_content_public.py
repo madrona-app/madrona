@@ -14,6 +14,7 @@ from uuid import uuid4
 import pytest
 
 from app.models import Category, Menu, MenuItem, Organization, Page
+from tests.conftest import enable_app
 
 
 # The public-content router caches responses in Redis (pub_cache_get / set).
@@ -34,7 +35,10 @@ def _disable_public_cache():
 
 @pytest.fixture
 def public_org(db_session):
-    """An organization with a slug, suitable for /api/content/{slug}/... routes."""
+    """An organization with a slug, suitable for /api/content/{slug}/... routes.
+
+    The site lives on the Discover portal and the pages are Content's, so
+    both apps are on."""
     org = Organization(
         name="Public Test Org",
         slug="public-test",
@@ -42,6 +46,9 @@ def public_org(db_session):
         status="active",
     )
     db_session.add(org)
+    db_session.flush()
+    enable_app(db_session, org.organization_id, "discover")
+    enable_app(db_session, org.organization_id, "content")
     db_session.commit()
     return org
 
@@ -300,3 +307,80 @@ class TestMenus:
         resp = client.get(f"/api/content/{public_org.slug}/menus/header")
         # Either 200 with the menu or 404 if location enum disallows "header"
         assert resp.status_code in (200, 404, 422)
+
+
+# ---------------------------------------------------------------------------
+# The app switches
+# ---------------------------------------------------------------------------
+
+
+def _text(resp):
+    return resp.get_data(as_text=True) if hasattr(resp, "get_data") else resp.text
+
+
+_CONTENT_ROUTES = ("pages", "pages/about", "posts", "posts/news", "categories", "menus/header", "feed.xml")
+
+
+class TestAppSwitches:
+    """The site is the Discover portal; pages, posts, menus and the feed are
+    Content's. A switched-off app's routes answer as for an unknown slug."""
+
+    @pytest.fixture
+    def site(self, db_session, public_org):
+        _seed_page(db_session, public_org, slug="about", title="About")
+        _seed_page(db_session, public_org, slug="news", title="News", page_type="post")
+        db_session.add(Menu(organization_id=public_org.organization_id, location="header", name="Main"))
+        db_session.commit()
+        return public_org
+
+    def _switch(self, db_session, org, key, enabled):
+        enable_app(db_session, org.organization_id, key, enabled=enabled)
+        db_session.commit()
+
+    def test_everything_serves_with_both_apps_on(self, client, site):
+        for route in _CONTENT_ROUTES + ("sitemap.xml", "robots.txt"):
+            assert client.get(f"/api/content/{site.slug}/{route}").status_code == 200, route
+
+    def test_discover_off_takes_the_whole_site_down(self, client, db_session, site):
+        self._switch(db_session, site, "discover", False)
+        for route in _CONTENT_ROUTES + ("sitemap.xml", "robots.txt"):
+            assert client.get(f"/api/content/{site.slug}/{route}").status_code == 404, route
+
+    def test_content_off_takes_its_pages_down_but_not_the_site(self, client, db_session, site):
+        self._switch(db_session, site, "content", False)
+        for route in _CONTENT_ROUTES:
+            assert client.get(f"/api/content/{site.slug}/{route}").status_code == 404, route
+        assert client.get(f"/api/content/{site.slug}/robots.txt").status_code == 200
+        sitemap = client.get(f"/api/content/{site.slug}/sitemap.xml")
+        assert sitemap.status_code == 200
+        xml = _text(sitemap)
+        assert f"/c/{site.slug}</loc>" in xml
+        assert "/blog" not in xml and "/pages/about" not in xml
+
+    def test_sitemap_lists_content_pages_while_content_is_on(self, client, site):
+        xml = _text(client.get(f"/api/content/{site.slug}/sitemap.xml"))
+        assert f"/c/{site.slug}/pages/about" in xml
+        assert f"/c/{site.slug}/blog/news" in xml
+
+    def test_draft_preview_works_before_the_site_goes_live(self, client, db_session, site):
+        """Staff preview drafts while building the site, with Discover still off."""
+        from datetime import timedelta
+
+        from app.fastapi_app.routers.content_admin import _generate_preview_token
+
+        draft = _seed_page(db_session, site, slug="draft", title="Draft", status="draft")
+        self._switch(db_session, site, "discover", False)
+        expires = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
+        token = _generate_preview_token(str(draft.page_id), expires)
+        url = f"/api/content/{site.slug}/preview/{draft.page_id}?token={token}&expires={_quote(expires)}"
+        resp = client.get(url)
+        assert resp.status_code == 200, _text(resp)[:200]
+
+        self._switch(db_session, site, "content", False)
+        assert client.get(url).status_code == 404
+
+
+def _quote(value):
+    from urllib.parse import quote
+
+    return quote(value, safe="")

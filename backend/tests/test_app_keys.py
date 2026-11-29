@@ -20,6 +20,25 @@ def test_every_app_key_is_a_seeded_application():
     assert rbac_service.VALID_APP_KEYS <= seeded, rbac_service.VALID_APP_KEYS - seeded
 
 
+def test_no_other_copy_of_the_list():
+    """Only the two definitions above may spell the list out.
+
+    The SSO default-role validation kept a third copy inline, which the
+    comparison above could not see. It now reads rbac_service.VALID_APP_KEYS.
+    """
+    import pathlib
+    import re
+
+    import app
+
+    root = pathlib.Path(app.__file__).parent
+    literal = re.compile(r"""[{\[(]\s*['"]bridge['"]\s*,\s*['"]collections['"]""")
+    copies = sorted(
+        str(path.relative_to(root)) for path in root.rglob("*.py") if literal.search(path.read_text())
+    )
+    assert copies == ["models/core_misc.py", "services/rbac_service.py"]
+
+
 def test_reports_is_not_an_app_key():
     assert "reports" not in rbac_service.VALID_APP_KEYS
     assert not AppRoleAssignment.validate_app_key("reports")

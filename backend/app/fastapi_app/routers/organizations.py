@@ -1990,7 +1990,6 @@ def set_organization_application(
     else:
         org_app.enabled = enabled
 
-    # Read before the commit: afterwards the session has no RLS context.
     org_slug = db.query(Organization.slug).filter(Organization.organization_id == org_id).scalar()
     db.commit()
     logger.info(

@@ -46,6 +46,7 @@ from app.models import (
     User,
 )
 from app.services.auth_utils import hash_password
+from tests.conftest import enable_app
 
 
 # ---------------------------------------------------------------------------
@@ -172,6 +173,7 @@ def _make_public_share(
     coll.public_share_download_level = download_level
     coll.public_share_password_hash = password_hash
     coll.public_share_expires_at = expires_at
+    enable_app(db_session, org_id, "media")  # share links close with the Media app
     db_session.commit()
     return coll
 
@@ -966,6 +968,41 @@ class TestPublicEndpoints:
 
     def test_unknown_token_is_404(self, client):
         resp = client.get(f"/public/collections/{uuid4().hex}")
+        assert resp.status_code == 404
+
+    def test_share_links_close_with_the_media_app(self, client, auth_setup, db_session):
+        _, org, user = auth_setup
+        coll = _make_public_share(db_session, org.organization_id, user.user_id, download_level="originals")
+        media = _make_media(db_session, org.organization_id)
+        db_session.add(MediaCollectionItem(collection_id=coll.collection_id, media_id=media.media_id, sort_order=1))
+        db_session.commit()
+        base = f"/public/collections/{coll.public_share_token}"
+        assert client.get(base).status_code == 200
+
+        enable_app(db_session, org.organization_id, "media", enabled=False)
+        db_session.commit()
+        assert client.get(base).status_code == 404
+        assert client.get(f"{base}/media/{media.media_id}/download").status_code == 404
+
+    def test_another_orgs_media_never_comes_through_a_share(self, client, auth_setup, db_session):
+        """The share routes run on the owner session, so the code is what
+        keeps a share to its own organization: an item, cover or download
+        that names another organization's media gets nothing."""
+        _, org, user = auth_setup
+        coll = _make_public_share(db_session, org.organization_id, user.user_id, download_level="originals")
+        own = _make_media(db_session, org.organization_id)
+        other_org = _ensure_org(db_session, uuid4())
+        foreign = _make_media(db_session, other_org.organization_id, filename="foreign.jpg")
+        for i, m in enumerate((own, foreign)):
+            db_session.add(MediaCollectionItem(collection_id=coll.collection_id, media_id=m.media_id, sort_order=i))
+        foreign.thumbnail_s3_key = f"orgs/{other_org.organization_id}/media/thumbs/foreign.jpg"
+        coll.cover_media_id = foreign.media_id
+        db_session.commit()
+
+        body = client.get(f"/public/collections/{coll.public_share_token}").get_json()
+        assert [i["media_id"] for i in body["items"]] == [str(own.media_id)]
+        assert not body["collection"].get("cover_url")
+        resp = client.get(f"/public/collections/{coll.public_share_token}/media/{foreign.media_id}/download")
         assert resp.status_code == 404
 
     def test_disabled_share_is_404(self, client, auth_setup, db_session):

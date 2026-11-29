@@ -25,6 +25,7 @@ import pytest
 from sqlalchemy import text
 
 from app.services.uri_persistence import BASE_URI
+from tests.conftest import enable_app
 
 MASTER = "MASTER-DO-NOT-SERVE"
 
@@ -41,6 +42,7 @@ def _seed_org(db, label):
     db.add(org)
     db.flush()
     oid = org.organization_id
+    enable_app(db, oid, "discover")  # these routes close with the Discover app
 
     def obj(number, **kw):
         o = CollectionObject(organization_id=oid, object_number=number, object_name=f"Object {number}",
@@ -336,3 +338,80 @@ class TestHiddenStaysHidden:
         for path in (f"/org/{a.slug}/object/2024-1/manifest", f"/org/{a.slug}/object/2024-1/canvas/1",
                      f"/org/{a.slug}/media/{a.shown.media_id}"):
             assert MASTER not in _text(rls_client.get(path)), path
+
+
+# ---------------------------------------------------------------------------
+# Switching Discover off takes all of it offline
+# ---------------------------------------------------------------------------
+
+
+def _public_urls(t):
+    """Every anonymous URL that serves organization ``t``'s public record."""
+    org_id, obj_id, media_id = t.org.organization_id, t.public.object_id, t.shown.media_id
+    return [
+        f"/org/{t.slug}/object/2024-1/manifest",
+        f"/org/{t.slug}/object/2024-1/manifest.json",
+        f"/org/{t.slug}/object/2024-1",
+        f"/org/{t.slug}/object/2024-1/canvas/1",
+        f"/org/{t.slug}/collection/all",
+        f"/org/{t.slug}/activity",
+        f"/org/{t.slug}/media/{media_id}",
+        f"/org/{t.slug}/media/{media_id}/history",
+        f"/org/{t.slug}/agent/artist-{t.label}",
+        f"/org/{t.slug}/agent/artist-{t.label}/history",
+        f"/api/public/v1/organizations/{org_id}/objects/{obj_id}/jsonld",
+        f"/iiif/3/{obj_id}/manifest.json",
+        f"/iiif/3/media/{media_id}/info.json",
+    ]
+
+
+def _iiif_collection_items(client, t):
+    """The anonymous IIIF collection drops non-public objects rather than
+    failing the request, so it is checked by what it lists."""
+    resp = client.get(f"/iiif/3/collection/c/manifest.json?object_ids={t.public.object_id}")
+    assert resp.status_code == 200, _text(resp)[:200]
+    return _json(resp)["items"]
+
+
+class TestDiscoverSwitch:
+    """Discover is the app that turns an organization's public surface on.
+    With it off, IIIF and linked data go too, not just the portal pages:
+    every URL answers as for an unknown organization."""
+
+    def _discover(self, rls_db_session, t, *, enabled):
+        from tests.conftest import _RLS_TEST_ROLE
+
+        connection = rls_db_session.connection()
+        connection.execute(text("RESET ROLE"))
+        try:
+            enable_app(rls_db_session, t.org.organization_id, "discover", enabled=enabled)
+            rls_db_session.commit()
+        finally:
+            connection.execute(text(f"SET ROLE {_RLS_TEST_ROLE}"))
+
+    def _get(self, client, url):
+        return client.get(url, headers={"Accept": "application/json"})
+
+    def test_every_public_url_closes_with_the_app(self, rls_client, rls_db_session, tenants):
+        a, b = tenants
+        for url in _public_urls(a):
+            assert self._get(rls_client, url).status_code == 200, url
+        assert len(_iiif_collection_items(rls_client, a)) == 1
+
+        self._discover(rls_db_session, a, enabled=False)
+
+        for url in _public_urls(a):
+            assert self._get(rls_client, url).status_code == 404, url
+        assert _iiif_collection_items(rls_client, a) == []
+        # Another organization is untouched.
+        for url in _public_urls(b):
+            assert self._get(rls_client, url).status_code == 200, url
+        assert len(_iiif_collection_items(rls_client, b)) == 1
+
+    def test_switching_it_back_on_restores_it(self, rls_client, rls_db_session, tenants):
+        a, _ = tenants
+        self._discover(rls_db_session, a, enabled=False)
+        self._discover(rls_db_session, a, enabled=True)
+        for url in _public_urls(a):
+            assert self._get(rls_client, url).status_code == 200, url
+        assert len(_iiif_collection_items(rls_client, a)) == 1

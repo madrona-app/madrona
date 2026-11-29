@@ -29,6 +29,7 @@ from app.models import (
     Organization,
     Run,
 )
+from tests.conftest import enable_app
 
 
 # ---------------------------------------------------------------------------
@@ -360,6 +361,11 @@ class TestExecuteRun:
 # ===========================================================================
 
 
+def _widget_on(db_session, org):
+    """The visitor routes that record data close with the Guide widget."""
+    enable_app(db_session, org.organization_id, "guide", config={"widget_enabled": True})
+
+
 class TestVisitorEndpoints:
     def test_identify_org_not_found(self, client):
         resp = client.post(
@@ -374,6 +380,8 @@ class TestVisitorEndpoints:
             name="Guide Org", slug="guide-identify-org", is_demo=False, status="active",
         )
         db_session.add(org)
+        db_session.flush()
+        _widget_on(db_session, org)
         db_session.commit()
 
         resp = client.post(
@@ -388,6 +396,8 @@ class TestVisitorEndpoints:
             name="Guide Org 2", slug="guide-identify-org-2", is_demo=False, status="active",
         )
         db_session.add(org)
+        db_session.flush()
+        _widget_on(db_session, org)
         db_session.commit()
 
         resp = client.post(
@@ -402,6 +412,8 @@ class TestVisitorEndpoints:
             name="Guide Org 3", slug="guide-identify-org-3", is_demo=False, status="active",
         )
         db_session.add(org)
+        db_session.flush()
+        _widget_on(db_session, org)
         db_session.commit()
 
         resp = client.post(
@@ -437,6 +449,8 @@ class TestVisitorEndpoints:
             name="Guide Org 5", slug="guide-interaction-org", is_demo=False, status="active",
         )
         db_session.add(org)
+        db_session.flush()
+        _widget_on(db_session, org)
         db_session.commit()
 
         resp = client.post(
@@ -454,6 +468,8 @@ class TestVisitorEndpoints:
             name="Guide Org 6", slug="guide-interaction-org-2", is_demo=False, status="active",
         )
         db_session.add(org)
+        db_session.flush()
+        _widget_on(db_session, org)
         db_session.commit()
 
         resp = client.post(
@@ -468,6 +484,8 @@ class TestVisitorEndpoints:
             name="Guide Org 7", slug="guide-interaction-org-3", is_demo=False, status="active",
         )
         db_session.add(org)
+        db_session.flush()
+        _widget_on(db_session, org)
         db_session.commit()
 
         resp = client.post(
@@ -485,6 +503,57 @@ class TestVisitorEndpoints:
 # ===========================================================================
 # Authorization — viewer can't hit CRM / customer endpoints
 # ===========================================================================
+
+
+class TestVisitorWidgetSwitch:
+    """identify and interaction record against a visitor session that only the
+    Guide widget creates, so they close with it. The profile read does not:
+    a visitor can always see what is held about them."""
+
+    def _org(self, db_session, widget):
+        org = Organization(name="Widget Org", slug=f"widget-{uuid4().hex[:8]}", is_demo=False, status="active")
+        db_session.add(org)
+        db_session.flush()
+        if widget is not None:
+            enable_app(db_session, org.organization_id, "guide", config={"widget_enabled": widget})
+        db_session.commit()
+        return org
+
+    def _identify(self, client, org):
+        return client.post(
+            f"/api/guide/{org.slug}/visitor/identify",
+            data=json.dumps({"session_id": "sess-widget", "display_name": "Ada"}),
+            content_type="application/json",
+        )
+
+    def _interaction(self, client, org):
+        return client.post(
+            f"/api/guide/{org.slug}/visitor/interaction",
+            data=json.dumps({"session_id": "sess-widget", "interaction_type": "qr_scan"}),
+            content_type="application/json",
+        )
+
+    def test_widget_on_records(self, client, db_session):
+        org = self._org(db_session, True)
+        resp = self._identify(client, org)
+        assert resp.status_code == 200, resp.get_json()
+        assert resp.get_json()["display_name"] == "Ada"
+        assert self._interaction(client, org).status_code == 201
+
+    @pytest.mark.parametrize("widget", [False, None], ids=["widget-off", "no-guide-app"])
+    def test_widget_off_records_nothing(self, client, db_session, widget):
+        org = self._org(db_session, widget)
+        assert self._identify(client, org).status_code == 404
+        assert self._interaction(client, org).status_code == 404
+
+    def test_profile_stays_readable_with_the_widget_off(self, client, db_session):
+        org = self._org(db_session, True)
+        assert self._identify(client, org).status_code == 200
+        enable_app(db_session, org.organization_id, "guide", config={"widget_enabled": False})
+        db_session.commit()
+        resp = client.get(f"/api/guide/{org.slug}/visitor/profile?session_id=sess-widget")
+        assert resp.status_code == 200, resp.get_json()
+        assert self._identify(client, org).status_code == 404
 
 
 class TestCrmAuthorization:

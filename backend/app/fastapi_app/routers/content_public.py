@@ -15,6 +15,9 @@ default RLS-enforced session every lookup returns zero rows. Access
 control is at the app layer:
 
   * URL must include a valid ``org_slug``.
+  * The organization must have the apps behind the route switched on (see
+    ``_get_org_by_slug``); a switched-off app's routes answer as for an
+    unknown organization.
   * Pages and blog posts are filtered to ``status == 'published'``.
 
 See ``discover_public.py`` for the canonical writeup of this pattern.
@@ -70,12 +73,30 @@ router = APIRouter(tags=["content-public"])
 # Helpers
 # =============================================================================
 
-def _get_org_by_slug(db: Session, slug: str) -> Organization | None:
-    """Look up an active organization by slug."""
-    return db.query(Organization).filter(
-        Organization.slug == slug,
-        Organization.status == "active",
-    ).first()
+def _get_org_by_slug(
+    db: Session, slug: str, *, site: bool = True, content: bool = True,
+) -> Organization | None:
+    """The active organization behind a public slug, or None.
+
+    The museum site is the Discover portal (/c/{slug}); Content contributes
+    its pages, posts, menus and feed to it. So:
+
+    * ``site``: the Discover app must be on. With it off the portal is
+      offline (discovery_service.get_portal_org), and so is this API.
+    * ``content``: the Content app must be on, for what Content publishes.
+
+    The sitemap and robots.txt describe the whole site and pass
+    ``content=False``. The signed draft preview passes ``site=False``, so
+    staff can preview pages before the site goes live.
+    """
+    from app.services.discovery_service import get_public_org, public_app_on
+
+    if site:
+        org = get_public_org(db, slug, "discover")
+        if org is not None and content and not public_app_on(db, org.organization_id, "content"):
+            return None
+        return org
+    return get_public_org(db, slug, "content") if content else None
 
 
 def _serialize_page_summary(page: Page) -> dict:
@@ -707,12 +728,17 @@ def get_sitemap(
     db: Session = Depends(get_admin_db),
 ):
     """XML sitemap of all public content: pages, posts, venues, exhibitions, events, objects."""
-    org = _get_org_by_slug(db, org_slug)
+    org = _get_org_by_slug(db, org_slug, content=False)
     if not org:
         return PlainTextResponse("Not found", status_code=404)
 
     base_url = str(request.base_url).rstrip("/")
     org_id = org.organization_id
+    # Pages and posts are Content's; with Content off they are not served,
+    # so they are not listed either.
+    from app.services.discovery_service import public_app_on
+
+    content_on = public_app_on(db, org_id, "content")
 
     def _url_entry(loc: str, lastmod: str | None = None, priority: str = "0.5") -> str:
         entry = f'  <url>\n    <loc>{_xml_escape(loc)}</loc>\n'
@@ -725,7 +751,8 @@ def get_sitemap(
 
     # -- Static section indexes -------------------------------------------
     urls.append(_url_entry(f"{base_url}/c/{org_slug}", priority="1.0"))
-    urls.append(_url_entry(f"{base_url}/c/{org_slug}/blog", priority="0.8"))
+    if content_on:
+        urls.append(_url_entry(f"{base_url}/c/{org_slug}/blog", priority="0.8"))
     urls.append(_url_entry(f"{base_url}/c/{org_slug}/visit", priority="0.7"))
     urls.append(_url_entry(f"{base_url}/c/{org_slug}/exhibitions", priority="0.7"))
     urls.append(_url_entry(f"{base_url}/c/{org_slug}/events", priority="0.7"))
@@ -736,7 +763,7 @@ def get_sitemap(
         .filter(Page.organization_id == org_id, Page.status == "published")
         .order_by(Page.updated_at.desc())
         .all()
-    )
+    ) if content_on else []
     for page in pages:
         lastmod = page.updated_at.strftime("%Y-%m-%d") if page.updated_at else None
         if page.page_type == "post":
@@ -849,7 +876,7 @@ def get_robots_txt(
     db: Session = Depends(get_admin_db),
 ):
     """Robots.txt for the public museum site."""
-    org = _get_org_by_slug(db, org_slug)
+    org = _get_org_by_slug(db, org_slug, content=False)
     if not org:
         return PlainTextResponse("Not found", status_code=404)
 
@@ -952,7 +979,7 @@ def get_preview_page(
     db: Session = Depends(get_admin_db),
 ):
     """Fetch a page regardless of status for preview. Requires signed token."""
-    org = _get_org_by_slug(db, org_slug)
+    org = _get_org_by_slug(db, org_slug, site=False)
     if not org:
         raise HTTPException(status_code=404, detail={
             "code": "NOT_FOUND",

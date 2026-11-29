@@ -218,6 +218,42 @@ class TestOrganizationUpdate:
         assert resp.status_code == 422
 
 
+class TestOrganizationUpdateClearsThePublicSite:
+    """The public site is answered from a slug-keyed cache read before the
+    organization lookup. Suspending an organization, renaming it or changing
+    its slug has to clear it, or the old site stays up until it expires."""
+
+    @pytest.fixture
+    def purged(self, monkeypatch):
+        calls = []
+        monkeypatch.setattr(
+            "app.services.cdn_purge.purge_cdn_for_org",
+            lambda org_id, slug=None: calls.append(slug) or True,
+        )
+        return calls
+
+    @pytest.mark.parametrize("change", ["status", "slug", "name"])
+    def test_cache_and_cdn_cleared(self, auth_setup, other_org, mock_redis, purged, change):
+        client, _org, _user = auth_setup
+        old = other_org.slug
+        mock_redis.client.set(f"madrona:pub:{old}:info", "{}")
+        new_slug = f"moved-{uuid4().hex[:6]}"
+        body = {"status": {"status": "suspended"}, "slug": {"slug": new_slug}, "name": {"name": "Renamed"}}[change]
+        resp = client.put(f"/api/platform/organizations/{other_org.organization_id}", json=body)
+        assert resp.status_code == 200, resp.get_json()
+        assert not mock_redis.client.exists(f"madrona:pub:{old}:info")
+        assert sorted(purged) == sorted({old, new_slug} if change == "slug" else {old})
+
+    def test_other_changes_leave_it(self, auth_setup, other_org, mock_redis, purged):
+        client, _org, _user = auth_setup
+        mock_redis.client.set(f"madrona:pub:{other_org.slug}:info", "{}")
+        resp = client.put(f"/api/platform/organizations/{other_org.organization_id}",
+                          json={"timezone": "America/New_York"})
+        assert resp.status_code == 200, resp.get_json()
+        assert mock_redis.client.exists(f"madrona:pub:{other_org.slug}:info")
+        assert purged == []
+
+
 class TestOrganizationDelete:
     def test_delete_requires_confirm(self, auth_setup, other_org):
         client, _org, _user = auth_setup

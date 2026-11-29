@@ -246,11 +246,13 @@ def _public_iiif_media(db: Session, media_id: UUID):
     """(media, rendition source) for the anonymous Image API, or 404.
 
     The Discover gates: published, linked to a public object of its own
-    organization. Unpublished, unlinked, hidden-object and nonexistent media
+    organization, and that organization has the Discover app on.
+    Unpublished, unlinked, hidden-object, switched-off and nonexistent media
     are one indistinguishable 404. A published image with no rendition has no
     public IIIF source (never the master) and is a 404 too.
     """
     from app.services.discover_media import get_public_media
+    from app.services.discovery_service import get_portal_org_by_id
     from app.services.iiif_public_image import public_iiif_source
 
     media = (
@@ -260,11 +262,7 @@ def _public_iiif_media(db: Session, media_id: UUID):
     )
     org = None
     if media is not None:
-        org = (
-            db.query(Organization)
-            .filter(Organization.organization_id == media.organization_id)
-            .first()
-        )
+        org = get_portal_org_by_id(db, media.organization_id)
     if media is None or org is None or get_public_media(db, org, media_id) is None:
         raise HTTPException(status_code=404, detail="Media not found")
 
@@ -416,8 +414,9 @@ def get_authenticated_manifest(
 # superuser test connection made them look working. They now use the owner
 # session like the other anonymous surfaces (Discover, the /iiif/3/ routes),
 # which makes the code-level gates the access control:
-#   * the organization comes from the URL slug (active orgs only), and every
-#     query below is scoped to it — nothing resolves across organizations;
+#   * the organization comes from the URL slug (active orgs with the Discover
+#     app on), and every query below is scoped to it — nothing resolves
+#     across organizations;
 #   * objects must pass the Discover gates (_lod_object_is_public);
 #   * media must be published and linked to a public object of the org.
 # tests/test_lod_routes_app_role.py runs these routes under the production
@@ -426,24 +425,36 @@ _lod_db = get_admin_db
 
 
 def _lod_org(db: Session, org_slug: str) -> Organization:
-    org = (
-        db.query(Organization)
-        .filter(Organization.slug == org_slug, Organization.status == "active")
-        .first()
-    )
+    """The organization a stable URI names, if it publishes through Discover.
+
+    With Discover off the portal is offline, and so is everything these
+    routes describe: they answer exactly as for an unknown organization.
+    """
+    from app.services.discovery_service import get_portal_org
+
+    org = get_portal_org(db, org_slug)
     if not org:
         raise HTTPException(status_code=404, detail="Organization not found")
     return org
 
 
 def _lod_object_is_public(db: Session, obj: CollectionObject | None) -> bool:
+    """The Discover gates for an object reached by id or stable URI.
+
+    Discoverable, not deleted, not hidden as deaccessioned, and its
+    organization has the Discover app on. The /iiif/3/ routes take a bare
+    object id, so the last check is the only thing that closes them when an
+    organization switches Discover off.
+    """
     from app.services.deaccession_visibility import public_object_visible
+    from app.services.discovery_service import get_portal_org_by_id
 
     return bool(
         obj is not None
         and obj.is_discoverable
         and not obj.is_deleted
         and public_object_visible(obj, db)
+        and get_portal_org_by_id(db, obj.organization_id) is not None
     )
 
 
