@@ -2437,7 +2437,7 @@ def update_sso_config(
         # Validate default_app_roles if provided
         default_app_roles = data.get("default_app_roles")
         if default_app_roles:
-            valid_app_keys = {'bridge', 'collections', 'library', 'media', 'reports'}
+            valid_app_keys = {'bridge', 'collections', 'library', 'media'}
             valid_role_keys = {r.role_key for r in db.query(Role).all()}
             for app_key, role_key in default_app_roles.items():
                 if app_key not in valid_app_keys:

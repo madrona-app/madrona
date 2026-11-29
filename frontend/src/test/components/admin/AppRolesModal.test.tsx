@@ -88,9 +88,11 @@ describe('AppRolesModal', () => {
     expect(screen.getByText('Collections')).toBeInTheDocument();
     expect(screen.getByText('Media')).toBeInTheDocument();
     expect(screen.getByText('Bridge')).toBeInTheDocument();
-    expect(screen.getByText('Reports')).toBeInTheDocument();
+    expect(screen.getByText('Library')).toBeInTheDocument();
     // Exhibit was retired as an app; exhibitions live under Collections.
     expect(screen.queryByText('Exhibit')).not.toBeInTheDocument();
+    // Reports was a role-override key with no application behind it.
+    expect(screen.queryByText('Reports')).not.toBeInTheDocument();
   });
 
   it('Save button is disabled when no changes', () => {

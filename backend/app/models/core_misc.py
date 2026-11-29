@@ -278,7 +278,6 @@ class AppRoleAssignment(Base):
         - 'collections': Museum collection management
         - 'library': Library catalog (bibliographic records, holdings, items)
         - 'media': Digital asset management
-        - 'reports': Reporting system
     """
 
     __tablename__ = "app_role_assignments"
@@ -319,7 +318,7 @@ class AppRoleAssignment(Base):
     )
 
     # Valid app keys
-    VALID_APP_KEYS = frozenset({'bridge', 'collections', 'library', 'media', 'reports'})
+    VALID_APP_KEYS = frozenset({'bridge', 'collections', 'library', 'media'})
 
     @classmethod
     def validate_app_key(cls, app_key: str) -> bool:

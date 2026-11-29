@@ -886,7 +886,9 @@ class TestSSOEdges:
         )
         assert resp.status_code == 400
 
-    def test_update_sso_invalid_app_key_422(self, auth_setup, other_org, client, db_session):
+    # "reports" was a role-override key with no application behind it.
+    @pytest.mark.parametrize("app_key", ["not-a-real-app", "reports"])
+    def test_update_sso_invalid_app_key_422(self, auth_setup, other_org, client, db_session, app_key):
         _client, _org, user = auth_setup
         token = _token_with_mfa(user.user_id, other_org.organization_id)
         resp = client.put(
@@ -894,7 +896,7 @@ class TestSSOEdges:
             json={
                 "provider": "saml",
                 "enabled": True,
-                "default_app_roles": {"not-a-real-app": "admin"},
+                "default_app_roles": {app_key: "admin"},
             },
             headers={"Authorization": f"Bearer {token}"},
         )

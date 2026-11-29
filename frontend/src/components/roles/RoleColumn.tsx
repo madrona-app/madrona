@@ -95,25 +95,6 @@ const APP_ROLE_DESCRIPTIONS: Record<string, Record<string, string[]>> = {
       'View thumbnails and previews',
     ],
   },
-  reports: {
-    registrar: [
-      'Configure report data sources',
-      'Create report templates',
-    ],
-    curator: [
-      'Create and run reports',
-      'Build custom queries',
-      'Schedule report runs',
-    ],
-    publisher: [
-      'Publish and share reports',
-      'Export report data',
-    ],
-    viewer: [
-      'View published reports',
-      'Download report exports',
-    ],
-  },
 };
 
 const APP_LABELS: Record<string, string> = {
@@ -121,7 +102,6 @@ const APP_LABELS: Record<string, string> = {
   collections: 'Collections',
   library: 'Library',
   media: 'Media',
-  reports: 'Reports',
 };
 
 interface RoleColumnProps {
