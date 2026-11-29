@@ -106,6 +106,31 @@ class TestReading:
             mc.read_records(_book().as_marc() * 3)
 
 
+class TestPunctuation:
+    @pytest.mark.parametrize("raw, clean", [
+        ("A made-up title /", "A made-up title"),
+        ("London :", "London"),
+        ("Example Press,", "Example Press"),
+        ("2003.", "2003"),
+        ("c2009.", "c2009"),
+        ("The art of war.", "The art of war"),
+        ("Writer, Ann, 1821-1881.", "Writer, Ann, 1821-1881"),
+        ("Thomas H. Cormen ... [et al.].", "Thomas H. Cormen ... [et al.]"),
+        ("[1999?].", "[1999?]"),
+        # A point that belongs to the last word stays.
+        ("2nd ed.", "2nd ed."),
+        ("Cormen, Thomas H.", "Cormen, Thomas H."),
+        ("xi, 312 p. :", "xi, 312 p."),
+        ("20 cm.", "20 cm"),
+        ("Example Co.,", "Example Co."),
+        ("Printed in the U.S.", "Printed in the U.S."),
+        ("   ", None),
+        (" /", None),
+    ])
+    def test_closing_punctuation(self, raw, clean):
+        assert mc._clean(raw) == clean
+
+
 class TestFieldMap:
     def test_book_columns(self):
         lib = mc.to_library(_book())
@@ -114,7 +139,7 @@ class TestFieldMap:
             "title": "A made-up title",
             "subtitle": "a subtitle",
             "statement_of_responsibility": "Ann Writer ; translated by Tom Turner",
-            "edition": "2nd ed",
+            "edition": "2nd ed.",
             "place": "London",
             "publisher": "Example Press",
             "date_display": "2003",

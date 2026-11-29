@@ -160,15 +160,45 @@ class LibraryData:
 
 
 # Trailing ISBD punctuation that MARC carries for display: "Title /", "Place :".
-_ISBD_TAIL = re.compile(r"[\s/:;,=.]+$")
+_ISBD_TAIL = re.compile(r"[\s/:;,=]+$")
+_LAST_WORD = re.compile(r"(\w+)\.$")
+# Words whose closing point is part of the word, not punctuation: "2nd ed.",
+# "312 p.", "Example Co.", "[et al.]". Single letters (initials, as in
+# "Cormen, Thomas H.") keep theirs too. "cm" is a symbol, not an abbreviation,
+# so the point in "20 cm." is punctuation.
+_ABBREVIATIONS = frozenset({
+    "abr", "al", "approx", "assn", "assoc", "aufl", "augm", "bd", "bros", "ca", "cent", "co", "col",
+    "comp", "comps", "corp", "corr", "dept", "dr", "ed", "edn", "eds", "enl", "etc", "fig", "figs", "fl",
+    "govt", "hon", "hrsg", "ill", "illus", "impr", "inc", "jr", "ltd", "misc", "mr", "mrs", "ms",
+    "no", "nos", "pp", "prof", "pt", "pts", "repr", "rev", "rt", "sec", "ser", "sr", "st", "ste", "tr",
+    "trans", "univ", "vol", "vols", "éd",
+})
+
+
+def _keeps_point(value: str) -> bool:
+    match = _LAST_WORD.search(value)
+    if not match:
+        return False  # "[1999?]." or "(pbk.)." : the point after a bracket is punctuation
+    word = match.group(1)
+    return len(word) == 1 or word.lower() in _ABBREVIATIONS
 
 
 def _clean(value: str | None) -> str | None:
+    """A MARC value without the ISBD punctuation that closes it.
+
+    "Title /" -> "Title"; "London :" -> "London"; "1999." -> "1999". A point
+    that belongs to the last word stays: "2nd ed.", "Cormen, Thomas H.".
+    """
     if value is None:
         return None
-    value = _ISBD_TAIL.sub("", value.strip())
-    # Keep a closing abbreviation point ("Inc.", "ed.") and brackets.
-    return value or None
+    value = value.strip()
+    while True:
+        cleaned = _ISBD_TAIL.sub("", value)
+        if cleaned.endswith(".") and not _keeps_point(cleaned):
+            cleaned = cleaned[:-1]
+        if cleaned == value:
+            return value or None
+        value = cleaned
 
 
 def _sub(f: Field, codes: str, sep: str = " ") -> str | None:
