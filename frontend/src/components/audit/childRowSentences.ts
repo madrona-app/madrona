@@ -49,8 +49,12 @@ export const CHILD_ENTITY_LABELS: Record<string, string> = {
   emergency_external_service: 'External service',
   emergency_risk_assessment: 'Risk assessment',
   nagpra_consultation: 'Consultation',
+  // Before Library had its own name authorities (kept for older history).
   bib_record_constituent: 'Contributor',
+  bib_record_name: 'Name',
   bib_record_subject: 'Subject',
+  bib_record_media: 'Media',
+  bib_item_media: 'Item media',
   media_alternative: 'Alternative',
   media_annotation: 'Annotation',
   constituent_relation: 'Relationship',

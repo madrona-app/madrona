@@ -118,6 +118,8 @@ interface MediaLibraryLinkerProps {
   // For SlideOver customization
   slideOverTitle?: string;
   slideOverSubtitle?: string;
+  /** Level of the title heading, to fit the page's outline (default 4). */
+  headingLevel?: 2 | 3 | 4 | 5 | 6;
 }
 
 /**
@@ -144,7 +146,9 @@ export function MediaLibraryLinker({
   hasMediaApp = true,
   slideOverTitle = 'Link Media from Library',
   slideOverSubtitle = 'Search for media in your library to link',
+  headingLevel = 4,
 }: MediaLibraryLinkerProps) {
+  const Heading = `h${headingLevel}` as const;
   const [showSlideOver, setShowSlideOver] = useState(false);
   const [unlinkingId, setUnlinkingId] = useState<string | null>(null);
   const [settingPrimaryId, setSettingPrimaryId] = useState<string | null>(null);
@@ -184,9 +188,9 @@ export function MediaLibraryLinker({
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h4 className="text-sm font-medium text-ink">
+        <Heading className="text-sm font-medium text-ink">
           {title} ({linkedMedia.length})
-        </h4>
+        </Heading>
         {isEditing && hasMediaApp && (
           <button
             onClick={() => setShowSlideOver(true)}

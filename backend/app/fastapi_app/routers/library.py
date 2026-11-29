@@ -1,8 +1,10 @@
 """Library catalog (FastAPI): bibliographic records, holdings and items.
 
-Records describe published works; holdings say what is held at a location;
-items are the physical pieces with barcodes. Subjects and names link to the
-subject authority file and to person/organization records.
+Records describe published works; holdings say what is held at a shelving
+location; items are the physical pieces with barcodes. Names and subjects
+link to the library's own authority files (routers/library_authorities.py),
+and records and items carry media through their own join tables, the way
+every app attaches media. Nothing here reads or writes Collections.
 
 Library is its own app (key ``library``), separate from Collections. Every
 route requires the organization to have the app enabled
@@ -32,6 +34,11 @@ Routes (all under /api/organizations/{org_id}/library/records):
   DELETE /{record_id}/subjects/{link_id}
   POST   /{record_id}/names
   DELETE /{record_id}/names/{link_id}
+  GET    /{record_id}/media                   (and on an item: .../items/{item_id}/media)
+  POST   /{record_id}/media
+  PATCH  /{record_id}/media/{media_id}
+  DELETE /{record_id}/media/{media_id}
+  PUT    /{record_id}/media/{media_id}/primary
 """
 
 from __future__ import annotations
@@ -49,6 +56,9 @@ from app.database import get_db
 from app.fastapi_app.dependencies.apps import require_app_permission
 from app.fastapi_app.dependencies.auth import AuthContext
 from app.fastapi_app.schemas.library import (
+    BibMediaLink,
+    BibMediaListResponse,
+    BibMediaUpdate,
     BibHoldingCreate,
     BibHoldingOut,
     BibHoldingUpdate,
@@ -67,15 +77,19 @@ from app.fastapi_app.schemas.library import (
 )
 from app.fastapi_app.schemas.common import MessageResponse
 from app.models import (
+    BIB_ITEM_MEDIA_USAGE_TYPES,
+    BIB_RECORD_MEDIA_USAGE_TYPES,
     BibHolding,
     BibItem,
+    BibItemMedia,
     BibRecord,
-    BibRecordConstituent,
+    BibRecordMedia,
+    BibRecordName,
     BibRecordSubject,
-    CollectionObject,
-    Constituent,
-    Location,
-    SubjectAuthority,
+    LibraryName,
+    LibrarySubject,
+    Media,
+    ShelvingLocation,
 )
 from app.permissions import Permission
 from app.services.api_security import escape_ilike
@@ -98,7 +112,6 @@ def _iso(value) -> str | None:
 
 
 def _serialize_item(item: BibItem) -> dict:
-    obj = item.collection_object
     return {
         "item_id": str(item.item_id),
         "holding_id": str(item.holding_id),
@@ -108,8 +121,7 @@ def _serialize_item(item: BibItem) -> dict:
         "chronology": item.chronology,
         "status": item.status,
         "condition_note": item.condition_note,
-        "collection_object_id": str(item.collection_object_id) if item.collection_object_id else None,
-        "collection_object_number": obj.object_number if obj is not None else None,
+        "media_count": len(item.media_links),
         "created_at": _iso(item.created_at),
         "updated_at": _iso(item.updated_at),
     }
@@ -119,13 +131,14 @@ def _item_sort_key(item: BibItem):
     return (item.enumeration or "", item.copy_number or "", item.barcode or "", item.created_at or datetime.min)
 
 
-def _serialize_holding(holding: BibHolding) -> dict:
-    loc = holding.location
+def _serialize_holding(holding: BibHolding, paths: dict) -> dict:
+    where = paths.get(holding.location_id) if holding.location_id else None
     return {
         "holding_id": str(holding.holding_id),
         "bib_record_id": str(holding.bib_record_id),
         "location_id": str(holding.location_id) if holding.location_id else None,
-        "location_name": loc.name if loc is not None else None,
+        "location_name": where.path if where is not None else None,
+        "location_code": where.code if where is not None else None,
         "call_number": holding.call_number,
         "holdings_statement": holding.holdings_statement,
         "shelving_notes": holding.shelving_notes,
@@ -141,19 +154,23 @@ def _serialize_subject(link: BibRecordSubject) -> dict:
     subject = link.subject
     return {
         "link_id": str(link.link_id),
-        "subject_authority_id": str(link.subject_authority_id),
-        "preferred_term": subject.preferred_term if subject is not None else None,
-        "lcsh_id": subject.lcsh_id if subject is not None else None,
+        "subject_id": str(link.subject_id),
+        "heading": subject.heading if subject is not None else None,
+        "subject_type": subject.subject_type if subject is not None else None,
+        "vocabulary": subject.vocabulary if subject is not None else None,
+        "authority_id": subject.authority_id if subject is not None else None,
         "display_order": link.display_order,
     }
 
 
-def _serialize_name(link: BibRecordConstituent) -> dict:
-    person = link.constituent
+def _serialize_name(link: BibRecordName) -> dict:
+    name = link.name
     return {
         "link_id": str(link.link_id),
-        "constituent_id": str(link.constituent_id),
-        "name": (person.display_name or person.name) if person is not None else None,
+        "name_id": str(link.name_id),
+        "heading": name.heading if name is not None else None,
+        "name_type": name.name_type if name is not None else None,
+        "dates": name.dates if name is not None else None,
         "role": link.role,
         "display_order": link.display_order,
     }
@@ -171,6 +188,7 @@ def _serialize_record(
     record: BibRecord,
     *,
     detail: bool = False,
+    paths: dict | None = None,
     holding_count: int | None = None,
     item_count: int | None = None,
 ) -> dict:
@@ -186,7 +204,7 @@ def _serialize_record(
             record.holdings,
             key=lambda h: (h.call_number or "", h.created_at or datetime.min),
         )
-        result["holdings"] = [_serialize_holding(h) for h in holdings]
+        result["holdings"] = [_serialize_holding(h, paths or {}) for h in holdings]
         result["holding_count"] = len(holdings)
         result["item_count"] = sum(len(h.items) for h in holdings)
         result["subjects"] = [
@@ -224,10 +242,9 @@ def _get_record(db: Session, org_id: UUID, record_id: UUID, *, detail: bool = Fa
     query = db.query(BibRecord)
     if detail:
         query = query.options(
-            selectinload(BibRecord.holdings).selectinload(BibHolding.items).selectinload(BibItem.collection_object),
-            selectinload(BibRecord.holdings).selectinload(BibHolding.location),
+            selectinload(BibRecord.holdings).selectinload(BibHolding.items).selectinload(BibItem.media_links),
             selectinload(BibRecord.subject_links).selectinload(BibRecordSubject.subject),
-            selectinload(BibRecord.name_links).selectinload(BibRecordConstituent.constituent),
+            selectinload(BibRecord.name_links).selectinload(BibRecordName.name),
         )
     record = query.filter(
         BibRecord.bib_record_id == record_id,
@@ -261,31 +278,23 @@ def _get_item(db: Session, org_id: UUID, holding_id: UUID, item_id: UUID) -> Bib
 
 
 def _resolve_location(db: Session, org_id: UUID, values: dict) -> dict:
+    """A holding's location must be one of this organization's shelving locations."""
     out = dict(values)
     if out.get("location_id"):
         lid = parse_uuid_or_raise(out["location_id"], "location_id")
-        found = db.query(Location.location_id).filter(
-            Location.location_id == lid, Location.organization_id == org_id,
+        found = db.query(ShelvingLocation.location_id).filter(
+            ShelvingLocation.location_id == lid, ShelvingLocation.organization_id == org_id,
         ).first()
         if not found:
-            raise HTTPException(status_code=400, detail="Location not found")
+            raise HTTPException(status_code=400, detail="Shelving location not found")
         out["location_id"] = lid
     return out
 
 
-def _resolve_object(db: Session, org_id: UUID, values: dict) -> dict:
-    out = dict(values)
-    if out.get("collection_object_id"):
-        oid = parse_uuid_or_raise(out["collection_object_id"], "collection_object_id")
-        found = db.query(CollectionObject.object_id).filter(
-            CollectionObject.object_id == oid,
-            CollectionObject.organization_id == org_id,
-            CollectionObject.is_deleted.is_(False),
-        ).first()
-        if not found:
-            raise HTTPException(status_code=400, detail="Linked object not found")
-        out["collection_object_id"] = oid
-    return out
+def _paths(db: Session, org_id: UUID) -> dict:
+    from app.services.library_locations import location_paths
+
+    return location_paths(db, org_id)
 
 
 def _touch(record: BibRecord, auth: AuthContext) -> None:
@@ -409,7 +418,7 @@ def create_bib_record(
     db.add(record)
     db.commit()
     record = _get_record(db, org_id, record.bib_record_id, detail=True)
-    return _with_field_access(_serialize_record(record, detail=True), org_id, auth, db)
+    return _with_field_access(_serialize_record(record, detail=True, paths=_paths(db, org_id)), org_id, auth, db)
 
 
 @router.get(_BASE + "/{record_id}", response_model_exclude_unset=True, response_model=BibRecordOut, summary="Get library record")
@@ -421,7 +430,7 @@ def get_bib_record(
 ):
     """Get one record with its holdings, items, subjects and names."""
     record = _get_record(db, org_id, record_id, detail=True)
-    return _with_field_access(_serialize_record(record, detail=True), org_id, auth, db)
+    return _with_field_access(_serialize_record(record, detail=True, paths=_paths(db, org_id)), org_id, auth, db)
 
 
 @router.patch(_BASE + "/{record_id}", response_model_exclude_unset=True, response_model=BibRecordOut, summary="Update library record")
@@ -449,7 +458,7 @@ def update_bib_record(
     _touch(record, auth)
     db.commit()
     record = _get_record(db, org_id, record_id, detail=True)
-    return _with_field_access(_serialize_record(record, detail=True), org_id, auth, db)
+    return _with_field_access(_serialize_record(record, detail=True, paths=_paths(db, org_id)), org_id, auth, db)
 
 
 @router.delete(_BASE + "/{record_id}", response_model=MessageResponse, summary="Delete library record")
@@ -459,7 +468,7 @@ def delete_bib_record(
     auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_DELETE)),
     db: Session = Depends(get_db),
 ):
-    """Delete a record with its holdings, items and links (not the linked authorities or objects)."""
+    """Delete a record with its holdings, items, links and media links (not the names, subjects or media files)."""
     record = _get_record(db, org_id, record_id)
     db.delete(record)
     db.commit()
@@ -473,14 +482,11 @@ def delete_bib_record(
 def _holding_out(db: Session, org_id: UUID, record_id: UUID, holding_id: UUID) -> dict:
     holding = (
         db.query(BibHolding)
-        .options(
-            selectinload(BibHolding.items).selectinload(BibItem.collection_object),
-            selectinload(BibHolding.location),
-        )
+        .options(selectinload(BibHolding.items).selectinload(BibItem.media_links))
         .filter(BibHolding.holding_id == holding_id, BibHolding.organization_id == org_id)
         .one()
     )
-    return _serialize_holding(holding)
+    return _serialize_holding(holding, _paths(db, org_id))
 
 
 @router.post(_BASE + "/{record_id}/holdings", status_code=201, response_model=BibHoldingOut, summary="Add holding")
@@ -546,7 +552,7 @@ def delete_bib_holding(
 def _item_out(db: Session, org_id: UUID, item_id: UUID) -> dict:
     item = (
         db.query(BibItem)
-        .options(selectinload(BibItem.collection_object))
+        .options(selectinload(BibItem.media_links))
         .filter(BibItem.item_id == item_id, BibItem.organization_id == org_id)
         .one()
     )
@@ -566,7 +572,7 @@ def add_bib_item(
     db: Session = Depends(get_db),
 ):
     _get_holding(db, org_id, record_id, holding_id)
-    values = _resolve_object(db, org_id, body.model_dump())
+    values = body.model_dump()
     item = BibItem(
         organization_id=org_id,
         holding_id=holding_id,
@@ -594,7 +600,7 @@ def update_bib_item(
 ):
     _get_holding(db, org_id, record_id, holding_id)
     item = _get_item(db, org_id, holding_id, item_id)
-    changes = _resolve_object(db, org_id, body.model_dump(exclude_unset=True))
+    changes = body.model_dump(exclude_unset=True)
     if "status" in changes and changes["status"] is None:
         raise HTTPException(status_code=422, detail="Status is required")
     for key, value in changes.items():
@@ -637,9 +643,9 @@ def add_bib_subject(
     db: Session = Depends(get_db),
 ):
     record = _get_record(db, org_id, record_id)
-    sid = parse_uuid_or_raise(body.subject_authority_id, "subject_authority_id")
-    subject = db.query(SubjectAuthority).filter(
-        SubjectAuthority.authority_id == sid, SubjectAuthority.organization_id == org_id,
+    sid = parse_uuid_or_raise(body.subject_id, "subject_id")
+    subject = db.query(LibrarySubject).filter(
+        LibrarySubject.subject_id == sid, LibrarySubject.organization_id == org_id,
     ).first()
     if not subject:
         raise HTTPException(status_code=404, detail="Subject not found")
@@ -647,7 +653,7 @@ def add_bib_subject(
         BibRecordSubject.bib_record_id == record_id,
     ).scalar() or 0) + 1
     link = BibRecordSubject(
-        organization_id=org_id, bib_record_id=record_id, subject_authority_id=sid,
+        organization_id=org_id, bib_record_id=record_id, subject_id=sid,
         display_order=next_order, created_by_id=auth.user_id,
     )
     db.add(link)
@@ -686,17 +692,17 @@ def add_bib_name(
     db: Session = Depends(get_db),
 ):
     record = _get_record(db, org_id, record_id)
-    cid = parse_uuid_or_raise(body.constituent_id, "constituent_id")
-    person = db.query(Constituent).filter(
-        Constituent.constituent_id == cid, Constituent.organization_id == org_id,
+    nid = parse_uuid_or_raise(body.name_id, "name_id")
+    name = db.query(LibraryName).filter(
+        LibraryName.name_id == nid, LibraryName.organization_id == org_id,
     ).first()
-    if not person:
-        raise HTTPException(status_code=404, detail="Person or organization record not found")
-    next_order = (db.query(func.max(BibRecordConstituent.display_order)).filter(
-        BibRecordConstituent.bib_record_id == record_id,
+    if not name:
+        raise HTTPException(status_code=404, detail="Name not found")
+    next_order = (db.query(func.max(BibRecordName.display_order)).filter(
+        BibRecordName.bib_record_id == record_id,
     ).scalar() or 0) + 1
-    link = BibRecordConstituent(
-        organization_id=org_id, bib_record_id=record_id, constituent_id=cid,
+    link = BibRecordName(
+        organization_id=org_id, bib_record_id=record_id, name_id=nid,
         role=body.role, display_order=next_order, created_by_id=auth.user_id,
     )
     db.add(link)
@@ -714,13 +720,270 @@ def remove_bib_name(
     auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_EDIT)),
     db: Session = Depends(get_db),
 ):
-    link = db.query(BibRecordConstituent).filter(
-        BibRecordConstituent.link_id == link_id,
-        BibRecordConstituent.bib_record_id == record_id,
-        BibRecordConstituent.organization_id == org_id,
+    link = db.query(BibRecordName).filter(
+        BibRecordName.link_id == link_id,
+        BibRecordName.bib_record_id == record_id,
+        BibRecordName.organization_id == org_id,
     ).first()
     if not link:
         raise HTTPException(status_code=404, detail="Name is not on this record")
     db.delete(link)
     db.commit()
     return {"message": "Name removed"}
+
+
+# ============================================================================
+# Media: one join table per entity (bib_record_media, bib_item_media), the
+# same shape and routes as constituent_media. The linked file must belong to
+# this organization: a media id is a UUID anyone could paste in.
+# ============================================================================
+
+def _media_url(media: Media) -> str | None:
+    """Rendition for images; the file itself for everything else."""
+    from app.serializers.media import _display_key_for_image
+    from app.services.uploads import get_org_media_url
+
+    if media.media_type == "image":
+        key = _display_key_for_image(media, None) or media.thumbnail_s3_key
+        return get_org_media_url(key) if key else None
+    return get_org_media_url(media.s3_key) if media.s3_key else None
+
+
+def _serialize_media_link(link) -> dict:
+    from app.services.uploads import get_org_media_url
+
+    media = link.media
+    return {
+        "media_id": str(link.media_id),
+        "is_primary": link.is_primary,
+        "sort_order": link.sort_order,
+        "caption_override": link.caption_override,
+        "usage_type": link.usage_type,
+        "filename": media.filename,
+        "media_type": media.media_type,
+        "mime_type": media.mime_type,
+        "title": media.title,
+        "thumbnail_url": get_org_media_url(media.thumbnail_s3_key) if media.thumbnail_s3_key else None,
+        "preview_url": get_org_media_url(media.preview_s3_key) if getattr(media, "preview_s3_key", None) else None,
+        "url": _media_url(media),
+    }
+
+
+class _MediaTarget:
+    """Which join table, and which parent row, a media route acts on."""
+
+    def __init__(self, model, parent_col: str, parent_id: UUID, usage_types: tuple[str, ...], parent_touch=None):
+        self.model = model
+        self.parent_col = parent_col
+        self.parent_id = parent_id
+        self.usage_types = usage_types
+        self.parent_touch = parent_touch
+
+    def links(self, db: Session):
+        return db.query(self.model).filter(getattr(self.model, self.parent_col) == self.parent_id)
+
+    def link(self, db: Session, media_id: UUID):
+        found = self.links(db).filter(self.model.media_id == media_id).first()
+        if not found:
+            raise HTTPException(status_code=404, detail="Media is not linked here")
+        return found
+
+
+def _record_target(db: Session, org_id: UUID, record_id: UUID, auth: AuthContext | None = None) -> _MediaTarget:
+    record = _get_record(db, org_id, record_id)
+    return _MediaTarget(
+        BibRecordMedia, "bib_record_id", record_id, BIB_RECORD_MEDIA_USAGE_TYPES,
+        parent_touch=(lambda: _touch(record, auth)) if auth is not None else None,
+    )
+
+
+def _item_target(db: Session, org_id: UUID, record_id: UUID, holding_id: UUID, item_id: UUID) -> _MediaTarget:
+    _get_holding(db, org_id, record_id, holding_id)
+    _get_item(db, org_id, holding_id, item_id)
+    return _MediaTarget(BibItemMedia, "item_id", item_id, BIB_ITEM_MEDIA_USAGE_TYPES)
+
+
+def _check_usage(target: _MediaTarget, usage_type: str | None) -> None:
+    if usage_type is not None and usage_type not in target.usage_types:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Usage must be one of: {', '.join(target.usage_types)}",
+        )
+
+
+def _list_media(db: Session, target: _MediaTarget) -> dict:
+    links = (
+        target.links(db)
+        .options(selectinload(target.model.media))
+        .order_by(target.model.is_primary.desc(), target.model.sort_order, target.model.created_at)
+        .all()
+    )
+    items = [_serialize_media_link(link) for link in links if link.media is not None]
+    return {"media": items, "count": len(items)}
+
+
+def _clear_primary(db: Session, target: _MediaTarget) -> None:
+    # Row by row, so the record's history records the change.
+    for row in target.links(db).filter(target.model.is_primary.is_(True)).all():
+        row.is_primary = False
+
+
+def _link_media(db: Session, org_id: UUID, target: _MediaTarget, body: BibMediaLink, auth: AuthContext) -> dict:
+    _check_usage(target, body.usage_type)
+    mid = parse_uuid_or_raise(body.media_id, "media_id")
+    if not db.query(Media.media_id).filter(Media.media_id == mid, Media.organization_id == org_id).first():
+        raise HTTPException(status_code=404, detail="Media not found")
+    if target.links(db).filter(target.model.media_id == mid).first():
+        raise HTTPException(status_code=409, detail="This media is already linked here")
+    # The first file linked becomes the primary one.
+    is_primary = body.is_primary or target.links(db).count() == 0
+    if is_primary:
+        _clear_primary(db, target)
+    db.add(target.model(
+        **{target.parent_col: target.parent_id},
+        media_id=mid,
+        is_primary=is_primary,
+        sort_order=body.sort_order,
+        caption_override=body.caption_override,
+        usage_type=body.usage_type,
+        created_by=auth.user_id,
+    ))
+    if target.parent_touch:
+        target.parent_touch()
+    _commit_or_conflict(db, "This media is already linked here")
+    return {"message": "Media linked", "data": {"media_id": str(mid), "is_primary": is_primary}}
+
+
+def _update_media(db: Session, target: _MediaTarget, media_id: UUID, body: BibMediaUpdate) -> dict:
+    link = target.link(db, media_id)
+    changes = body.model_dump(exclude_unset=True)
+    if "usage_type" in changes:
+        _check_usage(target, changes["usage_type"])
+    if "sort_order" in changes and changes["sort_order"] is None:
+        raise HTTPException(status_code=422, detail="Order is required")
+    for key, value in changes.items():
+        setattr(link, key, value)
+    if target.parent_touch:
+        target.parent_touch()
+    db.commit()
+    db.refresh(link)
+    return _serialize_media_link(link)
+
+
+def _unlink_media(db: Session, target: _MediaTarget, media_id: UUID) -> dict:
+    link = target.link(db, media_id)
+    was_primary = link.is_primary
+    db.delete(link)
+    db.flush()
+    if was_primary:
+        following = target.links(db).order_by(target.model.sort_order, target.model.created_at).first()
+        if following:
+            following.is_primary = True
+    if target.parent_touch:
+        target.parent_touch()
+    db.commit()
+    return {"message": "Media unlinked"}
+
+
+def _set_primary(db: Session, target: _MediaTarget, media_id: UUID) -> dict:
+    link = target.link(db, media_id)
+    _clear_primary(db, target)
+    link.is_primary = True
+    if target.parent_touch:
+        target.parent_touch()
+    db.commit()
+    return {"message": "Primary media updated", "media_id": str(media_id)}
+
+
+_RECORD_MEDIA = _BASE + "/{record_id}/media"
+_ITEM_MEDIA = _BASE + "/{record_id}/holdings/{holding_id}/items/{item_id}/media"
+
+
+@router.get(_RECORD_MEDIA, response_model=BibMediaListResponse, summary="List record media")
+def list_record_media(
+    org_id: UUID, record_id: UUID,
+    auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_VIEW)),
+    db: Session = Depends(get_db),
+):
+    return _list_media(db, _record_target(db, org_id, record_id))
+
+
+@router.post(_RECORD_MEDIA, status_code=201, response_model=dict, summary="Link media to record")
+def link_record_media(
+    org_id: UUID, record_id: UUID, body: BibMediaLink,
+    auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_EDIT)),
+    db: Session = Depends(get_db),
+):
+    return _link_media(db, org_id, _record_target(db, org_id, record_id, auth), body, auth)
+
+
+@router.patch(_RECORD_MEDIA + "/{media_id}", response_model=dict, summary="Update record media link")
+def update_record_media(
+    org_id: UUID, record_id: UUID, media_id: UUID, body: BibMediaUpdate,
+    auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_EDIT)),
+    db: Session = Depends(get_db),
+):
+    return _update_media(db, _record_target(db, org_id, record_id, auth), media_id, body)
+
+
+@router.delete(_RECORD_MEDIA + "/{media_id}", response_model=MessageResponse, summary="Unlink media from record")
+def unlink_record_media(
+    org_id: UUID, record_id: UUID, media_id: UUID,
+    auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_EDIT)),
+    db: Session = Depends(get_db),
+):
+    return _unlink_media(db, _record_target(db, org_id, record_id, auth), media_id)
+
+
+@router.put(_RECORD_MEDIA + "/{media_id}/primary", response_model=dict, summary="Set primary record media")
+def set_record_primary_media(
+    org_id: UUID, record_id: UUID, media_id: UUID,
+    auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_EDIT)),
+    db: Session = Depends(get_db),
+):
+    return _set_primary(db, _record_target(db, org_id, record_id, auth), media_id)
+
+
+@router.get(_ITEM_MEDIA, response_model=BibMediaListResponse, summary="List item media")
+def list_item_media(
+    org_id: UUID, record_id: UUID, holding_id: UUID, item_id: UUID,
+    auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_VIEW)),
+    db: Session = Depends(get_db),
+):
+    return _list_media(db, _item_target(db, org_id, record_id, holding_id, item_id))
+
+
+@router.post(_ITEM_MEDIA, status_code=201, response_model=dict, summary="Link media to item")
+def link_item_media(
+    org_id: UUID, record_id: UUID, holding_id: UUID, item_id: UUID, body: BibMediaLink,
+    auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_EDIT)),
+    db: Session = Depends(get_db),
+):
+    return _link_media(db, org_id, _item_target(db, org_id, record_id, holding_id, item_id), body, auth)
+
+
+@router.patch(_ITEM_MEDIA + "/{media_id}", response_model=dict, summary="Update item media link")
+def update_item_media(
+    org_id: UUID, record_id: UUID, holding_id: UUID, item_id: UUID, media_id: UUID, body: BibMediaUpdate,
+    auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_EDIT)),
+    db: Session = Depends(get_db),
+):
+    return _update_media(db, _item_target(db, org_id, record_id, holding_id, item_id), media_id, body)
+
+
+@router.delete(_ITEM_MEDIA + "/{media_id}", response_model=MessageResponse, summary="Unlink media from item")
+def unlink_item_media(
+    org_id: UUID, record_id: UUID, holding_id: UUID, item_id: UUID, media_id: UUID,
+    auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_EDIT)),
+    db: Session = Depends(get_db),
+):
+    return _unlink_media(db, _item_target(db, org_id, record_id, holding_id, item_id), media_id)
+
+
+@router.put(_ITEM_MEDIA + "/{media_id}/primary", response_model=dict, summary="Set primary item media")
+def set_item_primary_media(
+    org_id: UUID, record_id: UUID, holding_id: UUID, item_id: UUID, media_id: UUID,
+    auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_EDIT)),
+    db: Session = Depends(get_db),
+):
+    return _set_primary(db, _item_target(db, org_id, record_id, holding_id, item_id), media_id)

@@ -2,7 +2,8 @@
 
 Runs as the NOBYPASSRLS application role (rls_db_session / rls_client), the
 same way tests/test_rls_cross_org_isolation.py does, with two organizations
-that each hold a record with a holding, an item, a subject and a name.
+that each hold a record with a holding, an item, a subject, a name, a
+shelving location, and a media file on the record and on the item.
 Nothing here grants platform.admin, which reads across organizations by
 design.
 """
@@ -27,11 +28,16 @@ from tests.conftest import (
 _PERMISSIONS = ("library.view", "library.create", "library.edit", "library.delete")
 
 _TABLES = [
-    ("collections.bib_records", "bib_record_id", "record_id"),
-    ("collections.bib_holdings", "holding_id", "holding_id"),
-    ("collections.bib_items", "item_id", "item_id"),
-    ("collections.bib_record_subjects", "bib_record_id", "record_id"),
-    ("collections.bib_record_constituents", "bib_record_id", "record_id"),
+    ("library.bib_records", "bib_record_id", "record_id"),
+    ("library.bib_holdings", "holding_id", "holding_id"),
+    ("library.bib_items", "item_id", "item_id"),
+    ("library.bib_record_subjects", "bib_record_id", "record_id"),
+    ("library.bib_record_names", "bib_record_id", "record_id"),
+    ("library.names", "name_id", "name_id"),
+    ("library.subjects", "subject_id", "subject_id"),
+    ("library.shelving_locations", "location_id", "location_id"),
+    ("library.bib_record_media", "bib_record_id", "record_id"),
+    ("library.bib_item_media", "item_id", "item_id"),
 ]
 
 
@@ -39,15 +45,18 @@ def _seed(session, *, name, slug):
     from app.models import (
         BibHolding,
         BibItem,
+        BibItemMedia,
         BibRecord,
-        BibRecordConstituent,
+        BibRecordMedia,
+        BibRecordName,
         BibRecordSubject,
-        CollectionObject,
-        Constituent,
+        LibraryName,
+        LibrarySubject,
+        Media,
         Organization,
         OrganizationMembership,
         Role,
-        SubjectAuthority,
+        ShelvingLocation,
         User,
     )
     from app.services.auth_utils import generate_access_token
@@ -71,36 +80,45 @@ def _seed(session, *, name, slug):
         role="admin", role_id=role.role_id, status="active",
     ))
     enable_app(session, org.organization_id, "library")
-    obj = CollectionObject(organization_id=org.organization_id, object_number=f"{slug}-OBJ", object_name="Object")
-    subject = SubjectAuthority(organization_id=org.organization_id, preferred_term=f"{name} subject")
-    person = Constituent(organization_id=org.organization_id, constituent_type="person", name=f"{name} author")
-    session.add_all([obj, subject, person])
+    subject = LibrarySubject(organization_id=org.organization_id, heading=f"{name} subject")
+    person = LibraryName(organization_id=org.organization_id, heading=f"{name} author")
+    location = ShelvingLocation(organization_id=org.organization_id, name=f"{name} stacks", code="STACKS")
+    media = Media(
+        organization_id=org.organization_id, s3_key=f"orgs/{org.organization_id}/media/{uuid4().hex}.jpg",
+        filename=f"{name}-cover.jpg", file_size=10, mime_type="image/jpeg", media_type="image",
+        processing_status="completed",
+    )
+    session.add_all([subject, person, location, media])
     session.flush()
     record = BibRecord(organization_id=org.organization_id, title=f"{name} book", record_type="braille")
     session.add(record)
     session.flush()
-    holding = BibHolding(organization_id=org.organization_id, bib_record_id=record.bib_record_id, call_number=f"{name}-CALL")
+    holding = BibHolding(organization_id=org.organization_id, bib_record_id=record.bib_record_id,
+                         call_number=f"{name}-CALL", location_id=location.location_id)
     session.add(holding)
     session.flush()
     item = BibItem(organization_id=org.organization_id, holding_id=holding.holding_id, barcode="SHARED-BARCODE")
     session.add(item)
+    session.flush()
     session.add(BibRecordSubject(
-        organization_id=org.organization_id, bib_record_id=record.bib_record_id,
-        subject_authority_id=subject.authority_id,
+        organization_id=org.organization_id, bib_record_id=record.bib_record_id, subject_id=subject.subject_id,
     ))
-    session.add(BibRecordConstituent(
-        organization_id=org.organization_id, bib_record_id=record.bib_record_id,
-        constituent_id=person.constituent_id, role="author",
+    session.add(BibRecordName(
+        organization_id=org.organization_id, bib_record_id=record.bib_record_id, name_id=person.name_id, role="author",
     ))
+    session.add(BibRecordMedia(bib_record_id=record.bib_record_id, media_id=media.media_id, is_primary=True,
+                               usage_type="cover"))
+    session.add(BibItemMedia(item_id=item.item_id, media_id=media.media_id, is_primary=True, usage_type="binding"))
     session.flush()
     return SimpleNamespace(
         org_id=org.organization_id,
         record_id=record.bib_record_id,
         holding_id=holding.holding_id,
         item_id=item.item_id,
-        object_id=obj.object_id,
-        subject_id=subject.authority_id,
-        person_id=person.constituent_id,
+        subject_id=subject.subject_id,
+        name_id=person.name_id,
+        location_id=location.location_id,
+        media_id=media.media_id,
         title=record.title,
         token=generate_access_token(
             user_id=str(user.user_id), email=user.email,
@@ -162,7 +180,7 @@ class TestPoliciesAtTheSqlLevel:
         nested = rls_db_session.begin_nested()
         with pytest.raises(Exception):
             rls_db_session.execute(text("""
-                INSERT INTO collections.bib_records (organization_id, title, record_type)
+                INSERT INTO library.bib_records (organization_id, title, record_type)
                 VALUES (:o, 'planted', 'book')
             """), {"o": str(beta.org_id)})
         nested.rollback()
@@ -195,9 +213,13 @@ class TestApiUnderRls:
         alpha, _ = tenants
         as_alpha = AuthenticatedClient(rls_client, alpha.token)
         got = as_alpha.get(f"{_base(alpha.org_id)}/{alpha.record_id}").get_json()
-        assert [s["preferred_term"] for s in got["subjects"]] == ["Alpha subject"]
-        assert [n["name"] for n in got["names"]] == ["Alpha author"]
+        assert [s["heading"] for s in got["subjects"]] == ["Alpha subject"]
+        assert [n["heading"] for n in got["names"]] == ["Alpha author"]
+        assert got["holdings"][0]["location_name"] == "Alpha stacks"
         assert [i["barcode"] for i in got["holdings"][0]["items"]] == ["SHARED-BARCODE"]
+        assert got["holdings"][0]["items"][0]["media_count"] == 1
+        media = as_alpha.get(f"{_base(alpha.org_id)}/{alpha.record_id}/media").get_json()["media"]
+        assert [m["filename"] for m in media] == ["Alpha-cover.jpg"]
 
     def test_other_orgs_rows_cannot_be_changed_or_deleted(self, rls_client, rls_db_session, tenants):
         alpha, beta = tenants
@@ -217,23 +239,38 @@ class TestApiUnderRls:
         rls_db_session.execute(text("RESET ROLE"))
         try:
             row = rls_db_session.execute(text(
-                "SELECT r.edition, h.staff_note, i.status FROM collections.bib_records r "
-                "JOIN collections.bib_holdings h ON h.bib_record_id = r.bib_record_id "
-                "JOIN collections.bib_items i ON i.holding_id = h.holding_id WHERE r.bib_record_id = :id"
+                "SELECT r.edition, h.staff_note, i.status FROM library.bib_records r "
+                "JOIN library.bib_holdings h ON h.bib_record_id = r.bib_record_id "
+                "JOIN library.bib_items i ON i.holding_id = h.holding_id WHERE r.bib_record_id = :id"
             ), {"id": str(beta.record_id)}).one()
         finally:
             rls_db_session.execute(text(f"SET ROLE {_RLS_TEST_ROLE}"))
         assert row == (None, None, "available")
 
-    def test_cannot_link_another_orgs_authorities_location_or_object(self, rls_client, tenants):
+    def test_cannot_link_another_orgs_authorities_location_or_media(self, rls_client, tenants):
         alpha, beta = tenants
         as_alpha = AuthenticatedClient(rls_client, alpha.token)
         b = f"{_base(alpha.org_id)}/{alpha.record_id}"
-        assert as_alpha.post(f"{b}/subjects", json={"subject_authority_id": str(beta.subject_id)}).status_code == 404
-        assert as_alpha.post(f"{b}/names", json={"constituent_id": str(beta.person_id)}).status_code == 404
-        assert as_alpha.post(
-            f"{b}/holdings/{alpha.holding_id}/items", json={"collection_object_id": str(beta.object_id)}
-        ).status_code == 400
+        assert as_alpha.post(f"{b}/subjects", json={"subject_id": str(beta.subject_id)}).status_code == 404
+        assert as_alpha.post(f"{b}/names", json={"name_id": str(beta.name_id)}).status_code == 404
+        assert as_alpha.post(f"{b}/holdings", json={"location_id": str(beta.location_id)}).status_code == 400
+        assert as_alpha.post(f"{b}/media", json={"media_id": str(beta.media_id)}).status_code == 404
+        item_media = f"{b}/holdings/{alpha.holding_id}/items/{alpha.item_id}/media"
+        assert as_alpha.post(item_media, json={"media_id": str(beta.media_id)}).status_code == 404
+
+    def test_other_orgs_authorities_and_media_are_not_reachable(self, rls_client, tenants):
+        alpha, beta = tenants
+        as_alpha = AuthenticatedClient(rls_client, alpha.token)
+        lib = f"/api/organizations/{alpha.org_id}/library"
+        assert [n["heading"] for n in as_alpha.get(f"{lib}/names").get_json()["items"]] == ["Alpha author"]
+        assert [s["heading"] for s in as_alpha.get(f"{lib}/subjects").get_json()["items"]] == ["Alpha subject"]
+        assert [loc["name"] for loc in as_alpha.get(f"{lib}/locations").get_json()["items"]] == ["Alpha stacks"]
+        assert as_alpha.get(f"{lib}/names/{beta.name_id}").status_code == 404
+        assert as_alpha.patch(f"{lib}/subjects/{beta.subject_id}", json={"heading": "x"}).status_code == 404
+        assert as_alpha.delete(f"{lib}/locations/{beta.location_id}").status_code == 404
+        beta_record_media = f"{_base(alpha.org_id)}/{beta.record_id}/media"
+        assert as_alpha.get(beta_record_media).status_code == 404
+        assert as_alpha.delete(f"{beta_record_media}/{beta.media_id}").status_code == 404
 
     def test_barcode_is_unique_per_org_not_globally(self, rls_client, tenants):
         """Both tenants hold SHARED-BARCODE; within one org it is still unique."""
@@ -255,7 +292,12 @@ class TestApiUnderRls:
         hid = r.get_json()["holding_id"]
         r = as_alpha.post(f"{_base(alpha.org_id)}/{rid}/holdings/{hid}/items", json={"barcode": "NEW-1"})
         assert r.status_code == 201, r.text[:300]
-        assert as_alpha.post(f"{_base(alpha.org_id)}/{rid}/subjects", json={"subject_authority_id": str(alpha.subject_id)}).status_code == 201
-        assert as_alpha.post(f"{_base(alpha.org_id)}/{rid}/names", json={"constituent_id": str(alpha.person_id), "role": "narrator"}).status_code == 201
+        assert as_alpha.post(f"{_base(alpha.org_id)}/{rid}/subjects", json={"subject_id": str(alpha.subject_id)}).status_code == 201
+        assert as_alpha.post(f"{_base(alpha.org_id)}/{rid}/names", json={"name_id": str(alpha.name_id), "role": "narrator"}).status_code == 201
+        assert as_alpha.post(f"{_base(alpha.org_id)}/{rid}/media", json={"media_id": str(alpha.media_id)}).status_code == 201
+        lib = f"/api/organizations/{alpha.org_id}/library"
+        assert as_alpha.post(f"{lib}/names", json={"heading": "Fresh name"}).status_code == 201
+        assert as_alpha.post(f"{lib}/subjects", json={"heading": "Fresh subject"}).status_code == 201
+        assert as_alpha.post(f"{lib}/locations", json={"name": "Annex", "parent_id": str(alpha.location_id)}).status_code == 201
         assert as_alpha.get(f"{_base(alpha.org_id)}/{rid}").get_json()["item_count"] == 1
         assert as_alpha.delete(f"{_base(alpha.org_id)}/{rid}").status_code == 200

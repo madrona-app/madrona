@@ -1192,6 +1192,53 @@
       "appKey": "library"
     },
     {
+      "id": "library:library-locations",
+      "product": "library",
+      "label": "Shelving locations",
+      "pathPattern": "/organizations/:orgId/library/locations",
+      "breadcrumb": [
+        "Shelving locations"
+      ],
+      "keywords": [
+        "library",
+        "locations",
+        "shelving",
+        "shelving locations"
+      ],
+      "permission": "library.view",
+      "appKey": "library"
+    },
+    {
+      "id": "library:library-names",
+      "product": "library",
+      "label": "Names",
+      "pathPattern": "/organizations/:orgId/library/names",
+      "breadcrumb": [
+        "Names"
+      ],
+      "keywords": [
+        "library",
+        "names"
+      ],
+      "permission": "library.view",
+      "appKey": "library"
+    },
+    {
+      "id": "library:library-subjects",
+      "product": "library",
+      "label": "Subjects",
+      "pathPattern": "/organizations/:orgId/library/subjects",
+      "breadcrumb": [
+        "Subjects"
+      ],
+      "keywords": [
+        "library",
+        "subjects"
+      ],
+      "permission": "library.view",
+      "appKey": "library"
+    },
+    {
       "id": "media:ai-config",
       "product": "media",
       "label": "AI Tagging",

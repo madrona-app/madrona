@@ -19,6 +19,7 @@ import { MadronaLoader } from '../../components/ui/MadronaLoader';
 import ConfirmDialog from '../../components/ConfirmDialog';
 import { LibraryHoldings } from '../../components/library/LibraryHoldings';
 import { LibraryAuthorityLinks } from '../../components/library/LibraryAuthorityLinks';
+import { LibraryMedia } from '../../components/library/LibraryMedia';
 import { RecordAuditHistory } from '../../components/workspace/RecordAuditHistory';
 
 const fieldClass =
@@ -391,7 +392,17 @@ export default function LibraryRecordPage() {
             subjects={record.subjects ?? []}
             names={record.names ?? []}
             canEdit={canEdit}
+            canCreate={hasPermission('library.create')}
           />
+          <section aria-labelledby={fid('media')} className="mt-6 bg-parchment border border-lichen rounded-lg p-6">
+            <h2 id={fid('media')} className="text-lg font-semibold text-forest mb-3">Media</h2>
+            <LibraryMedia
+              orgId={orgId}
+              target={{ kind: 'record', recordId: record.bib_record_id }}
+              canEdit={canEdit}
+              title="Covers and pages"
+            />
+          </section>
           <LibraryHoldings
             orgId={orgId}
             recordId={record.bib_record_id}
@@ -414,7 +425,7 @@ export default function LibraryRecordPage() {
         onClose={() => setConfirmDelete(false)}
         onConfirm={() => void handleDelete()}
         title="Delete this library record?"
-        message="The record, its holdings and items, and its subject and name links will be deleted. Subject headings, person records and object records are not changed."
+        message="The record, its holdings and items, and its name, subject and media links will be deleted. The name and subject headings and the media files themselves are not changed."
         confirmText="Delete record"
         confirmStyle="danger"
       />

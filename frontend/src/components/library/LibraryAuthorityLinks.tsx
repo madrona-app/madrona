@@ -1,19 +1,28 @@
-import { useId, useRef, useState } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { getSubjectAuthorities } from '../../lib/api/authorities';
-import { getConstituents, type Constituent } from '../../lib/api/constituents';
-import type { SubjectAuthority } from '../../lib/schemas';
 import {
   addBibName,
   addBibSubject,
+  createLibraryName,
+  createLibrarySubject,
+  getLibraryNames,
+  getLibrarySubjects,
   NAME_ROLES,
+  NAME_TYPES,
   nameRoleLabel,
+  nameTypeLabel,
   removeBibName,
   removeBibSubject,
+  SUBJECT_VOCABULARIES,
+  vocabularyLabel,
   type BibName,
   type BibSubject,
+  type LibraryName,
+  type LibrarySubject,
   type NameRole,
+  type NameType,
+  type SubjectVocabulary,
 } from '../../lib/api/library';
 import { RecordSearch } from '../collections/research-visits/RecordSearch';
 
@@ -27,15 +36,28 @@ interface Props {
   subjects: BibSubject[];
   names: BibName[];
   canEdit: boolean;
+  /** May create new names and subjects (library.create). */
+  canCreate?: boolean;
+}
+
+function nameDetail(n: { name_type?: string | null; dates?: string | null }) {
+  return [n.dates, n.name_type && n.name_type !== 'personal' ? nameTypeLabel(n.name_type).toLowerCase() : null]
+    .filter(Boolean).join(', ');
+}
+
+function subjectDetail(s: { vocabulary?: string | null; authority_id?: string | null }) {
+  if (!s.vocabulary) return '';
+  return s.authority_id ? `${vocabularyLabel(s.vocabulary)} ${s.authority_id}` : vocabularyLabel(s.vocabulary);
 }
 
 /**
- * Subjects and names on a library record, linked to the subject authority
- * file and to person/organization records. Authorities are found with the
- * same plain search-and-pick control the research visit log uses (a search
- * field, a Search button and a list of results), not a combobox.
+ * Names and subjects on a library record, from the library's own name and
+ * subject authorities. Headings are found with the same plain
+ * search-and-pick control the research visit log uses (a search field, a
+ * Search button and a list of results), not a combobox. A heading that is not
+ * in the authority file yet can be added and put on the record in one step.
  */
-export function LibraryAuthorityLinks({ orgId, recordId, subjects, names, canEdit }: Props) {
+export function LibraryAuthorityLinks({ orgId, recordId, subjects, names, canEdit, canCreate = false }: Props) {
   const id = useId();
   const queryClient = useQueryClient();
   const subjectsHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -45,19 +67,22 @@ export function LibraryAuthorityLinks({ orgId, recordId, subjects, names, canEdi
   const [announcement, setAnnouncement] = useState('');
   const [error, setError] = useState('');
   const [role, setRole] = useState<NameRole>('author');
+  const [newName, setNewName] = useState({ heading: '', name_type: 'personal' as NameType, lcnaf_id: '' });
+  const [newSubject, setNewSubject] = useState({ heading: '', vocabulary: 'lcsh' as SubjectVocabulary, authority_id: '' });
+  const [busy, setBusy] = useState<'name' | 'subject' | null>(null);
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['library-record', orgId, recordId] });
-  const linkedSubjects = new Set(subjects.map((s) => s.subject_authority_id));
+  const linkedSubjects = new Set(subjects.map((s) => s.subject_id));
 
-  const addSubject = async (s: SubjectAuthority) => {
+  const addSubject = async (s: LibrarySubject) => {
     setError('');
     try {
-      await addBibSubject(orgId, recordId, s.authority_id);
+      await addBibSubject(orgId, recordId, s.subject_id);
       await refresh();
-      setAnnouncement(`Added subject ${s.preferred_term}.`);
+      setAnnouncement(`Added subject ${s.heading}.`);
       subjectSearchRef.current?.focus();
     } catch (err) {
-      setError(`Could not add subject ${s.preferred_term}: ${(err as Error).message}`);
+      setError(`Could not add subject ${s.heading}: ${(err as Error).message}`);
       throw err;
     }
   };
@@ -67,23 +92,22 @@ export function LibraryAuthorityLinks({ orgId, recordId, subjects, names, canEdi
     try {
       await removeBibSubject(orgId, recordId, s.link_id);
       await refresh();
-      setAnnouncement(`Removed subject ${s.preferred_term}.`);
+      setAnnouncement(`Removed subject ${s.heading}.`);
       subjectsHeadingRef.current?.focus();
     } catch (err) {
-      setError(`Could not remove subject ${s.preferred_term}: ${(err as Error).message}`);
+      setError(`Could not remove subject ${s.heading}: ${(err as Error).message}`);
     }
   };
 
-  const addName = async (c: Constituent) => {
+  const addName = async (n: LibraryName) => {
     setError('');
-    const label = c.display_name || c.name;
     try {
-      await addBibName(orgId, recordId, c.constituent_id, role);
+      await addBibName(orgId, recordId, n.name_id, role);
       await refresh();
-      setAnnouncement(`Added ${label} as ${nameRoleLabel(role).toLowerCase()}.`);
+      setAnnouncement(`Added ${n.heading} as ${nameRoleLabel(role).toLowerCase()}.`);
       nameSearchRef.current?.focus();
     } catch (err) {
-      setError(`Could not add ${label}: ${(err as Error).message}`);
+      setError(`Could not add ${n.heading}: ${(err as Error).message}`);
       throw err;
     }
   };
@@ -93,10 +117,62 @@ export function LibraryAuthorityLinks({ orgId, recordId, subjects, names, canEdi
     try {
       await removeBibName(orgId, recordId, n.link_id);
       await refresh();
-      setAnnouncement(`Removed ${n.name}, ${nameRoleLabel(n.role).toLowerCase()}.`);
+      setAnnouncement(`Removed ${n.heading}, ${nameRoleLabel(n.role).toLowerCase()}.`);
       namesHeadingRef.current?.focus();
     } catch (err) {
-      setError(`Could not remove ${n.name}: ${(err as Error).message}`);
+      setError(`Could not remove ${n.heading}: ${(err as Error).message}`);
+    }
+  };
+
+  const createAndAddName = async (e: FormEvent) => {
+    e.preventDefault();
+    const heading = newName.heading.trim();
+    if (!heading) return;
+    setError('');
+    setBusy('name');
+    let created: LibraryName;
+    try {
+      created = await createLibraryName(orgId, {
+        heading, name_type: newName.name_type, lcnaf_id: newName.lcnaf_id.trim() || null,
+      });
+    } catch (err) {
+      setError(`Could not create the name ${heading}: ${(err as Error).message}`);
+      setBusy(null);
+      return;
+    }
+    try {
+      await addName(created);
+      setNewName({ heading: '', name_type: 'personal', lcnaf_id: '' });
+    } catch {
+      // addName has reported it; the new heading stays in the name list.
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const createAndAddSubject = async (e: FormEvent) => {
+    e.preventDefault();
+    const heading = newSubject.heading.trim();
+    if (!heading) return;
+    setError('');
+    setBusy('subject');
+    let created: LibrarySubject;
+    try {
+      created = await createLibrarySubject(orgId, {
+        heading, vocabulary: newSubject.vocabulary, authority_id: newSubject.authority_id.trim() || null,
+      });
+    } catch (err) {
+      setError(`Could not create the subject ${heading}: ${(err as Error).message}`);
+      setBusy(null);
+      return;
+    }
+    try {
+      await addSubject(created);
+      setNewSubject({ heading: '', vocabulary: 'lcsh', authority_id: '' });
+    } catch {
+      // addSubject has reported it; the new heading stays in the subject list.
+    } finally {
+      setBusy(null);
     }
   };
 
@@ -120,16 +196,17 @@ export function LibraryAuthorityLinks({ orgId, recordId, subjects, names, canEdi
             {names.map((n) => (
               <li key={n.link_id} className="flex items-center justify-between gap-3 px-3 py-2">
                 <span className="text-sm text-ink">
-                  <Link to={`/organizations/${orgId}/collections/constituents/${n.constituent_id}`} className={`text-bark hover:text-copper-dark rounded ${focusRing}`}>
-                    {n.name || 'Unnamed record'}
+                  <Link to={`/organizations/${orgId}/library/names?edit=${n.name_id}`} className={`text-bark hover:text-copper-dark rounded ${focusRing}`}>
+                    {n.heading || 'Unnamed heading'}
                   </Link>
                   <span className="text-archive">, {nameRoleLabel(n.role).toLowerCase()}</span>
+                  {nameDetail(n) && <span className="text-archive"> ({nameDetail(n)})</span>}
                 </span>
                 {canEdit && (
                   <button
                     type="button"
                     onClick={() => void removeName(n)}
-                    aria-label={`Remove ${n.name}, ${nameRoleLabel(n.role).toLowerCase()}`}
+                    aria-label={`Remove ${n.heading}, ${nameRoleLabel(n.role).toLowerCase()}`}
                     className={`btn btn-tertiary min-h-[44px] text-semantic-error shrink-0 ${focusRing}`}
                   >
                     Remove
@@ -148,22 +225,71 @@ export function LibraryAuthorityLinks({ orgId, recordId, subjects, names, canEdi
                 {NAME_ROLES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
               </select>
             </div>
-            <RecordSearch<Constituent>
-              label="Find a person or organization record"
-              noun="person or organization record"
+            <RecordSearch<LibraryName>
+              label="Find a name heading"
+              noun="name"
               inputRef={nameSearchRef}
-              search={async (term) => (await getConstituents(orgId, { q: term, limit: 10 })).items}
-              getId={(c) => c.constituent_id}
-              renderItem={(c) => (
+              search={async (term) => (await getLibraryNames(orgId, { q: term, limit: 10 })).items}
+              getId={(n) => n.name_id}
+              renderItem={(n) => (
                 <>
-                  <span className="font-medium">{c.display_name || c.name}</span>
-                  {c.organization_name && <span className="text-archive"> — {c.organization_name}</span>}
+                  <span className="font-medium">{n.heading}</span>
+                  {nameDetail(n) && <span className="text-archive"> ({nameDetail(n)})</span>}
+                  {n.lcnaf_id && <span className="text-archive"> LC {n.lcnaf_id}</span>}
                 </>
               )}
               pickText="Add"
-              pickLabel={(c) => `Add ${c.display_name || c.name} as ${nameRoleLabel(role).toLowerCase()}`}
+              pickLabel={(n) => `Add ${n.heading} as ${nameRoleLabel(role).toLowerCase()}`}
               onPick={addName}
             />
+            {canCreate && (
+              <details className="border border-lichen rounded-lg">
+                <summary className={`cursor-pointer px-3 py-2 text-sm font-medium text-bark rounded-lg ${focusRing}`}>
+                  Not in the list? Add a new name
+                </summary>
+                <form onSubmit={createAndAddName} className="p-3 space-y-3" aria-label="New name">
+                  <div>
+                    <label htmlFor={`${id}-new-name`} className="block text-sm font-medium text-ink mb-1">Heading</label>
+                    <input
+                      id={`${id}-new-name`}
+                      value={newName.heading}
+                      onChange={(e) => setNewName((d) => ({ ...d, heading: e.target.value }))}
+                      aria-describedby={`${id}-new-name-hint`}
+                      required
+                      className={fieldClass}
+                    />
+                    <p id={`${id}-new-name-hint`} className="text-xs text-archive mt-1">
+                      As catalogued, surname first for a person: Keller, Helen, 1880-1968.
+                    </p>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <label htmlFor={`${id}-new-name-type`} className="block text-sm font-medium text-ink mb-1">Type</label>
+                      <select
+                        id={`${id}-new-name-type`}
+                        value={newName.name_type}
+                        onChange={(e) => setNewName((d) => ({ ...d, name_type: e.target.value as NameType }))}
+                        className={fieldClass}
+                      >
+                        {NAME_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor={`${id}-new-name-lc`} className="block text-sm font-medium text-ink mb-1">LC name authority ID</label>
+                      <input
+                        id={`${id}-new-name-lc`}
+                        value={newName.lcnaf_id}
+                        onChange={(e) => setNewName((d) => ({ ...d, lcnaf_id: e.target.value }))}
+                        className={fieldClass}
+                      />
+                    </div>
+                  </div>
+                  <button type="submit" disabled={busy === 'name'} className={`btn btn-secondary min-h-[44px] ${focusRing}`}>
+                    {busy === 'name' ? 'Adding…' : `Add name as ${nameRoleLabel(role).toLowerCase()}`}
+                  </button>
+                </form>
+              </details>
+            )}
           </div>
         )}
       </section>
@@ -179,14 +305,16 @@ export function LibraryAuthorityLinks({ orgId, recordId, subjects, names, canEdi
             {subjects.map((s) => (
               <li key={s.link_id} className="flex items-center justify-between gap-3 px-3 py-2">
                 <span className="text-sm text-ink">
-                  {s.preferred_term}
-                  {s.lcsh_id && <span className="text-archive"> (LCSH {s.lcsh_id})</span>}
+                  <Link to={`/organizations/${orgId}/library/subjects?edit=${s.subject_id}`} className={`text-bark hover:text-copper-dark rounded ${focusRing}`}>
+                    {s.heading || 'Unnamed heading'}
+                  </Link>
+                  {subjectDetail(s) && <span className="text-archive"> ({subjectDetail(s)})</span>}
                 </span>
                 {canEdit && (
                   <button
                     type="button"
                     onClick={() => void removeSubject(s)}
-                    aria-label={`Remove subject ${s.preferred_term}`}
+                    aria-label={`Remove subject ${s.heading}`}
                     className={`btn btn-tertiary min-h-[44px] text-semantic-error shrink-0 ${focusRing}`}
                   >
                     Remove
@@ -197,25 +325,73 @@ export function LibraryAuthorityLinks({ orgId, recordId, subjects, names, canEdi
           </ul>
         )}
         {canEdit && (
-          <div className="border-t border-lichen pt-4">
-            <h3 className="text-base font-medium text-forest mb-3">Add a subject</h3>
-            <RecordSearch<SubjectAuthority>
+          <div className="border-t border-lichen pt-4 space-y-3">
+            <h3 className="text-base font-medium text-forest">Add a subject</h3>
+            <RecordSearch<LibrarySubject>
               label="Find a subject heading"
               noun="subject"
               inputRef={subjectSearchRef}
-              search={async (term) => (await getSubjectAuthorities(orgId, { search: term, limit: 10 })).items}
-              getId={(s) => s.authority_id}
+              search={async (term) => (await getLibrarySubjects(orgId, { q: term, limit: 10 })).items}
+              getId={(s) => s.subject_id}
               excludeIds={linkedSubjects}
               renderItem={(s) => (
                 <>
-                  <span className="font-medium">{s.preferred_term}</span>
-                  {s.lcsh_id && <span className="text-archive"> (LCSH {s.lcsh_id})</span>}
+                  <span className="font-medium">{s.heading}</span>
+                  {subjectDetail(s) && <span className="text-archive"> ({subjectDetail(s)})</span>}
                 </>
               )}
               pickText="Add"
-              pickLabel={(s) => `Add subject ${s.preferred_term}`}
+              pickLabel={(s) => `Add subject ${s.heading}`}
               onPick={addSubject}
             />
+            {canCreate && (
+              <details className="border border-lichen rounded-lg">
+                <summary className={`cursor-pointer px-3 py-2 text-sm font-medium text-bark rounded-lg ${focusRing}`}>
+                  Not in the list? Add a new subject
+                </summary>
+                <form onSubmit={createAndAddSubject} className="p-3 space-y-3" aria-label="New subject">
+                  <div>
+                    <label htmlFor={`${id}-new-subject`} className="block text-sm font-medium text-ink mb-1">Heading</label>
+                    <input
+                      id={`${id}-new-subject`}
+                      value={newSubject.heading}
+                      onChange={(e) => setNewSubject((d) => ({ ...d, heading: e.target.value }))}
+                      aria-describedby={`${id}-new-subject-hint`}
+                      required
+                      className={fieldClass}
+                    />
+                    <p id={`${id}-new-subject-hint`} className="text-xs text-archive mt-1">
+                      With its subdivisions: Blind -- Education -- History.
+                    </p>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <label htmlFor={`${id}-new-subject-vocab`} className="block text-sm font-medium text-ink mb-1">Vocabulary</label>
+                      <select
+                        id={`${id}-new-subject-vocab`}
+                        value={newSubject.vocabulary}
+                        onChange={(e) => setNewSubject((d) => ({ ...d, vocabulary: e.target.value as SubjectVocabulary }))}
+                        className={fieldClass}
+                      >
+                        {SUBJECT_VOCABULARIES.map((v) => <option key={v.value} value={v.value}>{v.label}</option>)}
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor={`${id}-new-subject-id`} className="block text-sm font-medium text-ink mb-1">Authority ID</label>
+                      <input
+                        id={`${id}-new-subject-id`}
+                        value={newSubject.authority_id}
+                        onChange={(e) => setNewSubject((d) => ({ ...d, authority_id: e.target.value }))}
+                        className={fieldClass}
+                      />
+                    </div>
+                  </div>
+                  <button type="submit" disabled={busy === 'subject'} className={`btn btn-secondary min-h-[44px] ${focusRing}`}>
+                    {busy === 'subject' ? 'Adding…' : 'Add subject'}
+                  </button>
+                </form>
+              </details>
+            )}
           </div>
         )}
       </section>

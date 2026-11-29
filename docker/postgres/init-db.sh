@@ -58,6 +58,7 @@ psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<-E
     CREATE SCHEMA IF NOT EXISTS flow;
     CREATE SCHEMA IF NOT EXISTS content;
     CREATE SCHEMA IF NOT EXISTS reports;
+    CREATE SCHEMA IF NOT EXISTS library;
 
     -- Grant permissions on all schemas
     DO \$\$
@@ -70,7 +71,7 @@ psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<-E
       -- and Postgres exited 3. Every fresh database failed to come up, and
       -- only a cold boot showed it — an existing volume skips initdb entirely.
       -- backend/tests/test_schema_lists_agree.py now pins the two together.
-      FOREACH s IN ARRAY ARRAY['public','collections','media','flow','content','reports']
+      FOREACH s IN ARRAY ARRAY['public','collections','media','flow','content','reports','library']
       LOOP
         EXECUTE format('ALTER SCHEMA %I OWNER TO ${POSTGRES_USER}', s);
         EXECUTE format('GRANT ALL ON SCHEMA %I TO ${POSTGRES_USER}', s);

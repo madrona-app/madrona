@@ -5,14 +5,13 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import LibraryRecordsPage from '../../pages/library/LibraryRecordsPage';
 import LibraryRecordPage from '../../pages/library/LibraryRecordPage';
 import * as libraryApi from '../../lib/api/library';
-import * as collectionsApi from '../../lib/api/collections';
-import * as authoritiesApi from '../../lib/api/authorities';
 import * as reportsApi from '../../lib/api/reports';
 import * as usePermissionsHook from '../../hooks/usePermissions';
 import { checkA11y } from '../a11y';
 import type { BibRecord } from '../../lib/api/library';
 
 vi.mock('../../hooks/usePermissions', () => ({ usePermissions: vi.fn() }));
+vi.mock('../../hooks/useAuth', () => ({ useAuth: () => ({ hasAppAccess: () => true }) }));
 vi.mock('../../lib/api/library', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../lib/api/library')>();
   return {
@@ -32,19 +31,24 @@ vi.mock('../../lib/api/library', async (importOriginal) => {
     removeBibSubject: vi.fn(),
     addBibName: vi.fn(),
     removeBibName: vi.fn(),
+    getShelvingLocations: vi.fn(),
+    getLibraryNames: vi.fn(),
+    getLibrarySubjects: vi.fn(),
+    createLibraryName: vi.fn(),
+    createLibrarySubject: vi.fn(),
+    listBibMedia: vi.fn(),
+    linkBibMedia: vi.fn(),
+    unlinkBibMedia: vi.fn(),
+    setPrimaryBibMedia: vi.fn(),
+    updateBibMedia: vi.fn(),
   };
 });
-vi.mock('../../lib/api/collections', () => ({ getLocations: vi.fn() }));
 vi.mock('../../lib/api/reports', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../lib/api/reports')>();
   return { ...actual, getRecordAuditHistory: vi.fn() };
 });
-vi.mock('../../lib/api/authorities', () => ({ getSubjectAuthorities: vi.fn() }));
-vi.mock('../../lib/api/constituents', () => ({ getConstituents: vi.fn() }));
 
 const lib = vi.mocked(libraryApi);
-const col = vi.mocked(collectionsApi);
-const auth = vi.mocked(authoritiesApi);
 const reports = vi.mocked(reportsApi);
 const perms = vi.mocked(usePermissionsHook.usePermissions);
 
@@ -82,20 +86,26 @@ const RECORD: BibRecord = {
   holding_count: 1,
   item_count: 2,
   holdings: [{
-    holding_id: 'h1', bib_record_id: 'r1', location_id: 'loc1', location_name: 'Stacks',
+    holding_id: 'h1', bib_record_id: 'r1', location_id: 'loc1', location_name: 'Stacks', location_code: 'ST',
     call_number: 'TB HV1593', holdings_statement: 'v.1-12', shelving_notes: null,
     public_note: null, staff_note: null, created_at: null, updated_at: null,
     items: [
       { item_id: 'i1', holding_id: 'h1', barcode: 'T0001', copy_number: '1', enumeration: 'v.1', chronology: null,
-        status: 'available', condition_note: null, collection_object_id: null, collection_object_number: null,
+        status: 'available', condition_note: null, media_count: 2,
         created_at: null, updated_at: null },
       { item_id: 'i2', holding_id: 'h1', barcode: 'T0002', copy_number: '1', enumeration: 'v.2', chronology: null,
-        status: 'on_loan', condition_note: null, collection_object_id: null, collection_object_number: null,
+        status: 'on_loan', condition_note: null, media_count: 0,
         created_at: null, updated_at: null },
     ],
   }],
-  subjects: [{ link_id: 's1', subject_authority_id: 'sa1', preferred_term: 'Blind--Civil rights', lcsh_id: 'sh85014899', display_order: 1 }],
-  names: [{ link_id: 'n1', constituent_id: 'c1', name: 'Floyd Matson', role: 'author', display_order: 1 }],
+  subjects: [{
+    link_id: 's1', subject_id: 'sub1', heading: 'Blind--Civil rights', subject_type: 'topical',
+    vocabulary: 'lcsh', authority_id: 'sh85014899', display_order: 1,
+  }],
+  names: [{
+    link_id: 'n1', name_id: 'name1', heading: 'Matson, Floyd W.', name_type: 'personal', dates: '1921-1993',
+    role: 'author', display_order: 1,
+  }],
   _restricted_fields: [],
 };
 
@@ -117,8 +127,12 @@ function renderAt(path: string) {
 beforeEach(() => {
   vi.clearAllMocks();
   grant('all');
-  col.getLocations.mockResolvedValue({ items: [{ location_id: 'loc1', name: 'Stacks', path: 'Stacks' }] } as never);
-  auth.getSubjectAuthorities.mockResolvedValue({ items: [], total: 0, limit: 10, offset: 0 } as never);
+  lib.getShelvingLocations.mockResolvedValue({
+    items: [{ location_id: 'loc1', name: 'Stacks', path: 'Stacks', code: 'ST', depth: 0 }], total: 1,
+  } as never);
+  lib.getLibrarySubjects.mockResolvedValue({ items: [], total: 0, limit: 10, offset: 0 });
+  lib.getLibraryNames.mockResolvedValue({ items: [], total: 0, limit: 10, offset: 0 });
+  lib.listBibMedia.mockResolvedValue({ media: [], count: 0 });
   reports.getRecordAuditHistory.mockResolvedValue({ entity_type: 'bib_record', entity_id: 'r1', items: [], total: 0, limit: 20, offset: 0 });
 });
 
@@ -254,10 +268,23 @@ describe('LibraryRecordPage — existing record', () => {
     expect(within(items).getByRole('button', { name: 'Edit item T0001' })).toBeInTheDocument();
     expect(within(items).getByRole('button', { name: 'Remove item T0002 from Holding 1: Stacks, TB HV1593' })).toBeInTheDocument();
 
-    expect(screen.getByRole('button', { name: 'Remove Floyd Matson, author' })).toBeInTheDocument();
+    expect(within(items).getByRole('button', { name: 'Media for item T0001: 2 files' })).toBeInTheDocument();
+    expect(within(items).getByRole('columnheader', { name: 'Media' })).toBeInTheDocument();
+    expect(within(items).queryByRole('columnheader', { name: 'Catalogued object' })).not.toBeInTheDocument();
+
+    // Names and subjects come from the library's own authority files.
+    expect(screen.getByRole('button', { name: 'Remove Matson, Floyd W., author' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Matson, Floyd W.' })).toHaveAttribute(
+      'href', '/organizations/org-1/library/names?edit=name1',
+    );
     expect(screen.getByRole('button', { name: 'Remove subject Blind--Civil rights' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Blind--Civil rights' })).toHaveAttribute(
+      'href', '/organizations/org-1/library/subjects?edit=sub1',
+    );
     expect(screen.getByRole('searchbox', { name: 'Find a subject heading' })).toBeInTheDocument();
-    expect(screen.getByRole('searchbox', { name: 'Find a person or organization record' })).toBeInTheDocument();
+    expect(screen.getByRole('searchbox', { name: 'Find a name heading' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Media' })).toBeInTheDocument();
+    expect(lib.listBibMedia).toHaveBeenCalledWith('org-1', { kind: 'record', recordId: 'r1' });
     expect(screen.getByRole('combobox', { name: 'Role' })).toBeInTheDocument();
     expect(screen.getByRole('form', { name: 'Add a holding' })).toBeInTheDocument();
     expect(screen.getByRole('form', { name: 'Add an item to Holding 1: Stacks, TB HV1593' })).toBeInTheDocument();

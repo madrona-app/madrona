@@ -62,8 +62,11 @@ TRACKED_ENTITIES: dict[str, dict[str, str]] = {
     "ReproductionRequest": {"display_key": "request_number", "entity_type": "reproduction_request"},
     "Citation": {"display_key": "brief_citation", "entity_type": "citation"},
     "ResearchVisit": {"display_key": "researcher_name", "entity_type": "research_visit"},
-    # Library catalogue
+    # Library catalogue, and the library's own authorities and locations
     "BibRecord": {"display_key": "title", "entity_type": "bib_record"},
+    "LibraryName": {"display_key": "heading", "entity_type": "library_name"},
+    "LibrarySubject": {"display_key": "heading", "entity_type": "library_subject"},
+    "ShelvingLocation": {"display_key": "name", "entity_type": "shelving_location"},
     # Insurance and indemnity ("insurance" matches the staff workspace route)
     "InsurancePolicy": {"display_key": "policy_number", "entity_type": "insurance"},
     "IndemnityArrangement": {"display_key": "reference_number", "entity_type": "indemnity_arrangement"},
@@ -661,16 +664,16 @@ TRACKED_LINKS: dict[str, dict[str, str]] = {
         "child_type": "nagpra_consultation",
         "display_field": "subject",
     },
-    # ---- Library catalogue credits and subjects ----
-    "BibRecordConstituent": {
+    # ---- Library catalogue names, subjects and media ----
+    "BibRecordName": {
         "parent_fk": "bib_record_id",
         "parent_type": "bib_record",
         "parent_model": "BibRecord",
-        "link_label": "contributor",
-        "child_type": "bib_record_constituent",
-        "linked_fk": "constituent_id",
-        "linked_model": "Constituent",
-        "linked_display": "display_name",
+        "link_label": "name",
+        "child_type": "bib_record_name",
+        "linked_fk": "name_id",
+        "linked_model": "LibraryName",
+        "linked_display": "heading",
     },
     "BibRecordSubject": {
         "parent_fk": "bib_record_id",
@@ -678,9 +681,35 @@ TRACKED_LINKS: dict[str, dict[str, str]] = {
         "parent_model": "BibRecord",
         "link_label": "subject",
         "child_type": "bib_record_subject",
-        "linked_fk": "subject_authority_id",
-        "linked_model": "SubjectAuthority",
-        "linked_display": "preferred_term",
+        "linked_fk": "subject_id",
+        "linked_model": "LibrarySubject",
+        "linked_display": "heading",
+    },
+    "BibRecordMedia": {
+        "parent_fk": "bib_record_id",
+        "parent_type": "bib_record",
+        "parent_model": "BibRecord",
+        "link_label": "media",
+        "linked_fk": "media_id",
+        "linked_model": "Media",
+        "linked_display": "filename",
+        "child_type": "bib_record_media",
+        "child_id_field": "media_id",
+        "exclude_fields": "sort_order",
+    },
+    "BibItemMedia": {
+        "parent_fk": "item_id",
+        "parent_type": "bib_record",
+        "parent_model": "BibRecord",
+        "parent_via_model": "BibItem>BibHolding",
+        "parent_via_fk": "holding_id>bib_record_id",
+        "link_label": "item media",
+        "linked_fk": "media_id",
+        "linked_model": "Media",
+        "linked_display": "filename",
+        "child_type": "bib_item_media",
+        "child_id_field": "media_id",
+        "exclude_fields": "sort_order",
     },
     # ---- Media sub-records ----
     "MediaAlternative": {
