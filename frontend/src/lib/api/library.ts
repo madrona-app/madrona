@@ -474,3 +474,83 @@ export function unlinkBibMedia(orgId: string, target: BibMediaTarget, mediaId: s
 export function setPrimaryBibMedia(orgId: string, target: BibMediaTarget, mediaId: string): Promise<unknown> {
   return apiFetch(`${mediaBase(orgId, target)}/${mediaId}/primary`, { method: 'PUT' });
 }
+
+// ---------------------------------------------------------------------------
+// MARC import and export
+// ---------------------------------------------------------------------------
+
+export interface MarcPreviewRecord {
+  index: number;
+  title: string;
+  record_type: RecordType;
+  statement_of_responsibility: string | null;
+  date_display: string | null;
+  isbn: string | null;
+  names: number;
+  subjects: number;
+  holdings: number;
+  items: number;
+  /** Why it looks like a record the library already has, or null. */
+  duplicate: string | null;
+  warnings: string[];
+}
+
+export interface MarcPreview {
+  dry_run: true;
+  total: number;
+  new: number;
+  duplicates: number;
+  by_type: Record<string, number>;
+  records: MarcPreviewRecord[];
+  errors: string[];
+  unknown_locations: string[];
+}
+
+export interface MarcImportResult {
+  dry_run: false;
+  created: number;
+  skipped_duplicates: number;
+  names_added: number;
+  names_matched: number;
+  subjects_added: number;
+  subjects_matched: number;
+  holdings: number;
+  items: number;
+  items_skipped: number;
+  warnings: string[];
+  errors: string[];
+}
+
+export type MarcDuplicates = 'skip' | 'create';
+
+function marcForm(file: File, dryRun: boolean, duplicates: MarcDuplicates) {
+  const form = new FormData();
+  form.append('file', file);
+  form.append('dry_run', dryRun ? 'true' : 'false');
+  form.append('duplicates', duplicates);
+  return form;
+}
+
+export function previewMarcImport(orgId: string, file: File, duplicates: MarcDuplicates = 'skip'): Promise<MarcPreview> {
+  return apiFetch(`${lib(orgId)}/import`, { method: 'POST', body: marcForm(file, true, duplicates) });
+}
+
+export function runMarcImport(orgId: string, file: File, duplicates: MarcDuplicates = 'skip'): Promise<MarcImportResult> {
+  return apiFetch(`${lib(orgId)}/import`, { method: 'POST', body: marcForm(file, false, duplicates) });
+}
+
+export type MarcFormat = 'marcxml' | 'marc';
+
+/** Export the records a search finds (or all of them) as a MARC file. */
+export async function exportMarc(
+  orgId: string,
+  params: { format: MarcFormat; q?: string; record_type?: string },
+): Promise<{ blob: Blob; filename: string }> {
+  const result = await apiFetch<Blob | string>(`${lib(orgId)}/export${buildQueryString(params)}`);
+  const type = params.format === 'marc' ? 'application/marc' : 'application/marcxml+xml';
+  const blob = result instanceof Blob ? result : new Blob([result], { type });
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`;
+  return { blob, filename: `library-records-${stamp}.${params.format === 'marc' ? 'mrc' : 'xml'}` };
+}

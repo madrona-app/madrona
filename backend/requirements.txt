@@ -114,6 +114,10 @@ chardet>=5.2.0
 openpyxl>=3.1.5
 defusedxml>=0.7.1
 
+# Library — MARC 21 and MARCXML import and export. BSD-2-Clause. MARCXML is
+# parsed through defusedxml (above).
+pymarc>=5.4.1
+
 # DAM — Social publishing (optional)
 # PyVimeo>=1.1.0
 # flickrapi>=2.4.0

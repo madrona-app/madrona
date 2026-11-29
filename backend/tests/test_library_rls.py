@@ -301,3 +301,37 @@ class TestApiUnderRls:
         assert as_alpha.post(f"{lib}/locations", json={"name": "Annex", "parent_id": str(alpha.location_id)}).status_code == 201
         assert as_alpha.get(f"{_base(alpha.org_id)}/{rid}").get_json()["item_count"] == 1
         assert as_alpha.delete(f"{_base(alpha.org_id)}/{rid}").status_code == 200
+
+
+class TestMarcUnderRls:
+    def test_import_and_export_as_the_app_role(self, rls_client, tenants):
+        """The import matches names, subjects and locations through the
+        request session, so under RLS it can only ever see its own
+        organization's: Beta's heading with the same text is not reused."""
+        import io
+
+        from pymarc import Field, Leader, Record, Subfield
+
+        from app.services.marc_crosswalk import read_records
+
+        alpha, _ = tenants
+        as_alpha = AuthenticatedClient(rls_client, alpha.token)
+        record = Record()
+        record.leader = Leader("00000cam a2200000 i 4500")
+        record.add_field(Field(tag="100", indicators=["1", " "], subfields=[Subfield("a", "Beta author")]))
+        record.add_field(Field(tag="245", indicators=["1", "0"], subfields=[Subfield("a", "Imported under RLS")]))
+        record.add_field(Field(tag="852", indicators=[" ", " "], subfields=[Subfield("b", "STACKS")]))
+        lib = f"/api/organizations/{alpha.org_id}/library"
+        r = as_alpha.post(f"{lib}/import", data={"file": (io.BytesIO(record.as_marc()), "r.mrc"), "dry_run": "false"},
+                          content_type="multipart/form-data")
+        assert r.status_code == 200, r.text[:300]
+        body = r.get_json()
+        assert (body["created"], body["names_added"]) == (1, 1)
+
+        rid = as_alpha.get(f"{_base(alpha.org_id)}?q=Imported").get_json()["items"][0]["bib_record_id"]
+        got = as_alpha.get(f"{_base(alpha.org_id)}/{rid}").get_json()
+        assert got["holdings"][0]["location_name"] == "Alpha stacks"  # Alpha's STACKS, not Beta's
+        exported = as_alpha.get(f"{lib}/export")
+        assert exported.status_code == 200, exported.text[:300]
+        titles = sorted(rec["245"]["a"] for _, rec in read_records(exported.content)[0])
+        assert titles == ["Alpha book", "Imported under RLS"]
