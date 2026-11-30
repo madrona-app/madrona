@@ -590,3 +590,38 @@ class BibRecordListResponse(BaseModel):
     # Counts per value for the current results, when the search index
     # answered; None when the list came from the database instead.
     facets: dict[str, list[FacetBucket]] | None = None
+
+
+# ============================================================================
+# Settings
+# ============================================================================
+
+class LibrarySettingsUpdate(BaseModel):
+    """Every setting, sent whole. An empty code clears it."""
+    model_config = ConfigDict(extra="forbid")
+    marc_org_code: str | None
+
+    @field_validator("marc_org_code", mode="before")
+    @classmethod
+    def _code(cls, value):
+        import re
+
+        from app.models import MARC_ORG_CODE_PATTERN
+
+        if value is None:
+            return None
+        if not isinstance(value, str):
+            raise ValueError("Enter the code as text.")
+        value = value.strip()
+        if not value:
+            return None
+        if not re.fullmatch(MARC_ORG_CODE_PATTERN, value):
+            raise ValueError(
+                "A MARC organization code is letters and hyphens, such as DLC or NjP; an ISIL may also have "
+                "digits, / and :, such as DE-101. Up to 16 characters, with no spaces."
+            )
+        return value
+
+
+class LibrarySettingsOut(BaseModel):
+    marc_org_code: str | None

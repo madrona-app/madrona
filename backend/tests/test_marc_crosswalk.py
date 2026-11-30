@@ -257,7 +257,7 @@ class TestWriting:
         original = _book()
         lib = mc.to_library(original)
         names, subjects = _links(lib)
-        out = mc.to_marc(_bib(lib), names, subjects, lib.holdings, copy_notes=lib.copy_notes)
+        out = mc.to_marc(_bib(lib), names, subjects, lib.holdings, copy_notes=lib.copy_notes, org_code=None)
         kept = {str(f) for f in out.fields}
         for f in original.fields:
             assert str(f) in kept, f"{f.tag} changed: {f}"
@@ -266,7 +266,7 @@ class TestWriting:
     def test_a_changed_value_replaces_the_fields_it_came_from(self):
         lib = mc.to_library(_book())
         names, subjects = _links(lib)
-        out = mc.to_marc(_bib(lib, title="A corrected title", call_number="LOCAL 1", notes="New note\nSecond"), names, subjects, lib.holdings, copy_notes=lib.copy_notes)
+        out = mc.to_marc(_bib(lib, title="A corrected title", call_number="LOCAL 1", notes="New note\nSecond"), names, subjects, lib.holdings, copy_notes=lib.copy_notes, org_code=None)
         assert out["245"]["a"].startswith("A corrected title")
         assert out["245"]["b"].startswith("a subtitle")
         assert [f["a"] for f in out.get_fields("090")] == ["LOCAL 1"]
@@ -279,7 +279,7 @@ class TestWriting:
     def test_dates_and_language_patch_008_in_place(self):
         lib = mc.to_library(_book())
         names, subjects = _links(lib)
-        out = mc.to_marc(_bib(lib, date_earliest=1999, date_latest=2001, language="French"), names, subjects, lib.holdings, copy_notes=lib.copy_notes)
+        out = mc.to_marc(_bib(lib, date_earliest=1999, date_latest=2001, language="French"), names, subjects, lib.holdings, copy_notes=lib.copy_notes, org_code=None)
         data = out["008"].data
         assert data[6:15] == "m19992001" and data[35:38] == "fre"
         assert data[18:35] == "020808s2003    enk      b    000 f eng d"[18:35]  # other codes kept
@@ -287,7 +287,7 @@ class TestWriting:
     def test_hidden_columns_leave_their_fields_out(self):
         lib = mc.to_library(_book())
         names, subjects = _links(lib)
-        out = mc.to_marc(_bib(lib), names, subjects, lib.holdings, copy_notes=lib.copy_notes, hidden={"notes", "isbn", "call_number"})
+        out = mc.to_marc(_bib(lib), names, subjects, lib.holdings, copy_notes=lib.copy_notes, org_code=None, hidden={"notes", "isbn", "call_number"})
         assert not out.get_fields("504", "020", "050", "090")
         assert out.get_fields("245")
 
@@ -296,7 +296,7 @@ class TestWriting:
         names, subjects = _links(lib)
         names = names[:1] + [(NS(heading="Reader, Ray", name_type="personal", lcnaf_id=None), "narrator")]
         subjects = subjects[:1]
-        out = mc.to_marc(_bib(lib), names, subjects, lib.holdings, copy_notes=lib.copy_notes)
+        out = mc.to_marc(_bib(lib), names, subjects, lib.holdings, copy_notes=lib.copy_notes, org_code=None)
         assert out["100"]["0"] == "http://id.loc.gov/authorities/names/n79130807"
         assert [(f["a"], f["e"], f["4"]) for f in out.get_fields("700")] == [("Reader, Ray,", "narrator.", "nrt")]
         assert [f["a"] for f in out.get_fields("650", "655")] == ["Murder"]
@@ -305,7 +305,7 @@ class TestWriting:
         lib = mc.to_library(_book())
         names, subjects = _links(lib)
         holdings = [mc.HoldingData("ANX", "Annex", "X 1", "Ask at desk", None, [mc.ItemData("B2", "2", None)])]
-        out = mc.to_marc(_bib(lib), names, subjects, holdings, copy_notes=lib.copy_notes)
+        out = mc.to_marc(_bib(lib), names, subjects, holdings, copy_notes=lib.copy_notes, org_code=None)
         assert [str(f) for f in out.get_fields("852", "876")] == [
             "=852  \\\\$bANX$cAnnex$hX 1$zAsk at desk", "=876  \\\\$pB2$t2",
         ]
@@ -316,7 +316,7 @@ class TestWriting:
                  date_display="1990", date_earliest=1990, date_latest=None, extent="3 v.", series_statement=None,
                  language="English", isbn=None, issn=None, lccn=None, oclc_number=None, call_number="HV1",
                  format_notes=None, notes=None, created_at=None, updated_at=None)
-        out = mc.to_marc(bib, [], [], [], copy_notes=[])
+        out = mc.to_marc(bib, [], [], [], copy_notes=[], org_code=None)
         assert str(out.leader)[6:8] == "am" and str(out.leader)[9] == "a"
         assert out["001"].data == str(bib.bib_record_id)
         assert out["008"].data[6:11] == "s1990" and out["008"].data[23] == "f" and out["008"].data[35:38] == "eng"
@@ -327,7 +327,7 @@ class TestWriting:
     def test_round_trip_through_both_formats(self):
         lib = mc.to_library(_book())
         names, subjects = _links(lib)
-        out = mc.to_marc(_bib(lib), names, subjects, lib.holdings, copy_notes=lib.copy_notes)
+        out = mc.to_marc(_bib(lib), names, subjects, lib.holdings, copy_notes=lib.copy_notes, org_code=None)
         for data in (mc.write_marc([out]), mc.write_marcxml([out])):
             (_, back), = mc.read_records(data)[0]
             again = mc.to_library(back)
@@ -337,7 +337,7 @@ class TestWriting:
     def test_binary_refuses_an_oversized_record(self):
         lib = mc.to_library(_book())
         names, subjects = _links(lib)
-        out = mc.to_marc(_bib(lib, notes="x" * 9000 + "\n" + ("y" * 9000 + "\n") * 11), names, subjects, lib.holdings, copy_notes=lib.copy_notes)
+        out = mc.to_marc(_bib(lib, notes="x" * 9000 + "\n" + ("y" * 9000 + "\n") * 11), names, subjects, lib.holdings, copy_notes=lib.copy_notes, org_code=None)
         with pytest.raises(mc.MARCError, match="Export it as MARCXML"):
             mc.write_marc([out])
         assert mc.write_marcxml([out])
@@ -395,9 +395,10 @@ class TestCopyNotes:
         original = _copy_book()
         lib = mc.to_library(original)
         names, subjects = _links(lib)
-        out = mc.to_marc(_bib(lib), names, subjects, [], copy_notes=lib.copy_notes)
+        out = mc.to_marc(_bib(lib), names, subjects, [], copy_notes=lib.copy_notes, org_code=None)
         assert [str(f) for f in out.get_fields("541", "561", "562", "563", "583")] == [
-            # The privacy indicator is now always stated; $5 is not carried.
+            # The privacy indicator is now always stated. $5 is written only
+            # with the library's own code (TestOrganizationCode).
             "=541  0\\$aExample Books,$cPurchase,$d1999.$h$400",
             "=541  1\\$aGift of the author.",
             "=561  1\\$3Copy 2$aBookplate of a made-up collector.",
@@ -419,7 +420,7 @@ class TestCopyNotes:
         binding = next(n for n in lib.copy_notes if n.note_type == "binding")
         binding.text = "Contemporary calf, rebacked in 1950."
         binding.is_private = True
-        out = mc.to_marc(_bib(lib), names, subjects, [], copy_notes=[binding])
+        out = mc.to_marc(_bib(lib), names, subjects, [], copy_notes=[binding], org_code=None)
         assert [str(f) for f in out.get_fields("541", "561", "562", "563", "583")] == [
             "=563  \\\\$aContemporary calf, rebacked in 1950.",
         ]
@@ -427,7 +428,7 @@ class TestCopyNotes:
     def test_notes_are_written_from_madrona_not_kept_from_the_import(self):
         lib = mc.to_library(_copy_book())
         names, subjects = _links(lib)
-        out = mc.to_marc(_bib(lib), names, subjects, [], copy_notes=[])
+        out = mc.to_marc(_bib(lib), names, subjects, [], copy_notes=[], org_code=None)
         assert out.get_fields("541", "561", "562", "563", "583") == []
 
     def test_provenance_roles(self):
@@ -438,9 +439,153 @@ class TestCopyNotes:
         ]
         names, subjects = _links(lib)
         names = [(n, "former_owner") for n, _ in names[:1]]  # changed, so rewritten
-        out = mc.to_marc(_bib(lib), names, subjects, [], copy_notes=[])
+        out = mc.to_marc(_bib(lib), names, subjects, [], copy_notes=[], org_code=None)
         (f,) = out.get_fields("700")
         assert f.get_subfields("e", "4") == ["former owner.", "fmo"]
+
+
+CODE = "XxMadT"  # a made-up MARC organization code
+
+
+def _with(record: Record, *fields) -> Record:
+    for f in fields:
+        record.add_ordered_field(f)
+    return record
+
+
+class TestOrganizationCode:
+    def test_codes_match_without_case_or_hyphens(self):
+        assert mc.same_code("XxMadT", "xxmadt")
+        assert mc.same_code("Xx-MadT", "XxMadT")
+        assert not mc.same_code("XxMadT", "XxMad")
+        assert not mc.same_code(None, None) and not mc.same_code("", "")
+
+    def test_every_column_read_from_the_description_counts_as_an_edit(self):
+        assert set(mc._BIBLIOGRAPHIC_COLUMNS) == set(mc.mapped_columns(_book()))
+
+    def test_a_record_made_here(self):
+        bib = NS(bib_record_id=uuid.uuid4(), marc_json=None, record_type="book", title="Hand made",
+                 subtitle=None, statement_of_responsibility=None, edition=None, place=None, publisher=None,
+                 date_display=None, date_earliest=None, date_latest=None, extent=None, series_statement=None,
+                 language=None, isbn=None, issn=None, lccn=None, oclc_number=None, call_number=None,
+                 format_notes=None, notes=None, created_at=None, updated_at=None)
+        holdings = [mc.HoldingData("MAIN", "Main", "X 1", None, None, [])]
+        out = mc.to_marc(bib, [], [], holdings, copy_notes=[], org_code=CODE)
+        assert out["001"].data == str(bib.bib_record_id)
+        assert out["003"].data == CODE
+        assert str(out["040"]) == f"=040  \\\\$a{CODE}$c{CODE}"
+        assert str(out["852"]) == f"=852  \\\\$a{CODE}$bMAIN$cMain$hX 1"
+        assert not out.get_fields("035")
+
+    def test_the_number_from_another_system_moves_to_035(self):
+        lib = mc.to_library(_with(_book(), Field(tag="003", data="XxSrc")))
+        names, subjects = _links(lib)
+        bib = _bib(lib)
+        out = mc.to_marc(bib, names, subjects, lib.holdings, copy_notes=[], org_code=CODE)
+        assert out["001"].data == str(bib.bib_record_id) and out["003"].data == CODE
+        assert [f["a"] for f in out.get_fields("035")] == ["(OCoLC)ocm50803541", "(XxSrc)test-1"]
+        # Read back, the record maps to the same values: 035 adds no OCLC number.
+        assert mc.to_library(out).columns == lib.columns
+
+    def test_a_number_that_does_not_say_whose_it_is_is_not_carried(self):
+        lib = mc.to_library(_book())  # 001 with no 003
+        names, subjects = _links(lib)
+        out = mc.to_marc(_bib(lib), names, subjects, lib.holdings, copy_notes=[], org_code=CODE)
+        assert [f["a"] for f in out.get_fields("035")] == ["(OCoLC)ocm50803541"]
+        assert out["003"].data == CODE
+
+    def test_this_librarys_own_number_does_not_move(self):
+        # Exported from here once: 003 is the library's code, however written.
+        lib = mc.to_library(_with(_book(), Field(tag="003", data="xx-madt")))
+        names, subjects = _links(lib)
+        out = mc.to_marc(_bib(lib), names, subjects, lib.holdings, copy_notes=[], org_code=CODE)
+        assert [f["a"] for f in out.get_fields("035")] == ["(OCoLC)ocm50803541"]
+
+    def test_an_oclc_number_moves_only_when_the_record_has_none(self):
+        def export(*fields, **overrides):
+            record = _record("00000cam a2200000 i 4500", "020808s2003    enk      b    000 f eng d",
+                             _f("245", "10", ("a", "A made-up title.")), *fields)
+            record.remove_fields("001")
+            record.add_ordered_field(Field(tag="001", data="ocm123"))
+            record.add_ordered_field(Field(tag="003", data="OCoLC"))
+            lib = mc.to_library(record)
+            out = mc.to_marc(_bib(lib, **overrides), [], [], [], copy_notes=[], org_code=CODE)
+            return [f["a"] for f in out.get_fields("035")]
+
+        assert export() == ["(OCoLC)ocm123"]
+        assert export(_f("035", "  ", ("a", "(OCoLC)123"))) == ["(OCoLC)123"]
+        assert export(oclc_number="456") == ["(OCoLC)456"]  # staff changed it: the old one is wrong
+
+    def test_a_library_of_congress_number_already_in_010_is_not_repeated(self):
+        lib = mc.to_library(_with(_book(), Field(tag="003", data="DLC")))  # 010 is there
+        out = mc.to_marc(_bib(lib), [], [], [], copy_notes=[], org_code=CODE)
+        assert [f["a"] for f in out.get_fields("035")] == ["(OCoLC)ocm50803541"]
+        assert out["010"]["a"].strip() == "2002027283"
+        record = _with(_book(), Field(tag="003", data="DLC"))
+        record.remove_fields("010")
+        out = mc.to_marc(_bib(mc.to_library(record)), [], [], [], copy_notes=[], org_code=CODE)
+        assert [f["a"] for f in out.get_fields("035")] == ["(OCoLC)ocm50803541", "(DLC)test-1"]
+
+    def test_a_hidden_oclc_number_does_not_come_back_through_035(self):
+        record = _with(_book(), Field(tag="003", data="OCoLC"))
+        record.remove_fields("035")  # the OCLC number is only in 001
+        lib = mc.to_library(record)
+        shown = mc.to_marc(_bib(lib), [], [], [], copy_notes=[], org_code=CODE)
+        assert [f["a"] for f in shown.get_fields("035")] == ["(OCoLC)test-1"]
+        hidden = mc.to_marc(_bib(lib), [], [], [], copy_notes=[], org_code=CODE, hidden={"oclc_number"})
+        assert hidden.get_fields("035") == []
+
+    def test_040_gains_the_library_when_the_description_changes(self):
+        lib = mc.to_library(_with(_book(), _f("040", "  ", ("a", "XxSrc"), ("b", "eng"), ("c", "XxSrc"))))
+        names, subjects = _links(lib)
+        unedited = mc.to_marc(_bib(lib), names, subjects, lib.holdings, copy_notes=[], org_code=CODE)
+        assert str(unedited["040"]) == "=040  \\\\$aXxSrc$beng$cXxSrc"
+        # Holdings are the library's own: changing them is not changing the record.
+        moved = [mc.HoldingData("ANX", "Annex", "X 1", None, None, [])]
+        assert str(mc.to_marc(_bib(lib), names, subjects, moved, copy_notes=[], org_code=CODE)["040"]) == (
+            "=040  \\\\$aXxSrc$beng$cXxSrc"
+        )
+        for edit in ({"title": "A corrected title"}, {"language": "French"}):
+            out = mc.to_marc(_bib(lib, **edit), names, subjects, lib.holdings, copy_notes=[], org_code=CODE)
+            assert str(out["040"]) == f"=040  \\\\$aXxSrc$beng$cXxSrc$d{CODE}", edit
+        renamed = names[:1] + [(NS(heading="Reader, Ray", name_type="personal", lcnaf_id=None), "narrator")]
+        out = mc.to_marc(_bib(lib), renamed, subjects, lib.holdings, copy_notes=[], org_code=CODE)
+        assert out["040"].get_subfields("d") == [CODE]
+
+    def test_040_does_not_name_the_library_twice_in_a_row(self):
+        lib = mc.to_library(_with(_book(), _f("040", "  ", ("a", "XxSrc"), ("c", "XxSrc"), ("d", "xxmadt"))))
+        names, subjects = _links(lib)
+        out = mc.to_marc(_bib(lib, title="Changed"), names, subjects, lib.holdings, copy_notes=[], org_code=CODE)
+        assert out["040"].get_subfields("d") == ["xxmadt"]
+
+    def test_a_record_that_came_without_040_is_not_given_one(self):
+        lib = mc.to_library(_book())
+        names, subjects = _links(lib)
+        out = mc.to_marc(_bib(lib, title="Changed"), names, subjects, lib.holdings, copy_notes=[], org_code=CODE)
+        assert out.get_fields("040") == []
+
+    def test_notes_about_copies_name_the_library_in_5(self):
+        lib = mc.to_library(_copy_book())
+        names, subjects = _links(lib)
+        edited = next(n for n in lib.copy_notes if n.note_type == "binding")
+        edited.text = "Rebacked in 1950."
+        unedited = next(n for n in lib.copy_notes if n.note_type == "provenance")
+        out = mc.to_marc(_bib(lib), names, subjects, [], copy_notes=[unedited, edited], org_code=CODE)
+        assert [str(f) for f in out.get_fields("561", "563")] == [
+            f"=561  1\\$3Copy 2$aBookplate of a made-up collector.$5{CODE}",
+            f"=563  \\\\$aRebacked in 1950.$5{CODE}",
+        ]
+        # Read back, they are this library's notes.
+        assert {n.institution for n in mc.to_library(out).copy_notes} == {CODE}
+
+    def test_the_library_a_note_names_is_read(self):
+        notes = mc.to_library(_copy_book()).copy_notes
+        assert [(n.note_type, n.institution) for n in notes if n.institution] == [("provenance", "XxU")]
+
+    def test_control_number(self):
+        assert mc.control_number(_with(_book(), Field(tag="003", data=" XxSrc "))) == ("test-1", "XxSrc")
+        bare = Record()
+        assert mc.control_number(bare) == (None, None)
 
 
 class TestBinaryLimits:
@@ -448,7 +593,7 @@ class TestBinaryLimits:
         lib = mc.to_library(_copy_book())
         names, subjects = _links(lib)
         note = mc.CopyNoteData("provenance", "é" * 5100, None, False)  # 10,200 bytes in UTF-8
-        out = mc.to_marc(_bib(lib), names, subjects, [], copy_notes=[note])
+        out = mc.to_marc(_bib(lib), names, subjects, [], copy_notes=[note], org_code=None)
         with pytest.raises(mc.MARCError, match="561 field longer than binary MARC allows"):
             mc.write_marc([out])
         assert b"<datafield" in mc.write_marcxml([out])

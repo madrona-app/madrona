@@ -396,6 +396,7 @@ async def oai_pmh(org_slug: str, request: Request, db: Session = Depends(get_adm
 
     from app.config import get_settings
     from app.services import library_oai
+    from app.services.library_settings import marc_org_code
 
     org = _catalog_org(db, org_slug)
     if request.method == "POST":
@@ -409,6 +410,7 @@ async def oai_pmh(org_slug: str, request: Request, db: Session = Depends(get_adm
         base_url=f"{base}/api/discover/{org.slug}/library/oai",
         portal_url=f"{base}/c/{org.slug}/library",
         host=urlsplit(base).hostname or "localhost",
+        marc_org_code=marc_org_code(db, org.organization_id),
     )
     return Response(content=library_oai.respond(repo, db, args), media_type="text/xml; charset=utf-8",
                     headers={"Cache-Control": _CACHE})

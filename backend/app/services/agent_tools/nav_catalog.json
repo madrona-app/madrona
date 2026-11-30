@@ -1224,6 +1224,25 @@
       "appKey": "library"
     },
     {
+      "id": "library:library-settings",
+      "product": "library",
+      "label": "Settings",
+      "pathPattern": "/organizations/:orgId/library/settings",
+      "breadcrumb": [
+        "Settings"
+      ],
+      "keywords": [
+        "isil",
+        "library",
+        "library code",
+        "marc organization code",
+        "settings",
+        "union catalog"
+      ],
+      "permission": "org.manage_settings",
+      "appKey": "library"
+    },
+    {
       "id": "library:library-subjects",
       "product": "library",
       "label": "Subjects",

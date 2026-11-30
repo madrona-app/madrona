@@ -39,6 +39,7 @@ _TABLES = [
     ("library.bib_record_media", "bib_record_id", "record_id"),
     ("library.bib_item_media", "item_id", "item_id"),
     ("library.bib_copy_notes", "copy_note_id", "copy_note_id"),
+    ("library.library_settings", "organization_id", "org_id"),
 ]
 
 
@@ -53,6 +54,7 @@ def _seed(session, *, name, slug):
         BibRecordName,
         BibRecordSubject,
         LibraryName,
+        LibrarySettings,
         LibrarySubject,
         Media,
         Organization,
@@ -114,6 +116,7 @@ def _seed(session, *, name, slug):
     note = BibCopyNote(organization_id=org.organization_id, bib_record_id=record.bib_record_id, item_id=item.item_id,
                        note_type="provenance", text=f"{name} provenance")
     session.add(note)
+    session.add(LibrarySettings(organization_id=org.organization_id, marc_org_code=f"Xx{name}"))
     session.flush()
     return SimpleNamespace(
         org_id=org.organization_id,
@@ -306,6 +309,38 @@ class TestApiUnderRls:
         finally:
             rls_db_session.execute(text(f"SET ROLE {_RLS_TEST_ROLE}"))
         assert texts == ["Beta provenance"]
+
+    def test_settings_are_each_organizations_own(self, rls_client, rls_db_session, tenants):
+        alpha, beta = tenants
+        as_alpha = AuthenticatedClient(rls_client, alpha.token)
+        assert as_alpha.get(f"/api/organizations/{alpha.org_id}/library/settings").get_json() == {
+            "marc_org_code": "XxAlpha",
+        }
+        assert as_alpha.get(f"/api/organizations/{beta.org_id}/library/settings").status_code == 403
+
+    def test_a_new_code_moves_only_this_organizations_datestamps_under_the_app_role(self, rls_db_session, tenants):
+        """The trigger runs as whoever changes the code: the app role, under
+        row-level security."""
+        alpha, beta = tenants
+        old = datetime(2001, 1, 1, tzinfo=timezone.utc)
+        rls_db_session.execute(text("RESET ROLE"))
+        try:
+            rls_db_session.execute(text("UPDATE library.bib_records SET updated_at = :t"), {"t": old})
+        finally:
+            rls_db_session.execute(text(f"SET ROLE {_RLS_TEST_ROLE}"))
+        rls_db_session.execute(text("SELECT set_config('app.current_org_id', :o, true)"), {"o": str(alpha.org_id)})
+        rls_db_session.execute(text(
+            "UPDATE library.library_settings SET marc_org_code = 'XxNew' WHERE organization_id = :o"
+        ), {"o": str(alpha.org_id)})
+        rls_db_session.execute(text("RESET ROLE"))
+        try:
+            stamps = dict(rls_db_session.execute(text(
+                "SELECT organization_id, updated_at FROM library.bib_records WHERE organization_id IN (:a, :b)"
+            ), {"a": str(alpha.org_id), "b": str(beta.org_id)}).all())
+        finally:
+            rls_db_session.execute(text(f"SET ROLE {_RLS_TEST_ROLE}"))
+        assert stamps[beta.org_id] == old
+        assert stamps[alpha.org_id] != old
 
     def test_barcode_is_unique_per_org_not_globally(self, rls_client, tenants):
         """Both tenants hold SHARED-BARCODE; within one org it is still unique."""

@@ -94,6 +94,23 @@ class TestVerbs:
         assert "Reading Room" in text  # the public holding's location
 
 
+    def test_marc_names_the_library_when_it_has_a_code(self, client, catalog, db_session):
+        from app.models import LibrarySettings
+
+        db_session.add(LibrarySettings(organization_id=catalog.org.organization_id, marc_org_code="XxMadT"))
+        db_session.commit()
+        root = oai(client, catalog.slug, verb="GetRecord", metadataPrefix="marc21", identifier=oai_id(catalog, catalog.rec))
+        marc = root.find(".//m:record", NS)
+        control = {f.get("tag"): f.text for f in marc.findall("m:controlfield", NS)}
+        assert control["001"] == str(catalog.rec.bib_record_id) and control["003"] == "XxMadT"
+
+        def subfields(tag, code):
+            return [s.text for f in marc.findall(f"m:datafield[@tag='{tag}']", NS)
+                    for s in f.findall(f"m:subfield[@code='{code}']", NS)]
+        assert subfields("852", "a") and set(subfields("852", "a")) == {"XxMadT"}
+        assert subfields("561", "5") == ["XxMadT"]  # the public note only
+
+
 class TestDeletions:
     def _headers(self, client, slug):
         root = oai(client, slug, verb="ListIdentifiers", metadataPrefix="oai_dc")

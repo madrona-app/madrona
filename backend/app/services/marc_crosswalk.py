@@ -159,6 +159,7 @@ class CopyNoteData:
     materials_specified: str | None
     is_private: bool
     marc_subfields: list[list[str]] | None = None
+    institution: str | None = None  # $5: the library whose copy it is about, if the field says
 
 
 @dataclass
@@ -521,8 +522,10 @@ COPY_NOTE_TAGS = {
 }
 _NOTE_TYPE_BY_TAG = {tag: kind for kind, tag in COPY_NOTE_TAGS.items()}
 _PRIVACY_TAGS = ("541", "561", "583")
-# $3 is kept as materials specified; $5, $6 and $8 tie a field to an
-# institution or to other fields, which a note in Madrona does not need.
+# $3 is kept as materials specified. $5 names the library whose copy the note
+# is about: import keeps only this library's (marc_import), and export writes
+# the library's own code. $6 and $8 tie a field to other fields, which a note
+# in Madrona does not need.
 _NOTE_CONTROL_CODES = "3568"
 
 
@@ -546,16 +549,26 @@ def _copy_notes(record: Record) -> list[CopyNoteData]:
         # "Copy 2:" -> "Copy 2". Only the punctuation that joins $3 to the note.
         materials = " ".join(v.strip() for v in f.get_subfields("3") if v.strip()).rstrip(" /:;,=")
         materials = materials[:500] or None
+        institution = next((v.strip() for v in f.get_subfields("5") if v.strip()), None)
         public = [[c, v] for c, v in subs if c != "x"]
         text = note_text(public)
         if text:
-            notes.append(CopyNoteData(kind, text, materials, private, public))
+            notes.append(CopyNoteData(kind, text, materials, private, public, institution))
         # 583 $x is a "nonpublic note": it never goes where the action note's
         # public part may.
         hidden = [[c, v] for c, v in subs if c == "x" and v.strip()]
         if hidden:
-            notes.append(CopyNoteData(kind, " ".join(v.strip() for _, v in hidden), materials, True, hidden))
+            notes.append(CopyNoteData(kind, " ".join(v.strip() for _, v in hidden), materials, True, hidden,
+                                      institution))
     return notes
+
+
+def control_number(record: Record) -> tuple[str | None, str | None]:
+    """The record's control number (001) and whose it is (003)."""
+    f001, f003 = _first(record, "001"), _first(record, "003")
+    number = (f001.data or "").strip() if f001 is not None else ""
+    org = (f003.data or "").strip() if f003 is not None else ""
+    return number or None, org or None
 
 
 def _holdings(record: Record, warnings: list[str]) -> list[HoldingData]:
@@ -711,6 +724,13 @@ _COLUMN_TAGS = {
     "isbn": ("020",), "issn": ("022",), "lccn": ("010",), "call_number": ("050", "090", "099", "082"),
     "notes": ("500", "504", "505", "520", "546"), "format_notes": ("538",),
 }
+# Every column read from the description. A change to any of them is a change
+# to the record (040 $d).
+_BIBLIOGRAPHIC_COLUMNS = (
+    "record_type", "title", "subtitle", "statement_of_responsibility", "edition", "place", "publisher",
+    "date_display", "date_earliest", "date_latest", "extent", "series_statement", "language", "isbn", "issn",
+    "lccn", "oclc_number", "call_number", "format_notes", "notes",
+)
 # Columns read from shared fields: 245 carries title, subtitle and responsibility;
 # 264/260 carries place, publisher and date.
 _GROUPS = {
@@ -778,10 +798,12 @@ def _subject_field(subject) -> Field:
     return Field(tag=tag, indicators=[ind1, ind2], subfields=subs)
 
 
-def _holding_fields(holdings) -> list[Field]:
+def _holding_fields(holdings, org_code: str | None) -> list[Field]:
     fields = []
     for h in holdings:
-        subs = []
+        # $a: the library that holds it. Without a code there is nothing to
+        # put there that a union catalog could use.
+        subs = [Subfield("a", org_code)] if org_code else []
         if h.location_code:
             subs.append(Subfield("b", h.location_code))
         if h.location_name:
@@ -802,7 +824,7 @@ def _holding_fields(holdings) -> list[Field]:
     return fields
 
 
-def _copy_note_field(note) -> Field | None:
+def _copy_note_field(note, org_code: str | None) -> Field | None:
     tag = COPY_NOTE_TAGS.get(note.note_type)
     if tag is None or not (note.text or "").strip():
         return None
@@ -815,27 +837,94 @@ def _copy_note_field(note) -> Field | None:
         subs = [Subfield("a", note.text.strip())]
     if note.materials_specified:
         subs.insert(0, Subfield("3", note.materials_specified))
+    if org_code:
+        # $5: whose copy the note is about, so a union catalog that merges
+        # records from several libraries keeps it with this one's.
+        subs.append(Subfield("5", org_code))
     return Field(tag=tag, indicators=[ind1, " "], subfields=subs)
 
 
-def to_marc(bib, names: list, subjects: list, holdings: list, *, copy_notes: list,
+def same_code(a: str | None, b: str | None) -> bool:
+    """Whether two MARC organization codes name the same organization. The
+    MARC Code List ignores case and hyphens in telling codes apart."""
+    def key(code: str | None) -> str:
+        return (code or "").strip().casefold().replace("-", "")
+    return bool(key(a)) and key(a) == key(b)
+
+
+# Systems whose control number Madrona keeps in a column of its own: OCLC's
+# goes out in 035 (oclc_number), the Library of Congress's in 010 (lccn).
+_CONTROL_NUMBER_COLUMNS = {"OCoLC": "oclc_number", "DLC": "lccn"}
+
+
+def _control_number_fields(record: Record, bib, org_code: str, hidden) -> None:
+    """001 and 003 name this library's record; the number the record had
+    before, from another system, moves to 035 as "(code)number".
+
+    A number with no 003 cannot say whose it is, so it is not carried: a
+    bare number in 035 would let a union catalog merge it with any other
+    system's record that has the same number. A number with this library's
+    own code was given out for a record here, so it does not move either:
+    it is this record's (or a record's that no longer exists). An OCLC or
+    Library of Congress number moves only when the record's own column for
+    it is empty: what staff keep there is what goes out (and a hidden column
+    stays hidden)."""
+    own = str(bib.bib_record_id)
+    old, old_org = control_number(record)
+    old, old_org = old or "", old_org or ""
+    for system, column in _CONTROL_NUMBER_COLUMNS.items():
+        if same_code(old_org, system) and (getattr(bib, column, None) or column in hidden):
+            old = ""
+    if old and old_org and not same_code(old_org, org_code):
+        value = f"({old_org}){old}"
+        if value not in (v for f in record.get_fields("035") for v in f.get_subfields("a")):
+            record.add_ordered_field(Field(tag="035", indicators=[" ", " "], subfields=[Subfield("a", value)]))
+    _replace(record, ("001",), [Field(tag="001", data=own)])
+    _replace(record, ("003",), [Field(tag="003", data=org_code)])
+
+
+def _cataloging_source(record: Record, org_code: str, *, created_here: bool, edited: bool) -> None:
+    """040: a record made here was created and transcribed by this library
+    ($a, $c); one that came from elsewhere and was changed here gains this
+    library as a modifying agency ($d), unless it is already the last agency
+    named. A record that came with no 040 is left without one: who created
+    it is not known, and $a and $c would have to say."""
+    if created_here:
+        _replace(record, ("040",), [Field(tag="040", indicators=[" ", " "],
+                                          subfields=[Subfield("a", org_code), Subfield("c", org_code)])])
+        return
+    f040 = _first(record, "040")
+    if not edited or f040 is None:
+        return
+    agencies = [s.value for s in f040.subfields if s.code in "acd"]
+    if not agencies or not same_code(agencies[-1], org_code):
+        f040.add_subfield("d", org_code)
+
+
+def to_marc(bib, names: list, subjects: list, holdings: list, *, copy_notes: list, org_code: str | None,
             hidden: set[str] | frozenset = frozenset()) -> Record:
     """A MARC record for a library record.
 
     ``names`` are (name, role) pairs in record order; ``subjects`` are subject
     headings; ``holdings`` are HoldingData with their items; ``copy_notes``
     are the notes about the library's copy to write (the caller leaves out
-    the ones its reader may not see). ``hidden`` names the columns the caller
-    may not read: those are left out, and so are the MARC fields they came
-    from, so an exported file never carries a value the staff screen would
-    hide.
+    the ones its reader may not see). ``org_code`` is the library's MARC
+    organization code, or None: with one, the record names the library as
+    the holder of its copies (852 $a, $5), the owner of its number (001,
+    003) and an agency that made or changed it (040). ``hidden`` names the
+    columns the caller may not read: those are left out, and so are the MARC
+    fields they came from, so an exported file never carries a value the
+    staff screen would hide.
     """
     original = _record_from_json(bib.marc_json)
     record = original or _new_record(bib)
     derived = mapped_columns(original) if original is not None else {}
 
+    def edited(column: str) -> bool:
+        return original is None or (getattr(bib, column, None) or None) != (derived.get(column) or None)
+
     def changed(column: str) -> bool:
-        return original is None or column in hidden or (getattr(bib, column, None) or None) != (derived.get(column) or None)
+        return column in hidden or edited(column)
 
     # Leader type and 008 follow the record type when it changed, or there was no record.
     if original is None or changed("record_type"):
@@ -871,20 +960,31 @@ def to_marc(bib, names: list, subjects: list, holdings: list, *, copy_notes: lis
     # Names and subjects: written out as they came in unless the record's list changed.
     current_names = [(n.heading, r) for n, r in names]
     original_names = [(n.heading, n.role) for n in mapped_names(original)] if original is not None else None
-    if current_names != original_names:
+    names_edited = current_names != original_names
+    if names_edited:
         _replace(record, ("100", "110", "111", "700", "710", "711"), [
             _name_field(n, r, main=(i == 0 and r == "author")) for i, (n, r) in enumerate(names)
         ])
     current_subjects = [s.heading for s in subjects]
     original_subjects = [s.heading for s in mapped_subjects(original)] if original is not None else None
-    if current_subjects != original_subjects:
+    subjects_edited = current_subjects != original_subjects
+    if subjects_edited:
         _replace(record, tuple(_SUBJECT_TYPES), [_subject_field(s) for s in subjects])
 
     # Holdings and copy notes live in Madrona: always written from its data.
-    _replace(record, _HOLDING_TAGS, _holding_fields(holdings))
-    _replace(record, tuple(_NOTE_TYPE_BY_TAG), [f for f in map(_copy_note_field, copy_notes) if f is not None])
+    _replace(record, _HOLDING_TAGS, _holding_fields(holdings, org_code))
+    _replace(record, tuple(_NOTE_TYPE_BY_TAG),
+             [f for f in (_copy_note_field(n, org_code) for n in copy_notes) if f is not None])
 
-    if _first(record, "001") is None:
+    if org_code:
+        _control_number_fields(record, bib, org_code, hidden)
+        # A change to the description counts; holdings and notes about the
+        # library's copies do not (MARC: adding holdings is not modifying).
+        _cataloging_source(
+            record, org_code, created_here=original is None,
+            edited=names_edited or subjects_edited or any(edited(c) for c in _BIBLIOGRAPHIC_COLUMNS),
+        )
+    elif _first(record, "001") is None:
         record.add_ordered_field(Field(tag="001", data=str(bib.bib_record_id)))
     updated = getattr(bib, "updated_at", None) or datetime.now(timezone.utc)
     _replace(record, ("005",), [Field(tag="005", data=updated.strftime("%Y%m%d%H%M%S.0"))])

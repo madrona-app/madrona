@@ -100,6 +100,7 @@ def export_marc(
     from app.services.field_access_service import get_restricted_fields
     from app.services.library_copy_notes import ordered
     from app.services.library_locations import location_paths
+    from app.services.library_settings import marc_org_code
     from app.services.validation_utils import parse_uuid_or_raise
 
     if ids:
@@ -144,6 +145,7 @@ def export_marc(
     )
     hidden = get_restricted_fields(db, org_id, auth.user_id, _ENTITY, _APP, auth.role_override)
     paths = location_paths(db, org_id)
+    org_code = marc_org_code(db, org_id)
 
     marc_records = []
     for record in records:
@@ -159,7 +161,8 @@ def export_marc(
                 items=[mc.ItemData(i.barcode, i.copy_number, i.enumeration) for i in h.items],
             ))
         marc_records.append(mc.to_marc(
-            record, names, subjects, holdings, copy_notes=ordered(record.copy_notes), hidden=frozenset(hidden),
+            record, names, subjects, holdings, copy_notes=ordered(record.copy_notes), org_code=org_code,
+            hidden=frozenset(hidden),
         ))
 
     try:

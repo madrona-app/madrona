@@ -28,6 +28,9 @@ copy (a binding, a bookplate, an inscription, its condition).
 What is true of the library's own copy rather than of the edition (where it
 came from, who owned it, its binding, what was done to it) is a
 ``BibCopyNote``: MARC 541, 561, 562, 563 and 583, each with a privacy flag.
+
+``LibrarySettings`` holds what the library says about itself, such as its
+MARC organization code.
 """
 
 from __future__ import annotations
@@ -91,6 +94,11 @@ LIBRARY_SUBJECT_TYPES = ("topical", "geographic", "genre_form", "chronological",
 LIBRARY_SUBJECT_VOCABULARIES = ("lcsh", "lcgft", "mesh", "fast", "local", "other")
 BIB_RECORD_MEDIA_USAGE_TYPES = ("cover", "title_page", "page", "spine", "other")
 BIB_ITEM_MEDIA_USAGE_TYPES = ("binding", "bookplate", "inscription", "condition", "spine", "other")
+
+# A MARC organization code (MARC Code List for Organizations: Latin letters
+# and hyphens, "DLC", "NjP") or an ISIL (ISO 15511: up to 16 letters, digits,
+# hyphens, solidi and colons, "DE-101"). Case is kept: "NjP" is written so.
+MARC_ORG_CODE_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9:/-]{0,15}$"
 
 
 def _in_list(column: str, values: tuple[str, ...]) -> str:
@@ -589,6 +597,35 @@ class BibRecordTombstone(Base):
     )
 
 
+class LibrarySettings(Base):
+    """What the library says about itself: one row per organization, made
+    the first time a setting is saved.
+
+    ``marc_org_code`` identifies the library in the MARC it exports and
+    harvesters collect: as the holder of each copy (852 $a, $5 on notes
+    about its copies), as the owner of the record number (001 and 003), and
+    as the agency that created or changed a record (040). Without one,
+    records go out without those.
+    """
+
+    __tablename__ = "library_settings"
+
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("organizations.organization_id", ondelete="CASCADE"), primary_key=True,
+    )
+    marc_org_code: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    updated_at: Mapped[datetime] = timestamp_now()
+    updated_by: Mapped[uuid.UUID | None] = _user_fk("updated_by")
+
+    __table_args__ = (
+        CheckConstraint(
+            f"marc_org_code IS NULL OR marc_org_code ~ '{MARC_ORG_CODE_PATTERN}'",
+            name="check_library_settings_marc_org_code",
+        ),
+        {"schema": SCHEMA},
+    )
+
+
 __all__ = [
     "BIB_COPY_NOTE_PRIVATE_BY_DEFAULT",
     "BIB_COPY_NOTE_TYPES",
@@ -600,6 +637,7 @@ __all__ = [
     "LIBRARY_NAME_TYPES",
     "LIBRARY_SUBJECT_TYPES",
     "LIBRARY_SUBJECT_VOCABULARIES",
+    "MARC_ORG_CODE_PATTERN",
     "PROVENANCE_ROLES",
     "BibCopyNote",
     "BibHolding",
@@ -611,6 +649,7 @@ __all__ = [
     "BibRecordSubject",
     "BibRecordTombstone",
     "LibraryName",
+    "LibrarySettings",
     "LibrarySubject",
     "ShelvingLocation",
 ]

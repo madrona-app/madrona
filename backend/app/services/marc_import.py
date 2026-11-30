@@ -2,8 +2,9 @@
 
 The preview reads the file and reports what an import would do: the records
 by type, the ones that look like records the library already has (the same
-ISBN, LCCN or OCLC number, or a repeat within the file), the location codes
-it cannot place, and every warning and unreadable record. Nothing is written.
+ISBN, LCCN or OCLC number, this library's own record number from an earlier
+export, or a repeat within the file), the location codes it cannot place, and
+every warning and unreadable record. Nothing is written.
 
 The import writes the records in one transaction, with their names, subjects,
 holdings and items:
@@ -17,7 +18,10 @@ holdings and items:
   * an item whose barcode the library already uses is left out, with a
     warning, so an import never moves a barcode from one copy to another;
   * notes about the copy (541, 561, 562, 563, 583) become the record's copy
-    notes, private where the field says so (first indicator 0).
+    notes, private where the field says so (first indicator 0). A note whose
+    $5 names another library is about that library's copy, and is left out
+    when the library has set its MARC organization code; without one there
+    is no telling, so the note is kept and the import says so.
 
 Collections is never read or written: these are the library's own records.
 """
@@ -43,9 +47,11 @@ from app.models import (
     ShelvingLocation,
 )
 from app.services import marc_crosswalk as mc
+from app.services.library_copy_notes import TYPE_LABELS
+from app.services.library_settings import marc_org_code
 
 DUPLICATE_KEYS = ("isbn", "lccn", "oclc_number")
-_KEY_LABELS = {"isbn": "ISBN", "lccn": "LCCN", "oclc_number": "OCLC number"}
+_KEY_LABELS = {"isbn": "ISBN", "lccn": "LCCN", "oclc_number": "OCLC number", "own_number": "record number"}
 PREVIEW_LIMIT = 2000
 
 
@@ -60,20 +66,74 @@ def _norm(value: str | None) -> str:
     return (value or "").strip().lower()
 
 
-def _plan(db: Session, org_id: UUID, data: bytes) -> tuple[list[Planned], list[str]]:
+def _own_number(record: Record, org_code: str | None) -> str | None:
+    """The id of a record of this library's, when the record carries one: an
+    export from here names the record in 001, with the library's code in 003."""
+    number, org = mc.control_number(record)
+    if not number or not mc.same_code(org, org_code):
+        return None
+    try:
+        return str(UUID(number))
+    except ValueError:
+        return None
+
+
+def _keep_own_notes(lib: mc.LibraryData, org_code: str | None, named: set[str]) -> None:
+    """Leave out the notes about another library's copy ($5 names it). Without
+    the library's own code there is no telling; ``named`` collects the codes
+    seen, so the caller can say so."""
+    kept = []
+    for n in lib.copy_notes:
+        if n.institution and not org_code:
+            named.add(n.institution)
+        if n.institution and org_code and not mc.same_code(n.institution, org_code):
+            tag = mc.COPY_NOTE_TAGS[n.note_type]
+            lib.warnings.append(
+                f"Left out a {TYPE_LABELS[n.note_type].lower()} note ({tag}) about another library's copy "
+                f"($5 {n.institution})."
+            )
+            continue
+        kept.append(n)
+    lib.copy_notes = kept
+
+
+def _unchecked_notes_warning(named: set[str]) -> list[str]:
+    if not named:
+        return []
+    return [
+        f"Notes about copies here name the library that holds the copy ($5: {', '.join(sorted(named))}). "
+        "They are imported as this library's. To leave out notes about other libraries' copies, set the "
+        "library's MARC organization code in Library settings before importing."
+    ]
+
+
+def _plan(db: Session, org_id: UUID, data: bytes) -> tuple[list[Planned], list[str], list[str]]:
+    """The records to write, the records that could not be read, and warnings
+    about the file as a whole."""
     records, errors = mc.read_records(data)
-    parsed: list[tuple[int, mc.LibraryData]] = []
+    org_code = marc_org_code(db, org_id)
+    named: set[str] = set()
+    parsed: list[tuple[int, mc.LibraryData, str | None]] = []
     for index, record in records:
         lib = mc.to_library(record)
         if not lib.columns["title"]:
             errors.append(f"Record {index} has no title (245 $a) and was left out.")
             continue
-        parsed.append((index, lib))
+        _keep_own_notes(lib, org_code, named)
+        parsed.append((index, lib, _own_number(record, org_code)))
 
     # Existing records with the same identifiers, looked up in one query per key.
     existing: dict[tuple[str, str], str] = {}
+    own_numbers = {own for _, _, own in parsed if own}
+    if own_numbers:
+        for record_id, title in (
+            db.query(BibRecord.bib_record_id, BibRecord.title)
+            .filter(BibRecord.organization_id == org_id, BibRecord.bib_record_id.in_(own_numbers))
+            .all()
+        ):
+            existing[("own_number", str(record_id))] = title
     for key in DUPLICATE_KEYS:
-        values = {lib.columns[key] for _, lib in parsed if lib.columns.get(key)}
+        values = {lib.columns[key] for _, lib, _ in parsed if lib.columns.get(key)}
         if not values:
             continue
         column = getattr(BibRecord, key)
@@ -86,24 +146,22 @@ def _plan(db: Session, org_id: UUID, data: bytes) -> tuple[list[Planned], list[s
 
     planned: list[Planned] = []
     seen: dict[tuple[str, str], int] = {}
-    for index, lib in parsed:
+    for index, lib, own in parsed:
+        # This library's own record number first: it is the surest match.
+        keys = [("own_number", own)] + [(key, lib.columns.get(key)) for key in DUPLICATE_KEYS]
+        keys = [(key, value) for key, value in keys if value]
         duplicate = None
-        for key in DUPLICATE_KEYS:
-            value = lib.columns.get(key)
-            if not value:
-                continue
+        for key, value in keys:
             if (key, value) in existing:
                 duplicate = f"Same {_KEY_LABELS[key]} as “{existing[(key, value)]}”, already in the library"
                 break
             if (key, value) in seen:
                 duplicate = f"Same {_KEY_LABELS[key]} as record {seen[(key, value)]} in this file"
                 break
-        for key in DUPLICATE_KEYS:
-            value = lib.columns.get(key)
-            if value:
-                seen.setdefault((key, value), index)
+        for key, value in keys:
+            seen.setdefault((key, value), index)
         planned.append(Planned(index=index, data=lib, duplicate=duplicate))
-    return planned, errors
+    return planned, errors, _unchecked_notes_warning(named)
 
 
 def _locations(db: Session, org_id: UUID) -> tuple[dict[str, UUID], dict[str, UUID]]:
@@ -127,7 +185,7 @@ def _place(holding: mc.HoldingData, by_code: dict, by_name: dict) -> UUID | None
 
 
 def preview(db: Session, org_id: UUID, data: bytes) -> dict:
-    planned, errors = _plan(db, org_id, data)
+    planned, errors, warnings = _plan(db, org_id, data)
     by_code, by_name = _locations(db, org_id)
     by_type: dict[str, int] = {}
     unknown_locations: set[str] = set()
@@ -163,6 +221,7 @@ def preview(db: Session, org_id: UUID, data: bytes) -> dict:
         "by_type": by_type,
         "records": summaries,
         "errors": errors,
+        "warnings": warnings,
         "unknown_locations": sorted(unknown_locations),
     }
 
@@ -358,9 +417,10 @@ def import_records(
     columns the caller may not write; those are left empty, as when the
     record is created by hand.
     """
-    planned, errors = _plan(db, org_id, data)
+    planned, errors, warnings = _plan(db, org_id, data)
     _check_title_writable(write_restricted)
     writer = _Writer(db, org_id, actor, planned, write_restricted)
+    writer.warnings.extend(warnings)
     created = skipped = 0
     for p in planned:
         if p.duplicate and duplicates == "skip":
@@ -402,8 +462,11 @@ def create_record(
     lib = mc.to_library(record)
     if not lib.columns["title"]:
         raise mc.MARCError("The record has no title (245 $a).")
+    named: set[str] = set()
+    _keep_own_notes(lib, marc_org_code(db, org_id), named)
     planned = [Planned(index=1, data=lib, duplicate=None)]
     writer = _Writer(db, org_id, actor, planned, write_restricted)
+    writer.warnings.extend(_unchecked_notes_warning(named))
     bib = writer.write(planned[0])
     db.flush()
     return bib, {

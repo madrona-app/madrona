@@ -160,6 +160,7 @@ export default function LibraryImportPage() {
               : 'None looks like a record the library already has.'}
           </p>
           <Notices title="Records that could not be read" items={preview.errors} tone="error" />
+          <Notices title="About the whole file" items={preview.warnings ?? []} tone="warning" />
           {preview.unknown_locations.length > 0 && (
             <Notices
               title="Location codes with no matching shelving location (kept in the holding's shelving notes)"

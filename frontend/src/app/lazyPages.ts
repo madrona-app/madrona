@@ -93,6 +93,7 @@ export const LibrarySubjectsPage = React.lazy(() => import('../pages/library/Lib
 export const LibraryLocationsPage = React.lazy(() => import('../pages/library/LibraryLocationsPage'));
 export const LibraryImportPage = React.lazy(() => import('../pages/library/LibraryImportPage'));
 export const LibraryCopyCatalogPage = React.lazy(() => import('../pages/library/LibraryCopyCatalogPage'));
+export const LibrarySettingsPage = React.lazy(() => import('../pages/library/LibrarySettingsPage'));
 export const ValuationsPage = React.lazy(() => import('../pages/collections/ValuationsPage'));
 export const VocabularyExplorerPage = React.lazy(() => import('../pages/collections/VocabularyExplorerPage'));
 
