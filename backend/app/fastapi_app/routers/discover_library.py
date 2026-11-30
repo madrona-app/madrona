@@ -2,6 +2,7 @@
 
   GET /api/discover/{org_slug}/library/search            records and facet counts
   GET /api/discover/{org_slug}/library/records/{id}      one record, with its holdings
+  GET|POST /api/discover/{org_slug}/library/oai          OAI-PMH 2.0 (services/library_oai.py)
 
 Access control
 --------------
@@ -31,7 +32,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy import exists, func, or_
 from sqlalchemy.orm import Session, selectinload
 
@@ -354,3 +355,30 @@ def get_public_record(
         "holdings": holdings,
         "images": images,
     }
+
+
+@router.api_route(_BASE + "/oai", methods=["GET", "POST"], summary="OAI-PMH repository of the public library catalog")
+async def oai_pmh(org_slug: str, request: Request, db: Session = Depends(get_admin_db)):
+    """OAI-PMH 2.0: Identify, ListMetadataFormats, ListSets, ListIdentifiers,
+    ListRecords, GetRecord; oai_dc and marc21. Arguments in the query string
+    (GET) or a form body (POST), as the protocol allows."""
+    from urllib.parse import urlsplit
+
+    from app.config import get_settings
+    from app.services import library_oai
+
+    org = _catalog_org(db, org_slug)
+    if request.method == "POST":
+        form = await request.form()
+        args = {k: [str(v) for v in form.getlist(k)] for k in form.keys()}
+    else:
+        args = {k: request.query_params.getlist(k) for k in request.query_params.keys()}
+    base = get_settings().app_base_url.rstrip("/")
+    repo = library_oai.Repository(
+        org=org,
+        base_url=f"{base}/api/discover/{org.slug}/library/oai",
+        portal_url=f"{base}/c/{org.slug}/library",
+        host=urlsplit(base).hostname or "localhost",
+    )
+    return Response(content=library_oai.respond(repo, db, args), media_type="text/xml; charset=utf-8",
+                    headers={"Cache-Control": _CACHE})

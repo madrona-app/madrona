@@ -40,6 +40,37 @@ function details(r: PublicLibraryRecord): [string, string | null][] {
   ];
 }
 
+const SCHEMA_TYPES: Record<string, string> = {
+  book: 'Book', pamphlet: 'Book', braille: 'Book', large_print: 'Book',
+  serial: 'Periodical', audio: 'AudioObject', video: 'VideoObject', manuscript: 'Manuscript',
+};
+
+/** schema.org data for search engines; "<" is escaped so no value can end the script. */
+function jsonLd(r: PublicLibraryRecord, url: string): string {
+  const data: Record<string, unknown> = {
+    '@context': 'https://schema.org',
+    '@type': SCHEMA_TYPES[r.record_type] ?? 'CreativeWork',
+    name: r.subtitle ? `${r.title}: ${r.subtitle}` : r.title,
+    url,
+  };
+  const authors = r.names.filter((n) => n.role === 'author').map((n) => ({ '@type': 'Person', name: n.heading }));
+  const others = r.names.filter((n) => n.role !== 'author').map((n) => ({ '@type': 'Person', name: n.heading }));
+  const optional: Record<string, unknown> = {
+    author: authors.length ? authors : null,
+    contributor: others.length ? others : null,
+    about: r.subjects.length ? r.subjects : null,
+    datePublished: r.date_display,
+    publisher: r.publisher ? { '@type': 'Organization', name: r.publisher } : null,
+    isbn: r.isbn,
+    issn: r.issn,
+    inLanguage: r.language,
+    bookEdition: r.edition,
+    image: r.images[0]?.url ?? null,
+  };
+  for (const [k, v] of Object.entries(optional)) if (v) data[k] = v;
+  return JSON.stringify(data).replace(/</g, '\\u003c');
+}
+
 function copyLabel(i: { enumeration: string | null; copy_number: string | null; chronology: string | null }) {
   return [i.enumeration, i.chronology, i.copy_number ? `copy ${i.copy_number}` : null].filter(Boolean).join(', ') || 'Copy';
 }
@@ -76,6 +107,11 @@ export default function LibraryRecordPublicPage() {
     <CollectionSiteShell info={info} orgSlug={orgSlug!}>
       <Helmet>
         <title>{[record?.title ?? 'Library record', info?.organization_name].filter(Boolean).join(' | ')}</title>
+        {record && (
+          <script type="application/ld+json">
+            {jsonLd(record, `${window.location.origin}/c/${orgSlug}/library/${record.bib_record_id}`)}
+          </script>
+        )}
       </Helmet>
       <div className="max-w-5xl mx-auto px-4 py-8">
         <nav aria-label="Breadcrumb" className="text-sm mb-4">

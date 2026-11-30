@@ -753,6 +753,54 @@ def discover_event_detail(
 # Library public catalog
 # ============================================================================
 
+_SCHEMA_TYPES = {
+    "book": "Book", "pamphlet": "Book", "braille": "Book", "large_print": "Book",
+    "serial": "Periodical", "audio": "AudioObject", "video": "VideoObject", "manuscript": "Manuscript",
+}
+
+
+def _inject_json_ld(html: str, data: dict) -> str:
+    """A schema.org JSON-LD block in <head>. ``</`` is escaped so no value can
+    close the script element."""
+    import json
+
+    payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
+    return html.replace("</head>", f'<script type="application/ld+json">{payload}</script>\n  </head>', 1)
+
+
+def _record_json_ld(db: Session, record, url: str, image: str | None) -> dict:
+    from app.models import BibRecordName, BibRecordSubject, LibraryName, LibrarySubject
+
+    names = (
+        db.query(LibraryName.heading, BibRecordName.role)
+        .join(BibRecordName, BibRecordName.name_id == LibraryName.name_id)
+        .filter(BibRecordName.bib_record_id == record.bib_record_id)
+        .order_by(BibRecordName.display_order).all()
+    )
+    subjects = [h for (h,) in (
+        db.query(LibrarySubject.heading)
+        .join(BibRecordSubject, BibRecordSubject.subject_id == LibrarySubject.subject_id)
+        .filter(BibRecordSubject.bib_record_id == record.bib_record_id)
+        .order_by(BibRecordSubject.display_order).all()
+    )]
+    data = {
+        "@context": "https://schema.org",
+        "@type": _SCHEMA_TYPES.get(record.record_type, "CreativeWork"),
+        "name": f"{record.title}: {record.subtitle}" if record.subtitle else record.title,
+        "url": url,
+    }
+    authors = [{"@type": "Person", "name": n} for n, role in names if role == "author"]
+    others = [{"@type": "Person", "name": n} for n, role in names if role != "author"]
+    optional = {
+        "author": authors, "contributor": others, "about": subjects,
+        "datePublished": record.date_display or (str(record.date_earliest) if record.date_earliest else None),
+        "publisher": {"@type": "Organization", "name": record.publisher} if record.publisher else None,
+        "isbn": record.isbn, "issn": record.issn, "inLanguage": record.language,
+        "bookEdition": record.edition, "image": image,
+    }
+    data.update({k: v for k, v in optional.items() if v})
+    return data
+
 
 @router.get("/c/{org_slug}/library", summary="Discover library catalog")
 def discover_library_catalog_page(
@@ -836,7 +884,8 @@ def discover_library_record_page(
     image = sign_public_image(cover, db, organization_id=org.organization_id) if cover else None
     if image:
         tags["image"] = image
-    return HTMLResponse(_inject_og_tags(html, tags))
+    page = _inject_og_tags(html, tags)
+    return HTMLResponse(_inject_json_ld(page, _record_json_ld(db, record, tags["url"], image)))
 
 
 # ============================================================================

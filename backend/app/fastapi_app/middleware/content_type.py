@@ -5,11 +5,19 @@ Ensures state-changing requests on /api/* paths have
 Content-Type: application/json (unless multipart or empty body).
 """
 
+import re
+
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
 STATE_CHANGING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+
+# OAI-PMH requires a repository to accept a POST with a form-encoded body as
+# well as a GET (protocol 2.0, section 3.1.1.2). The Library repository is
+# anonymous and read-only, so a form post there changes nothing and carries no
+# session. It is the one /api path that accepts a form body.
+FORM_POST_PATHS = (re.compile(r"^/api/discover/[^/]+/library/oai$"),)
 
 
 class ContentTypeMiddleware(BaseHTTPMiddleware):
@@ -25,6 +33,11 @@ class ContentTypeMiddleware(BaseHTTPMiddleware):
 
         # Skip multipart/form-data (file uploads)
         if content_type.startswith("multipart/form-data"):
+            return await call_next(request)
+
+        if content_type.startswith("application/x-www-form-urlencoded") and any(
+            pattern.match(path) for pattern in FORM_POST_PATHS
+        ):
             return await call_next(request)
 
         # Skip empty bodies (Content-Length: 0 or missing)

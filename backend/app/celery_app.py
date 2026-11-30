@@ -44,6 +44,8 @@ register_audit_listeners()
 # Library search index follows every commit that touches Library rows.
 from app.search.library.sync import register_library_search_listeners
 register_library_search_listeners()
+from app.services.library_tombstones import register_library_tombstone_listeners
+register_library_tombstone_listeners()
 
 # Get Redis URL from environment (avoid circular imports with Settings)
 redis_url = os.getenv('REDIS_URL', 'redis://localhost:6379/0')

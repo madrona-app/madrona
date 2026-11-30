@@ -142,6 +142,23 @@ describe('LibraryRecordPublicPage', () => {
     expect((await checkA11y(container)).violations).toEqual([]);
   });
 
+  it('gives search engines schema.org data, which no value can break out of', async () => {
+    api.getPublicLibraryRecord.mockResolvedValue({ ...RECORD, title: 'Odd </script><b>title' });
+    renderAt('/c/test-museum/library/r1');
+    await screen.findByRole('heading', { level: 1, name: /Odd/ });
+    const script = await waitFor(() => {
+      const el = document.head.querySelector('script[type="application/ld+json"]');
+      if (!el) throw new Error('no JSON-LD yet');
+      return el;
+    });
+    expect(script.textContent).not.toContain('</script>');
+    const data = JSON.parse(script.textContent!);
+    expect(data).toMatchObject({
+      '@type': 'Book', name: 'Odd </script><b>title', isbn: '9780000000002',
+      author: [{ '@type': 'Person', name: 'Writer, Ann' }], about: ['Examples', 'Made-up things'],
+    });
+  });
+
   it('a record that is not in the catalog', async () => {
     api.getPublicLibraryRecord.mockRejectedValue(new ApiError('Record not found', 404, 'not_found'));
     renderAt('/c/test-museum/library/r9');
