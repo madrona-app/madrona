@@ -185,6 +185,15 @@ class Permission(str, Enum):
     LIBRARY_DELETE = "library.delete"
     """Delete library records and everything under them"""
 
+    LIBRARY_PATRONS_VIEW = "library.patrons.view"
+    """View library patrons: who they are and how to reach them"""
+
+    LIBRARY_PATRONS_EDIT = "library.patrons.edit"
+    """Register library patrons, change them, and keep the patron categories"""
+
+    LIBRARY_PATRONS_DELETE = "library.patrons.delete"
+    """Delete library patrons"""
+
     DISCOVER_PUBLISH = "discover.publish"
     """Bulk publish, schedule, and manage public discovery of collection objects"""
 

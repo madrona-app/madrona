@@ -69,6 +69,14 @@ TRACKED_ENTITIES: dict[str, dict[str, str]] = {
     "ShelvingLocation": {"display_key": "name", "entity_type": "shelving_location"},
     "LibraryMaterialType": {"display_key": "name", "entity_type": "library_material_type"},
     "LibraryLoanType": {"display_key": "name", "entity_type": "library_loan_type"},
+    "LibraryPatronCategory": {"display_key": "name", "entity_type": "library_patron_category"},
+    # A patron's history says that a personal field changed, and who changed
+    # it, but not what it said: deleting a patron leaves no copy of their
+    # details here. A patron is shown by card number.
+    "LibraryPatron": {
+        "display_key": "card_number", "display_label": "Patron", "entity_type": "library_patron",
+        "mask_fields": "family_name,given_names,email,phone,address,affiliation,research_topic,notes",
+    },
     # Insurance and indemnity ("insurance" matches the staff workspace route)
     "InsurancePolicy": {"display_key": "policy_number", "entity_type": "insurance"},
     "IndemnityArrangement": {"display_key": "reference_number", "entity_type": "indemnity_arrangement"},
@@ -1337,6 +1345,9 @@ _ENTITY_FK_COLUMNS: dict[str, dict[str, tuple[str, str]]] = {
         "material_type_id": ("LibraryMaterialType", "name"),
         "loan_type_id": ("LibraryLoanType", "name"),
         "temporary_loan_type_id": ("LibraryLoanType", "name"),
+    },
+    "LibraryPatron": {
+        "category_id": ("LibraryPatronCategory", "name"),
     },
     "Shipment": {
         "ship_from_location_id": ("Location", "code"),

@@ -39,6 +39,9 @@ Each library keeps its own lists of material types (what a copy is: a book,
 a braille volume, an audio CD) and loan types (how it lends: standard,
 short loan, reading room only), as ``LibraryMaterialType`` and
 ``LibraryLoanType``.
+
+``LibraryPatron`` is someone registered to use the library, in one of the
+library's own ``LibraryPatronCategory`` kinds of patron.
 """
 
 from __future__ import annotations
@@ -640,6 +643,105 @@ class LibraryLoanType(_LibraryTypeColumns, Base):
 
 
 # ============================================================================
+# Patrons
+# ============================================================================
+
+class LibraryPatronCategory(_LibraryTypeColumns, Base):
+    """A kind of patron: a visiting researcher, a staff member, a student, a
+    reader by post. Each library has its own list. Circulation rules will
+    match on it (with the loan type, the material type and the location).
+
+    ``registration_months`` is how long a registration in the category lasts:
+    a new patron's registration ends that many months after it starts, and
+    renewing adds it again. Empty: registrations in it do not end.
+    """
+
+    __tablename__ = "patron_categories"
+
+    patron_category_id: Mapped[uuid.UUID] = uuid_pk()
+    organization_id: Mapped[uuid.UUID] = _org_fk()
+    registration_months: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_by_id: Mapped[uuid.UUID | None] = _user_fk("created_by")
+    updated_by_id: Mapped[uuid.UUID | None] = _user_fk("updated_by")
+
+    __table_args__ = (
+        CheckConstraint(
+            "registration_months IS NULL OR registration_months BETWEEN 1 AND 1200",
+            name="check_patron_categories_registration_months",
+        ),
+        *_type_table_args("patron_categories"),
+    )
+
+
+class LibraryPatron(Base):
+    """Someone registered to use the library: a researcher in the reading
+    room now, a borrower once lending exists.
+
+    Personal data, so it has its own permissions (library.patrons.*) apart
+    from cataloguing, stays out of the search index, and its history records
+    that a personal field changed but not what it said (services/entity_audit.py).
+    Nothing records what a patron has read here; requests and loans will.
+
+    A registration runs from ``registered_on`` to ``expires_on`` (empty: it
+    does not end). ``identity_checked_on`` is the day staff saw proof of who
+    the patron is, and ``rules_accepted_on`` the day they agreed to the
+    library's rules; neither keeps the document itself.
+    """
+
+    __tablename__ = "patrons"
+
+    patron_id: Mapped[uuid.UUID] = uuid_pk()
+    organization_id: Mapped[uuid.UUID] = _org_fk()
+
+    # The number on the patron's card; unique in a library whatever its case.
+    card_number: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    family_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    given_names: Mapped[str | None] = mapped_column(String(200), nullable=True)
+
+    email: Mapped[str | None] = mapped_column(String(320), nullable=True)
+    phone: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    address: Mapped[str | None] = mapped_column(Text, nullable=True)
+    affiliation: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    research_topic: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    # No ON DELETE: a category patrons have cannot be deleted (the API says
+    # so first), while deleting the organization takes both.
+    category_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{SCHEMA}.patron_categories.patron_category_id"), nullable=True,
+    )
+    registered_on: Mapped[date] = mapped_column(
+        Date, nullable=False, default=date.today, server_default=text("CURRENT_DATE"),
+    )
+    expires_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    identity_checked_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    rules_accepted_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+
+    # Staff notes; never shown to the patron.
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    created_at: Mapped[datetime] = timestamp_now()
+    updated_at: Mapped[datetime] = timestamp_now()
+    created_by_id: Mapped[uuid.UUID | None] = _user_fk("created_by")
+    updated_by_id: Mapped[uuid.UUID | None] = _user_fk("updated_by")
+
+    category: Mapped["LibraryPatronCategory | None"] = relationship("LibraryPatronCategory")
+
+    __table_args__ = (
+        CheckConstraint(
+            "expires_on IS NULL OR expires_on >= registered_on",
+            name="check_patrons_expires_after_registered",
+        ),
+        Index(
+            "uq_patrons_org_card_number", "organization_id", text("lower(card_number)"), unique=True,
+            postgresql_where=text("card_number IS NOT NULL"),
+        ),
+        Index("ix_patrons_org_name", "organization_id", text("lower(family_name)"), text("lower(given_names)")),
+        Index("ix_patrons_category", "category_id", postgresql_where=text("category_id IS NOT NULL")),
+        {"schema": SCHEMA},
+    )
+
+
+# ============================================================================
 # Record links
 # ============================================================================
 
@@ -844,6 +946,8 @@ __all__ = [
     "LibraryLoanType",
     "LibraryMaterialType",
     "LibraryName",
+    "LibraryPatron",
+    "LibraryPatronCategory",
     "LibrarySettings",
     "LibrarySubject",
     "ShelvingLocation",

@@ -25,7 +25,10 @@ from tests.conftest import (
     enable_app,
 )
 
-_PERMISSIONS = ("library.view", "library.create", "library.edit", "library.delete")
+_PERMISSIONS = (
+    "library.view", "library.create", "library.edit", "library.delete",
+    "library.patrons.view", "library.patrons.edit", "library.patrons.delete",
+)
 
 _TABLES = [
     ("library.bib_records", "bib_record_id", "record_id"),
@@ -42,6 +45,8 @@ _TABLES = [
     ("library.library_settings", "organization_id", "org_id"),
     ("library.material_types", "material_type_id", "material_type_id"),
     ("library.loan_types", "loan_type_id", "loan_type_id"),
+    ("library.patron_categories", "patron_category_id", "patron_category_id"),
+    ("library.patrons", "patron_id", "patron_id"),
 ]
 
 
@@ -58,6 +63,8 @@ def _seed(session, *, name, slug):
         LibraryLoanType,
         LibraryMaterialType,
         LibraryName,
+        LibraryPatron,
+        LibraryPatronCategory,
         LibrarySettings,
         LibrarySubject,
         Media,
@@ -98,7 +105,12 @@ def _seed(session, *, name, slug):
     )
     material = LibraryMaterialType(organization_id=org.organization_id, name="Braille volume")
     loan = LibraryLoanType(organization_id=org.organization_id, name="Standard loan")
-    session.add_all([subject, person, location, media, material, loan])
+    category = LibraryPatronCategory(organization_id=org.organization_id, name="Visiting researcher")
+    session.add_all([subject, person, location, media, material, loan, category])
+    session.flush()
+    patron = LibraryPatron(organization_id=org.organization_id, family_name=f"{name} reader",
+                           card_number="SHARED-CARD", category_id=category.patron_category_id)
+    session.add(patron)
     session.flush()
     record = BibRecord(organization_id=org.organization_id, title=f"{name} book", record_type="braille")
     session.add(record)
@@ -137,6 +149,8 @@ def _seed(session, *, name, slug):
         copy_note_id=note.copy_note_id,
         material_type_id=material.material_type_id,
         loan_type_id=loan.loan_type_id,
+        patron_category_id=category.patron_category_id,
+        patron_id=patron.patron_id,
         title=record.title,
         token=generate_access_token(
             user_id=str(user.user_id), email=user.email,
@@ -216,6 +230,24 @@ class TestApiUnderRls:
         # finds only this tenant's record.
         assert as_alpha.get(f"{_base(alpha.org_id)}?q=Beta-CALL").get_json()["total"] == 0
         assert [v["title"] for v in as_alpha.get(f"{_base(alpha.org_id)}?q=SHARED-BARCODE").get_json()["items"]] == [alpha.title]
+
+    def test_patrons_are_only_own_orgs(self, rls_client, tenants):
+        alpha, beta = tenants
+        as_alpha = AuthenticatedClient(rls_client, alpha.token)
+        patrons = f"/api/organizations/{alpha.org_id}/library/patrons"
+        r = as_alpha.get(f"{patrons}?q=SHARED-CARD")
+        assert r.status_code == 200, r.text[:300]
+        assert [p["family_name"] for p in r.get_json()["items"]] == ["Alpha reader"]
+        assert as_alpha.get(f"{patrons}/{beta.patron_id}").status_code == 404
+        assert as_alpha.patch(f"{patrons}/{beta.patron_id}", json={"notes": "x"}).status_code == 404
+        assert as_alpha.delete(f"{patrons}/{beta.patron_id}").status_code == 404
+        # Another library's category cannot be given, and its card number is free here.
+        r = as_alpha.post(patrons, json={"family_name": "New", "category_id": str(beta.patron_category_id)})
+        assert r.status_code == 400
+        r = as_alpha.patch(f"{patrons}/{alpha.patron_id}", json={"card_number": "shared-card"})
+        assert r.status_code == 200 and r.get_json()["category_name"] == "Visiting researcher"
+        categories = as_alpha.get(f"/api/organizations/{alpha.org_id}/library/patron-categories").get_json()
+        assert [(c["name"], c["patron_count"]) for c in categories["items"]] == [("Visiting researcher", 1)]
 
     def test_other_orgs_record_not_reachable(self, rls_client, tenants):
         alpha, beta = tenants

@@ -37,6 +37,15 @@ export function formatDateShort(
   }
 }
 
+/** A calendar day sent as "2026-03-28" (no time, no zone), shown as
+ * formatDateShort shows it. Read as a local day: `new Date("2026-03-28")`
+ * is midnight UTC, which is the day before west of Greenwich. */
+export function formatDayShort(value: string | null | undefined, locale?: string): string {
+  const m = value ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(value) : null;
+  if (!m) return formatDateShort(value, locale);
+  return formatDateShort(new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])), locale);
+}
+
 /** "March 28, 2026" — or locale equivalent */
 export function formatDateLong(
   value: string | Date | null | undefined,

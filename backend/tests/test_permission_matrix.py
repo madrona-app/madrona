@@ -80,7 +80,7 @@ EXPECTED_REGISTRAR = EXPECTED_CURATOR | {
     "acquisitions.approve", "acquisitions.create", "acquisitions.edit", "acquisitions.rollback",
     "audits.create", "audits.edit", "audits.view", "authorities.delete", "authorities.merge",
     "barcodes.manage", "barcodes.scan", "collections.delete", "condition_reports.delete",
-    "library.delete",
+    "library.delete", "library.patrons.delete", "library.patrons.edit", "library.patrons.view",
     "condition_reports.review", "connectors.edit", "connectors.view", "conservation.approve",
     "conservation.create", "conservation.edit", "constituents.merge", "contacts.edit",
     "data.manage", "deaccession.create", "deaccession.edit", "deaccession.review",

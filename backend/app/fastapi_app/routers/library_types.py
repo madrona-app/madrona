@@ -1,30 +1,36 @@
-"""The library's material types and loan types (FastAPI).
+"""The library's own lists: material types, loan types and patron
+categories (FastAPI).
 
-Each library keeps its own two lists: material types say what a copy is (a
-book, a braille volume, an audio CD), loan types how it lends (standard,
-short loan, reading room only). A copy may have one of each, and a loan type
-for now (routers/library.py, services/library_items.py). Circulation rules
-will match on both.
+Material types say what a copy is (a book, a braille volume, an audio CD),
+loan types how it lends (standard, short loan, reading room only). A copy may
+have one of each, and a loan type for now (routers/library.py,
+services/library_items.py). Patron categories say what kind of patron
+someone is (a visiting researcher, staff, a reader by post) and how long
+their registration lasts (routers/library_patrons.py). Circulation rules will
+match on all three.
 
-Every route requires the Library app and a library permission, as shelving
-locations do:
+Every route requires the Library app. Types take the library permissions
+shelving locations do; categories are kept by whoever registers patrons:
 
-  view   -> library.view
-  create -> library.create
-  edit   -> library.edit
-  delete -> library.delete (refused while a copy has it)
+  view   -> library.view (both)
+  create -> library.create; categories library.patrons.edit
+  edit   -> library.edit; categories library.patrons.edit
+  delete -> library.delete; categories library.patrons.edit
+            (refused while a copy, or a patron, has it)
 
 Names are unique in a library whatever their case, and so are codes.
 
 Routes (all under /api/organizations/{org_id}/library):
-  GET/POST            /material-types   GET/PATCH/DELETE /material-types/{material_type_id}
-  GET/POST            /loan-types       GET/PATCH/DELETE /loan-types/{loan_type_id}
+  GET/POST  /material-types     GET/PATCH/DELETE /material-types/{material_type_id}
+  GET/POST  /loan-types         GET/PATCH/DELETE /loan-types/{loan_type_id}
+  GET/POST  /patron-categories  GET/PATCH/DELETE /patron-categories/{patron_category_id}
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -42,10 +48,14 @@ from app.fastapi_app.schemas.library import (
     LibraryLoanTypeOut,
     LibraryMaterialTypeListResponse,
     LibraryMaterialTypeOut,
+    LibraryPatronCategoryCreate,
+    LibraryPatronCategoryListResponse,
+    LibraryPatronCategoryOut,
+    LibraryPatronCategoryUpdate,
     LibraryTypeCreate,
     LibraryTypeUpdate,
 )
-from app.models import BibItem, LibraryLoanType, LibraryMaterialType
+from app.models import BibItem, LibraryLoanType, LibraryMaterialType, LibraryPatron, LibraryPatronCategory
 from app.permissions import Permission
 
 router = APIRouter(tags=["library"])
@@ -59,15 +69,27 @@ class _Kind:
     model: type
     key: str  # the primary key and the id field in responses
     noun: str  # "material type"
-    item_columns: tuple  # the BibItem columns that name a type of this kind
+    named_by: tuple  # the columns that give a row a type of this kind
+    counted: Any  # those rows' primary key, so each row counts once
+    count_field: str  # "item_count"
+    in_use: tuple[str, str]  # ("copy has", "copies have")
+    extra: tuple[str, ...] = ()  # fields this kind has beyond the shared ones
 
     @property
     def id_column(self):
         return getattr(self.model, self.key)
 
 
-_MATERIAL = _Kind(LibraryMaterialType, "material_type_id", "material type", (BibItem.material_type_id,))
-_LOAN = _Kind(LibraryLoanType, "loan_type_id", "loan type", (BibItem.loan_type_id, BibItem.temporary_loan_type_id))
+_COPIES = dict(counted=BibItem.item_id, count_field="item_count", in_use=("copy has", "copies have"))
+_MATERIAL = _Kind(LibraryMaterialType, "material_type_id", "material type", (BibItem.material_type_id,), **_COPIES)
+_LOAN = _Kind(
+    LibraryLoanType, "loan_type_id", "loan type", (BibItem.loan_type_id, BibItem.temporary_loan_type_id), **_COPIES,
+)
+_CATEGORY = _Kind(
+    LibraryPatronCategory, "patron_category_id", "patron category", (LibraryPatron.category_id,),
+    counted=LibraryPatron.patron_id, count_field="patron_count", in_use=("patron has", "patrons have"),
+    extra=("registration_months",),
+)
 
 
 def _iso(value) -> str | None:
@@ -79,15 +101,15 @@ def _plural(n: int, one: str, many: str) -> str:
 
 
 def _counts(db: Session, org_id: UUID, kind: _Kind) -> dict:
-    """Copies per type, each copy once (a loan type may be a copy's own and
-    its type for now)."""
+    """Copies (or patrons) per type, each once: a loan type may be a copy's
+    own and its type for now."""
     named = union_all(*(
-        select(column.label("type_id"), BibItem.item_id)
-        .where(BibItem.organization_id == org_id, column.isnot(None))
-        for column in kind.item_columns
+        select(column.label("type_id"), kind.counted.label("counted_id"))
+        .where(kind.counted.class_.organization_id == org_id, column.isnot(None))
+        for column in kind.named_by
     )).subquery()
     return dict(
-        db.query(named.c.type_id, func.count(func.distinct(named.c.item_id))).group_by(named.c.type_id).all()
+        db.query(named.c.type_id, func.count(func.distinct(named.c.counted_id))).group_by(named.c.type_id).all()
     )
 
 
@@ -100,7 +122,8 @@ def _serialize(row, kind: _Kind, counts: dict) -> dict:
         "description": row.description,
         "is_active": row.is_active,
         "sort_order": row.sort_order,
-        "item_count": counts.get(type_id, 0),
+        kind.count_field: counts.get(type_id, 0),
+        **{field: getattr(row, field) for field in kind.extra},
         "created_at": _iso(row.created_at),
         "updated_at": _iso(row.updated_at),
     }
@@ -155,6 +178,7 @@ def _list(db: Session, org_id: UUID, kind: _Kind, include_inactive: bool) -> dic
 
 
 def _create(db: Session, org_id: UUID, kind: _Kind, body: LibraryTypeCreate, auth: AuthContext) -> dict:
+    # body may be a subclass with the kind's own fields (LibraryPatronCategoryCreate).
     values = body.model_dump()
     _check_unique(db, org_id, kind, values)
     row = kind.model(organization_id=org_id, created_by_id=auth.user_id, updated_by_id=auth.user_id, **values)
@@ -187,13 +211,13 @@ def _delete(db: Session, org_id: UUID, kind: _Kind, type_id: UUID) -> dict:
         raise HTTPException(
             status_code=409,
             detail=(
-                f"{row.name} cannot be deleted: {_plural(in_use, 'copy has', 'copies have')} it. "
+                f"{row.name} cannot be deleted: {_plural(in_use, *kind.in_use)} it. "
                 f"Give them another {kind.noun} first, or mark it not in use."
             ),
         )
     db.delete(row)
-    # A copy given the type a moment ago: the foreign key still refuses.
-    _commit(db, f"{row.name} is in use by a copy; it cannot be deleted")
+    # A copy (or patron) given the type a moment ago: the foreign key still refuses.
+    _commit(db, f"{row.name} is in use; it cannot be deleted")
     return {"message": f"{kind.noun.capitalize()} deleted"}
 
 
@@ -307,3 +331,75 @@ def delete_loan_type(
 ):
     """Delete a loan type. Refused while a copy has it, as its own or for now."""
     return _delete(db, org_id, _LOAN, loan_type_id)
+
+
+# ============================================================================
+# Patron categories
+# ============================================================================
+
+@router.get(
+    _BASE + "/patron-categories", response_model=LibraryPatronCategoryListResponse, summary="List patron categories",
+)
+def list_patron_categories(
+    org_id: UUID,
+    include_inactive: bool = Query(False),
+    auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_VIEW)),
+    db: Session = Depends(get_db),
+):
+    return _list(db, org_id, _CATEGORY, include_inactive)
+
+
+@router.post(
+    _BASE + "/patron-categories", status_code=201, response_model=LibraryPatronCategoryOut,
+    summary="Add patron category",
+)
+def create_patron_category(
+    org_id: UUID,
+    body: LibraryPatronCategoryCreate,
+    auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_PATRONS_EDIT)),
+    db: Session = Depends(get_db),
+):
+    return _create(db, org_id, _CATEGORY, body, auth)
+
+
+@router.get(
+    _BASE + "/patron-categories/{patron_category_id}", response_model=LibraryPatronCategoryOut,
+    summary="Get patron category",
+)
+def get_patron_category(
+    org_id: UUID,
+    patron_category_id: UUID,
+    auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_VIEW)),
+    db: Session = Depends(get_db),
+):
+    return _serialize(_get(db, org_id, _CATEGORY, patron_category_id), _CATEGORY, _counts(db, org_id, _CATEGORY))
+
+
+@router.patch(
+    _BASE + "/patron-categories/{patron_category_id}", response_model=LibraryPatronCategoryOut,
+    summary="Update patron category",
+)
+def update_patron_category(
+    org_id: UUID,
+    patron_category_id: UUID,
+    body: LibraryPatronCategoryUpdate,
+    auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_PATRONS_EDIT)),
+    db: Session = Depends(get_db),
+):
+    """Changing the registration period changes no patron's end date: it
+    applies to registrations and renewals from now on."""
+    return _update(db, org_id, _CATEGORY, patron_category_id, body, auth)
+
+
+@router.delete(
+    _BASE + "/patron-categories/{patron_category_id}", response_model=MessageResponse,
+    summary="Delete patron category",
+)
+def delete_patron_category(
+    org_id: UUID,
+    patron_category_id: UUID,
+    auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_PATRONS_EDIT)),
+    db: Session = Depends(get_db),
+):
+    """Delete a patron category. Refused while a patron has it."""
+    return _delete(db, org_id, _CATEGORY, patron_category_id)

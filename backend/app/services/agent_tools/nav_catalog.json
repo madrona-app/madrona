@@ -1224,6 +1224,28 @@
       "appKey": "library"
     },
     {
+      "id": "library:library-patrons",
+      "product": "library",
+      "label": "Patrons",
+      "pathPattern": "/organizations/:orgId/library/patrons",
+      "breadcrumb": [
+        "Patrons"
+      ],
+      "keywords": [
+        "borrowers",
+        "library",
+        "library card",
+        "patron category",
+        "patrons",
+        "reader registration",
+        "readers",
+        "registration",
+        "researchers"
+      ],
+      "permission": "library.patrons.view",
+      "appKey": "library"
+    },
+    {
       "id": "library:library-settings",
       "product": "library",
       "label": "Settings",

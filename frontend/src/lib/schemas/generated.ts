@@ -6861,15 +6861,27 @@ export const LayoutSuggestRequestSchema = z.object({
 
 export type LayoutSuggestRequest = z.infer<typeof LayoutSuggestRequestSchema>;
 
+export const _ListEntryOutSchema = z.object({
+  name: z.string(),
+  code: z.string().nullable().optional(),
+  description: z.string().nullable().optional(),
+  is_active: z.boolean().optional(),
+  sort_order: z.number().optional(),
+  created_at: z.string().nullable().optional(),
+  updated_at: z.string().nullable().optional(),
+}).passthrough();
+
+export type _ListEntryOut = z.infer<typeof _ListEntryOutSchema>;
+
 export const _TypeOutSchema = z.object({
   name: z.string(),
   code: z.string().nullable().optional(),
   description: z.string().nullable().optional(),
   is_active: z.boolean().optional(),
   sort_order: z.number().optional(),
-  item_count: z.number().optional(),
   created_at: z.string().nullable().optional(),
   updated_at: z.string().nullable().optional(),
+  item_count: z.number().optional(),
 }).passthrough();
 
 export type _TypeOut = z.infer<typeof _TypeOutSchema>;
@@ -6880,9 +6892,9 @@ export const LibraryLoanTypeOutSchema = z.object({
   description: z.string().nullable().optional(),
   is_active: z.boolean().optional(),
   sort_order: z.number().optional(),
-  item_count: z.number().optional(),
   created_at: z.string().nullable().optional(),
   updated_at: z.string().nullable().optional(),
+  item_count: z.number().optional(),
   loan_type_id: z.string(),
 }).passthrough();
 
@@ -6901,9 +6913,9 @@ export const LibraryMaterialTypeOutSchema = z.object({
   description: z.string().nullable().optional(),
   is_active: z.boolean().optional(),
   sort_order: z.number().optional(),
-  item_count: z.number().optional(),
   created_at: z.string().nullable().optional(),
   updated_at: z.string().nullable().optional(),
+  item_count: z.number().optional(),
   material_type_id: z.string(),
 }).passthrough();
 
@@ -6977,6 +6989,188 @@ export const LibraryNameUpdateSchema = z.object({
 
 export type LibraryNameUpdate = z.infer<typeof LibraryNameUpdateSchema>;
 
+export const _TypeFieldsSchema = z.object({
+  name: z.string().nullable().optional(),
+  code: z.string().nullable().optional(),
+  description: z.string().nullable().optional(),
+  is_active: z.boolean().nullable().optional(),
+  sort_order: z.number().nullable().optional(),
+}).passthrough();
+
+export type _TypeFields = z.infer<typeof _TypeFieldsSchema>;
+
+export const LibraryTypeCreateSchema = z.object({
+  name: z.string(),
+  code: z.string().nullable().optional(),
+  description: z.string().nullable().optional(),
+  is_active: z.boolean().optional(),
+  sort_order: z.number().optional(),
+}).passthrough();
+
+export type LibraryTypeCreate = z.infer<typeof LibraryTypeCreateSchema>;
+
+export const LibraryPatronCategoryCreateSchema = z.object({
+  name: z.string(),
+  code: z.string().nullable().optional(),
+  description: z.string().nullable().optional(),
+  is_active: z.boolean().optional(),
+  sort_order: z.number().optional(),
+  registration_months: z.number().nullable().optional(),
+}).passthrough();
+
+export type LibraryPatronCategoryCreate = z.infer<typeof LibraryPatronCategoryCreateSchema>;
+
+export const LibraryPatronCategoryOutSchema = z.object({
+  name: z.string(),
+  code: z.string().nullable().optional(),
+  description: z.string().nullable().optional(),
+  is_active: z.boolean().optional(),
+  sort_order: z.number().optional(),
+  created_at: z.string().nullable().optional(),
+  updated_at: z.string().nullable().optional(),
+  patron_category_id: z.string(),
+  registration_months: z.number().nullable().optional(),
+  patron_count: z.number().optional(),
+}).passthrough();
+
+export type LibraryPatronCategoryOut = z.infer<typeof LibraryPatronCategoryOutSchema>;
+
+export const LibraryPatronCategoryListResponseSchema = z.object({
+  items: z.array(LibraryPatronCategoryOutSchema),
+  total: z.number(),
+}).passthrough();
+
+export type LibraryPatronCategoryListResponse = z.infer<typeof LibraryPatronCategoryListResponseSchema>;
+
+export const LibraryTypeUpdateSchema = z.object({
+  name: z.string().nullable().optional(),
+  code: z.string().nullable().optional(),
+  description: z.string().nullable().optional(),
+  is_active: z.boolean().nullable().optional(),
+  sort_order: z.number().nullable().optional(),
+}).passthrough();
+
+export type LibraryTypeUpdate = z.infer<typeof LibraryTypeUpdateSchema>;
+
+export const LibraryPatronCategoryUpdateSchema = z.object({
+  name: z.string().nullable().optional(),
+  code: z.string().nullable().optional(),
+  description: z.string().nullable().optional(),
+  is_active: z.boolean().nullable().optional(),
+  sort_order: z.number().nullable().optional(),
+  registration_months: z.number().nullable().optional(),
+}).passthrough();
+
+export type LibraryPatronCategoryUpdate = z.infer<typeof LibraryPatronCategoryUpdateSchema>;
+
+export const _PatronFieldsSchema = z.object({
+  card_number: z.string().nullable().optional(),
+  family_name: z.string().nullable().optional(),
+  given_names: z.string().nullable().optional(),
+  email: z.string().nullable().optional(),
+  phone: z.string().nullable().optional(),
+  address: z.string().nullable().optional(),
+  affiliation: z.string().nullable().optional(),
+  research_topic: z.string().nullable().optional(),
+  category_id: z.string().nullable().optional(),
+  registered_on: z.string().nullable().optional(),
+  expires_on: z.string().nullable().optional(),
+  identity_checked_on: z.string().nullable().optional(),
+  rules_accepted_on: z.string().nullable().optional(),
+  notes: z.string().nullable().optional(),
+}).passthrough();
+
+export type _PatronFields = z.infer<typeof _PatronFieldsSchema>;
+
+export const LibraryPatronCreateSchema = z.object({
+  card_number: z.string().nullable().optional(),
+  family_name: z.string(),
+  given_names: z.string().nullable().optional(),
+  email: z.string().nullable().optional(),
+  phone: z.string().nullable().optional(),
+  address: z.string().nullable().optional(),
+  affiliation: z.string().nullable().optional(),
+  research_topic: z.string().nullable().optional(),
+  category_id: z.string().nullable().optional(),
+  registered_on: z.string().nullable().optional(),
+  expires_on: z.string().nullable().optional(),
+  identity_checked_on: z.string().nullable().optional(),
+  rules_accepted_on: z.string().nullable().optional(),
+  notes: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryPatronCreate = z.infer<typeof LibraryPatronCreateSchema>;
+
+export const LibraryPatronSummaryOutSchema = z.object({
+  patron_id: z.string(),
+  card_number: z.string().nullable().optional(),
+  family_name: z.string(),
+  given_names: z.string().nullable().optional(),
+  display_name: z.string(),
+  email: z.string().nullable().optional(),
+  category_id: z.string().nullable().optional(),
+  category_name: z.string().nullable().optional(),
+  registered_on: z.string().nullable().optional(),
+  expires_on: z.string().nullable().optional(),
+  status: z.enum(['current', 'expired']).optional(),
+}).passthrough();
+
+export type LibraryPatronSummaryOut = z.infer<typeof LibraryPatronSummaryOutSchema>;
+
+export const LibraryPatronListResponseSchema = z.object({
+  items: z.array(LibraryPatronSummaryOutSchema),
+  total: z.number(),
+  limit: z.number(),
+  offset: z.number(),
+}).passthrough();
+
+export type LibraryPatronListResponse = z.infer<typeof LibraryPatronListResponseSchema>;
+
+export const LibraryPatronOutSchema = z.object({
+  patron_id: z.string(),
+  card_number: z.string().nullable().optional(),
+  family_name: z.string(),
+  given_names: z.string().nullable().optional(),
+  display_name: z.string(),
+  email: z.string().nullable().optional(),
+  category_id: z.string().nullable().optional(),
+  category_name: z.string().nullable().optional(),
+  registered_on: z.string().nullable().optional(),
+  expires_on: z.string().nullable().optional(),
+  status: z.enum(['current', 'expired']).optional(),
+  phone: z.string().nullable().optional(),
+  address: z.string().nullable().optional(),
+  affiliation: z.string().nullable().optional(),
+  research_topic: z.string().nullable().optional(),
+  identity_checked_on: z.string().nullable().optional(),
+  rules_accepted_on: z.string().nullable().optional(),
+  notes: z.string().nullable().optional(),
+  category_registration_months: z.number().nullable().optional(),
+  created_at: z.string().nullable().optional(),
+  updated_at: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryPatronOut = z.infer<typeof LibraryPatronOutSchema>;
+
+export const LibraryPatronUpdateSchema = z.object({
+  card_number: z.string().nullable().optional(),
+  family_name: z.string().nullable().optional(),
+  given_names: z.string().nullable().optional(),
+  email: z.string().nullable().optional(),
+  phone: z.string().nullable().optional(),
+  address: z.string().nullable().optional(),
+  affiliation: z.string().nullable().optional(),
+  research_topic: z.string().nullable().optional(),
+  category_id: z.string().nullable().optional(),
+  registered_on: z.string().nullable().optional(),
+  expires_on: z.string().nullable().optional(),
+  identity_checked_on: z.string().nullable().optional(),
+  rules_accepted_on: z.string().nullable().optional(),
+  notes: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryPatronUpdate = z.infer<typeof LibraryPatronUpdateSchema>;
+
 export const LibrarySettingsOutSchema = z.object({
   marc_org_code: z.string().nullable().optional(),
 }).passthrough();
@@ -7041,36 +7235,6 @@ export const LibrarySubjectUpdateSchema = z.object({
 }).passthrough();
 
 export type LibrarySubjectUpdate = z.infer<typeof LibrarySubjectUpdateSchema>;
-
-export const _TypeFieldsSchema = z.object({
-  name: z.string().nullable().optional(),
-  code: z.string().nullable().optional(),
-  description: z.string().nullable().optional(),
-  is_active: z.boolean().nullable().optional(),
-  sort_order: z.number().nullable().optional(),
-}).passthrough();
-
-export type _TypeFields = z.infer<typeof _TypeFieldsSchema>;
-
-export const LibraryTypeCreateSchema = z.object({
-  name: z.string(),
-  code: z.string().nullable().optional(),
-  description: z.string().nullable().optional(),
-  is_active: z.boolean().optional(),
-  sort_order: z.number().optional(),
-}).passthrough();
-
-export type LibraryTypeCreate = z.infer<typeof LibraryTypeCreateSchema>;
-
-export const LibraryTypeUpdateSchema = z.object({
-  name: z.string().nullable().optional(),
-  code: z.string().nullable().optional(),
-  description: z.string().nullable().optional(),
-  is_active: z.boolean().nullable().optional(),
-  sort_order: z.number().nullable().optional(),
-}).passthrough();
-
-export type LibraryTypeUpdate = z.infer<typeof LibraryTypeUpdateSchema>;
 
 export const LoanEnumsResponseSchema = z.object({
   loan_types: z.array(EnumItemSchema),

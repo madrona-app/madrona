@@ -176,6 +176,8 @@ ENTITY_TYPE_PERMISSIONS: dict[str, Permission] = {
     "shelving_location": Permission.LIBRARY_VIEW,
     "library_material_type": Permission.LIBRARY_VIEW,
     "library_loan_type": Permission.LIBRARY_VIEW,
+    "library_patron_category": Permission.LIBRARY_VIEW,
+    "library_patron": Permission.LIBRARY_PATRONS_VIEW,
     "research_visit": Permission.USE_REQUESTS_VIEW,
     "insurance": Permission.INSURANCE_VIEW,
     "indemnity_arrangement": Permission.INSURANCE_VIEW,

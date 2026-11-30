@@ -1,0 +1,289 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
+import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import LibraryPatronsPage from '../../pages/library/LibraryPatronsPage';
+import LibraryPatronPage from '../../pages/library/LibraryPatronPage';
+import { addMonths } from '../../lib/libraryDates';
+import LibraryPatronCategoriesPage from '../../pages/library/LibraryPatronCategoriesPage';
+import * as libraryApi from '../../lib/api/library';
+import * as usePermissionsHook from '../../hooks/usePermissions';
+import { checkA11y } from '../a11y';
+import type { LibraryPatron, LibraryPatronSummary, LibraryType } from '../../lib/api/library';
+
+vi.mock('../../hooks/usePermissions', () => ({ usePermissions: vi.fn() }));
+vi.mock('../../lib/api/library', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../lib/api/library')>();
+  return {
+    ...actual,
+    getLibraryTypes: vi.fn(),
+    createLibraryType: vi.fn(),
+    updateLibraryType: vi.fn(),
+    deleteLibraryType: vi.fn(),
+    getLibraryPatrons: vi.fn(),
+    getLibraryPatron: vi.fn(),
+    createLibraryPatron: vi.fn(),
+    updateLibraryPatron: vi.fn(),
+    renewLibraryPatron: vi.fn(),
+    deleteLibraryPatron: vi.fn(),
+  };
+});
+
+const lib = vi.mocked(libraryApi);
+const perms = vi.mocked(usePermissionsHook.usePermissions);
+
+function grant(keys: string[] | 'all') {
+  perms.mockReturnValue({
+    hasPermission: vi.fn((k: string) => keys === 'all' || keys.includes(k)),
+    hasAnyPermission: vi.fn().mockReturnValue(true),
+    hasAllPermissions: vi.fn().mockReturnValue(true),
+  } as never);
+}
+
+const category = (id: string, name: string, extra: Partial<LibraryType> = {}): LibraryType => ({
+  id, name, code: null, description: null, is_active: true, sort_order: 0, patron_count: 0,
+  registration_months: null, created_at: null, updated_at: null, ...extra,
+});
+const CATEGORIES = [
+  category('c1', 'Visiting researcher', { registration_months: 12, patron_count: 3, code: 'VR' }),
+  category('c2', 'Staff'),
+  category('c3', 'Retired', { is_active: false }),
+];
+
+const summary = (id: string, family: string, extra: Partial<LibraryPatronSummary> = {}): LibraryPatronSummary => ({
+  patron_id: id, card_number: null, family_name: family, given_names: null, display_name: family, email: null,
+  category_id: null, category_name: null, registered_on: '2026-01-05', expires_on: null, status: 'current', ...extra,
+});
+
+const JANE: LibraryPatron = {
+  ...summary('p1', 'Smith', {
+    given_names: 'Jane', display_name: 'Smith, Jane', card_number: 'R-100', email: 'jane@example.org',
+    category_id: 'c1', category_name: 'Visiting researcher', expires_on: '2027-01-05',
+  }),
+  phone: null, address: '1 High Street', affiliation: 'A university', research_topic: 'Ship plans',
+  identity_checked_on: '2026-01-05', rules_accepted_on: null, notes: 'Prefers mornings',
+  category_registration_months: 12, created_at: null, updated_at: null,
+};
+
+function renderAt(path: string) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/organizations/:orgId/library/patrons" element={<LibraryPatronsPage />} />
+          <Route path="/organizations/:orgId/library/patrons/categories" element={<LibraryPatronCategoriesPage />} />
+          <Route path="/organizations/:orgId/library/patrons/new" element={<LibraryPatronPage />} />
+          <Route path="/organizations/:orgId/library/patrons/:patronId" element={<LibraryPatronPage />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  grant('all');
+  lib.getLibraryTypes.mockResolvedValue({ items: CATEGORIES, total: CATEGORIES.length });
+  lib.getLibraryPatrons.mockResolvedValue({
+    items: [
+      summary('p1', 'Smith', { display_name: 'Smith, Jane', card_number: 'R-100', email: 'jane@example.org', category_name: 'Visiting researcher', expires_on: '2027-01-05' }),
+      summary('p2', 'Zola', { status: 'expired', expires_on: '2021-01-01' }),
+    ],
+    total: 2, limit: 25, offset: 0,
+  });
+  lib.getLibraryPatron.mockResolvedValue(JANE);
+});
+
+describe('addMonths', () => {
+  it('keeps the day, or the last day of a shorter month', () => {
+    expect(addMonths('2026-01-31', 1)).toBe('2026-02-28');
+    expect(addMonths('2024-01-31', 1)).toBe('2024-02-29');
+    expect(addMonths('2026-11-30', 14)).toBe('2028-01-30');
+    expect(addMonths('2026-03-15', 12)).toBe('2027-03-15');
+  });
+});
+
+describe('LibraryPatronsPage', () => {
+  it('lists patrons and finds them by search, category and registration', async () => {
+    const { container } = renderAt('/organizations/org-1/library/patrons');
+    const table = await screen.findByRole('table');
+    const jane = within(table).getByRole('rowheader', { name: /Smith, Jane/ });
+    expect(within(jane).getByRole('link', { name: 'Smith, Jane' })).toHaveAttribute('href', '/organizations/org-1/library/patrons/p1');
+    expect(within(jane.closest('tr')!).getAllByRole('cell').map((c) => c.textContent)).toEqual([
+      'R-100', 'Visiting researcher', expect.stringMatching(/2027/),
+    ]);
+    const zola = within(table).getByRole('rowheader', { name: 'Zola' }).closest('tr')!;
+    expect(within(zola).getAllByRole('cell').map((c) => c.textContent)).toEqual(['None', 'None', expect.stringMatching(/2021.*Ended$/)]);
+    expect(screen.getByRole('link', { name: 'Register patron' })).toHaveAttribute('href', '/organizations/org-1/library/patrons/new');
+    expect(screen.getByRole('link', { name: 'Patron categories' })).toBeInTheDocument();
+    expect((await checkA11y(container)).violations).toEqual([]);
+
+    fireEvent.change(screen.getByLabelText('Search patrons'), { target: { value: ' jane ' } });
+    await waitFor(() => expect(lib.getLibraryPatrons).toHaveBeenLastCalledWith('org-1', expect.objectContaining({ q: 'jane', offset: 0 })));
+    fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'c2' } });
+    fireEvent.change(screen.getByLabelText('Registration'), { target: { value: 'expired' } });
+    await waitFor(() => expect(lib.getLibraryPatrons).toHaveBeenLastCalledWith('org-1', expect.objectContaining({
+      q: 'jane', category_id: 'c2', status: 'expired',
+    })));
+  });
+
+  it('offers no registration to someone who may only look', async () => {
+    grant(['library.patrons.view']);
+    renderAt('/organizations/org-1/library/patrons');
+    await screen.findByRole('table');
+    expect(screen.queryByRole('link', { name: 'Register patron' })).not.toBeInTheDocument();
+  });
+
+  it('says why it cannot list patrons', async () => {
+    lib.getLibraryPatrons.mockRejectedValue(new Error('Permission denied'));
+    renderAt('/organizations/org-1/library/patrons');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load patrons: Permission denied');
+  });
+});
+
+describe('LibraryPatronPage', () => {
+  it('registers a patron, filling the end date from the category', async () => {
+    lib.createLibraryPatron.mockResolvedValue({ ...JANE, patron_id: 'p9' });
+    const { container } = renderAt('/organizations/org-1/library/patrons/new');
+    const form = await screen.findByRole('form', { name: 'Register patron' });
+    expect(screen.getByRole('heading', { level: 1, name: 'Register patron' })).toBeInTheDocument();
+    const select = within(form).getByLabelText('Category');
+    await waitFor(() => expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'None', 'Visiting researcher', 'Staff',
+    ]));
+    expect((await checkA11y(container)).violations).toEqual([]);
+
+    fireEvent.click(within(form).getByRole('button', { name: 'Register patron' }));
+    expect(await within(form).findByRole('alert')).toHaveTextContent('Enter a family name.');
+    expect(within(form).getByLabelText('Family name')).toHaveFocus();
+
+    fireEvent.change(within(form).getByLabelText('Family name'), { target: { value: ' Smith ' } });
+    fireEvent.change(within(form).getByLabelText('Given names'), { target: { value: 'Jane' } });
+    fireEvent.change(within(form).getByLabelText('Registered on'), { target: { value: '2026-01-31' } });
+    fireEvent.change(select, { target: { value: 'c1' } });
+    await waitFor(() => expect(within(form).getByLabelText('Registration ends')).toHaveValue('2027-01-31'));
+    expect(within(form).getByText(/Visiting researcher registrations last 1 year/)).toBeInTheDocument();
+    // Another start moves it, until someone sets the end date themselves.
+    fireEvent.change(within(form).getByLabelText('Registered on'), { target: { value: '2026-02-01' } });
+    await waitFor(() => expect(within(form).getByLabelText('Registration ends')).toHaveValue('2027-02-01'));
+    fireEvent.change(within(form).getByLabelText('Registration ends'), { target: { value: '' } });
+    fireEvent.change(within(form).getByLabelText('Registered on'), { target: { value: '2026-02-02' } });
+    expect(within(form).getByLabelText('Registration ends')).toHaveValue('');
+
+    fireEvent.click(within(form).getByRole('button', { name: 'Register patron' }));
+    await waitFor(() => expect(lib.createLibraryPatron).toHaveBeenCalledWith('org-1', expect.objectContaining({
+      family_name: 'Smith', given_names: 'Jane', category_id: 'c1', registered_on: '2026-02-02',
+      expires_on: null, card_number: null, notes: null,
+    })));
+    // Opens the new patron's own page.
+    await waitFor(() => expect(lib.getLibraryPatron).not.toHaveBeenCalled());
+    expect(await screen.findByRole('heading', { level: 1, name: 'Smith, Jane' })).toBeInTheDocument();
+  });
+
+  it('shows and changes a patron, renews them, and asks before deleting', async () => {
+    lib.updateLibraryPatron.mockResolvedValue({ ...JANE, notes: 'Afternoons now' });
+    lib.renewLibraryPatron.mockResolvedValue({ ...JANE, expires_on: '2028-01-05' });
+    lib.deleteLibraryPatron.mockResolvedValue({ message: 'Patron deleted' });
+    const { container } = renderAt('/organizations/org-1/library/patrons/p1');
+    const form = await screen.findByRole('form', { name: 'Edit Smith, Jane' });
+    expect(screen.getByText(/Visiting researcher · Card R-100 · Registered until/)).toBeInTheDocument();
+    expect(within(form).getByLabelText('Address')).toHaveValue('1 High Street');
+    expect(within(form).getByLabelText('Registration ends')).toHaveValue('2027-01-05');
+    expect((await checkA11y(container)).violations).toEqual([]);
+
+    fireEvent.change(within(form).getByLabelText('Notes'), { target: { value: 'Afternoons now' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Save patron' }));
+    await waitFor(() => expect(lib.updateLibraryPatron).toHaveBeenCalledWith('org-1', 'p1', expect.objectContaining({
+      notes: 'Afternoons now', address: '1 High Street', expires_on: '2027-01-05',
+    })));
+    expect(await screen.findByText('Saved Smith, Jane.')).toBeInTheDocument();
+
+    fireEvent.click(within(form).getByRole('button', { name: 'Renew for 1 year' }));
+    await waitFor(() => expect(within(form).getByLabelText('Registration ends')).toHaveValue('2028-01-05'));
+    expect(lib.renewLibraryPatron).toHaveBeenCalledWith('org-1', 'p1');
+
+    fireEvent.click(within(form).getByRole('button', { name: 'Delete patron' }));
+    const confirm = await screen.findByRole('dialog', { name: 'Delete Smith, Jane?' });
+    expect(confirm).toHaveTextContent('Their history keeps only that they were registered and changed');
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Delete patron' }));
+    await waitFor(() => expect(lib.deleteLibraryPatron).toHaveBeenCalledWith('org-1', 'p1'));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Patrons' })).toBeInTheDocument();
+    expect(await screen.findByText('Deleted Smith, Jane.')).toBeInTheDocument();
+  });
+
+  it('offers no renewal when the registration does not end or has no period', async () => {
+    lib.getLibraryPatron.mockResolvedValue({ ...JANE, expires_on: null });
+    renderAt('/organizations/org-1/library/patrons/p1');
+    const form = await screen.findByRole('form', { name: 'Edit Smith, Jane' });
+    expect(within(form).queryByRole('button', { name: /Renew/ })).not.toBeInTheDocument();
+    expect(screen.getByText(/Registration does not end/)).toBeInTheDocument();
+  });
+
+  it('shows someone who may only look the details, without a form', async () => {
+    grant(['library.patrons.view']);
+    lib.getLibraryPatron.mockResolvedValue({ ...JANE, status: 'expired', expires_on: '2025-01-05' });
+    renderAt('/organizations/org-1/library/patrons/p1');
+    const address = await screen.findByText('Address');
+    expect(address.nextElementSibling).toHaveTextContent('1 High Street');
+    expect(screen.getByText(/Registration ended/)).toBeInTheDocument();
+    expect(screen.queryByRole('form')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Delete patron' })).not.toBeInTheDocument();
+  });
+
+  it('says why a patron could not be loaded', async () => {
+    lib.getLibraryPatron.mockRejectedValue(new Error('Patron not found'));
+    renderAt('/organizations/org-1/library/patrons/nope');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the patron: Patron not found');
+  });
+});
+
+describe('LibraryPatronCategoriesPage', () => {
+  it('lists categories with their period and patrons, and checks the period', async () => {
+    lib.createLibraryType.mockResolvedValue(category('c9', 'Student', { registration_months: 6 }));
+    const { container } = renderAt('/organizations/org-1/library/patrons/categories');
+    const table = await screen.findByRole('table', { name: 'Patron categories' });
+    const row = within(table).getByRole('rowheader', { name: /Visiting researcher/ }).closest('tr')!;
+    expect(within(row).getAllByRole('cell').map((c) => c.textContent)).toEqual(['VR', '1 year', '3']);
+    const staff = within(table).getByRole('rowheader', { name: /Staff/ }).closest('tr')!;
+    expect(within(staff).getAllByRole('cell').map((c) => c.textContent)).toEqual(['None', 'Does not end', '0']);
+    expect((await checkA11y(container)).violations).toEqual([]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'New patron category' }));
+    const form = await screen.findByRole('form', { name: 'New patron category' });
+    fireEvent.change(within(form).getByLabelText('Name'), { target: { value: 'Student' } });
+    fireEvent.change(within(form).getByLabelText('Registration lasts (months)'), { target: { value: '0' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Add patron category' }));
+    expect(await within(form).findByRole('alert')).toHaveTextContent('from 1 to 1200');
+    expect(within(form).getByLabelText('Registration lasts (months)')).toHaveFocus();
+    fireEvent.change(within(form).getByLabelText('Registration lasts (months)'), { target: { value: '6' } });
+    expect(within(form).getByLabelText('In use (offered when registering a patron)')).toBeChecked();
+    fireEvent.click(within(form).getByRole('button', { name: 'Add patron category' }));
+    await waitFor(() => expect(lib.createLibraryType).toHaveBeenCalledWith('org-1', 'patron-categories', {
+      name: 'Student', code: null, description: null, sort_order: 0, is_active: true, registration_months: 6,
+    }));
+  });
+
+  it('says why a category patrons have cannot be deleted', async () => {
+    renderAt('/organizations/org-1/library/patrons/categories');
+    fireEvent.click(await screen.findByRole('button', { name: 'Visiting researcher' }));
+    const form = await screen.findByRole('form', { name: 'Edit Visiting researcher' });
+    expect(within(form).getByLabelText('Registration lasts (months)')).toHaveValue(12);
+    fireEvent.click(within(form).getByRole('button', { name: 'Delete patron category' }));
+    expect(await screen.findByRole('dialog', { name: 'Delete Visiting researcher?' })).toHaveTextContent(
+      '3 patrons have it, so it cannot be deleted. Give them another patron category first, or mark it not in use.',
+    );
+  });
+
+  it('shows the details to someone who may only look', async () => {
+    grant(['library.view', 'library.patrons.view']);
+    renderAt('/organizations/org-1/library/patrons/categories');
+    expect(await screen.findByRole('table', { name: 'Patron categories' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'New patron category' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Visiting researcher' }));
+    const panel = await screen.findByRole('dialog', { name: 'Visiting researcher' });
+    expect(within(panel).getByText('Registration lasts').nextElementSibling).toHaveTextContent('1 year');
+    expect(within(panel).getByText('Patrons').nextElementSibling).toHaveTextContent('3');
+    expect(screen.queryByRole('form')).not.toBeInTheDocument();
+  });
+});
