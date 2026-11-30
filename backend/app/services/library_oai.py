@@ -10,7 +10,9 @@ What it serves is what the public catalog shows, and nothing else:
   * as ``oai_dc`` (required by the protocol) or ``marc21`` (MARCXML);
   * the MARC is the record's own, written by marc_crosswalk.to_marc, with
     the holdings the public sees (hidden holdings left out) and no barcodes
-    or staff notes, and without the fields MARC marks private (541, 561, 583
+    or staff notes; with the copy notes the public catalog shows
+    (services/library_copy_notes), the nonpublic part of an action note (583
+    $x) removed; and without the fields MARC marks private (541, 561, 583
     with first indicator 0) or local (9XX);
   * a record deleted or hidden after it was public is reported as deleted
     (tombstones, services/library_tombstones.py): deletedRecord "persistent".
@@ -169,6 +171,7 @@ def _load(db: Session, org_id, ids: list) -> dict:
             selectinload(BibRecord.holdings).selectinload(BibHolding.items),
             selectinload(BibRecord.name_links).selectinload(BibRecordName.name),
             selectinload(BibRecord.subject_links).selectinload(BibRecordSubject.subject),
+            selectinload(BibRecord.copy_notes),
         )
         .all()
     ) if ids else []
@@ -192,11 +195,19 @@ def _public_marc(db: Session, record: BibRecord, paths: dict):
             call_number=h.call_number, public_note=h.public_note, staff_note=None,
             items=[mc.ItemData(None, i.copy_number, i.enumeration) for i in h.items if i.status != "withdrawn"],
         ))
-    marc = mc.to_marc(record, names, subjects, holdings)
+    from app.services.library_copy_notes import public_notes
+
+    marc = mc.to_marc(record, names, subjects, holdings, copy_notes=public_notes(record))
+    # Private copy notes were never written; this also holds for anything
+    # else in the record MARC marks private, and for local fields.
     for f in list(marc.fields):
         tag = f.tag
         if tag.startswith("9") or (tag in _PRIVATE_WHEN_IND1_0 and getattr(f, "indicator1", None) == "0"):
             marc.remove_field(f)
+        elif tag == "583":
+            # $x is the action note's nonpublic part.
+            for sub in [s for s in f.subfields if s.code == "x"]:
+                f.subfields.remove(sub)
     return marc
 
 

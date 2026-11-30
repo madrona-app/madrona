@@ -222,6 +222,7 @@ export default function LibraryImportPage() {
             <li>Names: {formatNumber(result.names_matched)} matched to existing headings, {formatNumber(result.names_added)} added.</li>
             <li>Subjects: {formatNumber(result.subjects_matched)} matched, {formatNumber(result.subjects_added)} added.</li>
             <li>{plural(result.holdings, 'holding', 'holdings')} and {plural(result.items, 'item', 'items')}{result.items_skipped > 0 ? `; ${plural(result.items_skipped, 'item was', 'items were')} left out because the barcode is already in use` : ''}.</li>
+            {!!result.copy_notes && <li>{plural(result.copy_notes, 'note', 'notes')} about the library&apos;s copies, staff only where the record said so.</li>}
           </ul>
           <Notices title="Records that could not be read" items={result.errors} tone="error" />
           <Notices title="Warnings" items={result.warnings} tone="warning" />

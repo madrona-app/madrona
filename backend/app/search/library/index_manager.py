@@ -30,10 +30,16 @@ class LibraryIndexManager:
     def setup(self) -> bool:
         """Create the template, and the index and its aliases if missing.
 
+        An index made from an older template gets the fields added since, so
+        documents with them are not rejected (the mapping is strict). Adding a
+        field is all OpenSearch allows in place; a changed field needs a new
+        index and a reindex.
+
         Returns True when the index was created now (so it is empty).
         """
         with open(self.template_path) as f:
-            self.client.indices.put_index_template(name=self.TEMPLATE_NAME, body=json.load(f))
+            template = json.load(f)
+        self.client.indices.put_index_template(name=self.TEMPLATE_NAME, body=template)
         for alias in (self.READ_ALIAS, self.WRITE_ALIAS):
             if self.client.indices.exists(index=alias) and not self.client.indices.exists_alias(name=alias):
                 # A write before setup made OpenSearch auto-create an index under
@@ -43,6 +49,12 @@ class LibraryIndexManager:
                     f"the Library catalog."
                 )
         if self.client.indices.exists_alias(name=self.READ_ALIAS):
+            properties = template["template"]["mappings"]["properties"]
+            try:
+                self.client.indices.put_mapping(index=self.WRITE_ALIAS, body={"properties": properties})
+            except Exception as exc:  # noqa: BLE001 - search keeps working on the fields it has
+                logger.error("The Library search index could not take the current mapping (%s). "
+                             "Rebuild the Library search index.", exc)
             return False
         index = f"{self.INDEX_PREFIX}-{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')}"
         self.client.indices.create(index=index)

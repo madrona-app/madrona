@@ -19,16 +19,19 @@ NS = {"o": library_oai.OAI, "dc": library_oai.DC, "oai_dc": library_oai.OAI_DC, 
 
 @pytest.fixture
 def catalog(db_session):
-    from app.models import BibRecord
+    from app.models import BibCopyNote, BibRecord
 
     seeded = _seed(db_session)
     rec = db_session.get(BibRecord, seeded.rec.bib_record_id)
     rec.marc_json = {"leader": "00000cam a2200000 i 4500", "fields": [
         {"245": {"ind1": "1", "ind2": "0", "subfields": [{"a": "A public book"}]}},
-        {"561": {"ind1": "0", "ind2": " ", "subfields": [{"a": "Bought from a private seller."}]}},
-        {"561": {"ind1": "1", "ind2": " ", "subfields": [{"a": "Bookplate of a known collector."}]}},
+        # Kept in marc_json from an old import; copy notes are what is written.
+        {"561": {"ind1": "1", "ind2": " ", "subfields": [{"a": "A note only in marc_json."}]}},
         {"955": {"ind1": " ", "ind2": " ", "subfields": [{"a": "local processing note"}]}},
     ]}
+    for text, private in (("Bought from a private seller.", True), ("Bookplate of a known collector.", False)):
+        db_session.add(BibCopyNote(organization_id=seeded.org.organization_id, bib_record_id=rec.bib_record_id,
+                                   note_type="provenance", text=text, is_private=private))
     db_session.commit()
     return seeded
 
@@ -85,7 +88,8 @@ class TestVerbs:
         assert "955" not in tags
         text = ET.tostring(marc, encoding="unicode")
         assert "Bookplate of a known collector." in text  # 561 shown publicly
-        for secret in ("Bought from a private seller.", "BARCODE", "SECRET-CALL", "STAFF-ONLY-NOTE", "Closed Store"):
+        for secret in ("Bought from a private seller.", "A note only in marc_json.", "BARCODE", "SECRET-CALL",
+                       "STAFF-ONLY-NOTE", "Closed Store"):
             assert secret not in text, secret
         assert "Reading Room" in text  # the public holding's location
 

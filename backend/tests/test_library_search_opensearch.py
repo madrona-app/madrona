@@ -107,3 +107,45 @@ def test_staff_and_public_search(opensearch, auth_setup, db_session):
     assert client.post(f"{lib}/search-index").get_json() == {"indexed": 2, "errors": 0}
     _refresh(opensearch)
     assert staff("")["total"] == 2
+
+
+def test_copy_notes_and_an_index_made_before_them(opensearch, auth_setup, db_session):
+    """Public copy notes are searched by everyone, private ones by staff only;
+    an index made from the template before copy notes existed takes the new
+    field in place, without a rebuild."""
+    import json
+
+    from app.search.library import service
+    from app.search.library.index_manager import LibraryIndexManager
+
+    # The index as an earlier release made it: no copy_notes field.
+    manager = LibraryIndexManager(opensearch)
+    with open(manager.template_path) as f:
+        older = json.load(f)
+    del older["template"]["mappings"]["properties"]["copy_notes"]
+    opensearch.indices.put_index_template(name=manager.TEMPLATE_NAME, body=older)
+    opensearch.indices.create(index="madrona-library-20260101000000")
+    opensearch.indices.update_aliases(body={"actions": [
+        {"add": {"index": "madrona-library-20260101000000", "alias": manager.READ_ALIAS}},
+        {"add": {"index": "madrona-library-20260101000000", "alias": manager.WRITE_ALIAS}},
+    ]})
+
+    client, org, _ = auth_setup
+    lib = f"/api/organizations/{org.organization_id}/library"
+    rid = client.post(f"{lib}/records", json={"title": "Strawberry Hill"}).get_json()["bib_record_id"]
+    client.post(f"{lib}/records/{rid}/copy-notes", json={"note_type": "provenance", "text": "Bookplate of Horace Walpole."})
+    client.post(f"{lib}/records/{rid}/copy-notes", json={"note_type": "acquisition", "text": "Bought for forty guineas."})
+    _refresh(opensearch)
+
+    mapping = opensearch.indices.get_mapping(index=manager.READ_ALIAS)
+    (props,) = [m["mappings"]["properties"] for m in mapping.values()]
+    assert props["copy_notes"]["type"] == "text"
+
+    def staff(q):
+        return [i["bib_record_id"] for i in client.get(f"{lib}/records?q={q}").get_json()["items"]]
+
+    def public(q):
+        return service.search(qb.LibrarySearchParams(q=q), org.organization_id, "public")["ids"]
+
+    assert staff("walpole") == [rid] and public("walpole") == [rid]
+    assert staff("guineas") == [rid] and public("guineas") == []

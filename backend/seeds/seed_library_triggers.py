@@ -7,7 +7,8 @@ a harvester receives for a record includes its names, subjects, holdings and
 copies, and the shelving locations' paths, so a change to any of those
 changes the record, and must move its datestamp:
 
-  * a holding, a copy, or a name or subject link added, changed or removed;
+  * a holding, a copy, a note about a copy, or a name or subject link
+    added, changed or removed;
   * a name or subject heading the record uses edited (the library's own
     authority files), or a shelving location it is shelved in, or under,
     renamed or moved.
@@ -48,7 +49,7 @@ DECLARE
 BEGIN
     IF TG_OP = 'DELETE' THEN row_ := OLD; ELSE row_ := NEW; END IF;
 
-    IF TG_TABLE_NAME IN ('bib_holdings', 'bib_record_names', 'bib_record_subjects') THEN
+    IF TG_TABLE_NAME IN ('bib_holdings', 'bib_record_names', 'bib_record_subjects', 'bib_copy_notes') THEN
         UPDATE library.bib_records SET updated_at = now()
          WHERE bib_record_id = row_.bib_record_id AND updated_at IS DISTINCT FROM now();
         IF TG_OP = 'UPDATE' AND OLD.bib_record_id IS DISTINCT FROM NEW.bib_record_id THEN
@@ -102,6 +103,8 @@ TRIGGERS = (
      None),
     ("bib_record_names", "trg_bib_record_names_touch_record", "INSERT OR DELETE OR UPDATE", None),
     ("bib_record_subjects", "trg_bib_record_subjects_touch_record", "INSERT OR DELETE OR UPDATE", None),
+    # A private note never reaches a harvester, but making one public does.
+    ("bib_copy_notes", "trg_bib_copy_notes_touch_record", "INSERT OR DELETE OR UPDATE", None),
     ("names", "trg_library_names_touch_records", "UPDATE",
      "OLD.heading IS DISTINCT FROM NEW.heading OR OLD.dates IS DISTINCT FROM NEW.dates "
      "OR OLD.name_type IS DISTINCT FROM NEW.name_type OR OLD.lcnaf_id IS DISTINCT FROM NEW.lcnaf_id"),

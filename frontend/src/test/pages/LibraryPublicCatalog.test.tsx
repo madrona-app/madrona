@@ -45,10 +45,11 @@ const RECORD: PublicLibraryRecord = {
   holdings: [{
     location: 'Main, Reading Room', call_number: 'QA1 c.1', holdings_statement: 'v.1-2', public_note: 'Ask at the desk',
     items: [
-      { copy_number: null, enumeration: 'v.1', chronology: null, status: 'available', status_label: 'Available' },
-      { copy_number: '2', enumeration: 'v.2', chronology: null, status: 'on_loan', status_label: 'On loan' },
+      { copy_number: null, enumeration: 'v.1', chronology: null, status: 'available', status_label: 'Available', images: [] },
+      { copy_number: '2', enumeration: 'v.2', chronology: null, status: 'on_loan', status_label: 'On loan', images: [] },
     ],
   }],
+  copy_notes: [],
   images: [{ url: 'https://img/cover-large.jpg', thumbnail_url: null, caption: 'Front cover', alt_text: 'A blue cover', usage_type: 'cover' }],
 };
 
@@ -157,6 +158,53 @@ describe('LibraryRecordPublicPage', () => {
       '@type': 'Book', name: 'Odd </script><b>title', isbn: '9780000000002',
       author: [{ '@type': 'Person', name: 'Writer, Ann' }], about: ['Examples', 'Made-up things'],
     });
+  });
+
+  it('shows notes about the library\'s copies, and photographs of a copy', async () => {
+    api.getPublicLibraryRecord.mockResolvedValue({
+      ...RECORD,
+      names: [...RECORD.names, { heading: 'Collector, Made Up', role: 'former_owner' }],
+      holdings: [{
+        ...RECORD.holdings[0],
+        items: [
+          { ...RECORD.holdings[0].items[0], images: [
+            { url: 'https://img/plate.jpg', thumbnail_url: 'https://img/plate-t.jpg', caption: null, alt_text: null, usage_type: 'bookplate' },
+          ] },
+          RECORD.holdings[0].items[1],
+        ],
+      }],
+      copy_notes: [
+        { note_type: 'provenance', label: 'Provenance', text: 'Bookplate of a made-up collector.', applies_to: 'v.1' },
+        { note_type: 'binding', label: 'Binding', text: 'Contemporary calf.', applies_to: null },
+      ],
+    });
+    const { container } = renderAt('/c/test-museum/library/r1');
+    const section = await screen.findByRole('region', { name: "About the library's copies" });
+    expect(within(section).getByText('Provenance (v.1)')).toBeInTheDocument();
+    expect(within(section).getByText('Bookplate of a made-up collector.')).toBeInTheDocument();
+    expect(within(section).getByText('Binding')).toBeInTheDocument();
+    // A former owner is listed with its role in words, and is a search like any name.
+    expect(screen.getByRole('link', { name: 'Collector, Made Up' })).toBeInTheDocument();
+    expect(screen.getByText('(former owner)')).toBeInTheDocument();
+    const photo = screen.getByRole('img', { name: 'Bookplate of v.1' });
+    expect(photo).toHaveAttribute('src', 'https://img/plate-t.jpg');
+    expect(screen.getByRole('link', { name: 'Bookplate of v.1' })).toHaveAttribute('href', 'https://img/plate.jpg');
+    expect(screen.getByText('Photographs of v.1')).toBeInTheDocument();
+    expect((await checkA11y(container)).violations).toEqual([]);
+
+    // Former owners are the copy's history: not contributors to the work for search engines.
+    const script = await waitFor(() => {
+      const el = document.head.querySelector('script[type="application/ld+json"]');
+      if (!el) throw new Error('no JSON-LD yet');
+      return el;
+    });
+    expect(JSON.parse(script.textContent!).contributor).toBeUndefined();
+  });
+
+  it('has no copy notes section when there are none', async () => {
+    renderAt('/c/test-museum/library/r1');
+    await screen.findByRole('heading', { level: 1, name: 'A public book' });
+    expect(screen.queryByRole('region', { name: "About the library's copies" })).not.toBeInTheDocument();
   });
 
   it('a record that is not in the catalog', async () => {

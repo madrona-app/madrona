@@ -34,6 +34,7 @@ Routes (all under /api/organizations/{org_id}/library/records):
   DELETE /{record_id}/subjects/{link_id}
   POST   /{record_id}/names
   DELETE /{record_id}/names/{link_id}
+  (notes about the library's copy: routers/library_copy_notes.py)
   GET    /{record_id}/media                   (and on an item: .../items/{item_id}/media)
   POST   /{record_id}/media
   PATCH  /{record_id}/media/{media_id}
@@ -181,6 +182,30 @@ def _serialize_name(link: BibRecordName) -> dict:
     }
 
 
+def serialize_copy_notes(record: BibRecord, paths: dict) -> list[dict]:
+    from app.services import library_copy_notes as notes
+
+    holdings = {h.holding_id: h for h in record.holdings}
+    items = {i.item_id: (h, i) for h in record.holdings for i in h.items}
+    return [
+        {
+            "copy_note_id": str(n.copy_note_id),
+            "bib_record_id": str(n.bib_record_id),
+            "holding_id": str(n.holding_id) if n.holding_id else None,
+            "item_id": str(n.item_id) if n.item_id else None,
+            "note_type": n.note_type,
+            "text": n.text,
+            "materials_specified": n.materials_specified,
+            "is_private": bool(n.is_private),
+            "applies_to": notes.applies_to(n, holdings, items, paths),
+            "display_order": n.display_order,
+            "created_at": _iso(n.created_at),
+            "updated_at": _iso(n.updated_at),
+        }
+        for n in notes.ordered(record.copy_notes)
+    ]
+
+
 _RECORD_COLUMNS = (
     "record_type", "title", "subtitle", "statement_of_responsibility", "edition",
     "place", "publisher", "date_display", "date_earliest", "date_latest", "extent",
@@ -220,6 +245,7 @@ def _serialize_record(
             _serialize_name(l)
             for l in sorted(record.name_links, key=lambda l: (l.display_order, l.created_at or datetime.min))
         ]
+        result["copy_notes"] = serialize_copy_notes(record, paths or {})
     else:
         result["holding_count"] = holding_count or 0
         result["item_count"] = item_count or 0
@@ -250,6 +276,7 @@ def _get_record(db: Session, org_id: UUID, record_id: UUID, *, detail: bool = Fa
             selectinload(BibRecord.holdings).selectinload(BibHolding.items).selectinload(BibItem.media_links),
             selectinload(BibRecord.subject_links).selectinload(BibRecordSubject.subject),
             selectinload(BibRecord.name_links).selectinload(BibRecordName.name),
+            selectinload(BibRecord.copy_notes),
         )
     record = query.filter(
         BibRecord.bib_record_id == record_id,

@@ -769,7 +769,7 @@ def _inject_json_ld(html: str, data: dict) -> str:
 
 
 def _record_json_ld(db: Session, record, url: str, image: str | None) -> dict:
-    from app.models import BibRecordName, BibRecordSubject, LibraryName, LibrarySubject
+    from app.models import PROVENANCE_ROLES, BibRecordName, BibRecordSubject, LibraryName, LibrarySubject
 
     names = (
         db.query(LibraryName.heading, BibRecordName.role)
@@ -790,7 +790,10 @@ def _record_json_ld(db: Session, record, url: str, image: str | None) -> dict:
         "url": url,
     }
     authors = [{"@type": "Person", "name": n} for n, role in names if role == "author"]
-    others = [{"@type": "Person", "name": n} for n, role in names if role != "author"]
+    # Former owners, binders and the like are the library copy's history, not
+    # contributors to the work.
+    others = [{"@type": "Person", "name": n} for n, role in names
+              if role != "author" and role not in PROVENANCE_ROLES]
     optional = {
         "author": authors, "contributor": others, "about": subjects,
         "datePublished": record.date_display or (str(record.date_earliest) if record.date_earliest else None),

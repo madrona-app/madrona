@@ -39,9 +39,32 @@ export const NAME_ROLES = [
   { value: 'compiler', label: 'Compiler' },
   { value: 'contributor', label: 'Contributor' },
   { value: 'publisher', label: 'Publisher' },
+  // Provenance: people and bodies connected with the library's own copy.
+  { value: 'former_owner', label: 'Former owner' },
+  { value: 'donor', label: 'Donor' },
+  { value: 'bookseller', label: 'Bookseller' },
+  { value: 'binder', label: 'Binder' },
+  { value: 'inscriber', label: 'Inscriber' },
+  { value: 'annotator', label: 'Annotator' },
+  { value: 'autographer', label: 'Signer' },
+  { value: 'dedicatee', label: 'Dedicatee' },
   { value: 'other', label: 'Other' },
 ] as const;
 export type NameRole = (typeof NAME_ROLES)[number]['value'];
+/** Roles about the library's copy (its history), not about making the work. */
+export const PROVENANCE_ROLES: ReadonlySet<string> = new Set([
+  'former_owner', 'donor', 'bookseller', 'binder', 'inscriber', 'annotator', 'autographer', 'dedicatee',
+]);
+
+/** Notes about the library's own copy: one MARC field each (541, 561, 562, 563, 583). */
+export const COPY_NOTE_TYPES = [
+  { value: 'provenance', label: 'Provenance', hint: 'Former owners, bookplates, inscriptions and other evidence of who had it (MARC 561).', privateByDefault: false },
+  { value: 'binding', label: 'Binding', hint: 'The binding of this copy (MARC 563).', privateByDefault: false },
+  { value: 'copy_identification', label: 'Copy identification', hint: 'Marks and annotations that tell this copy from others (MARC 562).', privateByDefault: false },
+  { value: 'acquisition', label: 'Source of acquisition', hint: 'Where the library got it, how, when and for how much (MARC 541). Staff only unless you say otherwise.', privateByDefault: true },
+  { value: 'action', label: 'Action', hint: 'Conservation, reformatting, review and other work on the copy (MARC 583). Staff only unless you say otherwise.', privateByDefault: true },
+] as const;
+export type CopyNoteType = (typeof COPY_NOTE_TYPES)[number]['value'];
 
 export const NAME_TYPES = [
   { value: 'personal', label: 'Person' },
@@ -93,6 +116,10 @@ const labelFrom = (list: readonly { value: string; label: string }[], value: str
 export const recordTypeLabel = (v: string | null | undefined) => labelFrom(RECORD_TYPES, v);
 export const itemStatusLabel = (v: string | null | undefined) => labelFrom(ITEM_STATUSES, v);
 export const nameRoleLabel = (v: string | null | undefined) => labelFrom(NAME_ROLES, v);
+export const itemMediaUsageLabel = (v: string | null | undefined) => labelFrom(ITEM_MEDIA_USAGE_TYPES, v);
+export const copyNoteTypeLabel = (v: string | null | undefined) => labelFrom(COPY_NOTE_TYPES, v);
+export const copyNotePrivateByDefault = (v: CopyNoteType) =>
+  COPY_NOTE_TYPES.find((t) => t.value === v)?.privateByDefault ?? false;
 export const nameTypeLabel = (v: string | null | undefined) => labelFrom(NAME_TYPES, v);
 export const subjectTypeLabel = (v: string | null | undefined) => labelFrom(SUBJECT_TYPES, v);
 export const vocabularyLabel = (v: string | null | undefined) => labelFrom(SUBJECT_VOCABULARIES, v);
@@ -254,6 +281,31 @@ export interface BibRecordFields {
   suppressed: boolean;
 }
 
+export interface BibCopyNote {
+  copy_note_id: string;
+  bib_record_id: string;
+  holding_id: string | null;
+  item_id: string | null;
+  note_type: CopyNoteType;
+  text: string;
+  materials_specified: string | null;
+  is_private: boolean;
+  /** What the note is about: materials specified, else the holding or item it is narrowed to. */
+  applies_to: string | null;
+  display_order: number;
+  created_at?: string | null;
+  updated_at?: string | null;
+}
+
+export interface BibCopyNoteInput {
+  note_type?: CopyNoteType;
+  text?: string;
+  materials_specified?: string | null;
+  is_private?: boolean;
+  holding_id?: string | null;
+  item_id?: string | null;
+}
+
 /** Fields may be absent when a field-level policy hides them from the caller. */
 export interface BibRecord extends Partial<BibRecordFields> {
   bib_record_id: string;
@@ -263,6 +315,7 @@ export interface BibRecord extends Partial<BibRecordFields> {
   holdings?: BibHolding[];
   subjects?: BibSubject[];
   names?: BibName[];
+  copy_notes?: BibCopyNote[];
   created_at?: string | null;
   updated_at?: string | null;
   _restricted_fields?: string[];
@@ -399,6 +452,20 @@ export function addBibName(
 
 export function removeBibName(orgId: string, recordId: string, linkId: string): Promise<{ message: string }> {
   return apiFetch(`${base(orgId)}/${recordId}/names/${linkId}`, { method: 'DELETE' });
+}
+
+export function addBibCopyNote(orgId: string, recordId: string, body: BibCopyNoteInput): Promise<BibCopyNote> {
+  return apiFetch(`${base(orgId)}/${recordId}/copy-notes`, json('POST', body));
+}
+
+export function updateBibCopyNote(
+  orgId: string, recordId: string, noteId: string, body: BibCopyNoteInput,
+): Promise<BibCopyNote> {
+  return apiFetch(`${base(orgId)}/${recordId}/copy-notes/${noteId}`, json('PATCH', body));
+}
+
+export function deleteBibCopyNote(orgId: string, recordId: string, noteId: string): Promise<{ message: string }> {
+  return apiFetch(`${base(orgId)}/${recordId}/copy-notes/${noteId}`, { method: 'DELETE' });
 }
 
 // ---------------------------------------------------------------------------
@@ -557,6 +624,7 @@ export interface MarcImportResult {
   holdings: number;
   items: number;
   items_skipped: number;
+  copy_notes?: number;
   warnings: string[];
   errors: string[];
 }

@@ -159,6 +159,7 @@ RLS_TABLES = [
     # library schema: Library's own data model (records, holdings, items, its
     # authority files and shelving locations). Nothing here references
     # Collections; see tests/test_library_separation.py.
+    ("library", "bib_copy_notes", True),
     ("library", "bib_holdings", True),
     ("library", "bib_items", True),
     ("library", "bib_record_names", True),
@@ -610,6 +611,7 @@ RLS_POLICIES = [
     # Library: records, holdings, items, the authority links, and the
     # library's own name and subject authorities and shelving locations. Not
     # department-scoped; org isolation only.
+    ("library", "bib_copy_notes", "bib_copy_notes_org_isolation", "ALL", _STD, _STD),
     ("library", "bib_holdings", "bib_holdings_org_isolation", "ALL", _STD, _STD),
     ("library", "bib_items", "bib_items_org_isolation", "ALL", _STD, _STD),
     ("library", "bib_record_names", "bib_record_names_org_isolation", "ALL", _STD, _STD),

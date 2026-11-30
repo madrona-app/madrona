@@ -38,11 +38,13 @@ _TABLES = [
     ("library.shelving_locations", "location_id", "location_id"),
     ("library.bib_record_media", "bib_record_id", "record_id"),
     ("library.bib_item_media", "item_id", "item_id"),
+    ("library.bib_copy_notes", "copy_note_id", "copy_note_id"),
 ]
 
 
 def _seed(session, *, name, slug):
     from app.models import (
+        BibCopyNote,
         BibHolding,
         BibItem,
         BibItemMedia,
@@ -109,6 +111,9 @@ def _seed(session, *, name, slug):
     session.add(BibRecordMedia(bib_record_id=record.bib_record_id, media_id=media.media_id, is_primary=True,
                                usage_type="cover"))
     session.add(BibItemMedia(item_id=item.item_id, media_id=media.media_id, is_primary=True, usage_type="binding"))
+    note = BibCopyNote(organization_id=org.organization_id, bib_record_id=record.bib_record_id, item_id=item.item_id,
+                       note_type="provenance", text=f"{name} provenance")
+    session.add(note)
     session.flush()
     return SimpleNamespace(
         org_id=org.organization_id,
@@ -119,6 +124,7 @@ def _seed(session, *, name, slug):
         name_id=person.name_id,
         location_id=location.location_id,
         media_id=media.media_id,
+        copy_note_id=note.copy_note_id,
         title=record.title,
         token=generate_access_token(
             user_id=str(user.user_id), email=user.email,
@@ -271,6 +277,35 @@ class TestApiUnderRls:
         beta_record_media = f"{_base(alpha.org_id)}/{beta.record_id}/media"
         assert as_alpha.get(beta_record_media).status_code == 404
         assert as_alpha.delete(f"{beta_record_media}/{beta.media_id}").status_code == 404
+
+    def test_copy_notes_stay_in_their_organization(self, rls_client, rls_db_session, tenants):
+        alpha, beta = tenants
+        as_alpha = AuthenticatedClient(rls_client, alpha.token)
+        own = f"{_base(alpha.org_id)}/{alpha.record_id}"
+        got = as_alpha.get(own).get_json()["copy_notes"]
+        assert [(n["text"], n["item_id"]) for n in got] == [("Alpha provenance", str(alpha.item_id))]
+        # Another tenant's record, note, holding or item: not found, or not this record's.
+        assert as_alpha.post(f"{_base(alpha.org_id)}/{beta.record_id}/copy-notes",
+                             json={"note_type": "binding", "text": "x"}).status_code == 404
+        assert as_alpha.patch(f"{own}/copy-notes/{beta.copy_note_id}", json={"text": "hijacked"}).status_code == 404
+        assert as_alpha.delete(f"{own}/copy-notes/{beta.copy_note_id}").status_code == 404
+        assert as_alpha.post(f"{own}/copy-notes", json={"note_type": "binding", "text": "x",
+                                                         "item_id": str(beta.item_id)}).status_code == 400
+        assert as_alpha.post(f"{own}/copy-notes", json={"note_type": "binding", "text": "x",
+                                                         "holding_id": str(beta.holding_id)}).status_code == 400
+        made = as_alpha.post(f"{own}/copy-notes", json={"note_type": "binding", "text": "Alpha binding",
+                                                         "holding_id": str(alpha.holding_id)})
+        assert made.status_code == 201, made.text[:300]
+        assert made.get_json()["applies_to"] == "Alpha stacks, Alpha-CALL"
+
+        rls_db_session.execute(text("RESET ROLE"))
+        try:
+            texts = rls_db_session.execute(text(
+                "SELECT text FROM library.bib_copy_notes WHERE bib_record_id = :id"
+            ), {"id": str(beta.record_id)}).scalars().all()
+        finally:
+            rls_db_session.execute(text(f"SET ROLE {_RLS_TEST_ROLE}"))
+        assert texts == ["Beta provenance"]
 
     def test_barcode_is_unique_per_org_not_globally(self, rls_client, tenants):
         """Both tenants hold SHARED-BARCODE; within one org it is still unique."""

@@ -14,8 +14,8 @@ lost, including fields Madrona has no column for.
 original record would map to: a value nobody changed is written out exactly as
 it came in, subfields and all; a value changed in Madrona replaces the MARC
 fields it came from. Fields Madrona does not model pass through untouched.
-Holdings and items are always written from Madrona's own data, since that is
-where they are kept.
+Holdings and items, and the notes about the library's own copy, are always
+written from Madrona's own data, since that is where they are kept.
 
 The field map (MARC tag -> column):
   245 $a $n $p -> title        245 $b -> subtitle     245 $c -> statement_of_responsibility
@@ -31,6 +31,9 @@ The field map (MARC tag -> column):
   600-655 -> subjects (vocabulary from the second indicator or $2; id from $0)
   852 -> holdings (location by $b code, else $c name; call number $h $i)
   876 -> items ($p barcode, $t copy number, $3 volume)
+  541 561 562 563 583 -> copy notes (privacy from the first indicator of 541,
+      561 and 583; $3 -> materials specified; a 583 $x, which MARC defines as a
+      nonpublic note, becomes a separate private note)
 """
 
 from __future__ import annotations
@@ -150,6 +153,15 @@ class HoldingData:
 
 
 @dataclass
+class CopyNoteData:
+    note_type: str
+    text: str
+    materials_specified: str | None
+    is_private: bool
+    marc_subfields: list[list[str]] | None = None
+
+
+@dataclass
 class LibraryData:
     columns: dict
     names: list[NameHeading]
@@ -157,6 +169,7 @@ class LibraryData:
     holdings: list[HoldingData]
     marc_json: dict
     warnings: list[str]
+    copy_notes: list[CopyNoteData] = field(default_factory=list)
 
 
 # Trailing ISBD punctuation that MARC carries for display: "Title /", "Place :".
@@ -293,13 +306,23 @@ def record_type_of(record: Record) -> str:
 _RELATOR_CODES = {
     "aut": "author", "edt": "editor", "trl": "translator", "ill": "illustrator", "nrt": "narrator",
     "trc": "transcriber", "com": "compiler", "ctb": "contributor", "pbl": "publisher",
+    # Provenance of the library's copy.
+    "fmo": "former_owner", "dnr": "donor", "bsl": "bookseller", "bnd": "binder", "ins": "inscriber",
+    "ann": "annotator", "ato": "autographer", "dte": "dedicatee",
 }
 _RELATOR_TERMS = {
     "author": "author", "editor": "editor", "translator": "translator", "illustrator": "illustrator",
     "narrator": "narrator", "transcriber": "transcriber", "compiler": "compiler",
     "contributor": "contributor", "publisher": "publisher", "joint author": "author",
+    "former owner": "former_owner", "donor": "donor", "bookseller": "bookseller", "binder": "binder",
+    "inscriber": "inscriber", "annotator": "annotator", "autographer": "autographer", "dedicatee": "dedicatee",
 }
 _ROLE_CODES = {v: k for k, v in _RELATOR_CODES.items()}
+
+
+def relator_term(role: str) -> str:
+    """The MARC relator term for a role: "former_owner" -> "former owner"."""
+    return role.replace("_", " ")
 
 
 def _lc_id(f: Field, kind: str) -> str | None:
@@ -491,6 +514,50 @@ def mapped_subjects(record: Record) -> list[SubjectHeading]:
     return subjects
 
 
+# Copy notes: one MARC field each. 541, 561 and 583 carry privacy in the first
+# indicator (0 private, 1 not private, blank no information).
+COPY_NOTE_TAGS = {
+    "acquisition": "541", "provenance": "561", "copy_identification": "562", "binding": "563", "action": "583",
+}
+_NOTE_TYPE_BY_TAG = {tag: kind for kind, tag in COPY_NOTE_TAGS.items()}
+_PRIVACY_TAGS = ("541", "561", "583")
+# $3 is kept as materials specified; $5, $6 and $8 tie a field to an
+# institution or to other fields, which a note in Madrona does not need.
+_NOTE_CONTROL_CODES = "3568"
+
+
+def note_text(subfields: list[list[str]]) -> str:
+    """A copy note's text from its MARC subfields, as staff and readers see it."""
+    return " ".join(v.strip() for c, v in subfields if c != "x" and v.strip())
+
+
+def _copy_notes(record: Record) -> list[CopyNoteData]:
+    from app.models.library import BIB_COPY_NOTE_PRIVATE_BY_DEFAULT
+
+    notes = []
+    for f in record.get_fields(*_NOTE_TYPE_BY_TAG):
+        kind = _NOTE_TYPE_BY_TAG[f.tag]
+        subs = [[s.code, s.value] for s in f.subfields if s.code not in _NOTE_CONTROL_CODES]
+        ind1 = getattr(f, "indicator1", " ")
+        if f.tag in _PRIVACY_TAGS and ind1 in ("0", "1"):
+            private = ind1 == "0"
+        else:
+            private = kind in BIB_COPY_NOTE_PRIVATE_BY_DEFAULT
+        # "Copy 2:" -> "Copy 2". Only the punctuation that joins $3 to the note.
+        materials = " ".join(v.strip() for v in f.get_subfields("3") if v.strip()).rstrip(" /:;,=")
+        materials = materials[:500] or None
+        public = [[c, v] for c, v in subs if c != "x"]
+        text = note_text(public)
+        if text:
+            notes.append(CopyNoteData(kind, text, materials, private, public))
+        # 583 $x is a "nonpublic note": it never goes where the action note's
+        # public part may.
+        hidden = [[c, v] for c, v in subs if c == "x" and v.strip()]
+        if hidden:
+            notes.append(CopyNoteData(kind, " ".join(v.strip() for _, v in hidden), materials, True, hidden))
+    return notes
+
+
 def _holdings(record: Record, warnings: list[str]) -> list[HoldingData]:
     holdings = []
     for f in record.get_fields("852"):
@@ -532,6 +599,7 @@ def to_library(record: Record) -> LibraryData:
         holdings=_holdings(record, warnings),
         marc_json=record.as_dict(),
         warnings=warnings,
+        copy_notes=_copy_notes(record),
     )
 
 
@@ -679,7 +747,7 @@ def _name_field(name, role: str, main: bool) -> Field:
     heading = name.heading
     subs = [Subfield("a", heading + ("," if role else ""))]
     if role:
-        subs.append(Subfield("e", role + "."))
+        subs.append(Subfield("e", relator_term(role) + "."))
         code = _ROLE_CODES.get(role)
         if code:
             subs.append(Subfield("4", code))
@@ -734,14 +802,33 @@ def _holding_fields(holdings) -> list[Field]:
     return fields
 
 
-def to_marc(bib, names: list, subjects: list, holdings: list, *, hidden: set[str] | frozenset = frozenset()) -> Record:
+def _copy_note_field(note) -> Field | None:
+    tag = COPY_NOTE_TAGS.get(note.note_type)
+    if tag is None or not (note.text or "").strip():
+        return None
+    ind1 = ("0" if note.is_private else "1") if tag in _PRIVACY_TAGS else " "
+    stored = [list(p) for p in (note.marc_subfields or []) if isinstance(p, (list, tuple)) and len(p) == 2]
+    # Unedited since import: written exactly as it came in. Edited: as $a.
+    if stored and (note_text(stored) or " ".join(v.strip() for _, v in stored)) == note.text.strip():
+        subs = [Subfield(c, v) for c, v in stored]
+    else:
+        subs = [Subfield("a", note.text.strip())]
+    if note.materials_specified:
+        subs.insert(0, Subfield("3", note.materials_specified))
+    return Field(tag=tag, indicators=[ind1, " "], subfields=subs)
+
+
+def to_marc(bib, names: list, subjects: list, holdings: list, *, copy_notes: list,
+            hidden: set[str] | frozenset = frozenset()) -> Record:
     """A MARC record for a library record.
 
     ``names`` are (name, role) pairs in record order; ``subjects`` are subject
-    headings; ``holdings`` are HoldingData with their items. ``hidden`` names
-    the columns the caller may not read: those are left out, and so are the
-    MARC fields they came from, so an exported file never carries a value the
-    staff screen would hide.
+    headings; ``holdings`` are HoldingData with their items; ``copy_notes``
+    are the notes about the library's copy to write (the caller leaves out
+    the ones its reader may not see). ``hidden`` names the columns the caller
+    may not read: those are left out, and so are the MARC fields they came
+    from, so an exported file never carries a value the staff screen would
+    hide.
     """
     original = _record_from_json(bib.marc_json)
     record = original or _new_record(bib)
@@ -793,8 +880,9 @@ def to_marc(bib, names: list, subjects: list, holdings: list, *, hidden: set[str
     if current_subjects != original_subjects:
         _replace(record, tuple(_SUBJECT_TYPES), [_subject_field(s) for s in subjects])
 
-    # Holdings live in Madrona: always written from its data.
+    # Holdings and copy notes live in Madrona: always written from its data.
     _replace(record, _HOLDING_TAGS, _holding_fields(holdings))
+    _replace(record, tuple(_NOTE_TYPE_BY_TAG), [f for f in map(_copy_note_field, copy_notes) if f is not None])
 
     if _first(record, "001") is None:
         record.add_ordered_field(Field(tag="001", data=str(bib.bib_record_id)))
@@ -806,12 +894,19 @@ def to_marc(bib, names: list, subjects: list, holdings: list, *, hidden: set[str
 
 
 def write_marc(records: list[Record]) -> bytes:
-    """Binary MARC 21. A record over the format's 99,999-byte limit is refused."""
+    """Binary MARC 21. A record over the format's 99,999-byte limit, or with a
+    field over its 9,999-byte limit, is refused: pymarc would write either
+    one with a broken directory, silently."""
     out = io.BytesIO()
     for record in records:
+        title = (record["245"]["a"] if record["245"] else "") or "a record"
+        for f in record.fields:
+            if not f.is_control_field() and len(f.as_marc(encoding="utf-8")) > 9999:
+                raise MARCError(
+                    f"{title} has a {f.tag} field longer than binary MARC allows. Export it as MARCXML."
+                )
         data = record.as_marc()
         if len(data) > 99999:
-            title = (record["245"]["a"] if record["245"] else "") or "a record"
             raise MARCError(f"{title} is longer than binary MARC allows. Export it as MARCXML.")
         out.write(data)
     return out.getvalue()

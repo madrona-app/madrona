@@ -15,7 +15,9 @@ holdings and items:
     (852 $c) matches. A code that matches nothing is kept in the holding's
     shelving notes, and no location is created;
   * an item whose barcode the library already uses is left out, with a
-    warning, so an import never moves a barcode from one copy to another.
+    warning, so an import never moves a barcode from one copy to another;
+  * notes about the copy (541, 561, 562, 563, 583) become the record's copy
+    notes, private where the field says so (first indicator 0).
 
 Collections is never read or written: these are the library's own records.
 """
@@ -30,6 +32,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.models import (
+    BibCopyNote,
     BibHolding,
     BibItem,
     BibRecord,
@@ -147,6 +150,7 @@ def preview(db: Session, org_id: UUID, data: bytes) -> dict:
                 "subjects": len(p.data.subjects),
                 "holdings": len(p.data.holdings),
                 "items": sum(len(h.items) for h in p.data.holdings),
+                "copy_notes": len(p.data.copy_notes),
                 "duplicate": p.duplicate,
                 "warnings": p.data.warnings,
             })
@@ -258,7 +262,7 @@ class _Writer:
             b for (b,) in db.query(BibItem.barcode)
             .filter(BibItem.organization_id == org_id, BibItem.barcode.in_(barcodes)).all()
         } if barcodes else set()
-        self.holdings = self.items = self.items_skipped = 0
+        self.holdings = self.items = self.items_skipped = self.copy_notes = 0
         self.warnings: list[str] = []
 
     def write(self, p: Planned) -> BibRecord:
@@ -319,6 +323,17 @@ class _Writer:
                     enumeration=i.enumeration, status="available", created_by_id=actor, updated_by_id=actor,
                 ))
                 self.items += 1
+        # Notes about the copy are the record's: MARC gives no reliable way to
+        # tell which holding or item a bibliographic 561 means, beyond the
+        # cataloger's words in $3, which are kept.
+        for order, n in enumerate(p.data.copy_notes, 1):
+            db.add(BibCopyNote(
+                organization_id=org_id, record=record, note_type=n.note_type, text=n.text,
+                materials_specified=n.materials_specified, is_private=n.is_private,
+                marc_subfields=n.marc_subfields, display_order=order,
+                created_by_id=actor, updated_by_id=actor,
+            ))
+            self.copy_notes += 1
         return record
 
 
@@ -364,6 +379,7 @@ def import_records(
         "holdings": writer.holdings,
         "items": writer.items,
         "items_skipped": writer.items_skipped,
+        "copy_notes": writer.copy_notes,
         "warnings": writer.warnings,
         "errors": errors,
     }

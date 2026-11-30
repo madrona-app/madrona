@@ -98,6 +98,7 @@ def export_marc(
     from app.search.library import service as library_search
     from app.services import marc_crosswalk as mc
     from app.services.field_access_service import get_restricted_fields
+    from app.services.library_copy_notes import ordered
     from app.services.library_locations import location_paths
     from app.services.validation_utils import parse_uuid_or_raise
 
@@ -136,6 +137,7 @@ def export_marc(
             selectinload(BibRecord.holdings).selectinload(BibHolding.items),
             selectinload(BibRecord.name_links).selectinload(BibRecordName.name),
             selectinload(BibRecord.subject_links).selectinload(BibRecordSubject.subject),
+            selectinload(BibRecord.copy_notes),
         )
         .order_by(BibRecord.title, BibRecord.created_at)
         .all()
@@ -156,7 +158,9 @@ def export_marc(
                 call_number=h.call_number, public_note=h.public_note, staff_note=h.staff_note,
                 items=[mc.ItemData(i.barcode, i.copy_number, i.enumeration) for i in h.items],
             ))
-        marc_records.append(mc.to_marc(record, names, subjects, holdings, hidden=frozenset(hidden)))
+        marc_records.append(mc.to_marc(
+            record, names, subjects, holdings, copy_notes=ordered(record.copy_notes), hidden=frozenset(hidden),
+        ))
 
     try:
         content = mc.write_marc(marc_records) if format == "marc" else mc.write_marcxml(marc_records)

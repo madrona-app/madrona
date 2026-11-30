@@ -15,8 +15,11 @@ RecordType = Literal[
 ItemStatus = Literal["available", "on_loan", "missing", "withdrawn", "in_processing"]
 NameRole = Literal[
     "author", "editor", "translator", "illustrator", "narrator", "transcriber",
-    "compiler", "contributor", "publisher", "other",
+    "compiler", "contributor", "publisher",
+    "former_owner", "donor", "bookseller", "binder", "inscriber", "annotator", "autographer", "dedicatee",
+    "other",
 ]
+CopyNoteType = Literal["acquisition", "provenance", "copy_identification", "binding", "action"]
 NameType = Literal["personal", "corporate", "meeting", "family"]
 SubjectType = Literal["topical", "geographic", "genre_form", "chronological", "name", "title"]
 SubjectVocabulary = Literal["lcsh", "lcgft", "mesh", "fast", "local", "other"]
@@ -156,6 +159,58 @@ class BibItemCreate(_ItemFields):
 
 class BibItemUpdate(_ItemFields):
     pass
+
+
+# ============================================================================
+# Notes about the library's copy
+# ============================================================================
+
+class _CopyNoteFields(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    note_type: CopyNoteType | None = None
+    # One MARC field holds at most 9,999 bytes.
+    text: str | None = Field(default=None, max_length=9000)
+    # MARC $3: which part the note is about, in the cataloger's words ("Copy 2", "v. 3").
+    materials_specified: str | None = Field(default=None, max_length=500)
+    is_private: bool | None = None
+    # Narrow the note to one holding or one item of the record; neither means
+    # the library's copy of the record.
+    holding_id: str | None = None
+    item_id: str | None = None
+
+    @field_validator("text", "materials_specified", "holding_id", "item_id", mode="before")
+    @classmethod
+    def _strip(cls, value):
+        return _blank_to_none(value)
+
+    @model_validator(mode="after")
+    def _one_scope(self):
+        if self.holding_id and self.item_id:
+            raise ValueError("A note is about one holding or one item, not both.")
+        return self
+
+
+class BibCopyNoteCreate(_CopyNoteFields):
+    note_type: CopyNoteType
+
+    @model_validator(mode="after")
+    def _has_text(self):
+        if not self.text:
+            raise ValueError("Enter the note.")
+        return self
+
+
+class BibCopyNoteUpdate(_CopyNoteFields):
+    @model_validator(mode="after")
+    def _text_not_cleared(self):
+        if "text" in self.model_fields_set and not self.text:
+            raise ValueError("Enter the note.")
+        if "note_type" in self.model_fields_set and self.note_type is None:
+            raise ValueError("Choose the kind of note.")
+        if "is_private" in self.model_fields_set and self.is_private is None:
+            raise ValueError("Say whether the note is private.")
+        return self
 
 
 # ============================================================================
@@ -464,6 +519,23 @@ class BibNameOut(BaseModel):
     display_order: int = 0
 
 
+class BibCopyNoteOut(BaseModel):
+    copy_note_id: str
+    bib_record_id: str
+    holding_id: str | None = None
+    item_id: str | None = None
+    note_type: str
+    text: str
+    materials_specified: str | None = None
+    is_private: bool = False
+    # What the note is about, for display: materials specified, else the
+    # holding or item it is narrowed to.
+    applies_to: str | None = None
+    display_order: int = 0
+    created_at: str | None = None
+    updated_at: str | None = None
+
+
 class BibRecordOut(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
@@ -495,6 +567,7 @@ class BibRecordOut(BaseModel):
     holdings: list[BibHoldingOut] | None = None
     subjects: list[BibSubjectOut] | None = None
     names: list[BibNameOut] | None = None
+    copy_notes: list[BibCopyNoteOut] | None = None
     created_at: str | None = None
     updated_at: str | None = None
     restricted_fields: list[str] = Field(

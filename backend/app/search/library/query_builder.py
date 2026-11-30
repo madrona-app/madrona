@@ -22,6 +22,9 @@ SORTS = ("relevance", "title", "year_desc", "year_asc", "added")
 _TEXT_FIELDS = [
     "title^6", "subtitle^2", "statement_of_responsibility^2", "names^4", "subjects^3",
     "series_statement^2", "publisher", "edition", "place", "notes", "format_notes", "date_display",
+    # Provenance, binding and other notes about the library's copy: only the
+    # public ones are in this field; private ones are in staff_text.
+    "copy_notes",
 ]
 FACETS = {
     # facet name: (staff field, public field, size)

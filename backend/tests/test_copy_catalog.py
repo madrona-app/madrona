@@ -157,6 +157,21 @@ class TestLibraryOfCongress:
         assert "Left out Library of Congress's own fields: 852, 906, 955." in c["notes"]
         assert {"tag": "245", "indicators": "10", "text": "$a A made-up book / $c Ann Writer."} in c["fields"]
 
+    def test_leaves_out_what_the_source_library_says_about_its_own_copy(self, http, db_session, auth_setup):
+        _, answers = http
+        _, org, _ = auth_setup
+        record = made_up_record()
+        for tag in ("541", "561", "562", "563", "583", "590"):
+            record.add_ordered_field(_f(tag, "1 ", ("a", f"their {tag}")))
+        answers.append(FakeResponse(content=sru_response(record)))
+        (c,) = cc.search(db_session, org.organization_id, "loc", isbn="9780000000002", lccn=None)["candidates"]
+        tags = [next(iter(f)) for f in c["marc"]["fields"]]
+        assert not {"541", "561", "562", "563", "583", "590"} & set(tags)
+        assert "Left out Library of Congress's own fields: 541, 561, 562, 563, 583, 590, 852, 906, 955." in c["notes"]
+        # Saved, the record has no notes about a copy this library does not hold.
+        lib = mc.to_library(cc.record_from_json(c["marc"]))
+        assert lib.copy_notes == []
+
     def test_a_record_without_the_searched_identifier_is_not_offered(self, http, db_session, auth_setup):
         _, answers = http
         _, org, _ = auth_setup

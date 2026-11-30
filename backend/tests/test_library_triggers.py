@@ -118,3 +118,24 @@ def test_deleting_a_record_with_its_holdings_is_not_an_error(db_session):
     s = _seed(db_session)
     db_session.delete(db_session.get(BibRecord, s.rec.bib_record_id))
     db_session.flush()  # holdings, copies and links go by cascade; their triggers find no record
+
+
+def test_copy_notes_added_changed_and_removed(db_session):
+    from app.models import BibCopyNote
+
+    s = _seed(db_session)
+    other = _bystander(db_session, s.org)
+    _backdate(db_session)
+    note = BibCopyNote(organization_id=s.org.organization_id, bib_record_id=s.rec.bib_record_id,
+                       note_type="provenance", text="Bookplate.", is_private=True)
+    db_session.add(note)
+    db_session.flush()
+    assert _touched(db_session, s.rec, other) == [True, False]
+    _backdate(db_session)
+    note.is_private = False  # a private note made public reaches harvesters
+    db_session.flush()
+    assert _touched(db_session, s.rec) == [True]
+    _backdate(db_session)
+    db_session.delete(note)
+    db_session.flush()
+    assert _touched(db_session, s.rec) == [True]

@@ -1,7 +1,8 @@
 """Keep the Library index in step with the database, whatever wrote to it.
 
 Library rows are written by the record routes, holdings and items, names and
-subjects, media links, MARC import and copy cataloging, and will be by more.
+subjects, copy notes, media links, MARC import and copy cataloging, and will
+be by more.
 Rather than ask each of them to remember the index, every commit that touched
 Library rows re-indexes the records involved:
 
@@ -38,6 +39,7 @@ def _pending(session: Session) -> dict:
 
 def _collect(session: Session, _flush_context) -> None:
     from app.models import (
+        BibCopyNote,
         BibHolding,
         BibItem,
         BibItemMedia,
@@ -59,7 +61,7 @@ def _collect(session: Session, _flush_context) -> None:
                     p["deleted"][obj.bib_record_id] = obj.organization_id
                 else:
                     p["records"].add(obj.bib_record_id)
-            elif isinstance(obj, (BibHolding, BibRecordName, BibRecordSubject, BibRecordMedia)):
+            elif isinstance(obj, (BibHolding, BibRecordName, BibRecordSubject, BibRecordMedia, BibCopyNote)):
                 p = p or _pending(session)
                 p["records"].add(obj.bib_record_id)
             elif isinstance(obj, BibItem):

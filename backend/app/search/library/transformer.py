@@ -2,11 +2,13 @@
 
 One document per record, built from the database: the record's columns, its
 names and subjects, and its holdings and items folded in (locations, call
-numbers, barcodes, availability). Fields that only staff may search
-(``barcodes``, ``staff_text``) and the public counterparts of holdings data
+numbers, barcodes, availability) and the notes about the library's copy.
+Fields that only staff may search (``barcodes``, ``staff_text``, which also
+holds private copy notes) and the public counterparts of holdings data
 (``public_locations``, ``public_call_numbers``, ``public_available_count``,
 which leave out holdings hidden from the public catalog) are separate fields,
-so the public query can never reach what it must not.
+so the public query can never reach what it must not. ``copy_notes`` holds
+only the notes the public catalog shows (services/library_copy_notes).
 """
 
 from __future__ import annotations
@@ -82,6 +84,7 @@ def build_documents(db: Session, record_ids: list[UUID]) -> list[dict]:
             selectinload(BibRecord.holdings).selectinload(BibHolding.items),
             selectinload(BibRecord.name_links).selectinload(BibRecordName.name),
             selectinload(BibRecord.subject_links).selectinload(BibRecordSubject.subject),
+            selectinload(BibRecord.copy_notes),
         )
         .all()
     )
@@ -102,6 +105,8 @@ def build_documents(db: Session, record_ids: list[UUID]) -> list[dict]:
 
 
 def _document(r: BibRecord, ancestors: dict[UUID, list[str]], has_cover: bool) -> dict:
+    from app.services.library_copy_notes import public_notes
+
     locations: set[str] = set()
     public_locations: set[str] = set()
     call_numbers: set[str] = {r.call_number} if r.call_number else set()
@@ -129,6 +134,9 @@ def _document(r: BibRecord, ancestors: dict[UUID, list[str]], has_cover: bool) -
                 available += 1
                 if not h.suppressed:
                     public_available += 1
+    shown = public_notes(r)
+    shown_ids = {n.copy_note_id for n in shown}
+    staff_text += [n.text for n in r.copy_notes if n.copy_note_id not in shown_ids]
     names = [link.name.heading for link in sorted(r.name_links, key=lambda x: x.display_order) if link.name is not None]
     subjects = [
         link.subject.heading for link in sorted(r.subject_links, key=lambda x: x.display_order)
@@ -157,6 +165,7 @@ def _document(r: BibRecord, ancestors: dict[UUID, list[str]], has_cover: bool) -
         "public_call_numbers": sorted(public_call_numbers),
         "format_notes": r.format_notes,
         "notes": r.notes,
+        "copy_notes": "\n".join(n.text for n in shown) or None,
         "names": names,
         "subjects": subjects,
         "locations": sorted(locations),
