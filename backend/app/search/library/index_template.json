@@ -128,6 +128,10 @@
           "type": "text",
           "analyzer": "library_text"
         },
+        "copy_notes": {
+          "type": "text",
+          "analyzer": "library_text"
+        },
         "names": {
           "type": "text",
           "analyzer": "library_text",

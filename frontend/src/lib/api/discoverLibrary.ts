@@ -36,6 +36,8 @@ export interface PublicLibraryItem {
   chronology: string | null;
   status: string;
   status_label: string;
+  /** Published photographs of this copy: its binding, bookplate, inscriptions. */
+  images: PublicLibraryImage[];
 }
 
 export interface PublicLibraryHolding {
@@ -54,6 +56,15 @@ export interface PublicLibraryImage {
   usage_type: string | null;
 }
 
+/** A note about the library's copy the public may see (never a staff-only one). */
+export interface PublicCopyNote {
+  note_type: string;
+  label: string;
+  text: string;
+  /** Which copy or part it is about, when it is not the whole. */
+  applies_to: string | null;
+}
+
 export interface PublicLibraryRecord extends Omit<PublicLibraryRecordSummary, 'cover_url' | 'copies' | 'available'> {
   extent: string | null;
   series_statement: string | null;
@@ -68,6 +79,7 @@ export interface PublicLibraryRecord extends Omit<PublicLibraryRecordSummary, 'c
   names: { heading: string; role: string }[];
   subjects: string[];
   holdings: PublicLibraryHolding[];
+  copy_notes: PublicCopyNote[];
   images: PublicLibraryImage[];
 }
 

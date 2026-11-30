@@ -19,25 +19,13 @@ import {
 import ConfirmDialog from '../ConfirmDialog';
 import { SlideOver } from '../ui/SlideOver';
 import { LibraryMedia } from './LibraryMedia';
+import { holdingLabel, itemLabel } from './labels';
 
 const focusRing = 'focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
 const fieldClass =
   'w-full px-3 py-2 border border-lichen rounded-lg bg-parchment text-ink text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2 focus-visible:border-bark';
 
 const orNull = (s: string) => (s.trim() ? s.trim() : null);
-
-/** "Holding 1: Stacks, HV1593 .M38" — names a holding in headings and buttons. */
-function holdingLabel(h: BibHolding, index: number): string {
-  const detail = [h.location_name, h.call_number].filter(Boolean).join(', ');
-  return detail ? `Holding ${index + 1}: ${detail}` : `Holding ${index + 1}`;
-}
-
-/** "item T0001" / "item v.3" / "item 2" — names an item in buttons. */
-function itemLabel(item: BibItem, index: number): string {
-  if (item.barcode) return `item ${item.barcode}`;
-  if (item.enumeration) return `item ${item.enumeration}`;
-  return `item ${index + 1}`;
-}
 
 function TextField({
   id, label, value, onChange, multiline, inputRef, hint,

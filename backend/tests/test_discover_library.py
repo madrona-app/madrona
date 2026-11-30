@@ -141,8 +141,10 @@ class TestRecord:
             "location": "Reading Room", "call_number": "QA1", "holdings_statement": "v.1-2",
             "public_note": "Ask at the desk",
             "items": [
-                {"copy_number": None, "enumeration": "v.1", "chronology": None, "status": "available", "status_label": "Available"},
-                {"copy_number": None, "enumeration": "v.2", "chronology": None, "status": "on_loan", "status_label": "On loan"},
+                {"copy_number": None, "enumeration": "v.1", "chronology": None, "status": "available",
+                 "status_label": "Available", "images": []},
+                {"copy_number": None, "enumeration": "v.2", "chronology": None, "status": "on_loan",
+                 "status_label": "On loan", "images": []},
             ],  # the withdrawn copy is left out
         }
         text = json.dumps(body)

@@ -4,9 +4,11 @@
  * Route: /c/:orgSlug/library/:recordId
  *
  * The description, its names and subjects (each a search of the catalog),
- * the copies the library holds and whether they are available, and its
- * published images. Hidden records answer 404 and hidden holdings are not
- * sent at all (routers/discover_library.py).
+ * the copies the library holds and whether they are available, with their
+ * published photographs, notes about the library's copies (provenance,
+ * binding), and its published images. Hidden records answer 404; hidden
+ * holdings and staff-only notes are not sent at all
+ * (routers/discover_library.py).
  */
 import { useEffect, useId } from 'react';
 import { Link, useParams } from 'react-router-dom';
@@ -14,7 +16,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Helmet } from 'react-helmet-async';
 import { getDiscoverInfo } from '../../lib/api/discover';
 import { getPublicLibraryRecord, type PublicLibraryRecord } from '../../lib/api/discoverLibrary';
-import { recordTypeLabel } from '../../lib/api/library';
+import { itemMediaUsageLabel, nameRoleLabel, PROVENANCE_ROLES, recordTypeLabel } from '../../lib/api/library';
 import { ApiError } from '../../lib/apiClient';
 import { CollectionSiteShell } from './components/CollectionSiteShell';
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
@@ -54,7 +56,9 @@ function jsonLd(r: PublicLibraryRecord, url: string): string {
     url,
   };
   const authors = r.names.filter((n) => n.role === 'author').map((n) => ({ '@type': 'Person', name: n.heading }));
-  const others = r.names.filter((n) => n.role !== 'author').map((n) => ({ '@type': 'Person', name: n.heading }));
+  // Former owners, binders and the like are the copy's history, not contributors.
+  const others = r.names.filter((n) => n.role !== 'author' && !PROVENANCE_ROLES.has(n.role))
+    .map((n) => ({ '@type': 'Person', name: n.heading }));
   const optional: Record<string, unknown> = {
     author: authors.length ? authors : null,
     contributor: others.length ? others : null,
@@ -154,7 +158,7 @@ export default function LibraryRecordPublicPage() {
                     {record.names.map((n) => (
                       <li key={`${n.heading}-${n.role}`}>
                         <Link to={search('name', n.heading)} className={linkClass}>{n.heading}</Link>
-                        <span className="text-archive"> ({n.role})</span>
+                        <span className="text-archive">{` (${nameRoleLabel(n.role).toLowerCase()})`}</span>
                       </li>
                     ))}
                   </ul>
@@ -204,9 +208,42 @@ export default function LibraryRecordPublicPage() {
                       </table>
                     </div>
                     {h.public_note && <p className="text-sm text-archive mt-1">{h.public_note}</p>}
+                    {h.items.filter((item) => item.images.length > 0).map((item, j) => (
+                      <figure key={`photos-${j}`} className="mt-3">
+                        <figcaption className="text-sm font-medium text-ink mb-1">{`Photographs of ${copyLabel(item).toLowerCase() === 'copy' ? 'this copy' : copyLabel(item)}`}</figcaption>
+                        <ul className="flex flex-wrap gap-3">
+                          {item.images.map((img, k) => (
+                            <li key={k} className="w-32">
+                              <a href={img.url} className={`block ${focusRing}`}>
+                                <img
+                                  src={img.thumbnail_url ?? img.url}
+                                  alt={img.alt_text ?? `${itemMediaUsageLabel(img.usage_type) || 'Photograph'} of ${copyLabel(item)}`}
+                                  className="w-full h-auto rounded border border-lichen"
+                                />
+                              </a>
+                              <p className="text-xs text-archive mt-1">{img.caption ?? itemMediaUsageLabel(img.usage_type)}</p>
+                            </li>
+                          ))}
+                        </ul>
+                      </figure>
+                    ))}
                   </div>
                 ))}
               </section>
+
+              {record.copy_notes.length > 0 && (
+                <section aria-labelledby={`${uid}-copy-notes`}>
+                  <h2 id={`${uid}-copy-notes`} className="text-lg font-semibold text-forest mb-2">About the library&apos;s copies</h2>
+                  <dl className="space-y-3 text-sm">
+                    {record.copy_notes.map((n, i) => (
+                      <div key={i}>
+                        <dt className="font-medium text-ink">{n.applies_to ? `${n.label} (${n.applies_to})` : n.label}</dt>
+                        <dd className="text-ink whitespace-pre-line">{n.text}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </section>
+              )}
             </div>
 
             <aside aria-label="Images" className="space-y-4">

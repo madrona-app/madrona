@@ -372,11 +372,18 @@ def enabled_sources() -> list[Source]:
 # Search and copy
 # ============================================================================
 
+# What a source library records about its own copy (source of acquisition,
+# provenance, markings, binding, actions) and its local notes (59X). Copied
+# into this library's record, they would describe a copy it does not have.
+_SOURCE_COPY_TAGS = ("541", "561", "562", "563", "583")
+
+
 def strip_local(record: Record) -> list[str]:
-    """Remove the source library's holdings, items and local fields; return their tags."""
+    """Remove the source library's holdings, items, notes about its own copy
+    and local fields; return their tags."""
     removed = []
     for f in list(record.fields):
-        if f.tag in _HOLDING_TAGS or f.tag.startswith("9"):
+        if f.tag in _HOLDING_TAGS or f.tag in _SOURCE_COPY_TAGS or f.tag.startswith(("59", "9")):
             record.remove_field(f)
             removed.append(f.tag)
     return sorted(set(removed))

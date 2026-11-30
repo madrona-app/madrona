@@ -19,8 +19,11 @@ Like the rest of the portal these routes are anonymous and use
   * only public fields are sent: never barcodes, staff or shelving notes,
     condition notes, MARC, or who changed what. Withdrawn copies are left
     out;
+  * notes about the library's copy are sent only when they are not private
+    and what they are about is shown (services/library_copy_notes);
   * media must be published, owned by the organization and linked to the
-    record, and is served as a rendition (discover_media.sign_public_image).
+    record or to a copy that is shown, and is served as a rendition
+    (discover_media.sign_public_image).
 
 Search goes through the Library search index with the public audience, which
 filters hidden records and searches only public fields
@@ -40,6 +43,7 @@ from app.database import get_admin_db
 from app.models import (
     BibHolding,
     BibItem,
+    BibItemMedia,
     BibRecord,
     BibRecordMedia,
     BibRecordName,
@@ -286,13 +290,47 @@ def get_public_record(
             selectinload(BibRecord.holdings).selectinload(BibHolding.items),
             selectinload(BibRecord.name_links).selectinload(BibRecordName.name),
             selectinload(BibRecord.subject_links).selectinload(BibRecordSubject.subject),
+            selectinload(BibRecord.copy_notes),
         )
         .first()
     )
     if record is None:
         raise HTTPException(status_code=404, detail={"code": "not_found", "message": "Record not found"})
 
+    from app.services.library_copy_notes import public_payload
+
+    def image(link, media) -> dict | None:
+        url = sign_public_image(media, db, organization_id=org.organization_id)
+        if not url:
+            return None
+        return {
+            "url": url,
+            "thumbnail_url": sign_public_image(media, db, organization_id=org.organization_id, thumbnail=True),
+            "caption": link.caption_override or media.title or None,
+            "alt_text": media.alt_text or None,
+            "usage_type": link.usage_type,
+        }
+
     paths = location_paths(db, org.organization_id)
+    shown_items = [
+        i.item_id for h in record.holdings if not h.suppressed for i in h.items if i.status != "withdrawn"
+    ]
+    item_images: dict = {}
+    if shown_items:
+        for link, media in (
+            db.query(BibItemMedia, Media)
+            .join(Media, Media.media_id == BibItemMedia.media_id)
+            .filter(
+                BibItemMedia.item_id.in_(shown_items),
+                Media.organization_id == org.organization_id,
+                Media.is_published == True,  # noqa: E712
+            )
+            .order_by(BibItemMedia.is_primary.desc(), BibItemMedia.sort_order)
+            .all()
+        ):
+            found = image(link, media)
+            if found:
+                item_images.setdefault(link.item_id, []).append(found)
     holdings = []
     for h in sorted(record.holdings, key=lambda x: (x.call_number or "", x.created_at)):
         if h.suppressed:
@@ -305,6 +343,7 @@ def get_public_record(
                 "chronology": i.chronology,
                 "status": i.status,
                 "status_label": _STATUS_LABELS.get(i.status, i.status.replace("_", " ").capitalize()),
+                "images": item_images.get(i.item_id, []),
             }
             for i in sorted(h.items, key=lambda x: (x.enumeration or "", x.copy_number or "", x.created_at))
             if i.status != "withdrawn"
@@ -328,17 +367,7 @@ def get_public_record(
         .order_by(BibRecordMedia.is_primary.desc(), BibRecordMedia.sort_order)
         .all()
     )
-    images = []
-    for link, media in media_rows:
-        url = sign_public_image(media, db, organization_id=org.organization_id)
-        if url:
-            images.append({
-                "url": url,
-                "thumbnail_url": sign_public_image(media, db, organization_id=org.organization_id, thumbnail=True),
-                "caption": link.caption_override or media.title or None,
-                "alt_text": media.alt_text or None,
-                "usage_type": link.usage_type,
-            })
+    images = [found for found in (image(link, media) for link, media in media_rows) if found]
 
     response.headers["Cache-Control"] = _CACHE
     return {
@@ -353,6 +382,7 @@ def get_public_record(
             for link in sorted(record.subject_links, key=lambda x: x.display_order) if link.subject is not None
         ],
         "holdings": holdings,
+        "copy_notes": public_payload(record, paths),
         "images": images,
     }
 

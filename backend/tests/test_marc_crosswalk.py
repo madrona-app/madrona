@@ -257,7 +257,7 @@ class TestWriting:
         original = _book()
         lib = mc.to_library(original)
         names, subjects = _links(lib)
-        out = mc.to_marc(_bib(lib), names, subjects, lib.holdings)
+        out = mc.to_marc(_bib(lib), names, subjects, lib.holdings, copy_notes=lib.copy_notes)
         kept = {str(f) for f in out.fields}
         for f in original.fields:
             assert str(f) in kept, f"{f.tag} changed: {f}"
@@ -266,7 +266,7 @@ class TestWriting:
     def test_a_changed_value_replaces_the_fields_it_came_from(self):
         lib = mc.to_library(_book())
         names, subjects = _links(lib)
-        out = mc.to_marc(_bib(lib, title="A corrected title", call_number="LOCAL 1", notes="New note\nSecond"), names, subjects, lib.holdings)
+        out = mc.to_marc(_bib(lib, title="A corrected title", call_number="LOCAL 1", notes="New note\nSecond"), names, subjects, lib.holdings, copy_notes=lib.copy_notes)
         assert out["245"]["a"].startswith("A corrected title")
         assert out["245"]["b"].startswith("a subtitle")
         assert [f["a"] for f in out.get_fields("090")] == ["LOCAL 1"]
@@ -279,7 +279,7 @@ class TestWriting:
     def test_dates_and_language_patch_008_in_place(self):
         lib = mc.to_library(_book())
         names, subjects = _links(lib)
-        out = mc.to_marc(_bib(lib, date_earliest=1999, date_latest=2001, language="French"), names, subjects, lib.holdings)
+        out = mc.to_marc(_bib(lib, date_earliest=1999, date_latest=2001, language="French"), names, subjects, lib.holdings, copy_notes=lib.copy_notes)
         data = out["008"].data
         assert data[6:15] == "m19992001" and data[35:38] == "fre"
         assert data[18:35] == "020808s2003    enk      b    000 f eng d"[18:35]  # other codes kept
@@ -287,7 +287,7 @@ class TestWriting:
     def test_hidden_columns_leave_their_fields_out(self):
         lib = mc.to_library(_book())
         names, subjects = _links(lib)
-        out = mc.to_marc(_bib(lib), names, subjects, lib.holdings, hidden={"notes", "isbn", "call_number"})
+        out = mc.to_marc(_bib(lib), names, subjects, lib.holdings, copy_notes=lib.copy_notes, hidden={"notes", "isbn", "call_number"})
         assert not out.get_fields("504", "020", "050", "090")
         assert out.get_fields("245")
 
@@ -296,7 +296,7 @@ class TestWriting:
         names, subjects = _links(lib)
         names = names[:1] + [(NS(heading="Reader, Ray", name_type="personal", lcnaf_id=None), "narrator")]
         subjects = subjects[:1]
-        out = mc.to_marc(_bib(lib), names, subjects, lib.holdings)
+        out = mc.to_marc(_bib(lib), names, subjects, lib.holdings, copy_notes=lib.copy_notes)
         assert out["100"]["0"] == "http://id.loc.gov/authorities/names/n79130807"
         assert [(f["a"], f["e"], f["4"]) for f in out.get_fields("700")] == [("Reader, Ray,", "narrator.", "nrt")]
         assert [f["a"] for f in out.get_fields("650", "655")] == ["Murder"]
@@ -305,7 +305,7 @@ class TestWriting:
         lib = mc.to_library(_book())
         names, subjects = _links(lib)
         holdings = [mc.HoldingData("ANX", "Annex", "X 1", "Ask at desk", None, [mc.ItemData("B2", "2", None)])]
-        out = mc.to_marc(_bib(lib), names, subjects, holdings)
+        out = mc.to_marc(_bib(lib), names, subjects, holdings, copy_notes=lib.copy_notes)
         assert [str(f) for f in out.get_fields("852", "876")] == [
             "=852  \\\\$bANX$cAnnex$hX 1$zAsk at desk", "=876  \\\\$pB2$t2",
         ]
@@ -316,7 +316,7 @@ class TestWriting:
                  date_display="1990", date_earliest=1990, date_latest=None, extent="3 v.", series_statement=None,
                  language="English", isbn=None, issn=None, lccn=None, oclc_number=None, call_number="HV1",
                  format_notes=None, notes=None, created_at=None, updated_at=None)
-        out = mc.to_marc(bib, [], [], [])
+        out = mc.to_marc(bib, [], [], [], copy_notes=[])
         assert str(out.leader)[6:8] == "am" and str(out.leader)[9] == "a"
         assert out["001"].data == str(bib.bib_record_id)
         assert out["008"].data[6:11] == "s1990" and out["008"].data[23] == "f" and out["008"].data[35:38] == "eng"
@@ -327,7 +327,7 @@ class TestWriting:
     def test_round_trip_through_both_formats(self):
         lib = mc.to_library(_book())
         names, subjects = _links(lib)
-        out = mc.to_marc(_bib(lib), names, subjects, lib.holdings)
+        out = mc.to_marc(_bib(lib), names, subjects, lib.holdings, copy_notes=lib.copy_notes)
         for data in (mc.write_marc([out]), mc.write_marcxml([out])):
             (_, back), = mc.read_records(data)[0]
             again = mc.to_library(back)
@@ -337,7 +337,7 @@ class TestWriting:
     def test_binary_refuses_an_oversized_record(self):
         lib = mc.to_library(_book())
         names, subjects = _links(lib)
-        out = mc.to_marc(_bib(lib, notes="x" * 9000 + "\n" + ("y" * 9000 + "\n") * 11), names, subjects, lib.holdings)
+        out = mc.to_marc(_bib(lib, notes="x" * 9000 + "\n" + ("y" * 9000 + "\n") * 11), names, subjects, lib.holdings, copy_notes=lib.copy_notes)
         with pytest.raises(mc.MARCError, match="Export it as MARCXML"):
             mc.write_marc([out])
         assert mc.write_marcxml([out])
@@ -356,3 +356,99 @@ class TestLanguage:
     ])
     def test_language_name(self, code, name):
         assert mc.language_name(code) == name
+
+
+def _copy_book():
+    return _record(
+        "00000cam a2200000 i 4500", "020808s1667    enk           000 1 eng d",
+        _f("245", "10", ("a", "A made-up poem.")),
+        _f("541", "  ", ("a", "Example Books,"), ("c", "Purchase,"), ("d", "1999."), ("h", "$400")),
+        _f("541", "1 ", ("a", "Gift of the author.")),
+        _f("561", "  ", ("3", "Copy 2:"), ("a", "Bookplate of a made-up collector."), ("5", "XxU")),
+        _f("561", "0 ", ("a", "Bought from a private owner who asked not to be named.")),
+        _f("562", "  ", ("a", "Annotated in a contemporary hand."), ("b", "Copy 2.")),
+        _f("563", "  ", ("a", "Contemporary calf, rebacked."), ("u", "https://example.org/binding")),
+        _f("583", "1 ", ("a", "rebacked"), ("c", "2019"), ("x", "Cost charged to the conservation fund."),
+           ("z", "Ask at the desk.")),
+        _f("700", "1 ", ("a", "Collector, Made Up,"), ("e", "former owner.")),
+        _f("700", "1 ", ("a", "Binder, Example,"), ("4", "bnd")),
+    )
+
+
+class TestCopyNotes:
+    def test_each_field_is_a_note_with_its_privacy(self):
+        notes = mc.to_library(_copy_book()).copy_notes
+        assert [(n.note_type, n.is_private, n.materials_specified, n.text) for n in notes] == [
+            # 541 with no privacy information: private, the kind's default.
+            ("acquisition", True, None, "Example Books, Purchase, 1999. $400"),
+            ("acquisition", False, None, "Gift of the author."),
+            ("provenance", False, "Copy 2", "Bookplate of a made-up collector."),
+            ("provenance", True, None, "Bought from a private owner who asked not to be named."),
+            ("copy_identification", False, None, "Annotated in a contemporary hand. Copy 2."),
+            ("binding", False, None, "Contemporary calf, rebacked. https://example.org/binding"),
+            # 583 $x is a nonpublic note: kept apart, private, so the public part can be shown.
+            ("action", False, None, "rebacked 2019 Ask at the desk."),
+            ("action", True, None, "Cost charged to the conservation fund."),
+        ]
+
+    def test_an_unedited_note_is_written_back_as_it_came_in(self):
+        original = _copy_book()
+        lib = mc.to_library(original)
+        names, subjects = _links(lib)
+        out = mc.to_marc(_bib(lib), names, subjects, [], copy_notes=lib.copy_notes)
+        assert [str(f) for f in out.get_fields("541", "561", "562", "563", "583")] == [
+            # The privacy indicator is now always stated; $5 is not carried.
+            "=541  0\\$aExample Books,$cPurchase,$d1999.$h$400",
+            "=541  1\\$aGift of the author.",
+            "=561  1\\$3Copy 2$aBookplate of a made-up collector.",
+            "=561  0\\$aBought from a private owner who asked not to be named.",
+            "=562  \\\\$aAnnotated in a contemporary hand.$bCopy 2.",
+            "=563  \\\\$aContemporary calf, rebacked.$uhttps://example.org/binding",
+            "=583  1\\$arebacked$c2019$zAsk at the desk.",
+            "=583  0\\$xCost charged to the conservation fund.",
+        ]
+        # Read again, the notes are the same: stable on a second round trip.
+        again = mc.to_library(out).copy_notes
+        assert [(n.note_type, n.is_private, n.text) for n in again] == [
+            (n.note_type, n.is_private, n.text) for n in lib.copy_notes
+        ]
+
+    def test_an_edited_note_is_written_as_its_text(self):
+        lib = mc.to_library(_copy_book())
+        names, subjects = _links(lib)
+        binding = next(n for n in lib.copy_notes if n.note_type == "binding")
+        binding.text = "Contemporary calf, rebacked in 1950."
+        binding.is_private = True
+        out = mc.to_marc(_bib(lib), names, subjects, [], copy_notes=[binding])
+        assert [str(f) for f in out.get_fields("541", "561", "562", "563", "583")] == [
+            "=563  \\\\$aContemporary calf, rebacked in 1950.",
+        ]
+
+    def test_notes_are_written_from_madrona_not_kept_from_the_import(self):
+        lib = mc.to_library(_copy_book())
+        names, subjects = _links(lib)
+        out = mc.to_marc(_bib(lib), names, subjects, [], copy_notes=[])
+        assert out.get_fields("541", "561", "562", "563", "583") == []
+
+    def test_provenance_roles(self):
+        original = _copy_book()
+        lib = mc.to_library(original)
+        assert [(n.heading, n.role) for n in lib.names] == [
+            ("Collector, Made Up", "former_owner"), ("Binder, Example", "binder"),
+        ]
+        names, subjects = _links(lib)
+        names = [(n, "former_owner") for n, _ in names[:1]]  # changed, so rewritten
+        out = mc.to_marc(_bib(lib), names, subjects, [], copy_notes=[])
+        (f,) = out.get_fields("700")
+        assert f.get_subfields("e", "4") == ["former owner.", "fmo"]
+
+
+class TestBinaryLimits:
+    def test_a_field_over_the_format_limit_is_refused(self):
+        lib = mc.to_library(_copy_book())
+        names, subjects = _links(lib)
+        note = mc.CopyNoteData("provenance", "é" * 5100, None, False)  # 10,200 bytes in UTF-8
+        out = mc.to_marc(_bib(lib), names, subjects, [], copy_notes=[note])
+        with pytest.raises(mc.MARCError, match="561 field longer than binary MARC allows"):
+            mc.write_marc([out])
+        assert b"<datafield" in mc.write_marcxml([out])

@@ -24,6 +24,10 @@ Media attach through one join table per entity, the pattern every app uses
 (collection_object_media, constituent_media): ``BibRecordMedia`` for covers,
 title pages and digitized pages, and ``BibItemMedia`` for what belongs to one
 copy (a binding, a bookplate, an inscription, its condition).
+
+What is true of the library's own copy rather than of the edition (where it
+came from, who owned it, its binding, what was done to it) is a
+``BibCopyNote``: MARC 541, 561, 562, 563 and 583, each with a privacy flag.
 """
 
 from __future__ import annotations
@@ -40,6 +44,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
@@ -57,8 +62,25 @@ BIB_RECORD_TYPES = (
 BIB_ITEM_STATUSES = ("available", "on_loan", "missing", "withdrawn", "in_processing")
 BIB_NAME_ROLES = (
     "author", "editor", "translator", "illustrator", "narrator", "transcriber",
-    "compiler", "contributor", "publisher", "other",
+    "compiler", "contributor", "publisher",
+    # Provenance: people and bodies connected with the library's own copy
+    # (MARC relators fmo, dnr, bsl, bnd, ins, ann, ato, dte), so former owners
+    # and binders are access points, searchable like any other name.
+    "former_owner", "donor", "bookseller", "binder", "inscriber", "annotator", "autographer", "dedicatee",
+    "other",
 )
+PROVENANCE_ROLES = frozenset({
+    "former_owner", "donor", "bookseller", "binder", "inscriber", "annotator", "autographer", "dedicatee",
+})
+# What is true of the library's copy, not of the edition. Each is one MARC
+# field: 541 immediate source of acquisition, 561 ownership and custodial
+# history (bookplates, inscriptions and other evidence of provenance), 562
+# copy and version identification, 563 binding, 583 action (conservation,
+# reformatting, review).
+BIB_COPY_NOTE_TYPES = ("acquisition", "provenance", "copy_identification", "binding", "action")
+# Kept from the public unless the library says otherwise: a source of
+# acquisition often names a donor or a price, and actions are internal work.
+BIB_COPY_NOTE_PRIVATE_BY_DEFAULT = frozenset({"acquisition", "action"})
 # MARC 100/110/111 and 600/610/611: personal, corporate, meeting; family
 # names are personal names in MARC with first indicator 3.
 LIBRARY_NAME_TYPES = ("personal", "corporate", "meeting", "family")
@@ -156,6 +178,9 @@ class BibRecord(Base):
     media_links: Mapped[list["BibRecordMedia"]] = relationship(
         "BibRecordMedia", back_populates="record", cascade="all, delete-orphan",
     )
+    copy_notes: Mapped[list["BibCopyNote"]] = relationship(
+        "BibCopyNote", back_populates="record", cascade="all, delete-orphan",
+    )
 
     __table_args__ = (
         CheckConstraint(_in_list("record_type", BIB_RECORD_TYPES), name="check_bib_record_type"),
@@ -240,6 +265,60 @@ class BibItem(Base):
         UniqueConstraint("organization_id", "barcode", name="uq_bib_items_org_barcode"),
         CheckConstraint(_in_list("status", BIB_ITEM_STATUSES), name="check_bib_item_status"),
         Index("ix_bib_items_holding", "organization_id", "holding_id"),
+        {"schema": SCHEMA},
+    )
+
+
+class BibCopyNote(Base):
+    """A note about the library's own copy: its source, provenance, markings,
+    binding or an action taken on it.
+
+    A note belongs to a record and may be narrowed to one holding or one item
+    (never both). Unnarrowed, it is about the library's copy of the record,
+    which is what a single-copy special collection needs; ``materials_specified``
+    (MARC $3, "Copy 2", "v. 3") says which part it concerns, in the
+    cataloger's words.
+
+    ``is_private`` keeps a note from the public catalog, its search and
+    harvesting; staff see every note. MARC carries the flag as the first
+    indicator of 541, 561 and 583 (0 private, 1 not private).
+
+    ``marc_subfields`` keeps an imported field's subfields (without $3, $5,
+    $6, $8), so an unedited note is exported exactly as it came in; once the
+    text is edited, the note is written as $a.
+    """
+
+    __tablename__ = "bib_copy_notes"
+
+    copy_note_id: Mapped[uuid.UUID] = uuid_pk()
+    organization_id: Mapped[uuid.UUID] = _org_fk()
+    bib_record_id: Mapped[uuid.UUID] = _fk(f"{SCHEMA}.bib_records.bib_record_id", ondelete="CASCADE")
+    holding_id: Mapped[uuid.UUID | None] = _fk(
+        f"{SCHEMA}.bib_holdings.holding_id", ondelete="CASCADE", nullable=True,
+    )
+    item_id: Mapped[uuid.UUID | None] = _fk(f"{SCHEMA}.bib_items.item_id", ondelete="CASCADE", nullable=True)
+
+    note_type: Mapped[str] = mapped_column(String(30), nullable=False)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    materials_specified: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # sqlalchemy.false(), not text("false"): the column above is named text.
+    is_private: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
+    marc_subfields: Mapped[list | None] = mapped_column(JSONB, nullable=True)
+    display_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+    created_at: Mapped[datetime] = timestamp_now()
+    created_by_id: Mapped[uuid.UUID | None] = _user_fk("created_by")
+    updated_at: Mapped[datetime] = timestamp_now()
+    updated_by_id: Mapped[uuid.UUID | None] = _user_fk("updated_by")
+
+    record: Mapped["BibRecord"] = relationship("BibRecord", back_populates="copy_notes")
+
+    __table_args__ = (
+        CheckConstraint(_in_list("note_type", BIB_COPY_NOTE_TYPES), name="check_bib_copy_note_type"),
+        CheckConstraint("holding_id IS NULL OR item_id IS NULL", name="check_bib_copy_note_one_scope"),
+        Index("ix_bib_copy_notes_record", "organization_id", "bib_record_id"),
+        Index("ix_bib_copy_notes_holding", "holding_id"),
+        Index("ix_bib_copy_notes_item", "item_id"),
         {"schema": SCHEMA},
     )
 
@@ -511,6 +590,8 @@ class BibRecordTombstone(Base):
 
 
 __all__ = [
+    "BIB_COPY_NOTE_PRIVATE_BY_DEFAULT",
+    "BIB_COPY_NOTE_TYPES",
     "BIB_ITEM_MEDIA_USAGE_TYPES",
     "BIB_ITEM_STATUSES",
     "BIB_NAME_ROLES",
@@ -519,6 +600,8 @@ __all__ = [
     "LIBRARY_NAME_TYPES",
     "LIBRARY_SUBJECT_TYPES",
     "LIBRARY_SUBJECT_VOCABULARIES",
+    "PROVENANCE_ROLES",
+    "BibCopyNote",
     "BibHolding",
     "BibItem",
     "BibItemMedia",

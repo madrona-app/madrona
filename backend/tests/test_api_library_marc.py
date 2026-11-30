@@ -221,6 +221,30 @@ class TestExport:
         assert [f["h"] for f in rec.get_fields("852")] == ["NEW 1"]
         assert [f["p"] for f in rec.get_fields("876")] == ["EXP-1"]
 
+    def test_notes_about_the_copy_come_in_and_go_out_with_their_privacy(self, auth_setup):
+        client, org, _ = auth_setup
+        provenance = _f("561", "1 ", ("3", "Copy 2:"), ("a", "Bookplate of a made-up collector."))
+        source = _f("541", "  ", ("a", "Example Books."), ("h", "$400"))
+        preview = _upload(client, org, _file(_marc("With provenance", extra=[provenance, source]))).get_json()
+        assert preview["records"][0]["copy_notes"] == 2
+        done = _upload(client, org, _file(_marc("With provenance", extra=[provenance, source])), dry_run=False)
+        assert done.get_json()["copy_notes"] == 2
+        rid = client.get(f"{_lib(org)}/records").get_json()["items"][0]["bib_record_id"]
+        notes = client.get(f"{_lib(org)}/records/{rid}").get_json()["copy_notes"]
+        assert [(n["note_type"], n["is_private"], n["applies_to"], n["text"]) for n in notes] == [
+            ("provenance", False, "Copy 2", "Bookplate of a made-up collector."),
+            ("acquisition", True, None, "Example Books. $400"),
+        ]
+        # Edited in Madrona, and a new note added; the export follows.
+        client.patch(f"{_lib(org)}/records/{rid}/copy-notes/{notes[1]['copy_note_id']}", json={"is_private": False})
+        client.post(f"{_lib(org)}/records/{rid}/copy-notes", json={"note_type": "binding", "text": "Original boards."})
+        (rec,) = self._read(client.get(f"{_lib(org)}/export"))
+        assert [str(f) for f in rec.get_fields("541", "561", "563")] == [
+            "=541  1\\$aExample Books.$h$400",
+            "=561  1\\$3Copy 2$aBookplate of a made-up collector.",
+            "=563  \\\\$aOriginal boards.",
+        ]
+
     def test_filters_and_ids(self, auth_setup):
         client, org, _ = auth_setup
         self._import(client, org, _marc("Alpha"), _marc("Beta"), _marc("Gamma"))
