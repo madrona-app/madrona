@@ -18,6 +18,8 @@ class DiscoverInfoOut(BaseModel):
     page_title: str | None = None
     page_subtitle: str | None = None
     show_object_count: bool = True
+    # The Library public catalog is on (Library app, and the portal's switch).
+    library_catalog: bool = False
     default_view_mode: str = "grid"
     default_sort: str = "relevance"
     header_logo_url: str | None = None

@@ -118,6 +118,7 @@ export default function DiscoverSettingsPage() {
         page_title: config.page_title,
         page_subtitle: config.page_subtitle,
         show_object_count: config.show_object_count,
+        library_catalog_enabled: config.library_catalog_enabled ?? false,
         default_view_mode: config.default_view_mode,
         default_sort: config.default_sort,
         header_logo_media_id: config.header_logo_media_id,
@@ -763,6 +764,23 @@ export default function DiscoverSettingsPage() {
                 />
                 <span className="text-sm text-ink">Show object count on hero section</span>
               </label>
+            </div>
+
+            {/* Library public catalog */}
+            <div>
+              <label htmlFor={`${uid}-library-catalog`} className="flex items-center gap-2 cursor-pointer">
+                <Checkbox id={`${uid}-library-catalog`}
+                  checked={formData.library_catalog_enabled ?? false}
+                  onChange={(e) => handleChange('library_catalog_enabled', e.target.checked)}
+                  aria-describedby={`${uid}-library-catalog-hint`}
+                />
+                <span className="text-sm text-ink">Show the library catalog</span>
+              </label>
+              <p id={`${uid}-library-catalog-hint`} className="text-xs text-archive mt-1">
+                Publishes the Library app&apos;s catalog at /c/your-site/library: every record and holding not
+                hidden from the public catalog, without barcodes or staff notes. Needs the Library app. Add the
+                page to your site menu to link to it.
+              </p>
             </div>
 
             {/* Default View Mode */}
