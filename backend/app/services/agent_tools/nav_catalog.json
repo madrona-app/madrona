@@ -1255,6 +1255,7 @@
       ],
       "keywords": [
         "call slips",
+        "checkouts",
         "circulation",
         "library",
         "paging list",
@@ -1262,10 +1263,12 @@
         "reading",
         "reading room",
         "reading room desk",
+        "reading room statistics",
         "requests",
         "retrieval",
         "room",
-        "special collections"
+        "special collections",
+        "user days"
       ],
       "permission": "library.circulation.view",
       "appKey": "library"

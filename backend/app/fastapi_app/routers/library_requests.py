@@ -17,6 +17,8 @@ Routes (all under /api/organizations/{org_id}/library/requests):
   GET    ""                     list (status, patron, copy, q, pages)
   POST   ""                     place a request
   GET    /paging                waiting to be fetched, in shelf order
+  GET    /statistics            reading-room statistics for a period
+                                (services/library_reading_room_stats.py)
   GET    /{request_id}          with each hand-out
   PATCH  /{request_id}          the day it is needed, notes
   POST   /{request_id}/deliver  the copy is at the desk
@@ -43,6 +45,7 @@ from app.fastapi_app.dependencies.auth import AuthContext
 from app.fastapi_app.integrity_errors import integrity_http_error
 from app.fastapi_app.schemas.library import (
     LibraryPagingListResponse,
+    LibraryReadingRoomStatistics,
     LibraryRequestCancel,
     LibraryRequestCreate,
     LibraryRequestListResponse,
@@ -57,10 +60,11 @@ from app.models import (
     BibRecord,
     LibraryPatron,
     LibraryRequest,
+    Organization,
     User,
 )
 from app.permissions import Permission
-from app.services import library_holdings, library_patrons, library_requests
+from app.services import library_holdings, library_patrons, library_reading_room_stats, library_requests
 from app.services.api_security import escape_ilike
 from app.services.library_locations import location_paths
 from app.services.validation_utils import parse_uuid_or_raise
@@ -352,6 +356,29 @@ def paging_list(
         "total": len(requests),
         "through": through.isoformat(),
     }
+
+
+# A decade is more than any report asks for, and keeps one query bounded.
+_LONGEST_PERIOD_DAYS = 3660
+
+
+@router.get(_BASE + "/statistics", response_model=LibraryReadingRoomStatistics, summary="Reading-room statistics")
+def reading_room_statistics(
+    org_id: UUID,
+    start: date = Query(..., description="First day of the period"),
+    end: date = Query(..., description="Last day of the period"),
+    auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_CIRCULATION_VIEW)),
+    db: Session = Depends(get_db),
+):
+    """User days, checkouts, usage hours and users for a period, by month,
+    patron category and location, with the most used records. Days run
+    midnight to midnight in the organization's time zone."""
+    if end < start:
+        raise HTTPException(status_code=422, detail="The period cannot end before it starts")
+    if (end - start).days >= _LONGEST_PERIOD_DAYS:
+        raise HTTPException(status_code=422, detail="Choose a period of ten years or less")
+    tz = db.query(Organization.timezone).filter(Organization.organization_id == org_id).scalar() or "UTC"
+    return library_reading_room_stats.statistics(db, org_id, start, end, tz)
 
 
 @router.post(_BASE, status_code=201, response_model=LibraryRequestOut, summary="Place a reading-room request")

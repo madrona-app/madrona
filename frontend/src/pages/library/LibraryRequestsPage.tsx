@@ -13,7 +13,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookOpen, ListChecks } from 'lucide-react';
+import { BarChart3, BookOpen, ListChecks } from 'lucide-react';
 import {
   createLibraryRequest,
   getLibraryPatron,
@@ -246,10 +246,16 @@ export default function LibraryRequestsPage() {
               </p>
             </div>
           </div>
-          <Link to={`${base}/requests/paging`} className={`btn btn-secondary flex items-center gap-2 min-h-[44px] ${focusRing}`}>
-            <ListChecks size={18} aria-hidden="true" />
-            Paging list
-          </Link>
+          <div className="flex flex-wrap gap-3">
+            <Link to={`${base}/requests/statistics`} className={`btn btn-tertiary flex items-center gap-2 min-h-[44px] ${focusRing}`}>
+              <BarChart3 size={18} aria-hidden="true" />
+              Statistics
+            </Link>
+            <Link to={`${base}/requests/paging`} className={`btn btn-secondary flex items-center gap-2 min-h-[44px] ${focusRing}`}>
+              <ListChecks size={18} aria-hidden="true" />
+              Paging list
+            </Link>
+          </div>
         </div>
         <p className="text-sm text-archive leading-relaxed">
           Requests to use copies in the reading room. A copy is fetched, kept at the desk, handed out and taken back as

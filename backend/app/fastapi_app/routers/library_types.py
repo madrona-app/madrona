@@ -88,7 +88,7 @@ _LOAN = _Kind(
 _CATEGORY = _Kind(
     LibraryPatronCategory, "patron_category_id", "patron category", (LibraryPatron.category_id,),
     counted=LibraryPatron.patron_id, count_field="patron_count", in_use=("patron has", "patrons have"),
-    extra=("registration_months",),
+    extra=("registration_months", "associated"),
 )
 
 

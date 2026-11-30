@@ -23,6 +23,8 @@ export interface ListKind {
   permissions: { create: string; edit: string; delete: string };
   /** Patron categories: how long a registration lasts. */
   hasPeriod?: boolean;
+  /** Patron categories: whether its patrons belong to the library (internal users). */
+  hasAssociation?: boolean;
 }
 
 const copiesHave = (n: number) => `${formatNumber(n)} ${n === 1 ? 'copy has' : 'copies have'}`;
@@ -65,7 +67,11 @@ export const PATRON_CATEGORIES: ListKind = {
   offeredWhen: 'registering a patron',
   permissions: { create: 'library.patrons.edit', edit: 'library.patrons.edit', delete: 'library.patrons.edit' },
   hasPeriod: true,
+  hasAssociation: true,
 };
+
+/** How reading-room statistics count a category's patrons. */
+export const userKind = (associated: boolean | undefined) => (associated ? 'Internal' : 'External');
 
 /** "12 months", "1 year", "18 months". */
 export function formatPeriod(months: number | null | undefined): string {

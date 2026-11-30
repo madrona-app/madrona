@@ -657,6 +657,11 @@ class LibraryPatronCategory(_LibraryTypeColumns, Base):
     ``registration_months`` is how long a registration in the category lasts:
     a new patron's registration ends that many months after it starts, and
     renewing adds it again. Empty: registrations in it do not end.
+
+    ``associated``: its patrons belong to the library or its parent
+    organization (staff, students, members), so reading-room statistics count
+    them as internal users, the SAA/ACRL-RBMS standard's "User Association";
+    everyone else is external.
     """
 
     __tablename__ = "patron_categories"
@@ -664,6 +669,7 @@ class LibraryPatronCategory(_LibraryTypeColumns, Base):
     patron_category_id: Mapped[uuid.UUID] = uuid_pk()
     organization_id: Mapped[uuid.UUID] = _org_fk()
     registration_months: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    associated: Mapped[bool] = _flag()
     created_by_id: Mapped[uuid.UUID | None] = _user_fk("created_by")
     updated_by_id: Mapped[uuid.UUID | None] = _user_fk("updated_by")
 

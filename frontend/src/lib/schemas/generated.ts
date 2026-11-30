@@ -7085,6 +7085,7 @@ export const LibraryPatronCategoryCreateSchema = z.object({
   is_active: z.boolean().optional(),
   sort_order: z.number().optional(),
   registration_months: z.number().nullable().optional(),
+  associated: z.boolean().optional(),
 }).passthrough();
 
 export type LibraryPatronCategoryCreate = z.infer<typeof LibraryPatronCategoryCreateSchema>;
@@ -7099,6 +7100,7 @@ export const LibraryPatronCategoryOutSchema = z.object({
   updated_at: z.string().nullable().optional(),
   patron_category_id: z.string(),
   registration_months: z.number().nullable().optional(),
+  associated: z.boolean().optional(),
   patron_count: z.number().optional(),
 }).passthrough();
 
@@ -7128,6 +7130,7 @@ export const LibraryPatronCategoryUpdateSchema = z.object({
   is_active: z.boolean().nullable().optional(),
   sort_order: z.number().nullable().optional(),
   registration_months: z.number().nullable().optional(),
+  associated: z.boolean().optional(),
 }).passthrough();
 
 export type LibraryPatronCategoryUpdate = z.infer<typeof LibraryPatronCategoryUpdateSchema>;
@@ -7239,6 +7242,91 @@ export const LibraryPatronUpdateSchema = z.object({
 }).passthrough();
 
 export type LibraryPatronUpdate = z.infer<typeof LibraryPatronUpdateSchema>;
+
+export const _UseMeasuresSchema = z.object({
+  checkouts: z.number(),
+  user_days: z.number(),
+  unique_users: z.number(),
+  usage_hours: z.number(),
+}).passthrough();
+
+export type _UseMeasures = z.infer<typeof _UseMeasuresSchema>;
+
+export const LibraryReadingRoomCategorySchema = z.object({
+  checkouts: z.number(),
+  user_days: z.number(),
+  unique_users: z.number(),
+  usage_hours: z.number(),
+  category_id: z.string().nullable().optional(),
+  category_name: z.string().nullable().optional(),
+  associated: z.boolean().optional(),
+  patron_deleted: z.boolean().optional(),
+}).passthrough();
+
+export type LibraryReadingRoomCategory = z.infer<typeof LibraryReadingRoomCategorySchema>;
+
+export const LibraryReadingRoomLocationSchema = z.object({
+  location_id: z.string().nullable().optional(),
+  location_path: z.string().nullable().optional(),
+  copy_deleted: z.boolean().optional(),
+  checkouts: z.number(),
+}).passthrough();
+
+export type LibraryReadingRoomLocation = z.infer<typeof LibraryReadingRoomLocationSchema>;
+
+export const LibraryReadingRoomMonthSchema = z.object({
+  checkouts: z.number(),
+  user_days: z.number(),
+  unique_users: z.number(),
+  usage_hours: z.number(),
+  month: z.string(),
+}).passthrough();
+
+export type LibraryReadingRoomMonth = z.infer<typeof LibraryReadingRoomMonthSchema>;
+
+export const LibraryReadingRoomRecordSchema = z.object({
+  bib_record_id: z.string(),
+  title: z.string(),
+  checkouts: z.number(),
+  unique_users: z.number(),
+}).passthrough();
+
+export type LibraryReadingRoomRecord = z.infer<typeof LibraryReadingRoomRecordSchema>;
+
+export const LibraryReadingRoomTotalsSchema = z.object({
+  checkouts: z.number(),
+  user_days: z.number(),
+  unique_users: z.number(),
+  usage_hours: z.number(),
+  days_open: z.number(),
+  still_out: z.number(),
+  internal_users: z.number(),
+  external_users: z.number(),
+  registered_users: z.number(),
+  new_registrations: z.number(),
+  returning_users: z.number(),
+  requests_placed: z.number(),
+  requests_finished: z.number(),
+  requests_cancelled: z.number(),
+  checkouts_per_user_day: z.number().nullable().optional(),
+  user_days_per_day_open: z.number().nullable().optional(),
+  average_use_minutes: z.number().nullable().optional(),
+}).passthrough();
+
+export type LibraryReadingRoomTotals = z.infer<typeof LibraryReadingRoomTotalsSchema>;
+
+export const LibraryReadingRoomStatisticsSchema = z.object({
+  start: z.string(),
+  end: z.string(),
+  timezone: z.string(),
+  totals: LibraryReadingRoomTotalsSchema,
+  by_month: z.array(LibraryReadingRoomMonthSchema),
+  by_category: z.array(LibraryReadingRoomCategorySchema),
+  by_location: z.array(LibraryReadingRoomLocationSchema),
+  most_used: z.array(LibraryReadingRoomRecordSchema),
+}).passthrough();
+
+export type LibraryReadingRoomStatistics = z.infer<typeof LibraryReadingRoomStatisticsSchema>;
 
 export const LibraryRequestCancelSchema = z.object({
   reason: z.string().nullable().optional(),

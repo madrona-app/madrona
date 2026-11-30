@@ -425,12 +425,16 @@ class LibraryTypeUpdate(_TypeFields):
 class LibraryPatronCategoryCreate(LibraryTypeCreate):
     # Months a registration in the category lasts; empty: it does not end.
     registration_months: int | None = Field(default=None, ge=1, le=1200)
+    # Its patrons belong to the library or its parent organization: internal
+    # users in the reading-room statistics.
+    associated: bool = False
 
 
 class LibraryPatronCategoryUpdate(LibraryTypeUpdate):
     """Partial update: only the fields sent are changed."""
 
     registration_months: int | None = Field(default=None, ge=1, le=1200)
+    associated: bool = False
 
 
 # Something with an @ and a dot after it, and no spaces: enough to catch a
@@ -593,6 +597,7 @@ class LibraryLoanTypeListResponse(BaseModel):
 class LibraryPatronCategoryOut(_ListEntryOut):
     patron_category_id: str
     registration_months: int | None = None
+    associated: bool = False
     # Patrons in the category.
     patron_count: int = 0
 
@@ -769,6 +774,70 @@ class LibraryRequestListResponse(BaseModel):
     total: int
     limit: int
     offset: int
+
+
+class _UseMeasures(BaseModel):
+    checkouts: int
+    user_days: int
+    unique_users: int
+    usage_hours: float
+
+
+class LibraryReadingRoomTotals(_UseMeasures):
+    days_open: int
+    # Handed out and not yet back: counted as checkouts, not in the hours.
+    still_out: int
+    internal_users: int
+    external_users: int
+    registered_users: int
+    new_registrations: int
+    returning_users: int
+    requests_placed: int
+    requests_finished: int
+    requests_cancelled: int
+    checkouts_per_user_day: float | None = None
+    user_days_per_day_open: float | None = None
+    average_use_minutes: int | None = None
+
+
+class LibraryReadingRoomMonth(_UseMeasures):
+    month: str
+
+
+class LibraryReadingRoomCategory(_UseMeasures):
+    category_id: str | None = None
+    category_name: str | None = None
+    associated: bool = False
+    patron_deleted: bool = False
+
+
+class LibraryReadingRoomLocation(BaseModel):
+    location_id: str | None = None
+    location_path: str | None = None
+    copy_deleted: bool = False
+    checkouts: int
+
+
+class LibraryReadingRoomRecord(BaseModel):
+    bib_record_id: str
+    title: str
+    checkouts: int
+    unique_users: int
+
+
+class LibraryReadingRoomStatistics(BaseModel):
+    """Reading-room statistics for a period, by the SAA/ACRL-RBMS measures
+    (services/library_reading_room_stats.py)."""
+
+    start: str
+    end: str
+    # Days are counted midnight to midnight in this time zone.
+    timezone: str
+    totals: LibraryReadingRoomTotals
+    by_month: list[LibraryReadingRoomMonth]
+    by_category: list[LibraryReadingRoomCategory]
+    by_location: list[LibraryReadingRoomLocation]
+    most_used: list[LibraryReadingRoomRecord]
 
 
 class LibraryPagingListResponse(BaseModel):

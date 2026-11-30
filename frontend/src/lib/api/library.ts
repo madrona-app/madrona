@@ -305,12 +305,15 @@ export interface LibraryType {
   patron_count?: number;
   /** Patron categories: months a registration lasts; null, it does not end. */
   registration_months?: number | null;
+  /** Patron categories: its patrons belong to the library or its parent
+   * organization, internal users in the reading-room statistics. */
+  associated?: boolean;
   created_at: string | null;
   updated_at: string | null;
 }
 
 export type LibraryTypeInput = Partial<
-  Pick<LibraryType, 'name' | 'code' | 'description' | 'is_active' | 'sort_order' | 'registration_months'>
+  Pick<LibraryType, 'name' | 'code' | 'description' | 'is_active' | 'sort_order' | 'registration_months' | 'associated'>
 >;
 
 /** Expired: the registration ended before today. */
@@ -450,6 +453,43 @@ export interface LibraryRequestInput {
 }
 
 export type LibraryRequestStep = 'deliver' | 'issue' | 'return' | 'complete';
+
+/** Checkouts (hand-outs), user days, unique users and usage hours. */
+export interface ReadingRoomMeasures {
+  checkouts: number;
+  user_days: number;
+  unique_users: number;
+  usage_hours: number;
+}
+
+export interface ReadingRoomStatistics {
+  start: string;
+  end: string;
+  /** Days run midnight to midnight here. */
+  timezone: string;
+  totals: ReadingRoomMeasures & {
+    days_open: number;
+    /** Handed out and not yet back: checkouts, not in the hours. */
+    still_out: number;
+    internal_users: number;
+    external_users: number;
+    registered_users: number;
+    new_registrations: number;
+    returning_users: number;
+    requests_placed: number;
+    requests_finished: number;
+    requests_cancelled: number;
+    checkouts_per_user_day: number | null;
+    user_days_per_day_open: number | null;
+    average_use_minutes: number | null;
+  };
+  by_month: (ReadingRoomMeasures & { month: string })[];
+  by_category: (ReadingRoomMeasures & {
+    category_id: string | null; category_name: string | null; associated: boolean; patron_deleted: boolean;
+  })[];
+  by_location: { location_id: string | null; location_path: string | null; copy_deleted: boolean; checkouts: number }[];
+  most_used: { bib_record_id: string; title: string; checkouts: number; unique_users: number }[];
+}
 
 export interface ShelvingLocationInput {
   parent_id?: string | null;
@@ -886,6 +926,11 @@ export function getLibraryRequests(
   },
 ): Promise<LibraryRequestList> {
   return apiFetch(`${lib(orgId)}/requests${buildQueryString(params || {})}`);
+}
+
+/** Reading-room statistics for a period (both days included), by the SAA/ACRL-RBMS measures. */
+export function getReadingRoomStatistics(orgId: string, start: string, end: string): Promise<ReadingRoomStatistics> {
+  return apiFetch(`${lib(orgId)}/requests/statistics${buildQueryString({ start, end })}`);
 }
 
 /** Requests waiting to be fetched, in shelf order. */
