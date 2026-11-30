@@ -111,6 +111,17 @@ describe('LibraryImportPage', () => {
     expect(screen.getByRole('link', { name: 'Go to the catalog' })).toHaveAttribute('href', '/organizations/org-1/library');
   });
 
+  it('shows warnings about the whole file', async () => {
+    const warning = "Notes about copies here name the library that holds the copy ($5: XxOther). They are "
+      + "imported as this library's.";
+    lib.previewMarcImport.mockResolvedValue({ ...PREVIEW, warnings: [warning] });
+    renderAt('/organizations/org-1/library/import');
+    chooseFile();
+    fireEvent.click(screen.getByRole('button', { name: 'Preview import' }));
+    expect(await screen.findByText('About the whole file')).toBeInTheDocument();
+    expect(screen.getByText(warning)).toBeInTheDocument();
+  });
+
   it('shows a file the server cannot read as an alert', async () => {
     lib.previewMarcImport.mockRejectedValue(new Error('This is not valid MARCXML: mismatched tag'));
     renderAt('/organizations/org-1/library/import');

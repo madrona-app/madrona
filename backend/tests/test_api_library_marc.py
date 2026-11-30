@@ -274,6 +274,100 @@ class TestExport:
         assert "Donor asked" not in str(rec)
 
 
+class TestOrganizationCode:
+    """With the library's MARC organization code set, exports name the library,
+    an export brought back in is known for what it is, and notes about other
+    libraries' copies stay out."""
+
+    CODE = "XxMadT"
+
+    def _set(self, client, org, code=CODE):
+        r = client.put(f"{_lib(org)}/settings", json={"marc_org_code": code})
+        assert r.status_code == 200, r.get_json()
+
+    def _read(self, resp):
+        return TestExport._read(None, resp)
+
+    def test_exports_name_the_library(self, auth_setup):
+        client, org, _ = auth_setup
+        self._set(client, org)
+        made = client.post(f"{_lib(org)}/records", json={"title": "Made here"}).get_json()["bib_record_id"]
+        hid = client.post(f"{_lib(org)}/records/{made}/holdings", json={"call_number": "H 1"}).get_json()["holding_id"]
+        client.post(f"{_lib(org)}/records/{made}/copy-notes",
+                    json={"note_type": "binding", "text": "Original boards.", "holding_id": hid})
+        (rec,) = self._read(client.get(f"{_lib(org)}/export?ids={made}&format=marc"))
+        assert (rec["001"].data, rec["003"].data) == (made, self.CODE)
+        assert str(rec["040"]) == f"=040  \\\\$a{self.CODE}$c{self.CODE}"
+        assert rec["852"].get_subfields("a", "h") == [self.CODE, "H 1"]
+        assert rec["563"].get_subfields("a", "5") == ["Original boards.", self.CODE]
+
+    def test_an_imported_records_number_moves_to_035(self, auth_setup):
+        client, org, _ = auth_setup
+        self._set(client, org)
+        source = _marc("From elsewhere", extra=[Field(tag="001", data="src-77"), Field(tag="003", data="XxSrc"),
+                                                _f("040", "  ", ("a", "XxSrc"), ("c", "XxSrc"))])
+        assert _upload(client, org, _file(source), dry_run=False).status_code == 200
+        rid = client.get(f"{_lib(org)}/records").get_json()["items"][0]["bib_record_id"]
+        (rec,) = self._read(client.get(f"{_lib(org)}/export"))
+        assert (rec["001"].data, rec["003"].data) == (rid, self.CODE)
+        assert [f["a"] for f in rec.get_fields("035")] == ["(XxSrc)src-77"]
+        assert rec["040"].get_subfields("d") == []  # not changed here
+        client.patch(f"{_lib(org)}/records/{rid}", json={"title": "Changed here"})
+        (rec,) = self._read(client.get(f"{_lib(org)}/export"))
+        assert rec["040"].get_subfields("a", "c", "d") == ["XxSrc", "XxSrc", self.CODE]
+
+    def test_an_export_brought_back_is_the_same_record(self, auth_setup):
+        client, org, _ = auth_setup
+        self._set(client, org)
+        # No ISBN, LCCN or OCLC number: only the record number can tell.
+        client.post(f"{_lib(org)}/records", json={"title": "A manuscript"})
+        exported = client.get(f"{_lib(org)}/export?format=marc")
+        assert exported.status_code == 200
+        data = exported.data if hasattr(exported, "data") else exported.content
+        preview = _upload(client, org, data + data).get_json()
+        assert [r["duplicate"] for r in preview["records"]] == [
+            "Same record number as “A manuscript”, already in the library",
+            "Same record number as “A manuscript”, already in the library",
+        ]
+        # The same file, read by a library with another code, is new to it.
+        self._set(client, org, "XxElse")
+        assert _upload(client, org, data).get_json()["duplicates"] == 0
+
+    def test_notes_about_another_librarys_copy_are_left_out(self, auth_setup):
+        client, org, _ = auth_setup
+        self._set(client, org)
+        record = _marc("Shared record", extra=[
+            _f("561", "1 ", ("a", "Our bookplate."), ("5", "xx-madt")),
+            _f("561", "1 ", ("a", "Their bookplate."), ("5", "XxOther")),
+            _f("563", "  ", ("a", "Calf."),),
+        ])
+        preview = _upload(client, org, _file(record)).get_json()
+        (summary,) = preview["records"]
+        assert summary["copy_notes"] == 2
+        assert summary["warnings"] == [
+            "Left out a provenance note (561) about another library's copy ($5 XxOther).",
+        ]
+        assert preview["warnings"] == []
+        done = _upload(client, org, _file(record), dry_run=False).get_json()
+        assert done["copy_notes"] == 2
+        assert done["warnings"] == [
+            "Record 1: Left out a provenance note (561) about another library's copy ($5 XxOther).",
+        ]
+        rid = client.get(f"{_lib(org)}/records").get_json()["items"][0]["bib_record_id"]
+        texts = [n["text"] for n in client.get(f"{_lib(org)}/records/{rid}").get_json()["copy_notes"]]
+        assert texts == ["Our bookplate.", "Calf."]
+
+    def test_without_a_code_the_notes_are_kept_and_the_import_says_so(self, auth_setup):
+        client, org, _ = auth_setup
+        record = _marc("Shared record", extra=[_f("561", "1 ", ("a", "Their bookplate."), ("5", "XxOther"))])
+        preview = _upload(client, org, _file(record)).get_json()
+        assert preview["records"][0]["copy_notes"] == 1
+        (warning,) = preview["warnings"]
+        assert "($5: XxOther)" in warning and "MARC organization code in Library settings" in warning
+        done = _upload(client, org, _file(record), dry_run=False).get_json()
+        assert done["copy_notes"] == 1 and done["warnings"] == [warning]
+
+
 class TestAccess:
     def test_view_only_can_export_but_not_import(self, auth_setup, client, db_session):
         admin, org, _ = auth_setup

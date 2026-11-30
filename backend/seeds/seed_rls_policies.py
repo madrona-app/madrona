@@ -167,6 +167,7 @@ RLS_TABLES = [
     ("library", "bib_records", True),
     ("library", "bib_record_tombstones", True),
     ("library", "names", True),
+    ("library", "library_settings", True),
     ("library", "shelving_locations", True),
     ("library", "subjects", True),
     ("collections", "research_visit_objects", True),
@@ -619,6 +620,7 @@ RLS_POLICIES = [
     ("library", "bib_records", "bib_records_org_isolation", "ALL", _STD, _STD),
     ("library", "bib_record_tombstones", "bib_record_tombstones_org_isolation", "ALL", _STD, _STD),
     ("library", "names", "names_org_isolation", "ALL", _STD, _STD),
+    ("library", "library_settings", "library_settings_org_isolation", "ALL", _STD, _STD),
     ("library", "shelving_locations", "shelving_locations_org_isolation", "ALL", _STD, _STD),
     ("library", "subjects", "subjects_org_isolation", "ALL", _STD, _STD),
     # Research visit log. The object links inherit department scoping through

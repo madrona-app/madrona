@@ -88,6 +88,7 @@ class Repository:
     base_url: str       # the repository's own URL
     portal_url: str     # the public catalog, for record links
     host: str           # for oai identifiers
+    marc_org_code: str | None  # the library's, for the MARC it sends
 
 
 def _stamp(value: datetime) -> str:
@@ -178,7 +179,7 @@ def _load(db: Session, org_id, ids: list) -> dict:
     return {r.bib_record_id: r for r in records}
 
 
-def _public_marc(db: Session, record: BibRecord, paths: dict):
+def _public_marc(db: Session, record: BibRecord, paths: dict, org_code: str | None):
     from app.services import marc_crosswalk as mc
 
     names = [(link.name, link.role) for link in sorted(record.name_links, key=lambda x: x.display_order)
@@ -197,7 +198,7 @@ def _public_marc(db: Session, record: BibRecord, paths: dict):
         ))
     from app.services.library_copy_notes import public_notes
 
-    marc = mc.to_marc(record, names, subjects, holdings, copy_notes=public_notes(record))
+    marc = mc.to_marc(record, names, subjects, holdings, copy_notes=public_notes(record), org_code=org_code)
     # Private copy notes were never written; this also holds for anything
     # else in the record MARC marks private, and for local fields.
     for f in list(marc.fields):
@@ -266,7 +267,7 @@ def _record_element(repo: Repository, db: Session, parent: ET.Element, prefix: s
     if prefix == "oai_dc":
         metadata.append(_dc(repo, record))
     else:
-        metadata.append(record_to_xml_node(_public_marc(db, record, paths), namespace=True))
+        metadata.append(record_to_xml_node(_public_marc(db, record, paths, repo.marc_org_code), namespace=True))
 
 
 # ----------------------------------------------------------------------------

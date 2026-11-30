@@ -469,6 +469,32 @@ export function deleteBibCopyNote(orgId: string, recordId: string, noteId: strin
 }
 
 // ---------------------------------------------------------------------------
+// Settings (backend: routers/library_settings.py)
+// ---------------------------------------------------------------------------
+
+export interface LibrarySettings {
+  /** The library's MARC organization code or ISIL, or null. */
+  marc_org_code: string | null;
+}
+
+/** models.library.MARC_ORG_CODE_PATTERN: a MARC organization code ("DLC",
+ * "NjP") or an ISIL ("DE-101"). The server checks it too. */
+export const MARC_ORG_CODE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9:/-]{0,15}$/;
+export const MARC_ORG_CODE_HINT =
+  'A MARC organization code is letters and hyphens, such as DLC or NjP; an ISIL may also have digits, / and :, '
+  + 'such as DE-101. Up to 16 characters, with no spaces.';
+
+export const librarySettingsQueryKey = (orgId: string | undefined) => ['library-settings', orgId];
+
+export function getLibrarySettings(orgId: string): Promise<LibrarySettings> {
+  return apiFetch(`${lib(orgId)}/settings`);
+}
+
+export function updateLibrarySettings(orgId: string, body: LibrarySettings): Promise<LibrarySettings> {
+  return apiFetch(`${lib(orgId)}/settings`, json('PUT', body));
+}
+
+// ---------------------------------------------------------------------------
 // Name and subject authorities
 // ---------------------------------------------------------------------------
 
@@ -610,6 +636,8 @@ export interface MarcPreview {
   by_type: Record<string, number>;
   records: MarcPreviewRecord[];
   errors: string[];
+  /** About the file as a whole, not one record. */
+  warnings?: string[];
   unknown_locations: string[];
 }
 

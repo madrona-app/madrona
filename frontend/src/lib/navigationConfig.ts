@@ -603,6 +603,13 @@ export const products: Product[] = [
         icon: MapPin,
         requiresPermission: 'library.view',
       },
+      {
+        id: 'library-settings',
+        label: 'Settings',
+        path: '/organizations/:orgId/library/settings',
+        icon: Settings,
+        requiresPermission: 'org.manage_settings',
+      },
     ],
   },
   {

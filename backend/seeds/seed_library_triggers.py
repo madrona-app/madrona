@@ -12,6 +12,8 @@ changes the record, and must move its datestamp:
   * a name or subject heading the record uses edited (the library's own
     authority files), or a shelving location it is shelved in, or under,
     renamed or moved.
+  * the library's MARC organization code set or changed: it is in every
+    record (001/003, 040, 852, $5), so every record's datestamp moves.
 
 Some routes touched the record and some did not; triggers make it hold for
 every write path, including ones not written yet. Only columns that reach a
@@ -87,6 +89,12 @@ BEGIN
           FROM library.bib_holdings h
          WHERE h.location_id IN (SELECT location_id FROM tree) AND r.bib_record_id = h.bib_record_id
            AND r.updated_at IS DISTINCT FROM now();
+
+    ELSIF TG_TABLE_NAME = 'library_settings' THEN
+        -- The MARC organization code is in every record the library sends
+        -- out (001/003, 040, 852, $5), so a new code changes all of them.
+        UPDATE library.bib_records SET updated_at = now()
+         WHERE organization_id = row_.organization_id AND updated_at IS DISTINCT FROM now();
     END IF;
     RETURN NULL;
 END
@@ -114,6 +122,10 @@ TRIGGERS = (
     ("shelving_locations", "trg_shelving_locations_touch_records", "UPDATE",
      "OLD.name IS DISTINCT FROM NEW.name OR OLD.code IS DISTINCT FROM NEW.code "
      "OR OLD.parent_id IS DISTINCT FROM NEW.parent_id"),
+    ("library_settings", "trg_library_settings_code_touch_records", "UPDATE OF marc_org_code",
+     "OLD.marc_org_code IS DISTINCT FROM NEW.marc_org_code"),
+    ("library_settings", "trg_library_settings_code_set_touch_records", "INSERT",
+     "NEW.marc_org_code IS NOT NULL"),
 )
 
 
