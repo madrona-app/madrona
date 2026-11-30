@@ -142,6 +142,11 @@ class BibHoldingUpdate(_HoldingFields):
 class _ItemFields(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    # Where the copy is, when not where its holding is (None: the holding's),
+    # and where it is for now.
+    location_id: str | None = None
+    temporary_location_id: str | None = None
+    call_number: str | None = Field(default=None, max_length=100)
     barcode: str | None = Field(default=None, max_length=100)
     copy_number: str | None = Field(default=None, max_length=50)
     enumeration: str | None = Field(default=None, max_length=255)
@@ -166,6 +171,7 @@ class _ItemFields(BaseModel):
     restricted_reason: str | None = Field(default=None, max_length=500)
 
     @field_validator(
+        "location_id", "temporary_location_id", "call_number",
         "barcode", "copy_number", "enumeration", "chronology", "condition_note",
         "withdrawn_reason", "damaged_reason", "not_for_loan_reason", "restricted_reason", mode="before",
     )
@@ -425,6 +431,8 @@ class ShelvingLocationOut(BaseModel):
     is_active: bool = True
     sort_order: int = 0
     holding_count: int = 0
+    # Copies whose own or temporary location this is (each copy once).
+    item_count: int = 0
     child_count: int = 0
     created_at: str | None = None
     updated_at: str | None = None
@@ -492,6 +500,21 @@ class BibMediaListResponse(BaseModel):
 class BibItemOut(BaseModel):
     item_id: str
     holding_id: str
+    # The copy's own location and call number (None: its holding's), and
+    # where it is for now.
+    location_id: str | None = None
+    location_name: str | None = None
+    location_code: str | None = None
+    temporary_location_id: str | None = None
+    temporary_location_name: str | None = None
+    temporary_location_code: str | None = None
+    call_number: str | None = None
+    # Where the copy is now (temporary, own, else the holding's) and its call
+    # number (own, else the holding's).
+    effective_location_id: str | None = None
+    effective_location_name: str | None = None
+    effective_location_code: str | None = None
+    effective_call_number: str | None = None
     barcode: str | None = None
     copy_number: str | None = None
     enumeration: str | None = None

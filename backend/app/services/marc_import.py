@@ -165,6 +165,10 @@ def _plan(db: Session, org_id: UUID, data: bytes) -> tuple[list[Planned], list[s
 
 
 def _locations(db: Session, org_id: UUID) -> tuple[dict[str, UUID], dict[str, UUID]]:
+    """The library's locations by code, and by name or path ("Main Library,
+    Reading Room", as an export from here writes 852 $c and 876 $l)."""
+    from app.services.library_locations import location_paths
+
     by_code: dict[str, UUID] = {}
     by_name: dict[str, UUID] = {}
     for loc_id, code, name in db.query(
@@ -173,6 +177,8 @@ def _locations(db: Session, org_id: UUID) -> tuple[dict[str, UUID], dict[str, UU
         if code:
             by_code.setdefault(_norm(code), loc_id)
         by_name.setdefault(_norm(name), loc_id)
+    for loc_id, where in location_paths(db, org_id).items():
+        by_name.setdefault(_norm(where.path), loc_id)
     return by_code, by_name
 
 
@@ -182,6 +188,12 @@ def _place(holding: mc.HoldingData, by_code: dict, by_name: dict) -> UUID | None
     if holding.location_name and _norm(holding.location_name) in by_name:
         return by_name[_norm(holding.location_name)]
     return None
+
+
+def _place_label(label: str | None, by_code: dict, by_name: dict) -> UUID | None:
+    """A location named by code, name or path (876 $l)."""
+    key = _norm(label)
+    return (by_code.get(key) or by_name.get(key)) if key else None
 
 
 def preview(db: Session, org_id: UUID, data: bytes) -> dict:
@@ -196,6 +208,9 @@ def preview(db: Session, org_id: UUID, data: bytes) -> dict:
         for h in p.data.holdings:
             if (h.location_code or h.location_name) and _place(h, by_code, by_name) is None:
                 unknown_locations.add(h.location_code or h.location_name)
+            for i in h.items:
+                if i.temporary_location and _place_label(i.temporary_location, by_code, by_name) is None:
+                    unknown_locations.add(i.temporary_location)
         if len(summaries) < PREVIEW_LIMIT:
             summaries.append({
                 "index": p.index,
@@ -377,9 +392,16 @@ class _Writer:
                     continue
                 if i.barcode:
                     self.taken.add(i.barcode)
+                temporary = _place_label(i.temporary_location, self.by_code, self.by_name)
+                if i.temporary_location and temporary is None:
+                    self.warnings.append(
+                        f"Record {p.index}: temporary location {i.temporary_location} is not one of the "
+                        "library's shelving locations; the copy was added without it."
+                    )
                 db.add(BibItem(
                     organization_id=org_id, holding=holding, barcode=i.barcode, copy_number=i.copy_number,
-                    enumeration=i.enumeration, status="available", created_by_id=actor, updated_by_id=actor,
+                    enumeration=i.enumeration, temporary_location_id=temporary, status="available",
+                    created_by_id=actor, updated_by_id=actor,
                 ))
                 self.items += 1
         # Notes about the copy are the record's: MARC gives no reliable way to

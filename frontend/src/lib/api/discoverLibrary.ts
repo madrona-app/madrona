@@ -34,6 +34,12 @@ export interface PublicLibraryItem {
   copy_number: string | null;
   enumeration: string | null;
   chronology: string | null;
+  /** Where the copy is shelved: its own location, else its holding's. */
+  location: string | null;
+  /** Where the copy is for now, when elsewhere: on display, at the bindery. */
+  temporary_location: string | null;
+  /** The copy's call number, else its holding's, else the record's. */
+  call_number: string | null;
   status: string;
   status_label: string;
   /** What a reader needs to know to use the copy: "Library use only", "Restricted access". */

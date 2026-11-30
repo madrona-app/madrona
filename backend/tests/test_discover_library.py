@@ -145,10 +145,14 @@ class TestRecord:
             "location": "Reading Room", "call_number": "QA1", "holdings_statement": "v.1-2",
             "public_note": "Ask at the desk",
             "items": [
-                {"copy_number": None, "enumeration": "v.1", "chronology": None, "status": "available",
-                 "status_label": "Available", "restrictions": ["Library use only"], "images": []},
-                {"copy_number": None, "enumeration": "v.2", "chronology": None, "status": "checked_out",
-                 "status_label": "Checked out", "restrictions": ["Restricted access"], "images": []},
+                {"copy_number": None, "enumeration": "v.1", "chronology": None,
+                 "location": "Reading Room", "temporary_location": None, "call_number": "QA1",
+                 "status": "available", "status_label": "Available", "restrictions": ["Library use only"],
+                 "images": []},
+                {"copy_number": None, "enumeration": "v.2", "chronology": None,
+                 "location": "Reading Room", "temporary_location": None, "call_number": "QA1",
+                 "status": "checked_out", "status_label": "Checked out", "restrictions": ["Restricted access"],
+                 "images": []},
             ],  # the withdrawn copy is left out; damage is for staff
         }
         text = json.dumps(body)

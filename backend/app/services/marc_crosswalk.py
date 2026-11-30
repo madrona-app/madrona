@@ -140,6 +140,9 @@ class ItemData:
     barcode: str | None
     copy_number: str | None
     enumeration: str | None
+    # 876 $l: where the copy is for now, relative to its 852. A location's
+    # code, else its name or path.
+    temporary_location: str | None = None
 
 
 @dataclass
@@ -572,30 +575,47 @@ def control_number(record: Record) -> tuple[str | None, str | None]:
 
 
 def _holdings(record: Record, warnings: list[str]) -> list[HoldingData]:
-    holdings = []
-    for f in record.get_fields("852"):
-        call = _sub(f, "hi")
-        holding = HoldingData(
-            location_code=(f.get_subfields("b") or [None])[0],
-            location_name=_clean((f.get_subfields("c") or [None])[0]),
-            call_number=call[:100] if call else None,
-            public_note=_sub(f, "z", "\n"),
-            staff_note=_sub(f, "x", "\n"),
-        )
-        for barcode in f.get_subfields("p"):
-            holding.items.append(ItemData(barcode=barcode.strip()[:100] or None, copy_number=None, enumeration=None))
-        holdings.append(holding)
-    items_876 = record.get_fields("876")
-    if items_876 and not holdings:
+    """852 locations with their copies (852 $p, 876).
+
+    MARC has no link from an 876 to its 852: embedded holdings are written
+    as clusters, each 852 followed by its own fields. So when the 876s come
+    between 852s, each 876 belongs to the 852 before it, which is how this
+    library writes them (services/library_holdings.marc_holdings). When every
+    876 comes after every 852, as in records sorted by tag, nothing says
+    which location an 876 is at, and they go on the first.
+    """
+    holdings: list[HoldingData] = []
+    copies: list[tuple[int, ItemData]] = []  # each 876, with the 852 before it
+    clustered = False
+    for f in record.fields:
+        if f.tag == "852":
+            clustered = clustered or bool(copies)
+            call = _sub(f, "hi")
+            holding = HoldingData(
+                location_code=(f.get_subfields("b") or [None])[0],
+                location_name=_clean((f.get_subfields("c") or [None])[0]),
+                call_number=call[:100] if call else None,
+                public_note=_sub(f, "z", "\n"),
+                staff_note=_sub(f, "x", "\n"),
+            )
+            for barcode in f.get_subfields("p"):
+                holding.items.append(
+                    ItemData(barcode=barcode.strip()[:100] or None, copy_number=None, enumeration=None)
+                )
+            holdings.append(holding)
+        elif f.tag == "876":
+            barcode = (f.get_subfields("p") or [None])[0]
+            copies.append((max(len(holdings) - 1, 0), ItemData(
+                barcode=barcode.strip()[:100] if barcode and barcode.strip() else None,
+                copy_number=((f.get_subfields("t") or [None])[0] or None),
+                enumeration=_clean((f.get_subfields("3") or [None])[0]),
+                temporary_location=_clean((f.get_subfields("l") or [None])[0]),
+            )))
+    if copies and not holdings:
         holdings.append(HoldingData(None, None, None, None, None))
-    for f in items_876:
-        barcode = (f.get_subfields("p") or [None])[0]
-        holdings[0].items.append(ItemData(
-            barcode=barcode.strip()[:100] if barcode and barcode.strip() else None,
-            copy_number=((f.get_subfields("t") or [None])[0] or None),
-            enumeration=_clean((f.get_subfields("3") or [None])[0]),
-        ))
-    if len(holdings) > 1 and items_876:
+    for index, item in copies:
+        holdings[index if clustered else 0].items.append(item)
+    if len(holdings) > 1 and copies and not clustered:
         warnings.append("The record has several 852 holdings; its 876 items were all put on the first.")
     return holdings
 
@@ -747,6 +767,20 @@ def _replace(record: Record, tags: tuple[str, ...], fields: list[Field], only=No
         record.add_ordered_field(f)
 
 
+def _replace_clusters(record: Record, tags: tuple[str, ...], fields: list[Field]) -> None:
+    """Like _replace, but the fields stay in the order given, together, where
+    the first belongs: each 852 followed by its own 876s, the clusters MARC
+    has for holdings in a bibliographic record. Sorting them by tag would put
+    every 876 after every 852, and lose which location each copy is at.
+    MARC 21 orders the directory only by a tag's first character, so 852,
+    876, 852 is a valid order."""
+    for f in list(record.get_fields(*tags)):
+        record.remove_field(f)
+    if fields:
+        at = next((i for i, f in enumerate(record.fields) if f.tag > fields[0].tag), len(record.fields))
+        record.fields[at:at] = fields
+
+
 def _imprint_fields(bib) -> list[Field]:
     if not (bib.place or bib.publisher or bib.date_display):
         return []
@@ -818,7 +852,9 @@ def _holding_fields(holdings, org_code: str | None) -> list[Field]:
             subs.append(Subfield("b", "unknown"))
         fields.append(Field(tag="852", indicators=[" ", " "], subfields=subs))
         for item in h.items:
-            item_subs = _sf(("p", item.barcode), ("t", item.copy_number), ("3", item.enumeration))
+            item_subs = _sf(
+                ("p", item.barcode), ("t", item.copy_number), ("3", item.enumeration), ("l", item.temporary_location),
+            )
             if item_subs:
                 fields.append(Field(tag="876", indicators=[" ", " "], subfields=item_subs))
     return fields
@@ -972,7 +1008,7 @@ def to_marc(bib, names: list, subjects: list, holdings: list, *, copy_notes: lis
         _replace(record, tuple(_SUBJECT_TYPES), [_subject_field(s) for s in subjects])
 
     # Holdings and copy notes live in Madrona: always written from its data.
-    _replace(record, _HOLDING_TAGS, _holding_fields(holdings, org_code))
+    _replace_clusters(record, _HOLDING_TAGS, _holding_fields(holdings, org_code))
     _replace(record, tuple(_NOTE_TYPE_BY_TAG),
              [f for f in (_copy_note_field(n, org_code) for n in copy_notes) if f is not None])
 

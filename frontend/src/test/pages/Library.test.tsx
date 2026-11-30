@@ -60,7 +60,17 @@ function grant(keys: string[] | 'all') {
   } as never);
 }
 
+/** A copy where its holding is (Stacks, TB HV1593). */
+const WITH_HOLDING = {
+  location_id: null, location_name: null, location_code: null,
+  temporary_location_id: null, temporary_location_name: null, temporary_location_code: null,
+  call_number: null,
+  effective_location_id: 'loc1', effective_location_name: 'Stacks', effective_location_code: 'ST',
+  effective_call_number: 'TB HV1593',
+};
+
 const NO_FLAGS = {
+  ...WITH_HOLDING,
   status_changed_at: null,
   withdrawn: false, withdrawn_on: null, withdrawn_reason: null,
   damaged: false, damaged_on: null, damaged_reason: null,
@@ -280,6 +290,7 @@ describe('LibraryRecordPage — existing record', () => {
     expect(within(items).getByRole('button', { name: 'Edit item T0001' })).toBeInTheDocument();
     expect(within(items).getByRole('button', { name: 'Remove item T0002 from Holding 1: Stacks, TB HV1593' })).toBeInTheDocument();
 
+    expect(within(items).getAllByRole('cell', { name: 'With the holding' })).toHaveLength(2);
     expect(within(items).getByRole('button', { name: 'Media for item T0001: 2 files' })).toBeInTheDocument();
     expect(within(items).getByRole('columnheader', { name: 'Media' })).toBeInTheDocument();
     expect(within(items).queryByRole('columnheader', { name: 'Catalogued object' })).not.toBeInTheDocument();
@@ -389,6 +400,68 @@ describe('LibraryRecordPage — existing record', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('says where a copy shelved apart or away for now is, and changes where it is', async () => {
+    lib.getShelvingLocations.mockResolvedValue({
+      items: [
+        { location_id: 'loc1', name: 'Stacks', path: 'Stacks', code: 'ST', depth: 0 },
+        { location_id: 'loc2', name: 'Annex', path: 'Annex', code: null, depth: 0 },
+      ], total: 2,
+    } as never);
+    const apart = {
+      ...RECORD.holdings![0].items[1],
+      location_id: 'loc2', location_name: 'Annex', call_number: 'TB HV1593 c.2',
+      // No longer in use, so not in the list: it stays an option while the copy is there.
+      temporary_location_id: 'loc3', temporary_location_name: 'Bindery',
+      effective_location_id: 'loc3', effective_location_name: 'Bindery', effective_call_number: 'TB HV1593 c.2',
+    };
+    lib.getBibRecord.mockResolvedValue({
+      ...RECORD, holdings: [{ ...RECORD.holdings![0], items: [RECORD.holdings![0].items[0], apart] }],
+    });
+    lib.updateBibItem.mockResolvedValue(apart);
+    const { container } = renderAt('/organizations/org-1/library/r1');
+    const items = await screen.findByRole('table', { name: '2 items in Holding 1: Stacks, TB HV1593' });
+    const row = within(items).getByRole('rowheader', { name: 'T0002' }).closest('tr')!;
+    expect(within(row).getByRole('cell', { name: 'Annex · TB HV1593 c.2 For now: Bindery' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit item T0002' }));
+    const form = screen.getByRole('form', { name: 'Edit item T0002' });
+    const where = within(form).getByRole('group', { name: 'Where it is' });
+    const shelvedAt = within(where).getByRole('combobox', { name: 'Shelved at' });
+    const temporary = within(where).getByRole('combobox', { name: 'Temporary location' });
+    const options = (select: HTMLElement) => within(select).getAllByRole('option').map((o) => o.textContent);
+    await waitFor(() => expect(options(shelvedAt)).toEqual(['With its holding (Stacks)', 'Stacks (ST)', 'Annex']));
+    expect(shelvedAt).toHaveValue('loc2');
+    expect(options(temporary)).toEqual(['None', 'Bindery', 'Stacks (ST)', 'Annex']);
+    expect(temporary).toHaveValue('loc3');
+    const call = within(where).getByRole('textbox', { name: 'Call number' });
+    expect(call).toHaveValue('TB HV1593 c.2');
+    expect(call).toHaveAccessibleDescription("Leave empty to use the holding's: TB HV1593.");
+    expect((await checkA11y(container)).violations).toEqual([]);
+
+    // Back on the shelf with the rest of its holding.
+    fireEvent.change(temporary, { target: { value: '' } });
+    fireEvent.change(shelvedAt, { target: { value: '' } });
+    fireEvent.change(call, { target: { value: ' ' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Save item' }));
+    await waitFor(() => expect(lib.updateBibItem).toHaveBeenCalledWith('org-1', 'r1', 'h1', 'i2', expect.objectContaining({
+      location_id: null, temporary_location_id: null, call_number: null,
+    })));
+  });
+
+  it('adds a copy that is somewhere else for now', async () => {
+    lib.getBibRecord.mockResolvedValue(RECORD);
+    lib.addBibItem.mockResolvedValue({ ...RECORD.holdings![0].items[0], item_id: 'i3', barcode: 'T0003' });
+    renderAt('/organizations/org-1/library/r1');
+    const form = await screen.findByRole('form', { name: 'Add an item to Holding 1: Stacks, TB HV1593' });
+    const temporary = within(form).getByRole('combobox', { name: 'Temporary location' });
+    await waitFor(() => expect(within(temporary).getAllByRole('option')).toHaveLength(2));
+    fireEvent.change(temporary, { target: { value: 'loc1' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Add item' }));
+    await waitFor(() => expect(lib.addBibItem).toHaveBeenCalledWith('org-1', 'r1', 'h1', expect.objectContaining({
+      location_id: null, temporary_location_id: 'loc1', call_number: null,
+    })));
   });
 
   it('removes an item and moves focus to the items heading', async () => {

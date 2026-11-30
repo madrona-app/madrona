@@ -15,7 +15,7 @@ import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Helmet } from 'react-helmet-async';
 import { getDiscoverInfo } from '../../lib/api/discover';
-import { getPublicLibraryRecord, type PublicLibraryRecord } from '../../lib/api/discoverLibrary';
+import { getPublicLibraryRecord, type PublicLibraryItem, type PublicLibraryRecord } from '../../lib/api/discoverLibrary';
 import { itemMediaUsageLabel, nameRoleLabel, PROVENANCE_ROLES, recordTypeLabel } from '../../lib/api/library';
 import { ApiError } from '../../lib/apiClient';
 import { CollectionSiteShell } from './components/CollectionSiteShell';
@@ -180,57 +180,74 @@ export default function LibraryRecordPublicPage() {
                 <h2 id={`${uid}-copies`} className="text-lg font-semibold text-forest mb-2">Where to find it</h2>
                 {record.holdings.length === 0 ? (
                   <p className="text-sm text-archive">No copies are listed. Ask the library.</p>
-                ) : record.holdings.map((h, i) => (
-                  <div key={i} className="mb-4">
-                    {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
-                    <div className="overflow-x-auto" role="region" aria-labelledby={`${uid}-h-${i}`} tabIndex={0}>
-                      <table className="w-full text-sm border border-lichen rounded-lg">
-                        <caption id={`${uid}-h-${i}`} className="text-left font-medium text-ink mb-1">
-                          {[h.location ?? 'The library', h.call_number].filter(Boolean).join(' · ')}
-                          {h.holdings_statement ? ` (${h.holdings_statement})` : ''}
-                        </caption>
-                        <thead className="bg-stone/50">
-                          <tr>
-                            <th scope="col" className="px-3 py-2 text-left font-medium text-ink">Copy</th>
-                            <th scope="col" className="px-3 py-2 text-left font-medium text-ink">Status</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {h.items.length === 0 ? (
-                            <tr><td colSpan={2} className="px-3 py-2 text-archive">No copies listed</td></tr>
-                          ) : h.items.map((item, j) => (
-                            <tr key={j} className="border-t border-lichen">
-                              <th scope="row" className="px-3 py-2 text-left font-normal text-ink">{copyLabel(item)}</th>
-                              <td className="px-3 py-2 text-ink">
-                                {[item.status_label, ...(item.restrictions ?? [])].join(' · ')}
-                              </td>
+                ) : record.holdings.map((h, i) => {
+                  // Copies shelved apart from their holding, or elsewhere for now, say where.
+                  const where = (item: PublicLibraryItem) => [item.location ?? 'The library', item.call_number].filter(Boolean).join(' · ');
+                  const showWhere = h.items.some((item) => item.temporary_location
+                    || (item.location ?? null) !== (h.location ?? null)
+                    || (item.call_number ?? null) !== (h.call_number ?? null));
+                  return (
+                    <div key={i} className="mb-4">
+                      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
+                      <div className="overflow-x-auto" role="region" aria-labelledby={`${uid}-h-${i}`} tabIndex={0}>
+                        <table className="w-full text-sm border border-lichen rounded-lg">
+                          <caption id={`${uid}-h-${i}`} className="text-left font-medium text-ink mb-1">
+                            {[h.location ?? 'The library', h.call_number].filter(Boolean).join(' · ')}
+                            {h.holdings_statement ? ` (${h.holdings_statement})` : ''}
+                          </caption>
+                          <thead className="bg-stone/50">
+                            <tr>
+                              <th scope="col" className="px-3 py-2 text-left font-medium text-ink">Copy</th>
+                              {showWhere && <th scope="col" className="px-3 py-2 text-left font-medium text-ink">Where</th>}
+                              <th scope="col" className="px-3 py-2 text-left font-medium text-ink">Status</th>
                             </tr>
-                          ))}
-                        </tbody>
-                      </table>
+                          </thead>
+                          <tbody>
+                            {h.items.length === 0 ? (
+                              <tr><td colSpan={2} className="px-3 py-2 text-archive">No copies listed</td></tr>
+                            ) : h.items.map((item, j) => (
+                              <tr key={j} className="border-t border-lichen">
+                                <th scope="row" className="px-3 py-2 text-left font-normal text-ink">{copyLabel(item)}</th>
+                                {showWhere && (
+                                  <td className="px-3 py-2 text-ink">
+                                    {where(item)}
+                                    {item.temporary_location && ' '}
+                                    {item.temporary_location && (
+                                      <span className="block text-archive">Temporarily at {item.temporary_location}</span>
+                                    )}
+                                  </td>
+                                )}
+                                <td className="px-3 py-2 text-ink">
+                                  {[item.status_label, ...(item.restrictions ?? [])].join(' · ')}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                      {h.public_note && <p className="text-sm text-archive mt-1">{h.public_note}</p>}
+                      {h.items.filter((item) => item.images.length > 0).map((item, j) => (
+                        <figure key={`photos-${j}`} className="mt-3">
+                          <figcaption className="text-sm font-medium text-ink mb-1">{`Photographs of ${copyLabel(item).toLowerCase() === 'copy' ? 'this copy' : copyLabel(item)}`}</figcaption>
+                          <ul className="flex flex-wrap gap-3">
+                            {item.images.map((img, k) => (
+                              <li key={k} className="w-32">
+                                <a href={img.url} className={`block ${focusRing}`}>
+                                  <img
+                                    src={img.thumbnail_url ?? img.url}
+                                    alt={img.alt_text ?? `${itemMediaUsageLabel(img.usage_type) || 'Photograph'} of ${copyLabel(item)}`}
+                                    className="w-full h-auto rounded border border-lichen"
+                                  />
+                                </a>
+                                <p className="text-xs text-archive mt-1">{img.caption ?? itemMediaUsageLabel(img.usage_type)}</p>
+                              </li>
+                            ))}
+                          </ul>
+                        </figure>
+                      ))}
                     </div>
-                    {h.public_note && <p className="text-sm text-archive mt-1">{h.public_note}</p>}
-                    {h.items.filter((item) => item.images.length > 0).map((item, j) => (
-                      <figure key={`photos-${j}`} className="mt-3">
-                        <figcaption className="text-sm font-medium text-ink mb-1">{`Photographs of ${copyLabel(item).toLowerCase() === 'copy' ? 'this copy' : copyLabel(item)}`}</figcaption>
-                        <ul className="flex flex-wrap gap-3">
-                          {item.images.map((img, k) => (
-                            <li key={k} className="w-32">
-                              <a href={img.url} className={`block ${focusRing}`}>
-                                <img
-                                  src={img.thumbnail_url ?? img.url}
-                                  alt={img.alt_text ?? `${itemMediaUsageLabel(img.usage_type) || 'Photograph'} of ${copyLabel(item)}`}
-                                  className="w-full h-auto rounded border border-lichen"
-                                />
-                              </a>
-                              <p className="text-xs text-archive mt-1">{img.caption ?? itemMediaUsageLabel(img.usage_type)}</p>
-                            </li>
-                          ))}
-                        </ul>
-                      </figure>
-                    ))}
-                  </div>
-                ))}
+                  );
+                })}
               </section>
 
               {record.copy_notes.length > 0 && (

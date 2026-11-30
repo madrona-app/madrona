@@ -163,7 +163,7 @@ function LocationForm({
           onChange={(e) => setDraft((d) => ({ ...d, is_active: e.target.checked }))}
           className="h-5 w-5"
         />
-        <label htmlFor={`${id}-active`} className="text-sm text-ink">In use (offered when shelving a holding)</label>
+        <label htmlFor={`${id}-active`} className="text-sm text-ink">In use (offered when shelving a holding or a copy)</label>
       </div>
       <div>
         <label htmlFor={`${id}-notes`} className="block text-sm font-medium text-ink mb-1">Notes</label>
@@ -185,8 +185,8 @@ function LocationForm({
           onClose={() => setConfirmDelete(false)}
           onConfirm={() => void remove()}
           title={`Delete ${editing.name}?`}
-          message={editing.holding_count || editing.child_count
-            ? 'Holdings are shelved here or it has locations inside it, so it cannot be deleted. Move them first, or mark it not in use.'
+          message={editing.holding_count || editing.item_count || editing.child_count
+            ? 'Holdings or copies are here or it has locations inside it, so it cannot be deleted. Move them first, or mark it not in use.'
             : 'The location will be deleted.'}
           confirmText="Delete location"
           confirmStyle="danger"
@@ -343,6 +343,12 @@ export default function LibraryLocationsPage() {
           <dl className="space-y-3 text-sm">
             <div><dt className="font-medium text-ink">Code</dt><dd>{panel.loc.code || 'None'}</dd></div>
             <div><dt className="font-medium text-ink">Holdings</dt><dd>{formatNumber(panel.loc.holding_count)}</dd></div>
+            {panel.loc.item_count > 0 && (
+              <div>
+                <dt className="font-medium text-ink">Copies shelved apart from their holding, or here for now</dt>
+                <dd>{formatNumber(panel.loc.item_count)}</dd>
+              </div>
+            )}
             {panel.loc.notes && <div><dt className="font-medium text-ink">Notes</dt><dd>{panel.loc.notes}</dd></div>}
           </dl>
         )}

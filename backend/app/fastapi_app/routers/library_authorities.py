@@ -11,7 +11,7 @@ Every route requires the Library app and a library permission:
   view   -> library.view
   create -> library.create
   edit   -> library.edit
-  delete -> library.delete (refused while a record or holding uses it)
+  delete -> library.delete (refused while a record, holding or copy uses it)
 
 Routes (all under /api/organizations/{org_id}/library):
   GET/POST            /names           GET/PATCH/DELETE /names/{name_id}
@@ -25,7 +25,7 @@ from datetime import datetime, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import cast, func, or_
+from sqlalchemy import cast, func, or_, select, union_all
 from sqlalchemy.dialects.postgresql import TEXT
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -54,6 +54,7 @@ from app.fastapi_app.schemas.library import (
 )
 from app.models import (
     BibHolding,
+    BibItem,
     BibRecordName,
     BibRecordSubject,
     LibraryName,
@@ -88,6 +89,10 @@ def _commit(db: Session, conflict: str) -> None:
 
 def _plural(n: int, one: str, many: str) -> str:
     return f"{n} {one if n == 1 else many}"
+
+
+def _listed(parts: list[str]) -> str:
+    return parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " and " + parts[-1]
 
 
 # ============================================================================
@@ -383,21 +388,33 @@ def delete_library_subject(
 _LOCATION_CONFLICT = "Another shelving location in this library already has that code"
 
 
-def _location_counts(db: Session, org_id: UUID) -> tuple[dict, dict]:
+def _location_counts(db: Session, org_id: UUID) -> tuple[dict, dict, dict]:
+    """Per location: holdings shelved there; copies whose own or temporary
+    location it is (each copy once); and the locations directly inside it."""
     holdings = dict(
         db.query(BibHolding.location_id, func.count())
         .filter(BibHolding.organization_id == org_id, BibHolding.location_id.isnot(None))
         .group_by(BibHolding.location_id).all()
+    )
+    placed = union_all(*(
+        select(column.label("location_id"), BibItem.item_id)
+        .where(BibItem.organization_id == org_id, column.isnot(None))
+        for column in (BibItem.location_id, BibItem.temporary_location_id)
+    )).subquery()
+    items = dict(
+        db.query(placed.c.location_id, func.count(func.distinct(placed.c.item_id)))
+        .group_by(placed.c.location_id).all()
     )
     children = dict(
         db.query(ShelvingLocation.parent_id, func.count())
         .filter(ShelvingLocation.organization_id == org_id, ShelvingLocation.parent_id.isnot(None))
         .group_by(ShelvingLocation.parent_id).all()
     )
-    return holdings, children
+    return holdings, items, children
 
 
-def _serialize_location(loc: ShelvingLocation, paths: dict, holdings: dict, children: dict) -> dict:
+def _serialize_location(loc: ShelvingLocation, paths: dict, counts: tuple[dict, dict, dict]) -> dict:
+    holdings, items, children = counts
     where = paths.get(loc.location_id)
     return {
         "location_id": str(loc.location_id),
@@ -410,6 +427,7 @@ def _serialize_location(loc: ShelvingLocation, paths: dict, holdings: dict, chil
         "is_active": loc.is_active,
         "sort_order": loc.sort_order,
         "holding_count": holdings.get(loc.location_id, 0),
+        "item_count": items.get(loc.location_id, 0),
         "child_count": children.get(loc.location_id, 0),
         "created_at": _iso(loc.created_at),
         "updated_at": _iso(loc.updated_at),
@@ -419,8 +437,7 @@ def _serialize_location(loc: ShelvingLocation, paths: dict, holdings: dict, chil
 def _location_out(db: Session, org_id: UUID, loc: ShelvingLocation) -> dict:
     from app.services.library_locations import location_paths
 
-    holdings, children = _location_counts(db, org_id)
-    return _serialize_location(loc, location_paths(db, org_id), holdings, children)
+    return _serialize_location(loc, location_paths(db, org_id), _location_counts(db, org_id))
 
 
 def _get_location(db: Session, org_id: UUID, location_id: UUID) -> ShelvingLocation:
@@ -456,7 +473,7 @@ def list_shelving_locations(
         query = query.filter(ShelvingLocation.is_active.is_(True))
     locations = query.all()
     paths = location_paths(db, org_id)
-    holdings, children = _location_counts(db, org_id)
+    counts = _location_counts(db, org_id)
 
     # Order depth-first: siblings by sort order then name, children under their parent.
     by_parent: dict = {}
@@ -473,7 +490,7 @@ def list_shelving_locations(
 
     walk(None)
     return {
-        "items": [_serialize_location(loc, paths, holdings, children) for loc in ordered],
+        "items": [_serialize_location(loc, paths, counts) for loc in ordered],
         "total": len(ordered),
     }
 
@@ -536,18 +553,21 @@ def delete_shelving_location(
     auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_DELETE)),
     db: Session = Depends(get_db),
 ):
-    """Delete a shelving location. Refused while holdings are shelved there or it has sub-locations."""
+    """Delete a shelving location. Refused while holdings or copies are
+    shelved there, copies are kept there for now, or it has sub-locations."""
     loc = _get_location(db, org_id, location_id)
-    holdings, children = _location_counts(db, org_id)
+    holdings, items, children = _location_counts(db, org_id)
     in_use = []
     if holdings.get(loc.location_id):
         in_use.append(_plural(holdings[loc.location_id], "holding is", "holdings are") + " shelved there")
+    if items.get(loc.location_id):
+        in_use.append(_plural(items[loc.location_id], "copy has", "copies have") + " it as their own or temporary location")
     if children.get(loc.location_id):
         in_use.append("it has " + _plural(children[loc.location_id], "sub-location", "sub-locations"))
     if in_use:
         raise HTTPException(
             status_code=409,
-            detail=f"{loc.name} cannot be deleted: {' and '.join(in_use)}. Move them first, or mark it inactive.",
+            detail=f"{loc.name} cannot be deleted: {_listed(in_use)}. Move them first, or mark it inactive.",
         )
     db.delete(loc)
     db.commit()
