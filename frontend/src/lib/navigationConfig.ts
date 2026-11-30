@@ -46,6 +46,8 @@ import {
   // Media/DAM icons
   Film,
   Library,
+  MapPin,
+  Tags,
   FolderHeart,
   Share2,
   Droplets,
@@ -576,6 +578,29 @@ export const products: Product[] = [
         label: 'Catalog',
         path: '/organizations/:orgId/library',
         icon: BookOpen,
+        requiresPermission: 'library.view',
+      },
+      // The library's own authority files and shelving locations: not
+      // Collections' people, subjects or storage locations.
+      {
+        id: 'library-names',
+        label: 'Names',
+        path: '/organizations/:orgId/library/names',
+        icon: Users,
+        requiresPermission: 'library.view',
+      },
+      {
+        id: 'library-subjects',
+        label: 'Subjects',
+        path: '/organizations/:orgId/library/subjects',
+        icon: Tags,
+        requiresPermission: 'library.view',
+      },
+      {
+        id: 'library-locations',
+        label: 'Shelving locations',
+        path: '/organizations/:orgId/library/locations',
+        icon: MapPin,
         requiresPermission: 'library.view',
       },
     ],

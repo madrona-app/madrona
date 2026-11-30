@@ -63,6 +63,7 @@ MADRONA_SCHEMAS = {
     "collections",
     "content",
     "flow",
+    "library",
     "media",
     "reports",
 }

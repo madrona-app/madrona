@@ -156,11 +156,17 @@ RLS_TABLES = [
     ("collections", "shipment_references", True),
     ("collections", "shipment_status_history", True),
     ("collections", "shipments", True),
-    ("collections", "bib_holdings", True),
-    ("collections", "bib_items", True),
-    ("collections", "bib_record_constituents", True),
-    ("collections", "bib_record_subjects", True),
-    ("collections", "bib_records", True),
+    # library schema: Library's own data model (records, holdings, items, its
+    # authority files and shelving locations). Nothing here references
+    # Collections; see tests/test_library_separation.py.
+    ("library", "bib_holdings", True),
+    ("library", "bib_items", True),
+    ("library", "bib_record_names", True),
+    ("library", "bib_record_subjects", True),
+    ("library", "bib_records", True),
+    ("library", "names", True),
+    ("library", "shelving_locations", True),
+    ("library", "subjects", True),
     ("collections", "research_visit_objects", True),
     ("collections", "research_visits", True),
     ("collections", "portal_members", True),
@@ -368,6 +374,8 @@ RLS_TABLES = [
     # above; they had force=True and no policy, i.e. deny-all, until now.
     ("collections", "collection_object_media", True),
     ("collections", "constituent_media", True),
+    ("library", "bib_item_media", True),
+    ("library", "bib_record_media", True),
     ("collections", "exhibition_budget_lines", True),
     ("collections", "exhibition_labels", True),
     ("collections", "exhibition_loan_objects", True),
@@ -598,13 +606,17 @@ RLS_POLICIES = [
      None),
     ("collections", "shipments", "shipments_org_dept_isolation", "ALL", _STD_DEPT, _STD_DEPT),
 
-    # Library catalog: bibliographic records, holdings, items and the
-    # authority links. Not department-scoped; org isolation only.
-    ("collections", "bib_holdings", "bib_holdings_org_isolation", "ALL", _STD, _STD),
-    ("collections", "bib_items", "bib_items_org_isolation", "ALL", _STD, _STD),
-    ("collections", "bib_record_constituents", "bib_record_constituents_org_isolation", "ALL", _STD, _STD),
-    ("collections", "bib_record_subjects", "bib_record_subjects_org_isolation", "ALL", _STD, _STD),
-    ("collections", "bib_records", "bib_records_org_isolation", "ALL", _STD, _STD),
+    # Library: records, holdings, items, the authority links, and the
+    # library's own name and subject authorities and shelving locations. Not
+    # department-scoped; org isolation only.
+    ("library", "bib_holdings", "bib_holdings_org_isolation", "ALL", _STD, _STD),
+    ("library", "bib_items", "bib_items_org_isolation", "ALL", _STD, _STD),
+    ("library", "bib_record_names", "bib_record_names_org_isolation", "ALL", _STD, _STD),
+    ("library", "bib_record_subjects", "bib_record_subjects_org_isolation", "ALL", _STD, _STD),
+    ("library", "bib_records", "bib_records_org_isolation", "ALL", _STD, _STD),
+    ("library", "names", "names_org_isolation", "ALL", _STD, _STD),
+    ("library", "shelving_locations", "shelving_locations_org_isolation", "ALL", _STD, _STD),
+    ("library", "subjects", "subjects_org_isolation", "ALL", _STD, _STD),
     # Research visit log. The object links inherit department scoping through
     # the object, like object_rights, so a visit never reveals an object the
     # caller's department cannot see.
@@ -953,6 +965,12 @@ RLS_POLICIES = [
     ("collections", "constituent_media", "constituent_media_via_parent", "ALL",
      "(constituent_id IN (SELECT constituent_id FROM collections.constituents WHERE organization_id = current_org_id()))",
      "(constituent_id IN (SELECT constituent_id FROM collections.constituents WHERE organization_id = current_org_id()))"),
+    ("library", "bib_record_media", "bib_record_media_via_parent", "ALL",
+     "(bib_record_id IN (SELECT bib_record_id FROM library.bib_records WHERE organization_id = current_org_id()))",
+     "(bib_record_id IN (SELECT bib_record_id FROM library.bib_records WHERE organization_id = current_org_id()))"),
+    ("library", "bib_item_media", "bib_item_media_via_parent", "ALL",
+     "(item_id IN (SELECT item_id FROM library.bib_items WHERE organization_id = current_org_id()))",
+     "(item_id IN (SELECT item_id FROM library.bib_items WHERE organization_id = current_org_id()))"),
     ("collections", "exhibition_budget_lines", "exhibition_budget_lines_via_parent", "ALL",
      "(exhibition_id IN (SELECT exhibition_id FROM collections.exhibitions WHERE organization_id = current_org_id()))",
      "(exhibition_id IN (SELECT exhibition_id FROM collections.exhibitions WHERE organization_id = current_org_id()))"),

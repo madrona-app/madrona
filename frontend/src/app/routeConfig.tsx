@@ -132,6 +132,9 @@ import {
   ResearchVisitPage,
   LibraryRecordsPage,
   LibraryRecordPage,
+  LibraryNamesPage,
+  LibrarySubjectsPage,
+  LibraryLocationsPage,
   ValuationsPage,
   VocabularyExplorerPage,
   // Collections — workspace (detail)
@@ -574,6 +577,9 @@ export function AppRoutes() {
         <Route element={<AppAccessGuard name="Library" appKey="library" />}>
           <Route path="/organizations/:orgId/library" element={<LibraryRecordsPage />} />
           <Route path="/organizations/:orgId/library/create" element={<RemountOnParams><LibraryRecordPage /></RemountOnParams>} />
+          <Route path="/organizations/:orgId/library/names" element={<LibraryNamesPage />} />
+          <Route path="/organizations/:orgId/library/subjects" element={<LibrarySubjectsPage />} />
+          <Route path="/organizations/:orgId/library/locations" element={<LibraryLocationsPage />} />
           <Route path="/organizations/:orgId/library/:recordId" element={<RemountOnParams><LibraryRecordPage /></RemountOnParams>} />
         </Route>
         {/* Legacy library routes (catalog used to live under Collections) */}

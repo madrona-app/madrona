@@ -1,18 +1,29 @@
-"""Library catalog: bibliographic records, holdings and items.
+"""Library: bibliographic records, holdings, items, and the library's own
+authority files, shelving locations and media.
 
 A library collection (books, serials, braille, large print, audio) is
 described at three levels, the way library systems do it:
 
 - ``BibRecord``: the work as published (title, statement of responsibility,
   edition, imprint, identifiers, classification).
-- ``BibHolding``: what this organization holds of that record at one location
-  (local call number, a holdings statement such as "v.1-12, 1956-1968").
+- ``BibHolding``: what this organization holds of that record at one shelving
+  location (local call number, a holdings statement such as "v.1-12,
+  1956-1968").
 - ``BibItem``: one physical piece (a volume, a copy, a cassette), with its
   barcode, copy number, enumeration/chronology and circulation status.
 
-Subjects and names link to the existing authority files (SubjectAuthority and
-Constituent) rather than being stored as text. This is separate from
-``Citation``, which describes works *about* collection objects.
+Library is its own app with its own data model, in its own ``library``
+schema. Names and subjects are library authority records (``LibraryName``,
+``LibrarySubject``), controlled by Library of Congress and other authority
+identifiers the way library catalogs do it; holdings are shelved at library
+``ShelvingLocation`` records. Nothing here references the Collections schema
+(tests/test_library_separation.py holds that), so a library heading never
+lands in Collections' people or subject lists, and the reverse.
+
+Media attach through one join table per entity, the pattern every app uses
+(collection_object_media, constituent_media): ``BibRecordMedia`` for covers,
+title pages and digitized pages, and ``BibItemMedia`` for what belongs to one
+copy (a binding, a bookplate, an inscription, its condition).
 """
 
 from __future__ import annotations
@@ -21,6 +32,7 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     ForeignKey,
     Index,
@@ -28,6 +40,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -35,6 +48,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.database import Base
 from app.models._helpers import timestamp_now, uuid_pk
 
+SCHEMA = "library"
 
 BIB_RECORD_TYPES = (
     "book", "serial", "pamphlet", "braille", "large_print",
@@ -45,18 +59,28 @@ BIB_NAME_ROLES = (
     "author", "editor", "translator", "illustrator", "narrator", "transcriber",
     "compiler", "contributor", "publisher", "other",
 )
+# MARC 100/110/111 and 600/610/611: personal, corporate, meeting; family
+# names are personal names in MARC with first indicator 3.
+LIBRARY_NAME_TYPES = ("personal", "corporate", "meeting", "family")
+# MARC 650 topical, 651 geographic, 655 genre/form, 648 chronological; 600-630
+# name and title headings used as subjects.
+LIBRARY_SUBJECT_TYPES = ("topical", "geographic", "genre_form", "chronological", "name", "title")
+# The thesaurus a heading comes from (MARC 6XX second indicator / $2).
+LIBRARY_SUBJECT_VOCABULARIES = ("lcsh", "lcgft", "mesh", "fast", "local", "other")
+BIB_RECORD_MEDIA_USAGE_TYPES = ("cover", "title_page", "page", "spine", "other")
+BIB_ITEM_MEDIA_USAGE_TYPES = ("binding", "bookplate", "inscription", "condition", "spine", "other")
 
 
 def _in_list(column: str, values: tuple[str, ...]) -> str:
     return f"{column} IN ({', '.join(repr(v) for v in values)})"
 
 
+def _fk(target: str, *, ondelete: str, nullable: bool = False) -> Mapped:
+    return mapped_column(UUID(as_uuid=True), ForeignKey(target, ondelete=ondelete), nullable=nullable)
+
+
 def _org_fk() -> Mapped[uuid.UUID]:
-    return mapped_column(
-        UUID(as_uuid=True),
-        ForeignKey("organizations.organization_id", ondelete="CASCADE"),
-        nullable=False,
-    )
+    return _fk("organizations.organization_id", ondelete="CASCADE")
 
 
 def _user_fk(name: str) -> Mapped[uuid.UUID | None]:
@@ -64,6 +88,10 @@ def _user_fk(name: str) -> Mapped[uuid.UUID | None]:
         name, UUID(as_uuid=True), ForeignKey("users.user_id", ondelete="SET NULL"), nullable=True
     )
 
+
+# ============================================================================
+# Records, holdings, items
+# ============================================================================
 
 class BibRecord(Base):
     """A bibliographic record: one published work or edition."""
@@ -118,8 +146,11 @@ class BibRecord(Base):
     subject_links: Mapped[list["BibRecordSubject"]] = relationship(
         "BibRecordSubject", back_populates="record", cascade="all, delete-orphan",
     )
-    name_links: Mapped[list["BibRecordConstituent"]] = relationship(
-        "BibRecordConstituent", back_populates="record", cascade="all, delete-orphan",
+    name_links: Mapped[list["BibRecordName"]] = relationship(
+        "BibRecordName", back_populates="record", cascade="all, delete-orphan",
+    )
+    media_links: Mapped[list["BibRecordMedia"]] = relationship(
+        "BibRecordMedia", back_populates="record", cascade="all, delete-orphan",
     )
 
     __table_args__ = (
@@ -132,26 +163,20 @@ class BibRecord(Base):
         Index("ix_bib_records_org_title", "organization_id", "title"),
         Index("ix_bib_records_org_isbn", "organization_id", "isbn"),
         Index("ix_bib_records_org_call_number", "organization_id", "call_number"),
-        {"schema": "collections"},
+        {"schema": SCHEMA},
     )
 
 
 class BibHolding(Base):
-    """What the organization holds of a record at one location."""
+    """What the organization holds of a record at one shelving location."""
 
     __tablename__ = "bib_holdings"
 
     holding_id: Mapped[uuid.UUID] = uuid_pk()
     organization_id: Mapped[uuid.UUID] = _org_fk()
-    bib_record_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True),
-        ForeignKey("collections.bib_records.bib_record_id", ondelete="CASCADE"),
-        nullable=False,
-    )
-    location_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True),
-        ForeignKey("collections.locations.location_id", ondelete="SET NULL"),
-        nullable=True,
+    bib_record_id: Mapped[uuid.UUID] = _fk(f"{SCHEMA}.bib_records.bib_record_id", ondelete="CASCADE")
+    location_id: Mapped[uuid.UUID | None] = _fk(
+        f"{SCHEMA}.shelving_locations.location_id", ondelete="SET NULL", nullable=True,
     )
 
     call_number: Mapped[str | None] = mapped_column(String(100), nullable=True)
@@ -169,12 +194,12 @@ class BibHolding(Base):
     items: Mapped[list["BibItem"]] = relationship(
         "BibItem", back_populates="holding", cascade="all, delete-orphan",
     )
-    location = relationship("Location", foreign_keys=[location_id])
+    location: Mapped["ShelvingLocation | None"] = relationship("ShelvingLocation", foreign_keys=[location_id])
 
     __table_args__ = (
         Index("ix_bib_holdings_record", "organization_id", "bib_record_id"),
         Index("ix_bib_holdings_location", "location_id"),
-        {"schema": "collections"},
+        {"schema": SCHEMA},
     )
 
 
@@ -185,11 +210,7 @@ class BibItem(Base):
 
     item_id: Mapped[uuid.UUID] = uuid_pk()
     organization_id: Mapped[uuid.UUID] = _org_fk()
-    holding_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True),
-        ForeignKey("collections.bib_holdings.holding_id", ondelete="CASCADE"),
-        nullable=False,
-    )
+    holding_id: Mapped[uuid.UUID] = _fk(f"{SCHEMA}.bib_holdings.holding_id", ondelete="CASCADE")
 
     barcode: Mapped[str | None] = mapped_column(String(100), nullable=True)
     copy_number: Mapped[str | None] = mapped_column(String(50), nullable=True)
@@ -198,104 +219,284 @@ class BibItem(Base):
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="available")
     condition_note: Mapped[str | None] = mapped_column(Text, nullable=True)
 
-    # When the same piece is also catalogued as a museum object.
-    collection_object_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True),
-        ForeignKey("collections.collection_objects.object_id", ondelete="SET NULL"),
-        nullable=True,
-    )
-
     created_at: Mapped[datetime] = timestamp_now()
     created_by_id: Mapped[uuid.UUID | None] = _user_fk("created_by")
     updated_at: Mapped[datetime] = timestamp_now()
     updated_by_id: Mapped[uuid.UUID | None] = _user_fk("updated_by")
 
     holding: Mapped["BibHolding"] = relationship("BibHolding", back_populates="items")
-    collection_object = relationship("CollectionObject", foreign_keys=[collection_object_id])
+    media_links: Mapped[list["BibItemMedia"]] = relationship(
+        "BibItemMedia", back_populates="item", cascade="all, delete-orphan",
+    )
 
     __table_args__ = (
         # NULL barcodes (pieces not yet barcoded) do not collide.
         UniqueConstraint("organization_id", "barcode", name="uq_bib_items_org_barcode"),
         CheckConstraint(_in_list("status", BIB_ITEM_STATUSES), name="check_bib_item_status"),
         Index("ix_bib_items_holding", "organization_id", "holding_id"),
-        Index("ix_bib_items_object", "collection_object_id"),
-        {"schema": "collections"},
+        {"schema": SCHEMA},
     )
 
 
-class BibRecordSubject(Base):
-    """A subject heading on a record, from the subject authority file."""
+# ============================================================================
+# Authority files and shelving locations
+# ============================================================================
 
-    __tablename__ = "bib_record_subjects"
+class LibraryName(Base):
+    """A name heading: a person, family, body or meeting named on records.
 
-    link_id: Mapped[uuid.UUID] = uuid_pk()
+    ``heading`` is the authorized form as cataloged ("Keller, Helen,
+    1880-1968"); ``lcnaf_id`` is its Library of Congress Name Authority File
+    identifier ("n79005614"), the key authority control matches on.
+    """
+
+    __tablename__ = "names"
+
+    name_id: Mapped[uuid.UUID] = uuid_pk()
     organization_id: Mapped[uuid.UUID] = _org_fk()
-    bib_record_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True),
-        ForeignKey("collections.bib_records.bib_record_id", ondelete="CASCADE"),
-        nullable=False,
-    )
-    subject_authority_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True),
-        ForeignKey("collections.subject_authorities.authority_id", ondelete="CASCADE"),
-        nullable=False,
-    )
-    display_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    name_type: Mapped[str] = mapped_column(String(20), nullable=False, default="personal")
+    heading: Mapped[str] = mapped_column(String(500), nullable=False)
+    dates: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    # Other forms of the name, for searching ("Keller, Helen Adams").
+    variant_forms: Mapped[list[str] | None] = mapped_column(JSONB, nullable=True)
+    lcnaf_id: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    viaf_id: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
     created_at: Mapped[datetime] = timestamp_now()
     created_by_id: Mapped[uuid.UUID | None] = _user_fk("created_by")
-
-    record: Mapped["BibRecord"] = relationship("BibRecord", back_populates="subject_links")
-    subject = relationship("SubjectAuthority", foreign_keys=[subject_authority_id])
+    updated_at: Mapped[datetime] = timestamp_now()
+    updated_by_id: Mapped[uuid.UUID | None] = _user_fk("updated_by")
 
     __table_args__ = (
-        UniqueConstraint("bib_record_id", "subject_authority_id", name="uq_bib_record_subjects_record_subject"),
-        Index("ix_bib_record_subjects_subject", "organization_id", "subject_authority_id"),
-        {"schema": "collections"},
+        CheckConstraint(_in_list("name_type", LIBRARY_NAME_TYPES), name="check_library_name_type"),
+        Index("ix_library_names_org_heading", "organization_id", "heading"),
+        Index(
+            "uq_library_names_org_lcnaf", "organization_id", "lcnaf_id", unique=True,
+            postgresql_where=text("lcnaf_id IS NOT NULL"),
+        ),
+        {"schema": SCHEMA},
     )
 
 
-class BibRecordConstituent(Base):
-    """A person or body named on a record, with its role (author, narrator...)."""
+class LibrarySubject(Base):
+    """A subject heading, with its subdivisions ("Blind -- Education -- History").
 
-    __tablename__ = "bib_record_constituents"
+    ``vocabulary`` is the thesaurus it comes from and ``authority_id`` its
+    identifier there (an LCSH "sh85014887"); together they are what
+    authority control matches on.
+    """
+
+    __tablename__ = "subjects"
+
+    subject_id: Mapped[uuid.UUID] = uuid_pk()
+    organization_id: Mapped[uuid.UUID] = _org_fk()
+    heading: Mapped[str] = mapped_column(String(1000), nullable=False)
+    subject_type: Mapped[str] = mapped_column(String(20), nullable=False, default="topical")
+    vocabulary: Mapped[str] = mapped_column(String(20), nullable=False, default="lcsh")
+    authority_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    created_at: Mapped[datetime] = timestamp_now()
+    created_by_id: Mapped[uuid.UUID | None] = _user_fk("created_by")
+    updated_at: Mapped[datetime] = timestamp_now()
+    updated_by_id: Mapped[uuid.UUID | None] = _user_fk("updated_by")
+
+    __table_args__ = (
+        CheckConstraint(_in_list("subject_type", LIBRARY_SUBJECT_TYPES), name="check_library_subject_type"),
+        CheckConstraint(
+            _in_list("vocabulary", LIBRARY_SUBJECT_VOCABULARIES), name="check_library_subject_vocabulary",
+        ),
+        Index("ix_library_subjects_org_heading", "organization_id", "heading"),
+        Index(
+            "uq_library_subjects_org_authority", "organization_id", "vocabulary", "authority_id", unique=True,
+            postgresql_where=text("authority_id IS NOT NULL"),
+        ),
+        {"schema": SCHEMA},
+    )
+
+
+class ShelvingLocation(Base):
+    """Where the library shelves things: a branch, a room, a range of shelves.
+
+    Nested through ``parent_id`` (branch > room > range). ``code`` is the
+    short form used on labels and in MARC 852 $b/$c.
+    """
+
+    __tablename__ = "shelving_locations"
+
+    location_id: Mapped[uuid.UUID] = uuid_pk()
+    organization_id: Mapped[uuid.UUID] = _org_fk()
+    parent_id: Mapped[uuid.UUID | None] = _fk(
+        f"{SCHEMA}.shelving_locations.location_id", ondelete="RESTRICT", nullable=True,
+    )
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    code: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+    created_at: Mapped[datetime] = timestamp_now()
+    created_by_id: Mapped[uuid.UUID | None] = _user_fk("created_by")
+    updated_at: Mapped[datetime] = timestamp_now()
+    updated_by_id: Mapped[uuid.UUID | None] = _user_fk("updated_by")
+
+    parent: Mapped["ShelvingLocation | None"] = relationship(
+        "ShelvingLocation", remote_side=[location_id], foreign_keys=[parent_id],
+    )
+
+    __table_args__ = (
+        CheckConstraint("parent_id IS NULL OR parent_id <> location_id", name="check_shelving_location_not_own_parent"),
+        Index("ix_shelving_locations_org_parent", "organization_id", "parent_id"),
+        Index(
+            "uq_shelving_locations_org_code", "organization_id", "code", unique=True,
+            postgresql_where=text("code IS NOT NULL"),
+        ),
+        {"schema": SCHEMA},
+    )
+
+
+# ============================================================================
+# Record links
+# ============================================================================
+
+class BibRecordName(Base):
+    """A name on a record, with its role (author, narrator...)."""
+
+    __tablename__ = "bib_record_names"
 
     link_id: Mapped[uuid.UUID] = uuid_pk()
     organization_id: Mapped[uuid.UUID] = _org_fk()
-    bib_record_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True),
-        ForeignKey("collections.bib_records.bib_record_id", ondelete="CASCADE"),
-        nullable=False,
-    )
-    constituent_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True),
-        ForeignKey("collections.constituents.constituent_id", ondelete="CASCADE"),
-        nullable=False,
-    )
+    bib_record_id: Mapped[uuid.UUID] = _fk(f"{SCHEMA}.bib_records.bib_record_id", ondelete="CASCADE")
+    name_id: Mapped[uuid.UUID] = _fk(f"{SCHEMA}.names.name_id", ondelete="RESTRICT")
     role: Mapped[str] = mapped_column(String(30), nullable=False, default="author")
     display_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     created_at: Mapped[datetime] = timestamp_now()
     created_by_id: Mapped[uuid.UUID | None] = _user_fk("created_by")
 
     record: Mapped["BibRecord"] = relationship("BibRecord", back_populates="name_links")
-    constituent = relationship("Constituent", foreign_keys=[constituent_id])
+    name: Mapped["LibraryName"] = relationship("LibraryName", foreign_keys=[name_id])
 
     __table_args__ = (
-        UniqueConstraint(
-            "bib_record_id", "constituent_id", "role", name="uq_bib_record_constituents_record_name_role",
+        UniqueConstraint("bib_record_id", "name_id", "role", name="uq_bib_record_names_record_name_role"),
+        CheckConstraint(_in_list("role", BIB_NAME_ROLES), name="check_bib_record_name_role"),
+        Index("ix_bib_record_names_name", "organization_id", "name_id"),
+        {"schema": SCHEMA},
+    )
+
+
+class BibRecordSubject(Base):
+    """A subject heading on a record."""
+
+    __tablename__ = "bib_record_subjects"
+
+    link_id: Mapped[uuid.UUID] = uuid_pk()
+    organization_id: Mapped[uuid.UUID] = _org_fk()
+    bib_record_id: Mapped[uuid.UUID] = _fk(f"{SCHEMA}.bib_records.bib_record_id", ondelete="CASCADE")
+    subject_id: Mapped[uuid.UUID] = _fk(f"{SCHEMA}.subjects.subject_id", ondelete="RESTRICT")
+    display_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[datetime] = timestamp_now()
+    created_by_id: Mapped[uuid.UUID | None] = _user_fk("created_by")
+
+    record: Mapped["BibRecord"] = relationship("BibRecord", back_populates="subject_links")
+    subject: Mapped["LibrarySubject"] = relationship("LibrarySubject", foreign_keys=[subject_id])
+
+    __table_args__ = (
+        UniqueConstraint("bib_record_id", "subject_id", name="uq_bib_record_subjects_record_subject"),
+        Index("ix_bib_record_subjects_subject", "organization_id", "subject_id"),
+        {"schema": SCHEMA},
+    )
+
+
+# ============================================================================
+# Media (one join table per entity, like collection_object_media)
+# ============================================================================
+
+class BibRecordMedia(Base):
+    """A media file on a record: a cover, a title page, a digitized page."""
+
+    __tablename__ = "bib_record_media"
+
+    bib_record_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{SCHEMA}.bib_records.bib_record_id", ondelete="CASCADE"), primary_key=True,
+    )
+    media_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("media.media.media_id", ondelete="CASCADE"), primary_key=True,
+    )
+    is_primary: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    caption_override: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    usage_type: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    created_at: Mapped[datetime] = timestamp_now()
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.user_id", ondelete="SET NULL"), nullable=True,
+    )
+
+    record: Mapped["BibRecord"] = relationship("BibRecord", back_populates="media_links")
+    media = relationship("Media", primaryjoin="BibRecordMedia.media_id == Media.media_id")
+
+    __table_args__ = (
+        Index("ix_bib_record_media_media", "media_id"),
+        Index("ix_bib_record_media_primary", "bib_record_id", "is_primary"),
+        CheckConstraint(
+            f"usage_type IS NULL OR {_in_list('usage_type', BIB_RECORD_MEDIA_USAGE_TYPES)}",
+            name="check_bib_record_media_usage_type",
         ),
-        CheckConstraint(_in_list("role", BIB_NAME_ROLES), name="check_bib_record_constituent_role"),
-        Index("ix_bib_record_constituents_constituent", "organization_id", "constituent_id"),
-        {"schema": "collections"},
+        {"schema": SCHEMA},
+    )
+
+
+class BibItemMedia(Base):
+    """A media file on one copy: its binding, a bookplate, an inscription."""
+
+    __tablename__ = "bib_item_media"
+
+    item_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{SCHEMA}.bib_items.item_id", ondelete="CASCADE"), primary_key=True,
+    )
+    media_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("media.media.media_id", ondelete="CASCADE"), primary_key=True,
+    )
+    is_primary: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    caption_override: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    usage_type: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    created_at: Mapped[datetime] = timestamp_now()
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.user_id", ondelete="SET NULL"), nullable=True,
+    )
+
+    item: Mapped["BibItem"] = relationship("BibItem", back_populates="media_links")
+    media = relationship("Media", primaryjoin="BibItemMedia.media_id == Media.media_id")
+
+    __table_args__ = (
+        Index("ix_bib_item_media_media", "media_id"),
+        Index("ix_bib_item_media_primary", "item_id", "is_primary"),
+        CheckConstraint(
+            f"usage_type IS NULL OR {_in_list('usage_type', BIB_ITEM_MEDIA_USAGE_TYPES)}",
+            name="check_bib_item_media_usage_type",
+        ),
+        {"schema": SCHEMA},
     )
 
 
 __all__ = [
+    "BIB_ITEM_MEDIA_USAGE_TYPES",
     "BIB_ITEM_STATUSES",
     "BIB_NAME_ROLES",
+    "BIB_RECORD_MEDIA_USAGE_TYPES",
     "BIB_RECORD_TYPES",
+    "LIBRARY_NAME_TYPES",
+    "LIBRARY_SUBJECT_TYPES",
+    "LIBRARY_SUBJECT_VOCABULARIES",
     "BibHolding",
     "BibItem",
+    "BibItemMedia",
     "BibRecord",
-    "BibRecordConstituent",
+    "BibRecordMedia",
+    "BibRecordName",
     "BibRecordSubject",
+    "LibraryName",
+    "LibrarySubject",
+    "ShelvingLocation",
 ]
