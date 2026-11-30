@@ -83,6 +83,8 @@ def create_app() -> FastAPI:
     # Library search index follows every commit that touches Library rows.
     from app.search.library.sync import register_library_search_listeners
     register_library_search_listeners()
+    from app.services.library_tombstones import register_library_tombstone_listeners
+    register_library_tombstone_listeners()
 
     # =========================================================================
     # Sentry initialization

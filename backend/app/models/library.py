@@ -486,6 +486,30 @@ class BibItemMedia(Base):
     )
 
 
+class BibRecordTombstone(Base):
+    """A record that has left the public catalog: deleted, or hidden from it.
+
+    OAI-PMH harvesters must be told when a record goes, or a union catalog
+    keeps it for ever; the repository promises this ("deletedRecord:
+    persistent"). So the library keeps a note of every record that was public
+    and is not any more. Making a hidden record public again removes its note.
+    Kept by session events (services/library_tombstones.py), not by routes.
+    No foreign key: the record it names may be gone.
+    """
+
+    __tablename__ = "bib_record_tombstones"
+
+    bib_record_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    organization_id: Mapped[uuid.UUID] = _org_fk()
+    record_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    removed_at: Mapped[datetime] = timestamp_now()
+
+    __table_args__ = (
+        Index("ix_bib_record_tombstones_org_removed", "organization_id", "removed_at"),
+        {"schema": SCHEMA},
+    )
+
+
 __all__ = [
     "BIB_ITEM_MEDIA_USAGE_TYPES",
     "BIB_ITEM_STATUSES",
@@ -502,6 +526,7 @@ __all__ = [
     "BibRecordMedia",
     "BibRecordName",
     "BibRecordSubject",
+    "BibRecordTombstone",
     "LibraryName",
     "LibrarySubject",
     "ShelvingLocation",
