@@ -25,6 +25,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from uuid import UUID
 
+from pymarc import Record
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -239,6 +240,93 @@ class _Authorities:
         return subject
 
 
+class _Writer:
+    """Writes library records with their names, subjects, holdings and items.
+
+    One writer serves one import, so a name or subject added for one record is
+    matched, not added again, by the next.
+    """
+
+    def __init__(self, db: Session, org_id: UUID, actor: UUID | None, planned: list[Planned],
+                 write_restricted: set[str] | frozenset):
+        self.db, self.org_id, self.actor = db, org_id, actor
+        self.write_restricted = write_restricted
+        self.by_code, self.by_name = _locations(db, org_id)
+        self.authorities = _Authorities(db, org_id, actor, planned)
+        barcodes = {i.barcode for p in planned for h in p.data.holdings for i in h.items if i.barcode}
+        self.taken = {
+            b for (b,) in db.query(BibItem.barcode)
+            .filter(BibItem.organization_id == org_id, BibItem.barcode.in_(barcodes)).all()
+        } if barcodes else set()
+        self.holdings = self.items = self.items_skipped = 0
+        self.warnings: list[str] = []
+
+    def write(self, p: Planned) -> BibRecord:
+        db, org_id, actor = self.db, self.org_id, self.actor
+        columns = {k: v for k, v in p.data.columns.items() if k not in self.write_restricted}
+        record = BibRecord(
+            organization_id=org_id, marc_json=p.data.marc_json,
+            created_by_id=actor, updated_by_id=actor, **columns,
+        )
+        db.add(record)
+        for w in p.data.warnings:
+            self.warnings.append(f"Record {p.index}: {w}")
+
+        linked_names: set[tuple[int, str]] = set()
+        for order, n in enumerate(p.data.names, 1):
+            name = self.authorities.name(n)
+            key = (id(name), n.role)
+            if key in linked_names:
+                continue
+            linked_names.add(key)
+            db.add(BibRecordName(
+                organization_id=org_id, record=record, name=name, role=n.role,
+                display_order=order, created_by_id=actor,
+            ))
+        linked_subjects: set[int] = set()
+        for order, s in enumerate(p.data.subjects, 1):
+            subject = self.authorities.subject(s)
+            if id(subject) in linked_subjects:
+                continue
+            linked_subjects.add(id(subject))
+            db.add(BibRecordSubject(
+                organization_id=org_id, record=record, subject=subject,
+                display_order=order, created_by_id=actor,
+            ))
+
+        for h in p.data.holdings:
+            location_id = _place(h, self.by_code, self.by_name)
+            unplaced = (h.location_code or h.location_name) if location_id is None else None
+            holding = BibHolding(
+                organization_id=org_id, record=record, location_id=location_id,
+                call_number=h.call_number, public_note=h.public_note, staff_note=h.staff_note,
+                shelving_notes=f"Location from import: {unplaced}" if unplaced else None,
+                created_by_id=actor, updated_by_id=actor,
+            )
+            db.add(holding)
+            self.holdings += 1
+            for i in h.items:
+                if i.barcode and i.barcode in self.taken:
+                    self.items_skipped += 1
+                    self.warnings.append(
+                        f"Record {p.index}: barcode {i.barcode} is already in use; that item was left out."
+                    )
+                    continue
+                if i.barcode:
+                    self.taken.add(i.barcode)
+                db.add(BibItem(
+                    organization_id=org_id, holding=holding, barcode=i.barcode, copy_number=i.copy_number,
+                    enumeration=i.enumeration, status="available", created_by_id=actor, updated_by_id=actor,
+                ))
+                self.items += 1
+        return record
+
+
+def _check_title_writable(write_restricted: set[str] | frozenset) -> None:
+    if "title" in write_restricted:
+        raise mc.MARCError("You may not set the title of library records, so you cannot import them.")
+
+
 def import_records(
     db: Session,
     org_id: UUID,
@@ -256,89 +344,56 @@ def import_records(
     record is created by hand.
     """
     planned, errors = _plan(db, org_id, data)
-    if "title" in write_restricted:
-        raise mc.MARCError("You may not set the title of library records, so you cannot import them.")
-    by_code, by_name = _locations(db, org_id)
-    authorities = _Authorities(db, org_id, actor, planned)
-
-    barcodes = {i.barcode for p in planned for h in p.data.holdings for i in h.items if i.barcode}
-    taken = {
-        b for (b,) in db.query(BibItem.barcode)
-        .filter(BibItem.organization_id == org_id, BibItem.barcode.in_(barcodes)).all()
-    } if barcodes else set()
-
-    created = skipped = holdings = items = items_skipped = 0
-    warnings: list[str] = []
+    _check_title_writable(write_restricted)
+    writer = _Writer(db, org_id, actor, planned, write_restricted)
+    created = skipped = 0
     for p in planned:
         if p.duplicate and duplicates == "skip":
             skipped += 1
             continue
-        columns = {k: v for k, v in p.data.columns.items() if k not in write_restricted}
-        record = BibRecord(
-            organization_id=org_id, marc_json=p.data.marc_json,
-            created_by_id=actor, updated_by_id=actor, **columns,
-        )
-        db.add(record)
-        for w in p.data.warnings:
-            warnings.append(f"Record {p.index}: {w}")
-
-        linked_names: set[tuple[int, str]] = set()
-        for order, n in enumerate(p.data.names, 1):
-            name = authorities.name(n)
-            key = (id(name), n.role)
-            if key in linked_names:
-                continue
-            linked_names.add(key)
-            db.add(BibRecordName(
-                organization_id=org_id, record=record, name=name, role=n.role,
-                display_order=order, created_by_id=actor,
-            ))
-        linked_subjects: set[int] = set()
-        for order, s in enumerate(p.data.subjects, 1):
-            subject = authorities.subject(s)
-            if id(subject) in linked_subjects:
-                continue
-            linked_subjects.add(id(subject))
-            db.add(BibRecordSubject(
-                organization_id=org_id, record=record, subject=subject,
-                display_order=order, created_by_id=actor,
-            ))
-
-        for h in p.data.holdings:
-            location_id = _place(h, by_code, by_name)
-            unplaced = (h.location_code or h.location_name) if location_id is None else None
-            holding = BibHolding(
-                organization_id=org_id, record=record, location_id=location_id,
-                call_number=h.call_number, public_note=h.public_note, staff_note=h.staff_note,
-                shelving_notes=f"Location from import: {unplaced}" if unplaced else None,
-                created_by_id=actor, updated_by_id=actor,
-            )
-            db.add(holding)
-            holdings += 1
-            for i in h.items:
-                if i.barcode and i.barcode in taken:
-                    items_skipped += 1
-                    warnings.append(f"Record {p.index}: barcode {i.barcode} is already in use; that item was left out.")
-                    continue
-                if i.barcode:
-                    taken.add(i.barcode)
-                db.add(BibItem(
-                    organization_id=org_id, holding=holding, barcode=i.barcode, copy_number=i.copy_number,
-                    enumeration=i.enumeration, status="available", created_by_id=actor, updated_by_id=actor,
-                ))
-                items += 1
+        writer.write(p)
         created += 1
     db.flush()
     return {
         "created": created,
         "skipped_duplicates": skipped,
-        "names_added": authorities.names_added,
-        "names_matched": authorities.names_matched,
-        "subjects_added": authorities.subjects_added,
-        "subjects_matched": authorities.subjects_matched,
-        "holdings": holdings,
-        "items": items,
-        "items_skipped": items_skipped,
-        "warnings": warnings,
+        "names_added": writer.authorities.names_added,
+        "names_matched": writer.authorities.names_matched,
+        "subjects_added": writer.authorities.subjects_added,
+        "subjects_matched": writer.authorities.subjects_matched,
+        "holdings": writer.holdings,
+        "items": writer.items,
+        "items_skipped": writer.items_skipped,
+        "warnings": writer.warnings,
         "errors": errors,
+    }
+
+
+def create_record(
+    db: Session,
+    org_id: UUID,
+    record: Record,
+    actor: UUID | None,
+    *,
+    write_restricted: set[str] | frozenset = frozenset(),
+) -> tuple[BibRecord, dict]:
+    """Write one MARC record, as an import of a one-record file would. The caller commits.
+
+    Returns the new record and what was matched and added. Duplicates are the
+    caller's to check (copy cataloging warns before it gets here).
+    """
+    _check_title_writable(write_restricted)
+    lib = mc.to_library(record)
+    if not lib.columns["title"]:
+        raise mc.MARCError("The record has no title (245 $a).")
+    planned = [Planned(index=1, data=lib, duplicate=None)]
+    writer = _Writer(db, org_id, actor, planned, write_restricted)
+    bib = writer.write(planned[0])
+    db.flush()
+    return bib, {
+        "names_added": writer.authorities.names_added,
+        "names_matched": writer.authorities.names_matched,
+        "subjects_added": writer.authorities.subjects_added,
+        "subjects_matched": writer.authorities.subjects_matched,
+        "warnings": [w.removeprefix("Record 1: ") for w in writer.warnings],
     }

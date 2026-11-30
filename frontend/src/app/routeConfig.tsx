@@ -136,6 +136,7 @@ import {
   LibrarySubjectsPage,
   LibraryLocationsPage,
   LibraryImportPage,
+  LibraryCopyCatalogPage,
   ValuationsPage,
   VocabularyExplorerPage,
   // Collections — workspace (detail)
@@ -582,6 +583,7 @@ export function AppRoutes() {
           <Route path="/organizations/:orgId/library/subjects" element={<LibrarySubjectsPage />} />
           <Route path="/organizations/:orgId/library/locations" element={<LibraryLocationsPage />} />
           <Route path="/organizations/:orgId/library/import" element={<LibraryImportPage />} />
+          <Route path="/organizations/:orgId/library/copy" element={<LibraryCopyCatalogPage />} />
           <Route path="/organizations/:orgId/library/:recordId" element={<RemountOnParams><LibraryRecordPage /></RemountOnParams>} />
         </Route>
         {/* Legacy library routes (catalog used to live under Collections) */}

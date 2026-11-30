@@ -199,6 +199,13 @@ class Settings(BaseSettings):
     external_api_timeout_seconds: float = Field(default=3.0, alias="EXTERNAL_API_TIMEOUT_SECONDS")
     external_api_cache_ttl_minutes: int = Field(default=15, alias="EXTERNAL_API_CACHE_TTL_MINUTES")
 
+    # Library copy cataloging: the catalogs staff can copy records from, in the
+    # order they are shown ("loc" = Library of Congress, "openlibrary" = Open
+    # Library). Empty turns copy cataloging off, e.g. where the server has no
+    # outbound internet. Open Library can take several seconds to answer.
+    library_copy_catalog_sources: str = Field(default="loc,openlibrary", alias="LIBRARY_COPY_CATALOG_SOURCES")
+    library_copy_catalog_timeout_seconds: float = Field(default=15.0, alias="LIBRARY_COPY_CATALOG_TIMEOUT_SECONDS")
+
     # HTTP Cache Headers (seconds)
     cache_control_private_seconds: int = Field(default=300, alias="CACHE_CONTROL_PRIVATE_SECONDS")  # 5 min
     cache_control_public_seconds: int = Field(default=3600, alias="CACHE_CONTROL_PUBLIC_SECONDS")  # 1 hour

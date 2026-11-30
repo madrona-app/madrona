@@ -554,3 +554,91 @@ export async function exportMarc(
   const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`;
   return { blob, filename: `library-records-${stamp}.${params.format === 'marc' ? 'mrc' : 'xml'}` };
 }
+
+// ---------------------------------------------------------------------------
+// Copy cataloging: find a record by ISBN or LCCN in another catalog and copy it
+// ---------------------------------------------------------------------------
+
+export interface CopyCatalogSource {
+  key: string;
+  label: string;
+  note: string | null;
+}
+
+export interface CopyCatalogExisting {
+  bib_record_id: string;
+  title: string;
+  matched_on: string;
+}
+
+export interface CopyCatalogField {
+  tag: string;
+  indicators: string | null;
+  text: string;
+}
+
+export interface CopyCatalogCandidate {
+  source: string;
+  source_label: string;
+  title: string;
+  subtitle: string | null;
+  statement_of_responsibility: string | null;
+  edition: string | null;
+  place: string | null;
+  publisher: string | null;
+  date_display: string | null;
+  extent: string | null;
+  record_type: RecordType;
+  language: string | null;
+  isbn: string | null;
+  lccn: string | null;
+  oclc_number: string | null;
+  call_number: string | null;
+  names: { heading: string; role: string }[];
+  subjects: string[];
+  notes: string[];
+  existing: CopyCatalogExisting[];
+  fields: CopyCatalogField[];
+  /** The record as MARC-in-JSON, sent back unchanged to add it. */
+  marc: Record<string, unknown>;
+}
+
+export interface CopyCatalogSearchResult {
+  source: string;
+  source_label: string;
+  query: { isbn?: string; lccn?: string };
+  candidates: CopyCatalogCandidate[];
+}
+
+export interface CopyCatalogAdded {
+  bib_record_id: string;
+  title: string;
+  names_added: number;
+  names_matched: number;
+  subjects_added: number;
+  subjects_matched: number;
+  warnings: string[];
+}
+
+export type CopyCatalogIdentifier = 'isbn' | 'lccn';
+
+export function getCopyCatalogSources(orgId: string): Promise<{ sources: CopyCatalogSource[] }> {
+  return apiFetch(`${lib(orgId)}/copy-catalog/sources`);
+}
+
+export function searchCopyCatalog(
+  orgId: string,
+  source: string,
+  kind: CopyCatalogIdentifier,
+  value: string,
+): Promise<CopyCatalogSearchResult> {
+  return apiFetch(`${lib(orgId)}/copy-catalog/search${buildQueryString({ source, [kind]: value })}`);
+}
+
+export function addCopiedRecord(
+  orgId: string,
+  marc: Record<string, unknown>,
+  allowDuplicate = false,
+): Promise<CopyCatalogAdded> {
+  return apiFetch(`${lib(orgId)}/copy-catalog/records`, json('POST', { marc, allow_duplicate: allowDuplicate }));
+}

@@ -341,3 +341,18 @@ class TestWriting:
         with pytest.raises(mc.MARCError, match="Export it as MARCXML"):
             mc.write_marc([out])
         assert mc.write_marcxml([out])
+
+
+class TestLanguage:
+    @pytest.mark.parametrize("code, name", [
+        ("eng", "English"),
+        ("FRE", "French"),
+        ("nav", "nav"),  # a code without a name in the table is kept
+        ("engfre", "English"),  # older records run several codes together
+        ("|||", None),  # no attempt to code
+        ("   ", None),
+        ("en", None),
+        (None, None),
+    ])
+    def test_language_name(self, code, name):
+        assert mc.language_name(code) == name
