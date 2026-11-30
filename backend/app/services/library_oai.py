@@ -194,7 +194,7 @@ def _public_marc(db: Session, record: BibRecord, paths: dict, org_code: str | No
         holdings.append(mc.HoldingData(
             location_code=where.code if where else None, location_name=where.path if where else None,
             call_number=h.call_number, public_note=h.public_note, staff_note=None,
-            items=[mc.ItemData(None, i.copy_number, i.enumeration) for i in h.items if i.status != "withdrawn"],
+            items=[mc.ItemData(None, i.copy_number, i.enumeration) for i in h.items if not i.withdrawn],
         ))
     from app.services.library_copy_notes import public_notes
 

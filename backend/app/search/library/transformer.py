@@ -130,7 +130,7 @@ def _document(r: BibRecord, ancestors: dict[UUID, list[str]], has_cover: bool) -
                 barcodes.add(i.barcode)
             if i.condition_note:
                 staff_text.append(i.condition_note)
-            if i.status == "available":
+            if i.is_available:
                 available += 1
                 if not h.suppressed:
                     public_available += 1

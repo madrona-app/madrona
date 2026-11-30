@@ -20,14 +20,45 @@ export const RECORD_TYPES = [
 ] as const;
 export type RecordType = (typeof RECORD_TYPES)[number]['value'];
 
+/** Where a copy is and what is happening to it. Staff set the first four;
+ * circulation sets the rest, and the API refuses them by hand. */
 export const ITEM_STATUSES = [
-  { value: 'available', label: 'Available' },
-  { value: 'on_loan', label: 'On loan' },
-  { value: 'missing', label: 'Missing' },
-  { value: 'withdrawn', label: 'Withdrawn' },
-  { value: 'in_processing', label: 'In processing' },
+  { value: 'available', label: 'Available', byStaff: true },
+  { value: 'in_processing', label: 'In processing', byStaff: true },
+  { value: 'missing', label: 'Missing', byStaff: true },
+  { value: 'lost', label: 'Lost', byStaff: true },
+  { value: 'checked_out', label: 'Checked out', byStaff: false },
+  { value: 'in_use', label: 'In use', byStaff: false },
+  { value: 'paged', label: 'Paged', byStaff: false },
+  { value: 'awaiting_pickup', label: 'Awaiting pickup', byStaff: false },
+  { value: 'in_transit', label: 'In transit', byStaff: false },
 ] as const;
 export type ItemStatus = (typeof ITEM_STATUSES)[number]['value'];
+
+/** What holds of a copy whatever its status, each with a date and a reason
+ * for staff (models/library.py BibItem says what each means). */
+export const ITEM_FLAGS = [
+  {
+    value: 'withdrawn', label: 'Withdrawn', dateLabel: 'Date withdrawn', reasonLabel: 'Reason withdrawn',
+    hint: 'No longer part of the collection. Kept with its history, but left out of the public catalog and harvesting.',
+  },
+  {
+    value: 'damaged', label: 'Damaged', dateLabel: 'Date damage noted', reasonLabel: 'What is damaged',
+    hint: 'Needs attention. Shown to staff only.',
+  },
+  {
+    value: 'not_for_loan', label: 'Not for loan', dateLabel: 'Not for loan since', reasonLabel: 'Why not for loan',
+    hint: 'Used in the library, never lent. The public catalog says “Library use only”.',
+  },
+  {
+    value: 'restricted', label: 'Restricted', dateLabel: 'Restricted since', reasonLabel: 'Why restricted',
+    hint: 'Seen only with permission. The public catalog says “Restricted access”.',
+  },
+] as const;
+export type ItemFlag = (typeof ITEM_FLAGS)[number]['value'];
+type ItemFlagFields = { [K in ItemFlag]: boolean }
+  & { [K in ItemFlag as `${K}_on`]: string | null }
+  & { [K in ItemFlag as `${K}_reason`]: string | null };
 
 export const NAME_ROLES = [
   { value: 'author', label: 'Author' },
@@ -124,7 +155,7 @@ export const nameTypeLabel = (v: string | null | undefined) => labelFrom(NAME_TY
 export const subjectTypeLabel = (v: string | null | undefined) => labelFrom(SUBJECT_TYPES, v);
 export const vocabularyLabel = (v: string | null | undefined) => labelFrom(SUBJECT_VOCABULARIES, v);
 
-export interface BibItem {
+export type BibItem = ItemFlagFields & {
   item_id: string;
   holding_id: string;
   barcode: string | null;
@@ -132,11 +163,13 @@ export interface BibItem {
   enumeration: string | null;
   chronology: string | null;
   status: ItemStatus;
+  /** Since when the status holds. */
+  status_changed_at: string | null;
   condition_note: string | null;
   media_count: number;
   created_at: string | null;
   updated_at: string | null;
-}
+};
 
 export interface BibHolding {
   holding_id: string;
@@ -333,14 +366,14 @@ export interface BibHoldingInput {
   suppressed?: boolean;
 }
 
-export interface BibItemInput {
+export type BibItemInput = Partial<ItemFlagFields> & {
   barcode?: string | null;
   copy_number?: string | null;
   enumeration?: string | null;
   chronology?: string | null;
   status?: ItemStatus;
   condition_note?: string | null;
-}
+};
 
 const lib = (orgId: string) => `/organizations/${orgId}/library`;
 const base = (orgId: string) => `${lib(orgId)}/records`;

@@ -61,12 +61,6 @@ _BASE = "/api/discover/{org_slug}/library"
 # Long enough to spare the database a burst; short enough that hiding a
 # record leaves public pages within a minute.
 _CACHE = "public, max-age=60"
-_STATUS_LABELS = {
-    "available": "Available",
-    "on_loan": "On loan",
-    "missing": "Missing",
-    "in_processing": "Being processed",
-}
 _SUMMARY_COLUMNS = (
     "title", "subtitle", "statement_of_responsibility", "record_type", "edition",
     "place", "publisher", "date_display",
@@ -120,14 +114,14 @@ def _availability(db: Session, org_id: UUID, record_ids: list[UUID]) -> dict[UUI
         db.query(
             BibHolding.bib_record_id,
             func.count(BibItem.item_id),
-            func.count(BibItem.item_id).filter(BibItem.status == "available"),
+            func.count(BibItem.item_id).filter(BibItem.is_available),
         )
         .join(BibItem, BibItem.holding_id == BibHolding.holding_id)
         .filter(
             BibHolding.bib_record_id.in_(record_ids),
             BibHolding.organization_id == org_id,
             BibHolding.suppressed == False,  # noqa: E712
-            BibItem.status != "withdrawn",
+            BibItem.withdrawn == False,  # noqa: E712
         )
         .group_by(BibHolding.bib_record_id)
         .all()
@@ -212,7 +206,7 @@ def _database_search(db: Session, org_id: UUID, params):
         query = query.filter(func.coalesce(BibRecord.date_earliest, BibRecord.date_latest) <= params.year_to)
     if params.available:
         query = query.filter(exists().where(
-            *_shown_holding(org_id), BibItem.holding_id == BibHolding.holding_id, BibItem.status == "available",
+            *_shown_holding(org_id), BibItem.holding_id == BibHolding.holding_id, BibItem.is_available,
         ))
     return query
 
@@ -298,6 +292,7 @@ def get_public_record(
         raise HTTPException(status_code=404, detail={"code": "not_found", "message": "Record not found"})
 
     from app.services.library_copy_notes import public_payload
+    from app.services.library_items import public_status
 
     def image(link, media) -> dict | None:
         url = sign_public_image(media, db, organization_id=org.organization_id)
@@ -313,7 +308,7 @@ def get_public_record(
 
     paths = location_paths(db, org.organization_id)
     shown_items = [
-        i.item_id for h in record.holdings if not h.suppressed for i in h.items if i.status != "withdrawn"
+        i.item_id for h in record.holdings if not h.suppressed for i in h.items if not i.withdrawn
     ]
     item_images: dict = {}
     if shown_items:
@@ -341,12 +336,11 @@ def get_public_record(
                 "copy_number": i.copy_number,
                 "enumeration": i.enumeration,
                 "chronology": i.chronology,
-                "status": i.status,
-                "status_label": _STATUS_LABELS.get(i.status, i.status.replace("_", " ").capitalize()),
+                **public_status(i),
                 "images": item_images.get(i.item_id, []),
             }
             for i in sorted(h.items, key=lambda x: (x.enumeration or "", x.copy_number or "", x.created_at))
-            if i.status != "withdrawn"
+            if not i.withdrawn
         ]
         holdings.append({
             "location": where.path if where else None,

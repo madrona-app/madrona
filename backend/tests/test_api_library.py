@@ -119,9 +119,9 @@ class TestRoundTrip:
         assert _post(client, items_url, {"enumeration": "v.4", "barcode": ""}).status_code == 201
 
         # Edit an item.
-        r = _patch(client, f"{items_url}/{item1['item_id']}", {"status": "on_loan", "condition_note": "Dots worn"})
+        r = _patch(client, f"{items_url}/{item1['item_id']}", {"status": "missing", "condition_note": "Dots worn"})
         assert r.status_code == 200
-        assert r.get_json()["status"] == "on_loan"
+        assert r.get_json()["status"] == "missing"
 
         # Subjects and names.
         r = _post(client, f"{_base(org)}/{rid}/subjects", {"subject_id": str(subject.subject_id)})
@@ -246,7 +246,7 @@ class TestValidation:
 
         rid = _record(client, org)["bib_record_id"]
         hid = _post(client, f"{_base(org)}/{rid}/holdings", {}).get_json()["holding_id"]
-        assert _post(client, f"{_base(org)}/{rid}/holdings/{hid}/items", {"status": "lost"}).status_code == 422
+        assert _post(client, f"{_base(org)}/{rid}/holdings/{hid}/items", {"status": "on_loan"}).status_code == 422
         person = _name(db_session, org, "P")
         db_session.commit()
         assert _post(client, f"{_base(org)}/{rid}/names", {"name_id": str(person.name_id), "role": "ghost"}).status_code == 422

@@ -67,7 +67,7 @@ def _seed(client, org, db_session):
         "location_id": str(room.location_id), "call_number": "QA1 .W7 c.1", "staff_note": "Check binding"}).get_json()
     hidden = client.post(f"{_base(org)}/records/{rid}/holdings", json={
         "location_id": str(store.location_id), "call_number": "STORE 99", "suppressed": True}).get_json()
-    for holding, barcode, status in ((shown, "B-1", "available"), (shown, "B-2", "on_loan"), (hidden, "B-3", "available")):
+    for holding, barcode, status in ((shown, "B-1", "available"), (shown, "B-2", "missing"), (hidden, "B-3", "available")):
         r = client.post(f"{_base(org)}/records/{rid}/holdings/{holding['holding_id']}/items",
                         json={"barcode": barcode, "status": status})
         assert r.status_code == 201, r.text[:300]

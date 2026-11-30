@@ -56,9 +56,13 @@ def _seed(db, *, slug=None, catalog_on=True):
     db.flush()
     db.add_all([
         BibItem(organization_id=oid, holding_id=shown.holding_id, barcode="BARCODE-1", enumeration="v.1",
-                status="available", condition_note="CONDITION-NOTE"),
-        BibItem(organization_id=oid, holding_id=shown.holding_id, barcode="BARCODE-2", enumeration="v.2", status="on_loan"),
-        BibItem(organization_id=oid, holding_id=shown.holding_id, barcode="BARCODE-3", enumeration="v.3", status="withdrawn"),
+                status="available", condition_note="CONDITION-NOTE",
+                damaged=True, damaged_reason="DAMAGE-REASON", not_for_loan=True, not_for_loan_reason="NFL-REASON"),
+        BibItem(organization_id=oid, holding_id=shown.holding_id, barcode="BARCODE-2", enumeration="v.2",
+                status="checked_out", restricted=True, restricted_reason="RESTRICTED-REASON"),
+        # Withdrawn while on the shelf: still "available", but no longer the library's to offer.
+        BibItem(organization_id=oid, holding_id=shown.holding_id, barcode="BARCODE-3", enumeration="v.3",
+                status="available", withdrawn=True, withdrawn_reason="WITHDRAWN-REASON"),
         BibItem(organization_id=oid, holding_id=secret.holding_id, barcode="BARCODE-4", status="available"),
     ])
     cover = Media(organization_id=oid, s3_key=f"orgs/{oid}/media/images/{uuid.uuid4().hex}.jpg",
@@ -142,14 +146,14 @@ class TestRecord:
             "public_note": "Ask at the desk",
             "items": [
                 {"copy_number": None, "enumeration": "v.1", "chronology": None, "status": "available",
-                 "status_label": "Available", "images": []},
-                {"copy_number": None, "enumeration": "v.2", "chronology": None, "status": "on_loan",
-                 "status_label": "On loan", "images": []},
-            ],  # the withdrawn copy is left out
+                 "status_label": "Available", "restrictions": ["Library use only"], "images": []},
+                {"copy_number": None, "enumeration": "v.2", "chronology": None, "status": "checked_out",
+                 "status_label": "Checked out", "restrictions": ["Restricted access"], "images": []},
+            ],  # the withdrawn copy is left out; damage is for staff
         }
         text = json.dumps(body)
         for secret in ("BARCODE", "STAFF-ONLY-NOTE", "SHELVING-NOTE", "CONDITION-NOTE", "SECRET-CALL",
-                       "Closed Store", "secret", "marc_json", "created_by"):
+                       "Closed Store", "secret", "marc_json", "created_by", "REASON", "amage", "ithdrawn"):
             assert secret not in text, secret
 
     def test_only_published_media(self, client, catalog):

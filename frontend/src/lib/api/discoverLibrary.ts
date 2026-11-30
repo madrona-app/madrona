@@ -36,6 +36,8 @@ export interface PublicLibraryItem {
   chronology: string | null;
   status: string;
   status_label: string;
+  /** What a reader needs to know to use the copy: "Library use only", "Restricted access". */
+  restrictions: string[];
   /** Published photographs of this copy: its binding, bookplate, inscriptions. */
   images: PublicLibraryImage[];
 }

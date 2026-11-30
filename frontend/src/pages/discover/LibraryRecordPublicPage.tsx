@@ -201,7 +201,9 @@ export default function LibraryRecordPublicPage() {
                           ) : h.items.map((item, j) => (
                             <tr key={j} className="border-t border-lichen">
                               <th scope="row" className="px-3 py-2 text-left font-normal text-ink">{copyLabel(item)}</th>
-                              <td className="px-3 py-2 text-ink">{item.status_label}</td>
+                              <td className="px-3 py-2 text-ink">
+                                {[item.status_label, ...(item.restrictions ?? [])].join(' · ')}
+                              </td>
                             </tr>
                           ))}
                         </tbody>

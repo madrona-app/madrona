@@ -36,22 +36,25 @@ MARC organization code.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime, timezone
 
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
+    Date,
     ForeignKey,
     Index,
     Integer,
     String,
     Text,
     UniqueConstraint,
+    and_,
     false,
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.ext.hybrid import hybrid_property
+from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
 from app.database import Base
 from app.models._helpers import timestamp_now, uuid_pk
@@ -62,7 +65,16 @@ BIB_RECORD_TYPES = (
     "book", "serial", "pamphlet", "braille", "large_print",
     "audio", "video", "manuscript", "other",
 )
-BIB_ITEM_STATUSES = ("available", "on_loan", "missing", "withdrawn", "in_processing")
+# Where a copy is and what is happening to it. Staff set the first four by
+# hand. Circulation sets the rest, as it lends, requests, pages and moves
+# copies, and the API refuses them by hand, so that a circulation status
+# stands for a loan or a request (services/library_items.py).
+BIB_ITEM_STAFF_STATUSES = ("available", "in_processing", "missing", "lost")
+BIB_ITEM_CIRCULATION_STATUSES = ("checked_out", "in_use", "paged", "awaiting_pickup", "in_transit")
+BIB_ITEM_STATUSES = BIB_ITEM_STAFF_STATUSES + BIB_ITEM_CIRCULATION_STATUSES
+# Facts about a copy that hold whatever its status, each with its own date and
+# reason (see BibItem).
+BIB_ITEM_FLAGS = ("withdrawn", "damaged", "not_for_loan", "restricted")
 BIB_NAME_ROLES = (
     "author", "editor", "translator", "illustrator", "narrator", "transcriber",
     "compiler", "contributor", "publisher",
@@ -111,6 +123,10 @@ def _fk(target: str, *, ondelete: str, nullable: bool = False) -> Mapped:
 
 def _org_fk() -> Mapped[uuid.UUID]:
     return _fk("organizations.organization_id", ondelete="CASCADE")
+
+
+def _flag() -> Mapped[bool]:
+    return mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
 
 
 def _user_fk(name: str) -> Mapped[uuid.UUID | None]:
@@ -243,7 +259,24 @@ class BibHolding(Base):
 
 
 class BibItem(Base):
-    """One physical piece held: a volume, copy, disc or cassette."""
+    """One physical piece held: a volume, copy, disc or cassette.
+
+    ``status`` says where the copy is and what is happening to it (on the
+    shelf, checked out, in use in the reading room, missing...), and
+    ``status_changed_at`` since when. Only one status holds at a time.
+
+    Flags say what holds of the copy whatever its status, each with the date
+    it was set (``<flag>_on``, unknown for some migrated copies) and a reason
+    for staff. The system gives each a meaning:
+
+    - ``withdrawn``: no longer part of the collection. Kept, with its history,
+      but out of the public catalog, its counts and harvesting.
+    - ``damaged``: needs attention; staff only.
+    - ``not_for_loan``: used in the library, never lent.
+    - ``restricted``: seen only with permission.
+
+    Clearing a flag clears its date and reason; the audit log keeps them.
+    """
 
     __tablename__ = "bib_items"
 
@@ -256,7 +289,21 @@ class BibItem(Base):
     enumeration: Mapped[str | None] = mapped_column(String(255), nullable=True)
     chronology: Mapped[str | None] = mapped_column(String(255), nullable=True)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="available")
+    status_changed_at: Mapped[datetime] = timestamp_now()
     condition_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    withdrawn: Mapped[bool] = _flag()
+    withdrawn_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    withdrawn_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    damaged: Mapped[bool] = _flag()
+    damaged_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    damaged_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    not_for_loan: Mapped[bool] = _flag()
+    not_for_loan_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    not_for_loan_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    restricted: Mapped[bool] = _flag()
+    restricted_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    restricted_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
 
     created_at: Mapped[datetime] = timestamp_now()
     created_by_id: Mapped[uuid.UUID | None] = _user_fk("created_by")
@@ -272,9 +319,31 @@ class BibItem(Base):
         # NULL barcodes (pieces not yet barcoded) do not collide.
         UniqueConstraint("organization_id", "barcode", name="uq_bib_items_org_barcode"),
         CheckConstraint(_in_list("status", BIB_ITEM_STATUSES), name="check_bib_item_status"),
+        *(
+            CheckConstraint(
+                f"{flag} OR ({flag}_on IS NULL AND {flag}_reason IS NULL)", name=f"check_bib_item_{flag}_set",
+            )
+            for flag in BIB_ITEM_FLAGS
+        ),
         Index("ix_bib_items_holding", "organization_id", "holding_id"),
         {"schema": SCHEMA},
     )
+
+    @validates("status")
+    def _stamp_status(self, _key, value):
+        if value != self.status:
+            self.status_changed_at = datetime.now(timezone.utc)
+        return value
+
+    @hybrid_property
+    def is_available(self) -> bool:
+        """On the shelf and part of the collection."""
+        return self.status == "available" and not self.withdrawn
+
+    @is_available.inplace.expression
+    @classmethod
+    def _is_available_expression(cls):
+        return and_(cls.status == "available", cls.withdrawn == false())
 
 
 class BibCopyNote(Base):
@@ -629,7 +698,10 @@ class LibrarySettings(Base):
 __all__ = [
     "BIB_COPY_NOTE_PRIVATE_BY_DEFAULT",
     "BIB_COPY_NOTE_TYPES",
+    "BIB_ITEM_CIRCULATION_STATUSES",
+    "BIB_ITEM_FLAGS",
     "BIB_ITEM_MEDIA_USAGE_TYPES",
+    "BIB_ITEM_STAFF_STATUSES",
     "BIB_ITEM_STATUSES",
     "BIB_NAME_ROLES",
     "BIB_RECORD_MEDIA_USAGE_TYPES",

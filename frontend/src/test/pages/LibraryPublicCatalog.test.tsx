@@ -45,8 +45,9 @@ const RECORD: PublicLibraryRecord = {
   holdings: [{
     location: 'Main, Reading Room', call_number: 'QA1 c.1', holdings_statement: 'v.1-2', public_note: 'Ask at the desk',
     items: [
-      { copy_number: null, enumeration: 'v.1', chronology: null, status: 'available', status_label: 'Available', images: [] },
-      { copy_number: '2', enumeration: 'v.2', chronology: null, status: 'on_loan', status_label: 'On loan', images: [] },
+      { copy_number: null, enumeration: 'v.1', chronology: null, status: 'available', status_label: 'Available', restrictions: [], images: [] },
+      { copy_number: '2', enumeration: 'v.2', chronology: null, status: 'checked_out', status_label: 'Checked out',
+        restrictions: ['Library use only'], images: [] },
     ],
   }],
   copy_notes: [],
@@ -136,7 +137,7 @@ describe('LibraryRecordPublicPage', () => {
     expect(screen.getByRole('link', { name: 'Made-up things' })).toHaveAttribute('href', '/c/test-museum/library?subject=Made-up+things');
     const copies = screen.getByRole('table', { name: 'Main, Reading Room · QA1 c.1 (v.1-2)' });
     expect(within(copies).getByRole('rowheader', { name: 'v.2, copy 2' })).toBeInTheDocument();
-    expect(within(copies).getByText('On loan')).toBeInTheDocument();
+    expect(within(copies).getByText('Checked out · Library use only')).toBeInTheDocument();
     expect(screen.getByText('Ask at the desk')).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'A blue cover' })).toHaveAttribute('src', 'https://img/cover-large.jpg');
     expect(screen.getByRole('link', { name: 'Library catalog' })).toHaveAttribute('href', '/c/test-museum/library');

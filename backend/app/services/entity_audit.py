@@ -444,6 +444,8 @@ TRACKED_LINKS: dict[str, dict[str, str]] = {
         "link_label": "item",
         "display_field": "barcode",
         "child_type": "bib_item",
+        # Follows the status, whose change the history already shows.
+        "exclude_fields": "status_changed_at",
     },
     # ---- Research visits ----
     "ResearchVisitObject": {

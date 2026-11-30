@@ -39,7 +39,7 @@ def is_public(note, holdings: dict, items: dict) -> bool:
         return h is not None and not h.suppressed
     if note.item_id is not None:
         found = items.get(note.item_id)
-        return found is not None and not found[0].suppressed and found[1].status != "withdrawn"
+        return found is not None and not found[0].suppressed and not found[1].withdrawn
     return True
 
 
