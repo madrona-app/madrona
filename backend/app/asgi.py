@@ -80,6 +80,9 @@ def create_app() -> FastAPI:
     # =========================================================================
     from app.services.entity_audit import register_audit_listeners
     register_audit_listeners()
+    # Library search index follows every commit that touches Library rows.
+    from app.search.library.sync import register_library_search_listeners
+    register_library_search_listeners()
 
     # =========================================================================
     # Sentry initialization

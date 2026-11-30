@@ -43,6 +43,8 @@ Routes (all under /api/organizations/{org_id}/library/records):
 
 from __future__ import annotations
 
+import logging
+
 from datetime import datetime, timezone
 from uuid import UUID
 
@@ -98,6 +100,8 @@ from app.services.validation_utils import parse_uuid_or_raise
 
 router = APIRouter(tags=["library"])
 
+logger = logging.getLogger(__name__)
+
 _BASE = "/api/organizations/{org_id}/library/records"
 _APP = "library"
 _ENTITY = "bib_record"
@@ -144,6 +148,7 @@ def _serialize_holding(holding: BibHolding, paths: dict) -> dict:
         "shelving_notes": holding.shelving_notes,
         "public_note": holding.public_note,
         "staff_note": holding.staff_note,
+        "suppressed": bool(holding.suppressed),
         "items": [_serialize_item(i) for i in sorted(holding.items, key=_item_sort_key)],
         "created_at": _iso(holding.created_at),
         "updated_at": _iso(holding.updated_at),
@@ -180,7 +185,7 @@ _RECORD_COLUMNS = (
     "record_type", "title", "subtitle", "statement_of_responsibility", "edition",
     "place", "publisher", "date_display", "date_earliest", "date_latest", "extent",
     "series_statement", "language", "isbn", "issn", "lccn", "oclc_number",
-    "call_number", "format_notes", "notes",
+    "call_number", "format_notes", "notes", "suppressed",
 )
 
 
@@ -348,25 +353,131 @@ def filtered_records(db: Session, org_id: UUID, q: str | None, record_type: str 
     return query
 
 
+def _filter_values(values: list[str] | None) -> list[str]:
+    return [v for v in (values or []) if v and v.strip()][:20]
+
+
+def search_params(*, q=None, record_type=None, language=None, subject=None, name=None, location=None,
+                  year_from=None, year_to=None, available=False, sort="relevance", limit=25, offset=0):
+    """The list's search and filters, shared by the list and the MARC export."""
+    from app.search.library.query_builder import LibrarySearchParams
+
+    return LibrarySearchParams(
+        q=(q or "").strip() or None, record_type=list(record_type or []), language=_filter_values(language),
+        subject=_filter_values(subject), name=_filter_values(name), location=_filter_values(location),
+        year_from=year_from, year_to=year_to, available=available, sort=sort, limit=limit, offset=offset,
+    )
+
+
+def database_matches(db: Session, org_id: UUID, params):
+    """The records a search matches, found in the database (no search index)."""
+    query = filtered_records(db, org_id, params.q, None)
+    if params.record_type:
+        query = query.filter(BibRecord.record_type.in_(params.record_type))
+    return _database_filters(db, query, org_id, params)
+
+
+def _database_filters(db: Session, query, org_id: UUID, params):
+    """The list's filters in SQL, for when the search index is not available."""
+    from app.models import LibraryName, LibrarySubject, ShelvingLocation
+
+    if params.language:
+        query = query.filter(BibRecord.language.in_(params.language))
+    if params.subject:
+        query = query.filter(exists().where(
+            BibRecordSubject.bib_record_id == BibRecord.bib_record_id,
+            BibRecordSubject.subject_id == LibrarySubject.subject_id,
+            LibrarySubject.heading.in_(params.subject),
+        ))
+    if params.name:
+        query = query.filter(exists().where(
+            BibRecordName.bib_record_id == BibRecord.bib_record_id,
+            BibRecordName.name_id == LibraryName.name_id,
+            LibraryName.heading.in_(params.name),
+        ))
+    if params.location:
+        wanted = {loc for loc, path in _paths(db, org_id).items() if path.path in params.location}
+        # A location also covers everything shelved under it.
+        children: dict = {}
+        for loc, parent in db.query(ShelvingLocation.location_id, ShelvingLocation.parent_id).filter(
+            ShelvingLocation.organization_id == org_id,
+        ):
+            children.setdefault(parent, []).append(loc)
+        stack, every = list(wanted), set()
+        while stack:
+            loc = stack.pop()
+            if loc not in every:
+                every.add(loc)
+                stack.extend(children.get(loc, []))
+        query = query.filter(exists().where(
+            BibHolding.bib_record_id == BibRecord.bib_record_id,
+            BibHolding.location_id.in_(every or {None}),
+        ))
+    if params.year_from is not None:
+        query = query.filter(func.coalesce(BibRecord.date_latest, BibRecord.date_earliest) >= params.year_from)
+    if params.year_to is not None:
+        query = query.filter(func.coalesce(BibRecord.date_earliest, BibRecord.date_latest) <= params.year_to)
+    if params.available:
+        query = query.filter(exists().where(
+            BibItem.holding_id == BibHolding.holding_id,
+            BibHolding.bib_record_id == BibRecord.bib_record_id,
+            BibItem.status == "available",
+        ))
+    return query
+
+
 @router.get(_BASE, response_model_exclude_unset=True, response_model=BibRecordListResponse, summary="List library records")
 def list_bib_records(
     org_id: UUID,
-    q: str | None = Query(None, description="Matches title, subtitle, statement of responsibility, ISBN, ISSN, call number or item barcode"),
-    record_type: RecordType | None = Query(None),
+    q: str | None = Query(None, max_length=500, description="Words in the title, names, subjects, notes and more; or an ISBN, LCCN, call number or barcode"),
+    record_type: list[RecordType] | None = Query(None),
+    language: list[str] | None = Query(None),
+    subject: list[str] | None = Query(None),
+    name: list[str] | None = Query(None),
+    location: list[str] | None = Query(None, description="Shelving location path; includes what is shelved under it"),
+    year_from: int | None = Query(None, ge=-9999, le=9999),
+    year_to: int | None = Query(None, ge=-9999, le=9999),
+    available: bool = Query(False, description="Only records with a copy available"),
+    sort: str = Query("relevance", pattern="^(relevance|title|year_desc|year_asc|added)$"),
     limit: int = Query(25, ge=1, le=200),
-    offset: int = Query(0, ge=0),
+    offset: int = Query(0, ge=0, le=9_975),
     auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_VIEW)),
     db: Session = Depends(get_db),
 ):
-    """List and search bibliographic records, ordered by title."""
-    query = filtered_records(db, org_id, q, record_type)
-    total = query.count()
-    records = (
-        query.order_by(func.lower(BibRecord.title), BibRecord.created_at)
-        .offset(offset)
-        .limit(limit)
-        .all()
+    """List and search bibliographic records.
+
+    Searched through the Library search index (with counts per type,
+    language, subject, name and location for the current results); through
+    the database, without counts, when the index is not available.
+    """
+    from app.search.library import service as library_search
+
+    params = search_params(
+        q=q, record_type=record_type, language=language, subject=subject, name=name, location=location,
+        year_from=year_from, year_to=year_to, available=available, sort=sort, limit=limit, offset=offset,
     )
+    facets = None
+    try:
+        found = library_search.search(params, org_id, "staff")
+        by_id = {
+            r.bib_record_id: r for r in db.query(BibRecord).filter(
+                BibRecord.organization_id == org_id,
+                BibRecord.bib_record_id.in_([UUID(i) for i in found["ids"]]),
+            )
+        }
+        # The index orders; the database decides what exists (a record deleted
+        # a moment ago may still be in the index).
+        records = [by_id[UUID(i)] for i in found["ids"] if UUID(i) in by_id]
+        total, facets = found["total"], found["facets"]
+    except library_search.LibrarySearchUnavailable:
+        query = database_matches(db, org_id, params)
+        total = query.count()
+        order = {
+            "year_desc": [BibRecord.date_earliest.desc().nulls_last(), func.lower(BibRecord.title)],
+            "year_asc": [BibRecord.date_earliest.asc().nulls_last(), func.lower(BibRecord.title)],
+            "added": [BibRecord.created_at.desc()],
+        }.get(sort, [func.lower(BibRecord.title), BibRecord.created_at])
+        records = query.order_by(*order).offset(offset).limit(limit).all()
 
     holding_counts: dict = {}
     item_counts: dict = {}
@@ -399,7 +510,26 @@ def list_bib_records(
         "total": total,
         "limit": limit,
         "offset": offset,
+        "facets": facets,
     }
+
+
+@router.post("/api/organizations/{org_id}/library/search-index", response_model=dict, summary="Rebuild the Library search index")
+def rebuild_library_search_index(
+    org_id: UUID,
+    auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_EDIT)),
+    db: Session = Depends(get_db),
+):
+    """Re-index this organization's records from the database."""
+    from app.search.library import service as library_search
+
+    if not library_search.is_available():
+        raise HTTPException(status_code=503, detail={"code": "search_unavailable", "message": "The search index is not available."})
+    try:
+        return library_search.reindex_organization(db, org_id)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Library reindex failed for %s: %s", org_id, exc)
+        raise HTTPException(status_code=503, detail={"code": "search_unavailable", "message": "The search index did not accept the records."}) from None
 
 
 @router.post(_BASE, status_code=201, response_model_exclude_unset=True, response_model=BibRecordOut, summary="Create library record")

@@ -81,13 +81,21 @@ async def import_marc(
 def export_marc(
     org_id: UUID,
     format: Literal["marcxml", "marc"] = Query("marcxml"),
-    q: str | None = Query(None),
-    record_type: RecordType | None = Query(None),
-    ids: str | None = Query(None, description="Comma-separated record ids, instead of q and record_type"),
+    q: str | None = Query(None, max_length=500),
+    record_type: list[RecordType] | None = Query(None),
+    language: list[str] | None = Query(None),
+    subject: list[str] | None = Query(None),
+    name: list[str] | None = Query(None),
+    location: list[str] | None = Query(None),
+    year_from: int | None = Query(None, ge=-9999, le=9999),
+    year_to: int | None = Query(None, ge=-9999, le=9999),
+    available: bool = Query(False),
+    ids: str | None = Query(None, description="Comma-separated record ids, instead of the search and filters"),
     auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_VIEW)),
     db: Session = Depends(get_db),
 ):
-    from app.fastapi_app.routers.library import filtered_records
+    from app.fastapi_app.routers.library import database_matches, search_params
+    from app.search.library import service as library_search
     from app.services import marc_crosswalk as mc
     from app.services.field_access_service import get_restricted_fields
     from app.services.library_locations import location_paths
@@ -99,7 +107,24 @@ def export_marc(
             raise HTTPException(status_code=422, detail=f"Export at most {MAX_EXPORT:,} records at a time.")
         query = db.query(BibRecord).filter(BibRecord.organization_id == org_id, BibRecord.bib_record_id.in_(wanted))
     else:
-        query = filtered_records(db, org_id, q, record_type)
+        # Exactly what the list shows for the same search: through the search
+        # index when it is up, the database otherwise.
+        params = search_params(
+            q=q, record_type=record_type, language=language, subject=subject, name=name, location=location,
+            year_from=year_from, year_to=year_to, available=available,
+        )
+        try:
+            found = library_search.matching_ids(params, org_id, "staff", MAX_EXPORT + 1)
+            if len(found) > MAX_EXPORT:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"That is more than {MAX_EXPORT:,} records; export at most {MAX_EXPORT:,} at a time. Narrow the search.",
+                )
+            query = db.query(BibRecord).filter(
+                BibRecord.organization_id == org_id, BibRecord.bib_record_id.in_([UUID(i) for i in found]),
+            )
+        except library_search.LibrarySearchUnavailable:
+            query = database_matches(db, org_id, params)
     total = query.count()
     if total > MAX_EXPORT:
         raise HTTPException(

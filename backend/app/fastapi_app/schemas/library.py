@@ -67,6 +67,8 @@ class _RecordFields(BaseModel):
     call_number: str | None = Field(default=None, max_length=100)
     format_notes: str | None = None
     notes: str | None = None
+    # Hidden from the public catalog.
+    suppressed: bool = False
 
     @field_validator(*_RECORD_TEXT_FIELDS, mode="before")
     @classmethod
@@ -110,6 +112,8 @@ class _HoldingFields(BaseModel):
     shelving_notes: str | None = None
     public_note: str | None = None
     staff_note: str | None = None
+    # Hidden from the public catalog, while the record stays shown.
+    suppressed: bool = False
 
     @field_validator(
         "location_id", "call_number", "holdings_statement", "shelving_notes",
@@ -434,6 +438,7 @@ class BibHoldingOut(BaseModel):
     shelving_notes: str | None = None
     public_note: str | None = None
     staff_note: str | None = None
+    suppressed: bool = False
     items: list[BibItemOut] = Field(default_factory=list)
     created_at: str | None = None
     updated_at: str | None = None
@@ -484,6 +489,7 @@ class BibRecordOut(BaseModel):
     call_number: str | None = None
     format_notes: str | None = None
     notes: str | None = None
+    suppressed: bool = False
     holding_count: int = 0
     item_count: int = 0
     holdings: list[BibHoldingOut] | None = None
@@ -498,8 +504,16 @@ class BibRecordOut(BaseModel):
     )
 
 
+class FacetBucket(BaseModel):
+    value: str
+    count: int
+
+
 class BibRecordListResponse(BaseModel):
     items: list[BibRecordOut]
     total: int
     limit: int
     offset: int
+    # Counts per value for the current results, when the search index
+    # answered; None when the list came from the database instead.
+    facets: dict[str, list[FacetBucket]] | None = None
