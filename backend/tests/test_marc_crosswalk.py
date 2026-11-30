@@ -1,0 +1,343 @@
+"""MARC 21 <-> library records: reading, the field map, and writing back.
+
+Every record here is made up for the test; no third-party catalog data.
+"""
+from __future__ import annotations
+
+import unicodedata
+import uuid
+from datetime import datetime, timezone
+from types import SimpleNamespace as NS
+
+import pytest
+from pymarc import Field, Leader, Record, Subfield
+
+from app.services import marc_crosswalk as mc
+
+
+def _f(tag, ind="  ", *subs):
+    return Field(tag=tag, indicators=list(ind), subfields=[Subfield(c, v) for c, v in subs])
+
+
+def _record(leader="00000cam a2200000 i 4500", f008="020808s2003    enk      b    000 f eng d", *fields):
+    r = Record()
+    r.leader = Leader(leader)
+    r.add_field(Field(tag="001", data="test-1"))
+    if f008 is not None:
+        r.add_field(Field(tag="008", data=f008))
+    for f in fields:
+        r.add_field(f)
+    return r
+
+
+def _book():
+    return _record(
+        "00000cam a2200000 i 4500", "020808s2003    enk      b    000 f eng d",
+        _f("010", "  ", ("a", "  2002027283")),
+        _f("020", "  ", ("a", "9780140449136 (pbk.)")),
+        _f("035", "  ", ("a", "(OCoLC)ocm50803541")),
+        _f("050", "00", ("a", "PG3326.P7"), ("b", "M33 2003")),
+        _f("100", "1 ", ("a", "Writer, Ann,"), ("d", "1821-1881,"), ("e", "author."),
+           ("0", "http://id.loc.gov/authorities/names/n79130807")),
+        _f("245", "10", ("a", "A made-up title :"), ("b", "a subtitle /"), ("c", "Ann Writer ; translated by Tom Turner.")),
+        _f("250", "  ", ("a", "2nd ed.")),
+        _f("264", " 1", ("a", "London :"), ("b", "Example Press,"), ("c", "2003.")),
+        _f("300", "  ", ("a", "xliii, 718 pages ;"), ("c", "20 cm.")),
+        _f("490", "0 ", ("a", "Example classics")),
+        _f("504", "  ", ("a", "Includes bibliographical references.")),
+        _f("650", " 0", ("a", "Murder"), ("z", "Russia"), ("v", "Fiction."),
+           ("0", "http://id.loc.gov/authorities/subjects/sh85088454")),
+        _f("655", " 7", ("a", "Psychological fiction."), ("2", "lcgft")),
+        _f("700", "1 ", ("a", "Turner, Tom,"), ("d", "1945-"), ("4", "trl")),
+        _f("852", "  ", ("b", "MAIN"), ("c", "Reading Room"), ("h", "PG3326.P7 M33 2003"), ("x", "Staff only")),
+        _f("876", "  ", ("p", "39000012345678"), ("t", "1"), ("3", "v. 1")),
+        _f("999", "  ", ("a", "local data")),
+    )
+
+
+def _iso2709(leader9: bytes, fields: list[tuple[str, bytes]]) -> bytes:
+    """A binary record built by hand, for encodings pymarc will not write."""
+    directory, data = b"", b""
+    for tag, body in fields:
+        body += b"\x1e"
+        directory += tag.encode() + b"%04d" % len(body) + b"%05d" % len(data)
+        data += body
+    directory += b"\x1e"
+    base = 24 + len(directory)
+    leader = b"%05d" % (base + len(data) + 1) + b"cam " + leader9 + b"22" + b"%05d" % base + b" a 4500"
+    return leader + directory + data + b"\x1d"
+
+
+class TestReading:
+    def test_binary_utf8(self):
+        records, errors = mc.read_records(_book().as_marc())
+        assert errors == [] and len(records) == 1 and records[0][0] == 1
+        assert records[0][1]["245"]["a"] == "A made-up title :"
+
+    def test_marc8_is_decoded_and_normalized(self):
+        data = _iso2709(b" ", [("001", b"m8"), ("245", b"10\x1faCaf\xe2e /\x1fcAnn.")])
+        (_, record), = mc.read_records(data)[0]
+        title = mc.to_library(record).columns["title"]
+        assert title == "Café"
+        assert unicodedata.is_normalized("NFC", title)
+
+    def test_marcxml(self):
+        xml = mc.write_marcxml([_book(), _book()])
+        records, errors = mc.read_records(xml)
+        assert [i for i, _ in records] == [1, 2] and errors == []
+
+    def test_marcxml_entity_expansion_is_refused(self):
+        bomb = (b'<?xml version="1.0"?><!DOCTYPE x [<!ENTITY a "aaaa"><!ENTITY b "&a;&a;&a;">]>'
+                b'<collection xmlns="http://www.loc.gov/MARC21/slim"><record><leader>&b;</leader></record></collection>')
+        with pytest.raises(mc.MARCError, match="not valid MARCXML"):
+            mc.read_records(bomb)
+
+    def test_unreadable_record_is_reported_and_others_kept(self):
+        good = _book().as_marc()
+        records, errors = mc.read_records(good + b"00026garbage-not-a-record\x1d" + good)
+        assert len(records) >= 1
+        assert errors and errors[0].startswith("Record 2 could not be read")
+
+    def test_empty_and_oversized(self, monkeypatch):
+        with pytest.raises(mc.MARCError, match="empty"):
+            mc.read_records(b"   ")
+        monkeypatch.setattr(mc, "MAX_RECORDS", 2)
+        with pytest.raises(mc.MARCError, match="more than 2 records"):
+            mc.read_records(_book().as_marc() * 3)
+
+
+class TestPunctuation:
+    @pytest.mark.parametrize("raw, clean", [
+        ("A made-up title /", "A made-up title"),
+        ("London :", "London"),
+        ("Example Press,", "Example Press"),
+        ("2003.", "2003"),
+        ("c2009.", "c2009"),
+        ("The art of war.", "The art of war"),
+        ("Writer, Ann, 1821-1881.", "Writer, Ann, 1821-1881"),
+        ("Thomas H. Cormen ... [et al.].", "Thomas H. Cormen ... [et al.]"),
+        ("[1999?].", "[1999?]"),
+        # A point that belongs to the last word stays.
+        ("2nd ed.", "2nd ed."),
+        ("Cormen, Thomas H.", "Cormen, Thomas H."),
+        ("xi, 312 p. :", "xi, 312 p."),
+        ("20 cm.", "20 cm"),
+        ("Example Co.,", "Example Co."),
+        ("Printed in the U.S.", "Printed in the U.S."),
+        ("   ", None),
+        (" /", None),
+    ])
+    def test_closing_punctuation(self, raw, clean):
+        assert mc._clean(raw) == clean
+
+
+class TestFieldMap:
+    def test_book_columns(self):
+        lib = mc.to_library(_book())
+        assert lib.columns == {
+            "record_type": "book",
+            "title": "A made-up title",
+            "subtitle": "a subtitle",
+            "statement_of_responsibility": "Ann Writer ; translated by Tom Turner",
+            "edition": "2nd ed.",
+            "place": "London",
+            "publisher": "Example Press",
+            "date_display": "2003",
+            "date_earliest": 2003,
+            "date_latest": 2003,
+            "extent": "xliii, 718 pages ; 20 cm",
+            "series_statement": "Example classics",
+            "language": "English",
+            "isbn": "9780140449136",
+            "issn": None,
+            "lccn": "2002027283",
+            "oclc_number": "50803541",
+            "call_number": "PG3326.P7 M33 2003",
+            "format_notes": None,
+            "notes": "Includes bibliographical references.",
+        }
+        assert lib.warnings == []
+        assert lib.marc_json["fields"][-1] == {"999": {"ind1": " ", "ind2": " ", "subfields": [{"a": "local data"}]}}
+
+    def test_names_subjects_holdings(self):
+        lib = mc.to_library(_book())
+        assert [(n.heading, n.name_type, n.dates, n.lcnaf_id, n.role) for n in lib.names] == [
+            ("Writer, Ann, 1821-1881", "personal", "1821-1881", "n79130807", "author"),
+            ("Turner, Tom, 1945-", "personal", "1945-", None, "translator"),
+        ]
+        assert [(s.heading, s.subject_type, s.vocabulary, s.authority_id) for s in lib.subjects] == [
+            ("Murder -- Russia -- Fiction", "topical", "lcsh", "sh85088454"),
+            ("Psychological fiction", "genre_form", "lcgft", None),
+        ]
+        (h,) = lib.holdings
+        assert (h.location_code, h.location_name, h.call_number, h.staff_note) == ("MAIN", "Reading Room", "PG3326.P7 M33 2003", "Staff only")
+        assert [(i.barcode, i.copy_number, i.enumeration) for i in h.items] == [("39000012345678", "1", "v. 1")]
+
+    @pytest.mark.parametrize("leader,f008,f007,expected", [
+        ("00000cam a2200000 i 4500", "020808s2003    enk           000 f eng d", None, "book"),
+        ("00000cam a2200000 i 4500", "020808s2003    enk     f     000 f eng d", None, "braille"),
+        ("00000cam a2200000 i 4500", "020808s2003    enk     d     000 f eng d", None, "large_print"),
+        ("00000cam a2200000 i 4500", "020808s2003    enk           000 f eng d", "fb|a", "braille"),
+        ("00000cas a2200000 i 4500", "020808c19579999mdu          0   a0eng d", None, "serial"),
+        ("00000cim a2200000 i 4500", "020808s2003    enk           000 f eng d", None, "audio"),
+        ("00000cgm a2200000 i 4500", "020808s2003    enk           000 f eng d", None, "video"),
+        ("00000ctm a2200000 i 4500", "020808s2003    enk           000 f eng d", None, "manuscript"),
+        ("00000ckm a2200000 i 4500", "020808s2003    enk           000 f eng d", None, "other"),
+    ])
+    def test_record_type(self, leader, f008, f007, expected):
+        fields = [_f("245", "00", ("a", "T"))]
+        record = _record(leader, f008, *fields)
+        if f007:
+            record.add_ordered_field(Field(tag="007", data=f007))
+        assert mc.record_type_of(record) == expected
+
+    @pytest.mark.parametrize("f008,expected", [
+        ("020808s2003    enk           000 f eng d", (2003, 2003)),
+        ("020808m19501960enk           000 f eng d", (1950, 1960)),
+        ("020808q19uu    enk           000 f eng d", (1900, 1999)),
+        ("020808c19579999mdu          0   a0eng d", (1957, None)),
+        ("020808d19571970mdu          0   a0eng d", (1957, 1970)),
+        ("020808nuuuuuuuuenk           000 f eng d", (None, None)),
+    ])
+    def test_years_from_008(self, f008, expected):
+        record = _record("00000cam a2200000 i 4500", f008, _f("245", "00", ("a", "T")))
+        cols = mc.to_library(record).columns
+        assert (cols["date_earliest"], cols["date_latest"]) == expected
+
+    def test_year_from_imprint_when_008_is_missing(self):
+        record = _record("00000cam a2200000 i 4500", None, _f("245", "00", ("a", "T")),
+                         _f("260", "  ", ("a", "Boston :"), ("b", "Pub,"), ("c", "c1999.")))
+        cols = mc.to_library(record).columns
+        assert (cols["place"], cols["publisher"], cols["date_earliest"]) == ("Boston", "Pub", 1999)
+
+    def test_name_kinds_and_relators(self):
+        record = _record("00000cam a2200000 i 4500", None, _f("245", "00", ("a", "T")),
+                         _f("110", "2 ", ("a", "National Federation of the Blind."), ("b", "Research Division.")),
+                         _f("700", "3 ", ("a", "Keller family."), ("e", "editor.")),
+                         _f("711", "2 ", ("a", "Example Conference"), ("n", "(3rd :"), ("d", "1990)")),
+                         _f("700", "1 ", ("a", "Smith, Jo."), ("0", "(DLC)n  86012345")))
+        names = [(n.heading, n.name_type, n.role, n.lcnaf_id) for n in mc.to_library(record).names]
+        assert names == [
+            ("National Federation of the Blind. Research Division", "corporate", "author", None),
+            ("Keller family", "family", "editor", None),
+            ("Example Conference (3rd : 1990)", "meeting", "contributor", None),
+            ("Smith, Jo", "personal", "contributor", "n86012345"),
+        ]
+
+    def test_subject_vocabularies(self):
+        record = _record("00000cam a2200000 i 4500", None, _f("245", "00", ("a", "T")),
+                         _f("650", " 2", ("a", "Blindness.")),
+                         _f("650", " 7", ("a", "Braille."), ("2", "fast"), ("0", "(OCoLC)fst00838551")),
+                         _f("651", " 0", ("a", "Maryland"), ("x", "History.")),
+                         _f("650", " 4", ("a", "Local topic.")))
+        subjects = [(s.heading, s.subject_type, s.vocabulary, s.authority_id) for s in mc.to_library(record).subjects]
+        assert subjects == [
+            ("Blindness", "topical", "mesh", None),
+            ("Braille", "topical", "fast", "fst00838551"),
+            ("Maryland -- History", "geographic", "lcsh", None),
+            ("Local topic", "topical", "local", None),
+        ]
+
+
+def _bib(lib, **overrides):
+    now = datetime(2026, 11, 29, 12, 0, tzinfo=timezone.utc)
+    values = {**lib.columns, **overrides}
+    return NS(bib_record_id=uuid.uuid4(), marc_json=lib.marc_json, created_at=now, updated_at=now, **values)
+
+
+def _links(lib):
+    names = [(NS(heading=n.heading, name_type=n.name_type, lcnaf_id=n.lcnaf_id), n.role) for n in lib.names]
+    subjects = [NS(heading=s.heading, subject_type=s.subject_type, vocabulary=s.vocabulary, authority_id=s.authority_id)
+                for s in lib.subjects]
+    return names, subjects
+
+
+class TestWriting:
+    def test_an_unchanged_record_comes_back_field_for_field(self):
+        original = _book()
+        lib = mc.to_library(original)
+        names, subjects = _links(lib)
+        out = mc.to_marc(_bib(lib), names, subjects, lib.holdings)
+        kept = {str(f) for f in out.fields}
+        for f in original.fields:
+            assert str(f) in kept, f"{f.tag} changed: {f}"
+        assert out["005"].data.startswith("20261129")
+
+    def test_a_changed_value_replaces_the_fields_it_came_from(self):
+        lib = mc.to_library(_book())
+        names, subjects = _links(lib)
+        out = mc.to_marc(_bib(lib, title="A corrected title", call_number="LOCAL 1", notes="New note\nSecond"), names, subjects, lib.holdings)
+        assert out["245"]["a"].startswith("A corrected title")
+        assert out["245"]["b"].startswith("a subtitle")
+        assert [f["a"] for f in out.get_fields("090")] == ["LOCAL 1"]
+        assert not out.get_fields("050")
+        assert [f["a"] for f in out.get_fields("500")] == ["New note", "Second"]
+        assert not out.get_fields("504")
+        # Untouched fields are still verbatim.
+        assert str(out["300"]) == str(_book()["300"])
+
+    def test_dates_and_language_patch_008_in_place(self):
+        lib = mc.to_library(_book())
+        names, subjects = _links(lib)
+        out = mc.to_marc(_bib(lib, date_earliest=1999, date_latest=2001, language="French"), names, subjects, lib.holdings)
+        data = out["008"].data
+        assert data[6:15] == "m19992001" and data[35:38] == "fre"
+        assert data[18:35] == "020808s2003    enk      b    000 f eng d"[18:35]  # other codes kept
+
+    def test_hidden_columns_leave_their_fields_out(self):
+        lib = mc.to_library(_book())
+        names, subjects = _links(lib)
+        out = mc.to_marc(_bib(lib), names, subjects, lib.holdings, hidden={"notes", "isbn", "call_number"})
+        assert not out.get_fields("504", "020", "050", "090")
+        assert out.get_fields("245")
+
+    def test_changed_names_and_subjects_are_rewritten(self):
+        lib = mc.to_library(_book())
+        names, subjects = _links(lib)
+        names = names[:1] + [(NS(heading="Reader, Ray", name_type="personal", lcnaf_id=None), "narrator")]
+        subjects = subjects[:1]
+        out = mc.to_marc(_bib(lib), names, subjects, lib.holdings)
+        assert out["100"]["0"] == "http://id.loc.gov/authorities/names/n79130807"
+        assert [(f["a"], f["e"], f["4"]) for f in out.get_fields("700")] == [("Reader, Ray,", "narrator.", "nrt")]
+        assert [f["a"] for f in out.get_fields("650", "655")] == ["Murder"]
+
+    def test_holdings_are_always_written_from_madrona(self):
+        lib = mc.to_library(_book())
+        names, subjects = _links(lib)
+        holdings = [mc.HoldingData("ANX", "Annex", "X 1", "Ask at desk", None, [mc.ItemData("B2", "2", None)])]
+        out = mc.to_marc(_bib(lib), names, subjects, holdings)
+        assert [str(f) for f in out.get_fields("852", "876")] == [
+            "=852  \\\\$bANX$cAnnex$hX 1$zAsk at desk", "=876  \\\\$pB2$t2",
+        ]
+
+    def test_a_record_made_in_madrona(self):
+        bib = NS(bib_record_id=uuid.uuid4(), marc_json=None, record_type="braille", title="Hand made",
+                 subtitle=None, statement_of_responsibility="By me", edition=None, place="Baltimore", publisher="NFB",
+                 date_display="1990", date_earliest=1990, date_latest=None, extent="3 v.", series_statement=None,
+                 language="English", isbn=None, issn=None, lccn=None, oclc_number=None, call_number="HV1",
+                 format_notes=None, notes=None, created_at=None, updated_at=None)
+        out = mc.to_marc(bib, [], [], [])
+        assert str(out.leader)[6:8] == "am" and str(out.leader)[9] == "a"
+        assert out["001"].data == str(bib.bib_record_id)
+        assert out["008"].data[6:11] == "s1990" and out["008"].data[23] == "f" and out["008"].data[35:38] == "eng"
+        assert out["245"]["a"] == "Hand made /" and out["245"]["c"] == "By me."
+        assert str(out["264"]) == "=264  \\1$aBaltimore :$bNFB,$c1990."
+        assert out["090"]["a"] == "HV1"
+
+    def test_round_trip_through_both_formats(self):
+        lib = mc.to_library(_book())
+        names, subjects = _links(lib)
+        out = mc.to_marc(_bib(lib), names, subjects, lib.holdings)
+        for data in (mc.write_marc([out]), mc.write_marcxml([out])):
+            (_, back), = mc.read_records(data)[0]
+            again = mc.to_library(back)
+            assert again.columns == lib.columns
+            assert [n.heading for n in again.names] == [n.heading for n in lib.names]
+
+    def test_binary_refuses_an_oversized_record(self):
+        lib = mc.to_library(_book())
+        names, subjects = _links(lib)
+        out = mc.to_marc(_bib(lib, notes="x" * 9000 + "\n" + ("y" * 9000 + "\n") * 11), names, subjects, lib.holdings)
+        with pytest.raises(mc.MARCError, match="Export it as MARCXML"):
+            mc.write_marc([out])
+        assert mc.write_marcxml([out])

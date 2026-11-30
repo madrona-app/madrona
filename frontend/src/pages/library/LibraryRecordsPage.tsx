@@ -1,8 +1,9 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
-import { Library, Plus } from 'lucide-react';
-import { getBibRecords, RECORD_TYPES, recordTypeLabel, type BibRecord } from '../../lib/api/library';
+import { Download, FileUp, Library, Plus } from 'lucide-react';
+import { exportMarc, getBibRecords, RECORD_TYPES, recordTypeLabel, type BibRecord, type MarcFormat } from '../../lib/api/library';
+import { getFriendlyErrorMessage } from '../../lib/apiClient';
 import { formatNumber } from '@/lib/formatters';
 import { usePermissions } from '../../hooks/usePermissions';
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
@@ -33,6 +34,14 @@ export default function LibraryRecordsPage() {
   const tableRef = useRef<HTMLTableElement>(null);
   const pageChanged = useRef(false);
   const arrivalAnnouncement = (location.state as { announce?: string } | null)?.announce ?? '';
+  const [exportFormat, setExportFormat] = useState<MarcFormat>('marcxml');
+  const [exporting, setExporting] = useState(false);
+  const [exported, setExported] = useState<{ url: string; filename: string } | null>(null);
+  const [exportMessage, setExportMessage] = useState('');
+  const [exportError, setExportError] = useState('');
+
+  // Release the last export's object URL when it is replaced or the page closes.
+  useEffect(() => () => { if (exported) URL.revokeObjectURL(exported.url); }, [exported]);
 
   useEffect(() => {
     const t = setTimeout(() => { setDebounced(search.trim()); setOffset(0); }, 300);
@@ -66,6 +75,33 @@ export default function LibraryRecordsPage() {
     }
   }, [data, isFetching]);
 
+  const doExport = async () => {
+    if (!orgId) return;
+    setExporting(true);
+    setExportError('');
+    setExportMessage('Preparing the export');
+    try {
+      const file = await exportMarc(orgId, {
+        format: exportFormat, q: debounced || undefined, record_type: recordType || undefined,
+      });
+      const url = URL.createObjectURL(file.blob);
+      setExported({ url, filename: file.filename });
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = file.filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setExportMessage(`Exported ${filtered ? 'the matching records' : 'every record'} as ${file.filename}.`);
+    } catch (e) {
+      const m = getFriendlyErrorMessage(e);
+      setExportError(m);
+      setExportMessage(m);
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const goTo = (next: number) => {
     pageChanged.current = true;
     setOffset(next);
@@ -95,13 +131,22 @@ export default function LibraryRecordsPage() {
             </div>
           </div>
           {hasPermission('library.create') && (
-            <Link
-              to={`/organizations/${orgId}/library/create`}
-              className={`btn btn-secondary flex items-center gap-2 no-underline min-h-[44px] ${focusRing}`}
-            >
-              <Plus size={18} aria-hidden="true" />
-              New library record
-            </Link>
+            <div className="flex flex-wrap gap-2">
+              <Link
+                to={`/organizations/${orgId}/library/import`}
+                className={`btn btn-tertiary flex items-center gap-2 no-underline min-h-[44px] ${focusRing}`}
+              >
+                <FileUp size={18} aria-hidden="true" />
+                Import MARC
+              </Link>
+              <Link
+                to={`/organizations/${orgId}/library/create`}
+                className={`btn btn-secondary flex items-center gap-2 no-underline min-h-[44px] ${focusRing}`}
+              >
+                <Plus size={18} aria-hidden="true" />
+                New library record
+              </Link>
+            </div>
           )}
         </div>
         <p className="text-sm text-archive leading-relaxed">
@@ -111,6 +156,7 @@ export default function LibraryRecordsPage() {
       </div>
 
       <p role="status" aria-live="polite" className="sr-only">{arrivalAnnouncement || status}</p>
+      <p aria-live="polite" className="sr-only">{exportMessage}</p>
 
       <div role="search" aria-label="Library records" className="bg-parchment border border-lichen rounded-lg px-6 py-4 mb-6 grid gap-4 sm:grid-cols-[2fr_1fr]">
         <div>
@@ -202,6 +248,32 @@ export default function LibraryRecordsPage() {
             </tbody>
           </table>
         </div>
+      )}
+
+      {data && total > 0 && (
+        <form
+          aria-label="Export as MARC"
+          onSubmit={(e) => { e.preventDefault(); void doExport(); }}
+          className="mt-6 bg-parchment border border-lichen rounded-lg px-6 py-4 flex flex-wrap items-end gap-4"
+        >
+          <div>
+            <label htmlFor={`${uid}-format`} className="block text-sm font-medium text-ink mb-1">Export format</label>
+            <select id={`${uid}-format`} value={exportFormat} onChange={(e) => setExportFormat(e.target.value as MarcFormat)} className={fieldClass}>
+              <option value="marcxml">MARCXML (.xml)</option>
+              <option value="marc">MARC 21 (.mrc)</option>
+            </select>
+          </div>
+          <button type="submit" disabled={exporting} className={`btn btn-secondary flex items-center gap-2 min-h-[44px] ${focusRing}`}>
+            <Download size={18} aria-hidden="true" />
+            {exporting ? 'Exporting…' : filtered ? `Export ${plural(total, 'matching record', 'matching records')}` : `Export all ${plural(total, 'record', 'records')}`}
+          </button>
+          {exported && !exportError && (
+            <a href={exported.url} download={exported.filename} className={`text-sm text-bark hover:text-copper-dark underline rounded ${focusRing}`}>
+              Download {exported.filename} again
+            </a>
+          )}
+          {exportError && <p role="alert" className="text-sm text-semantic-error basis-full">{exportError}</p>}
+        </form>
       )}
 
       {data && total > LIMIT && (

@@ -317,17 +317,8 @@ _BARCODE_CONFLICT = "Another item in this organization already has that barcode"
 # Records
 # ============================================================================
 
-@router.get(_BASE, response_model_exclude_unset=True, response_model=BibRecordListResponse, summary="List library records")
-def list_bib_records(
-    org_id: UUID,
-    q: str | None = Query(None, description="Matches title, subtitle, statement of responsibility, ISBN, ISSN, call number or item barcode"),
-    record_type: RecordType | None = Query(None),
-    limit: int = Query(25, ge=1, le=200),
-    offset: int = Query(0, ge=0),
-    auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_VIEW)),
-    db: Session = Depends(get_db),
-):
-    """List and search bibliographic records, ordered by title."""
+def filtered_records(db: Session, org_id: UUID, q: str | None, record_type: str | None):
+    """Records matching the list's search and type filter (the MARC export uses it too)."""
     query = db.query(BibRecord).filter(BibRecord.organization_id == org_id)
     if record_type:
         query = query.filter(BibRecord.record_type == record_type)
@@ -354,7 +345,21 @@ def list_bib_records(
             holding_call_number,
             barcode,
         ))
+    return query
 
+
+@router.get(_BASE, response_model_exclude_unset=True, response_model=BibRecordListResponse, summary="List library records")
+def list_bib_records(
+    org_id: UUID,
+    q: str | None = Query(None, description="Matches title, subtitle, statement of responsibility, ISBN, ISSN, call number or item barcode"),
+    record_type: RecordType | None = Query(None),
+    limit: int = Query(25, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_VIEW)),
+    db: Session = Depends(get_db),
+):
+    """List and search bibliographic records, ordered by title."""
+    query = filtered_records(db, org_id, q, record_type)
     total = query.count()
     records = (
         query.order_by(func.lower(BibRecord.title), BibRecord.created_at)
