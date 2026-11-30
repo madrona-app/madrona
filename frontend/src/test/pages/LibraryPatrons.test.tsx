@@ -26,6 +26,7 @@ vi.mock('../../lib/api/library', async (importOriginal) => {
     updateLibraryPatron: vi.fn(),
     renewLibraryPatron: vi.fn(),
     deleteLibraryPatron: vi.fn(),
+    getLibraryRequests: vi.fn(),
   };
 });
 
@@ -93,6 +94,7 @@ beforeEach(() => {
     total: 2, limit: 25, offset: 0,
   });
   lib.getLibraryPatron.mockResolvedValue(JANE);
+  lib.getLibraryRequests.mockResolvedValue({ items: [], total: 0, limit: 10, offset: 0 });
 });
 
 describe('addMonths', () => {

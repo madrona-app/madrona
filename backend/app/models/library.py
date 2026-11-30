@@ -41,7 +41,9 @@ short loan, reading room only), as ``LibraryMaterialType`` and
 ``LibraryLoanType``.
 
 ``LibraryPatron`` is someone registered to use the library, in one of the
-library's own ``LibraryPatronCategory`` kinds of patron.
+library's own ``LibraryPatronCategory`` kinds of patron. A ``LibraryRequest``
+is a patron's request to use a copy in the reading room, and each time the
+copy is handed to them is a ``LibraryRequestUse``.
 """
 
 from __future__ import annotations
@@ -53,6 +55,7 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     Date,
+    DateTime,
     ForeignKey,
     Index,
     Integer,
@@ -680,7 +683,7 @@ class LibraryPatron(Base):
     Personal data, so it has its own permissions (library.patrons.*) apart
     from cataloguing, stays out of the search index, and its history records
     that a personal field changed but not what it said (services/entity_audit.py).
-    Nothing records what a patron has read here; requests and loans will.
+    What a patron has asked for is kept on their requests (``LibraryRequest``).
 
     A registration runs from ``registered_on`` to ``expires_on`` (empty: it
     does not end). ``identity_checked_on`` is the day staff saw proof of who
@@ -737,6 +740,123 @@ class LibraryPatron(Base):
         ),
         Index("ix_patrons_org_name", "organization_id", text("lower(family_name)"), text("lower(given_names)")),
         Index("ix_patrons_category", "category_id", postgresql_where=text("category_id IS NOT NULL")),
+        {"schema": SCHEMA},
+    )
+
+
+# ============================================================================
+# Reading room
+# ============================================================================
+
+# A request's course: placed and waiting to be fetched (``pending``), at the
+# reading-room desk (``on_hold``), with the researcher (``in_use``), then back
+# on the shelf (``completed``) or ``cancelled``. While it is open the copy's
+# status follows it (services/library_requests.py), so no one sets it by hand.
+LIBRARY_REQUEST_OPEN_STATUSES = ("pending", "on_hold", "in_use")
+LIBRARY_REQUEST_CLOSED_STATUSES = ("completed", "cancelled")
+LIBRARY_REQUEST_STATUSES = LIBRARY_REQUEST_OPEN_STATUSES + LIBRARY_REQUEST_CLOSED_STATUSES
+
+
+class LibraryRequest(Base):
+    """A patron's request to use one copy in the reading room.
+
+    Staff fetch the copy from where it is shelved, keep it at the desk, hand
+    it to the researcher and take it back, as often as the researcher needs,
+    then return it to the shelf. Each time it is handed out is a
+    ``LibraryRequestUse``, which is what reading-room statistics count.
+
+    One open request holds a copy at a time (a partial unique index), and
+    while it does, the copy's status says where it is: paged, awaiting pickup,
+    in use.
+
+    The request is its own record of who did what: who placed it, who first
+    brought the copy to the desk, who closed it, and when. It is not copied
+    into the audit history, so what a patron read is kept here only. Deleting
+    the patron clears them from their past requests, which stay for the
+    statistics; a patron, or a copy, with an open request cannot be deleted
+    (the API says so).
+    """
+
+    __tablename__ = "requests"
+
+    request_id: Mapped[uuid.UUID] = uuid_pk()
+    organization_id: Mapped[uuid.UUID] = _org_fk()
+    patron_id: Mapped[uuid.UUID | None] = _fk(f"{SCHEMA}.patrons.patron_id", ondelete="SET NULL", nullable=True)
+    item_id: Mapped[uuid.UUID | None] = _fk(f"{SCHEMA}.bib_items.item_id", ondelete="SET NULL", nullable=True)
+
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
+    # The day the researcher wants it, for a visit booked ahead; empty: as soon
+    # as it can be fetched.
+    needed_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # What the researcher asked for within the copy ("box 3, folder 2") and
+    # anything staff need to know.
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    cancel_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
+
+    created_at: Mapped[datetime] = timestamp_now()
+    created_by_id: Mapped[uuid.UUID | None] = _user_fk("created_by")
+    updated_at: Mapped[datetime] = timestamp_now()
+    updated_by_id: Mapped[uuid.UUID | None] = _user_fk("updated_by")
+    # When the copy first reached the desk (or the researcher, if handed
+    # straight over), and who brought it.
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    delivered_by_id: Mapped[uuid.UUID | None] = _user_fk("delivered_by")
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    closed_by_id: Mapped[uuid.UUID | None] = _user_fk("closed_by")
+
+    patron: Mapped["LibraryPatron | None"] = relationship("LibraryPatron")
+    item: Mapped["BibItem | None"] = relationship("BibItem")
+    uses: Mapped[list["LibraryRequestUse"]] = relationship(
+        "LibraryRequestUse", back_populates="request", cascade="all, delete-orphan",
+        order_by="LibraryRequestUse.issued_at",
+    )
+
+    __table_args__ = (
+        CheckConstraint(_in_list("status", LIBRARY_REQUEST_STATUSES), name="check_requests_status"),
+        CheckConstraint(
+            f"({_in_list('status', LIBRARY_REQUEST_CLOSED_STATUSES)}) = (closed_at IS NOT NULL)",
+            name="check_requests_closed_at",
+        ),
+        CheckConstraint(
+            "cancel_reason IS NULL OR status = 'cancelled'", name="check_requests_cancel_reason",
+        ),
+        # One open request holds a copy at a time.
+        Index(
+            "uq_requests_open_item", "item_id", unique=True,
+            postgresql_where=text(
+                f"{_in_list('status', LIBRARY_REQUEST_OPEN_STATUSES)} AND item_id IS NOT NULL"
+            ),
+        ),
+        Index("ix_requests_org_status", "organization_id", "status"),
+        Index("ix_requests_patron", "patron_id", postgresql_where=text("patron_id IS NOT NULL")),
+        Index("ix_requests_item", "item_id", postgresql_where=text("item_id IS NOT NULL")),
+        {"schema": SCHEMA},
+    )
+
+
+class LibraryRequestUse(Base):
+    """One time a requested copy was handed to the researcher, until it was
+    taken back. The SAA/ACRL-RBMS statistics standard calls this a checkout:
+    each hand-out counts, a copy kept on hold does not, and the time between
+    hand-out and return is its usage time. At most one is open per request.
+    """
+
+    __tablename__ = "request_uses"
+
+    use_id: Mapped[uuid.UUID] = uuid_pk()
+    organization_id: Mapped[uuid.UUID] = _org_fk()
+    request_id: Mapped[uuid.UUID] = _fk(f"{SCHEMA}.requests.request_id", ondelete="CASCADE")
+    issued_at: Mapped[datetime] = timestamp_now()
+    issued_by_id: Mapped[uuid.UUID | None] = _user_fk("issued_by")
+    returned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    returned_by_id: Mapped[uuid.UUID | None] = _user_fk("returned_by")
+
+    request: Mapped["LibraryRequest"] = relationship("LibraryRequest", back_populates="uses")
+
+    __table_args__ = (
+        CheckConstraint("returned_at IS NULL OR returned_at >= issued_at", name="check_request_uses_returned"),
+        Index("uq_request_uses_open", "request_id", unique=True, postgresql_where=text("returned_at IS NULL")),
+        Index("ix_request_uses_org_issued", "organization_id", "issued_at"),
         {"schema": SCHEMA},
     )
 
@@ -930,6 +1050,9 @@ __all__ = [
     "BIB_RECORD_MEDIA_USAGE_TYPES",
     "BIB_RECORD_TYPES",
     "LIBRARY_NAME_TYPES",
+    "LIBRARY_REQUEST_CLOSED_STATUSES",
+    "LIBRARY_REQUEST_OPEN_STATUSES",
+    "LIBRARY_REQUEST_STATUSES",
     "LIBRARY_SUBJECT_TYPES",
     "LIBRARY_SUBJECT_VOCABULARIES",
     "MARC_ORG_CODE_PATTERN",
@@ -948,6 +1071,8 @@ __all__ = [
     "LibraryName",
     "LibraryPatron",
     "LibraryPatronCategory",
+    "LibraryRequest",
+    "LibraryRequestUse",
     "LibrarySettings",
     "LibrarySubject",
     "ShelvingLocation",

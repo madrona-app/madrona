@@ -645,6 +645,142 @@ class LibraryPatronListResponse(BaseModel):
 
 
 # ============================================================================
+# Reading-room requests
+# ============================================================================
+
+RequestStatus = Literal["pending", "on_hold", "in_use", "completed", "cancelled"]
+
+
+class LibraryRequestCreate(BaseModel):
+    """A request for one copy. The patron is given by id or card number, the
+    copy by id or barcode, as a desk scans them."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    patron_id: str | None = None
+    card_number: str | None = Field(default=None, max_length=64)
+    item_id: str | None = None
+    barcode: str | None = Field(default=None, max_length=100)
+    needed_on: date | None = None
+    notes: str | None = Field(default=None, max_length=4000)
+
+    @field_validator("patron_id", "card_number", "item_id", "barcode", "notes", mode="before")
+    @classmethod
+    def _strip(cls, value):
+        return _blank_to_none(value)
+
+    @model_validator(mode="after")
+    def _one_of_each(self):
+        if (self.patron_id is None) == (self.card_number is None):
+            raise ValueError("Give the patron or their card number, not both")
+        if (self.item_id is None) == (self.barcode is None):
+            raise ValueError("Give the copy or its barcode, not both")
+        return self
+
+
+class LibraryRequestUpdate(BaseModel):
+    """Partial update of an open request: only the fields sent are changed."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    needed_on: date | None = None
+    notes: str | None = Field(default=None, max_length=4000)
+
+    @field_validator("notes", mode="before")
+    @classmethod
+    def _strip(cls, value):
+        return _blank_to_none(value)
+
+
+class LibraryRequestCancel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str | None = Field(default=None, max_length=500)
+    # Staff went to fetch the copy and it was not there: it is marked missing.
+    not_on_shelf: bool = False
+
+    @field_validator("reason", mode="before")
+    @classmethod
+    def _strip(cls, value):
+        return _blank_to_none(value)
+
+
+class LibraryRequestPatronOut(BaseModel):
+    patron_id: str
+    display_name: str
+    card_number: str | None = None
+    expires_on: str | None = None
+    status: PatronStatus = "current"
+
+
+class LibraryRequestItemOut(BaseModel):
+    item_id: str
+    holding_id: str
+    bib_record_id: str
+    title: str
+    statement_of_responsibility: str | None = None
+    barcode: str | None = None
+    copy_number: str | None = None
+    enumeration: str | None = None
+    chronology: str | None = None
+    # Where to find it: its temporary location, else where it is shelved,
+    # and its own call number, else its holding's.
+    call_number: str | None = None
+    location_id: str | None = None
+    location_path: str | None = None
+    status: ItemStatus
+    restricted: bool = False
+    not_for_loan: bool = False
+
+
+class LibraryRequestUseOut(BaseModel):
+    use_id: str
+    issued_at: str
+    issued_by: str | None = None
+    returned_at: str | None = None
+    returned_by: str | None = None
+
+
+class LibraryRequestOut(BaseModel):
+    request_id: str
+    status: RequestStatus
+    status_label: str
+    needed_on: str | None = None
+    notes: str | None = None
+    cancel_reason: str | None = None
+    # Cleared once the patron, or the copy, is deleted; the request stays
+    # for the statistics.
+    patron: LibraryRequestPatronOut | None = None
+    item: LibraryRequestItemOut | None = None
+    created_at: str
+    created_by: str | None = None
+    delivered_at: str | None = None
+    closed_at: str | None = None
+    closed_by: str | None = None
+    # How many times the copy has been handed out on this request, and since
+    # when it has been out, if it is now.
+    use_count: int = 0
+    in_use_since: str | None = None
+    uses: list[LibraryRequestUseOut] | None = None
+
+
+class LibraryRequestListResponse(BaseModel):
+    items: list[LibraryRequestOut]
+    total: int
+    limit: int
+    offset: int
+
+
+class LibraryPagingListResponse(BaseModel):
+    """Requests waiting to be fetched, in shelf order."""
+
+    items: list[LibraryRequestOut]
+    total: int
+    # Only requests needed on or before this day (or on no particular day).
+    through: str
+
+
+# ============================================================================
 # Media
 # ============================================================================
 

@@ -81,6 +81,7 @@ EXPECTED_REGISTRAR = EXPECTED_CURATOR | {
     "audits.create", "audits.edit", "audits.view", "authorities.delete", "authorities.merge",
     "barcodes.manage", "barcodes.scan", "collections.delete", "condition_reports.delete",
     "library.delete", "library.patrons.delete", "library.patrons.edit", "library.patrons.view",
+    "library.circulation.edit", "library.circulation.view",
     "condition_reports.review", "connectors.edit", "connectors.view", "conservation.approve",
     "conservation.create", "conservation.edit", "constituents.merge", "contacts.edit",
     "data.manage", "deaccession.create", "deaccession.edit", "deaccession.review",
@@ -278,8 +279,8 @@ def test_role_permission_counts():
     assert 50 <= counts["viewer"] <= 60
     assert 65 <= counts["publisher"] <= 80
     assert 90 <= counts["curator"] <= 105
-    assert 175 <= counts["registrar"] <= 195
-    assert 215 <= counts["admin"] <= 235
+    assert 175 <= counts["registrar"] <= 205
+    assert 215 <= counts["admin"] <= 245
     assert counts["platform_admin"] == counts["admin"] + 1
 
 
