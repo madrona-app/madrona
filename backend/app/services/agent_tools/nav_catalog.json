@@ -1258,6 +1258,30 @@
       "appKey": "library"
     },
     {
+      "id": "library:library-types",
+      "product": "library",
+      "label": "Material and loan types",
+      "pathPattern": "/organizations/:orgId/library/types",
+      "breadcrumb": [
+        "Material and loan types"
+      ],
+      "keywords": [
+        "and",
+        "circulation type",
+        "formats",
+        "item types",
+        "library",
+        "loan",
+        "loan type",
+        "material",
+        "material and loan types",
+        "material type",
+        "types"
+      ],
+      "permission": "library.view",
+      "appKey": "library"
+    },
+    {
       "id": "media:ai-config",
       "product": "media",
       "label": "AI Tagging",

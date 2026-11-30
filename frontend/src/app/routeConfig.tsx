@@ -135,6 +135,7 @@ import {
   LibraryNamesPage,
   LibrarySubjectsPage,
   LibraryLocationsPage,
+  LibraryTypesPage,
   LibraryImportPage,
   LibraryCopyCatalogPage,
   LibrarySettingsPage,
@@ -587,6 +588,7 @@ export function AppRoutes() {
           <Route path="/organizations/:orgId/library/names" element={<LibraryNamesPage />} />
           <Route path="/organizations/:orgId/library/subjects" element={<LibrarySubjectsPage />} />
           <Route path="/organizations/:orgId/library/locations" element={<LibraryLocationsPage />} />
+          <Route path="/organizations/:orgId/library/types" element={<LibraryTypesPage />} />
           <Route path="/organizations/:orgId/library/import" element={<LibraryImportPage />} />
           <Route path="/organizations/:orgId/library/copy" element={<LibraryCopyCatalogPage />} />
           <Route path="/organizations/:orgId/library/settings" element={<LibrarySettingsPage />} />

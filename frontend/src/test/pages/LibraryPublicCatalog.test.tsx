@@ -36,7 +36,7 @@ const RESULTS: PublicLibrarySearch = {
 };
 
 /** Where the holding is: a copy with nothing of its own. */
-const SHELVED = { location: 'Main, Reading Room', temporary_location: null, call_number: 'QA1 c.1' };
+const SHELVED = { location: 'Main, Reading Room', temporary_location: null, call_number: 'QA1 c.1', material_type: null };
 
 const RECORD: PublicLibraryRecord = {
   bib_record_id: 'r1', title: 'A public book', subtitle: null, statement_of_responsibility: 'Ann Writer',
@@ -177,7 +177,7 @@ describe('LibraryRecordPublicPage', () => {
       holdings: [{
         ...RECORD.holdings[0],
         items: [
-          { ...RECORD.holdings[0].items[0], location: 'Annex', call_number: 'QA1 c.3' },
+          { ...RECORD.holdings[0].items[0], location: 'Annex', call_number: 'QA1 c.3', material_type: 'Braille volume' },
           { ...RECORD.holdings[0].items[1], temporary_location: 'Exhibition Hall' },
         ],
       }],
@@ -186,6 +186,7 @@ describe('LibraryRecordPublicPage', () => {
     await screen.findByRole('heading', { level: 1, name: 'A public book' });
     expect(within(copies()).getByRole('columnheader', { name: 'Where' })).toBeInTheDocument();
     const rows = within(copies()).getAllByRole('row').slice(1);
+    expect(within(rows[0]).getByRole('rowheader', { name: 'v.1 Braille volume' })).toBeInTheDocument();
     expect(within(rows[0]).getByRole('cell', { name: 'Annex · QA1 c.3' })).toBeInTheDocument();
     expect(within(rows[1]).getByRole('cell', { name: 'Main, Reading Room · QA1 c.1 Temporarily at Exhibition Hall' })).toBeInTheDocument();
     expect((await checkA11y(container)).violations).toEqual([]);

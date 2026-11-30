@@ -270,7 +270,7 @@ def get_public_record(
         _public_records(db, org.organization_id)
         .filter(BibRecord.bib_record_id == record_id)
         .options(
-            selectinload(BibRecord.holdings).selectinload(BibHolding.items),
+            selectinload(BibRecord.holdings).selectinload(BibHolding.items).selectinload(BibItem.material_type),
             selectinload(BibRecord.name_links).selectinload(BibRecordName.name),
             selectinload(BibRecord.subject_links).selectinload(BibRecordSubject.subject),
             selectinload(BibRecord.copy_notes),
@@ -335,6 +335,9 @@ def get_public_record(
                 "location": path(shelving.permanent_location_id(i, h)),
                 "temporary_location": path(i.temporary_location_id),
                 "call_number": shelving.effective_call_number(i, h) or record.call_number,
+                # What the copy is (an audio CD, a braille volume). Its loan
+                # type is for circulation, not shown yet.
+                "material_type": i.material_type.name if i.material_type is not None else None,
                 **public_status(i),
                 "images": item_images.get(i.item_id, []),
             }

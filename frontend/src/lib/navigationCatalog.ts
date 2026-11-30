@@ -69,6 +69,7 @@ const SYNONYMS: Record<string, string[]> = {
     'items',
   ],
   'library-catalog': ['books', 'bibliographic records', 'holdings', 'barcodes', 'braille', 'large print', 'audio books', 'serials'],
+  'library-types': ['item types', 'formats', 'material type', 'loan type', 'circulation type'],
   'library-settings': ['marc organization code', 'isil', 'union catalog', 'library code'],
 
   // Transactions

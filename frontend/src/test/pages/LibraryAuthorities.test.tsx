@@ -86,6 +86,7 @@ beforeEach(() => {
   lib.getLibraryNames.mockResolvedValue({ items: [KELLER, NFB], total: 2, limit: 25, offset: 0 });
   lib.getLibrarySubjects.mockResolvedValue({ items: [BLIND], total: 1, limit: 25, offset: 0 });
   lib.getShelvingLocations.mockResolvedValue({ items: LOCATIONS, total: LOCATIONS.length });
+  lib.getLibraryTypes.mockResolvedValue({ items: [], total: 0 });
   lib.listBibMedia.mockResolvedValue({ media: [], count: 0 });
   reports.getRecordAuditHistory.mockResolvedValue({ entity_type: 'bib_record', entity_id: 'r1', items: [], total: 0, limit: 20, offset: 0 });
 });

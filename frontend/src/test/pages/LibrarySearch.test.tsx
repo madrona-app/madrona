@@ -23,6 +23,7 @@ vi.mock('../../lib/api/library', async (importOriginal) => {
     exportMarc: vi.fn(),
     rebuildLibrarySearchIndex: vi.fn(),
     getShelvingLocations: vi.fn(),
+    getLibraryTypes: vi.fn(),
     getLibraryNames: vi.fn(),
     getLibrarySubjects: vi.fn(),
     listBibMedia: vi.fn(),
@@ -82,6 +83,7 @@ beforeEach(() => {
   } as never);
   lib.getBibRecords.mockResolvedValue(LIST);
   lib.getShelvingLocations.mockResolvedValue({ items: [], total: 0 } as never);
+  lib.getLibraryTypes.mockResolvedValue({ items: [], total: 0 });
   lib.getLibrarySubjects.mockResolvedValue({ items: [], total: 0, limit: 10, offset: 0 });
   lib.getLibraryNames.mockResolvedValue({ items: [], total: 0, limit: 10, offset: 0 });
   lib.listBibMedia.mockResolvedValue({ media: [], count: 0 });

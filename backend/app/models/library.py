@@ -34,6 +34,11 @@ came from, who owned it, its binding, what was done to it) is a
 
 ``LibrarySettings`` holds what the library says about itself, such as its
 MARC organization code.
+
+Each library keeps its own lists of material types (what a copy is: a book,
+a braille volume, an audio CD) and loan types (how it lends: standard,
+short loan, reading room only), as ``LibraryMaterialType`` and
+``LibraryLoanType``.
 """
 
 from __future__ import annotations
@@ -301,6 +306,19 @@ class BibItem(Base):
         f"{SCHEMA}.shelving_locations.location_id", ondelete="SET NULL", nullable=True,
     )
     call_number: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    # What the copy is, and how it lends: its loan type, and one for now (a
+    # copy on a reserve shelf lends for two hours). A type in use cannot be
+    # deleted (no ON DELETE: checked at the end of the statement, so deleting
+    # an organization still takes its copies and types together).
+    material_type_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{SCHEMA}.material_types.material_type_id"), nullable=True,
+    )
+    loan_type_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{SCHEMA}.loan_types.loan_type_id"), nullable=True,
+    )
+    temporary_loan_type_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{SCHEMA}.loan_types.loan_type_id"), nullable=True,
+    )
 
     barcode: Mapped[str | None] = mapped_column(String(100), nullable=True)
     copy_number: Mapped[str | None] = mapped_column(String(50), nullable=True)
@@ -332,6 +350,13 @@ class BibItem(Base):
     media_links: Mapped[list["BibItemMedia"]] = relationship(
         "BibItemMedia", back_populates="item", cascade="all, delete-orphan",
     )
+    material_type: Mapped["LibraryMaterialType | None"] = relationship(
+        "LibraryMaterialType", foreign_keys=[material_type_id],
+    )
+    loan_type: Mapped["LibraryLoanType | None"] = relationship("LibraryLoanType", foreign_keys=[loan_type_id])
+    temporary_loan_type: Mapped["LibraryLoanType | None"] = relationship(
+        "LibraryLoanType", foreign_keys=[temporary_loan_type_id],
+    )
 
     __table_args__ = (
         # NULL barcodes (pieces not yet barcoded) do not collide.
@@ -348,6 +373,10 @@ class BibItem(Base):
         Index(
             "ix_bib_items_temporary_location", "temporary_location_id",
             postgresql_where=text("temporary_location_id IS NOT NULL"),
+        ),
+        *(
+            Index(f"ix_bib_items_{column[:-3]}", column, postgresql_where=text(f"{column} IS NOT NULL"))
+            for column in ("material_type_id", "loan_type_id", "temporary_loan_type_id")
         ),
         {"schema": SCHEMA},
     )
@@ -539,6 +568,75 @@ class ShelvingLocation(Base):
         ),
         {"schema": SCHEMA},
     )
+
+
+# ============================================================================
+# Material and loan types
+# ============================================================================
+
+class _LibraryTypeColumns:
+    """What a material type and a loan type both have: a name, a short code
+    for labels and exports, a description, whether it is still offered, and
+    its place in the list. Names are unique in a library, whatever their case."""
+
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    code: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=text("true"))
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
+
+    created_at: Mapped[datetime] = timestamp_now()
+    updated_at: Mapped[datetime] = timestamp_now()
+
+
+def _type_table_args(table: str) -> tuple:
+    return (
+        Index(f"uq_{table}_org_name", "organization_id", text("lower(name)"), unique=True),
+        Index(
+            f"uq_{table}_org_code", "organization_id", text("lower(code)"), unique=True,
+            postgresql_where=text("code IS NOT NULL"),
+        ),
+        {"schema": SCHEMA},
+    )
+
+
+class LibraryMaterialType(_LibraryTypeColumns, Base):
+    """What a copy is, physically: a book, a braille volume, an audio CD, a
+    digital talking-book cartridge, a map. Each library has its own list.
+
+    A record's type (``BibRecord.record_type``) says what the work is; a
+    copy's material type says what this copy is, as an audiobook may be held
+    on CD and on cartridge. Circulation rules will match on it.
+    """
+
+    __tablename__ = "material_types"
+
+    material_type_id: Mapped[uuid.UUID] = uuid_pk()
+    organization_id: Mapped[uuid.UUID] = _org_fk()
+    created_by_id: Mapped[uuid.UUID | None] = _user_fk("created_by")
+    updated_by_id: Mapped[uuid.UUID | None] = _user_fk("updated_by")
+
+    __table_args__ = _type_table_args("material_types")
+
+
+class LibraryLoanType(_LibraryTypeColumns, Base):
+    """How a copy lends: standard loan, short loan, reading room only. Each
+    library has its own list, and circulation rules will match on it (with
+    the material type, the reader's category and the location) to say how
+    long a copy lends for.
+
+    Not the same as the not-for-loan flag, which says this one copy is never
+    lent whatever its type (BibItem).
+    """
+
+    __tablename__ = "loan_types"
+
+    loan_type_id: Mapped[uuid.UUID] = uuid_pk()
+    organization_id: Mapped[uuid.UUID] = _org_fk()
+    created_by_id: Mapped[uuid.UUID | None] = _user_fk("created_by")
+    updated_by_id: Mapped[uuid.UUID | None] = _user_fk("updated_by")
+
+    __table_args__ = _type_table_args("loan_types")
 
 
 # ============================================================================
@@ -743,6 +841,8 @@ __all__ = [
     "BibRecordName",
     "BibRecordSubject",
     "BibRecordTombstone",
+    "LibraryLoanType",
+    "LibraryMaterialType",
     "LibraryName",
     "LibrarySettings",
     "LibrarySubject",

@@ -128,6 +128,13 @@ def _location_fields(prefix: str, location_id, paths: dict) -> dict:
     }
 
 
+def _type_fields(prefix: str, row, key: str) -> dict:
+    return {
+        f"{prefix}_id": str(getattr(row, key)) if row is not None else None,
+        f"{prefix}_name": row.name if row is not None else None,
+    }
+
+
 def _serialize_item(item: BibItem, holding: BibHolding, paths: dict) -> dict:
     from app.services import library_holdings as shelving
 
@@ -141,6 +148,10 @@ def _serialize_item(item: BibItem, holding: BibHolding, paths: dict) -> dict:
         # What holds once the holding's values fill in (services/library_holdings.py).
         **_location_fields("effective_location", shelving.effective_location_id(item, holding), paths),
         "effective_call_number": shelving.effective_call_number(item, holding),
+        **_type_fields("material_type", item.material_type, "material_type_id"),
+        **_type_fields("loan_type", item.loan_type, "loan_type_id"),
+        **_type_fields("temporary_loan_type", item.temporary_loan_type, "loan_type_id"),
+        **_type_fields("effective_loan_type", library_items.effective_loan_type(item), "loan_type_id"),
         "barcode": item.barcode,
         "copy_number": item.copy_number,
         "enumeration": item.enumeration,
@@ -297,11 +308,17 @@ def _drop_write_restricted(values: dict, org_id: UUID, auth: AuthContext, db: Se
 # Lookups (scoped to the organization; another tenant's id is "not found")
 # ============================================================================
 
+def _item_loads(items):
+    """What serializing a copy reads, loaded with it."""
+    return [items.selectinload(getattr(BibItem, rel)) for rel in
+            ("media_links", "material_type", "loan_type", "temporary_loan_type")]
+
+
 def _get_record(db: Session, org_id: UUID, record_id: UUID, *, detail: bool = False) -> BibRecord:
     query = db.query(BibRecord)
     if detail:
         query = query.options(
-            selectinload(BibRecord.holdings).selectinload(BibHolding.items).selectinload(BibItem.media_links),
+            *_item_loads(selectinload(BibRecord.holdings).selectinload(BibHolding.items)),
             selectinload(BibRecord.subject_links).selectinload(BibRecordSubject.subject),
             selectinload(BibRecord.name_links).selectinload(BibRecordName.name),
             selectinload(BibRecord.copy_notes),
@@ -349,6 +366,26 @@ def _resolve_location(db: Session, org_id: UUID, values: dict) -> dict:
             if not found:
                 raise HTTPException(status_code=400, detail="Shelving location not found")
             out[key] = lid
+    return out
+
+
+def _resolve_types(db: Session, org_id: UUID, values: dict) -> dict:
+    """A copy's material and loan types must be this organization's."""
+    from app.models import LibraryLoanType, LibraryMaterialType
+
+    out = dict(values)
+    for key, model, noun in (
+        ("material_type_id", LibraryMaterialType, "Material type"),
+        ("loan_type_id", LibraryLoanType, "Loan type"),
+        ("temporary_loan_type_id", LibraryLoanType, "Loan type"),
+    ):
+        if out.get(key):
+            type_id = parse_uuid_or_raise(out[key], key)
+            column = model.material_type_id if model is LibraryMaterialType else model.loan_type_id
+            found = db.query(column).filter(column == type_id, model.organization_id == org_id).first()
+            if not found:
+                raise HTTPException(status_code=400, detail=f"{noun} not found")
+            out[key] = type_id
     return out
 
 
@@ -670,7 +707,7 @@ def delete_bib_record(
 def _holding_out(db: Session, org_id: UUID, record_id: UUID, holding_id: UUID) -> dict:
     holding = (
         db.query(BibHolding)
-        .options(selectinload(BibHolding.items).selectinload(BibItem.media_links))
+        .options(*_item_loads(selectinload(BibHolding.items)))
         .filter(BibHolding.holding_id == holding_id, BibHolding.organization_id == org_id)
         .one()
     )
@@ -747,7 +784,12 @@ def _apply_item_changes(item: BibItem, changes: dict) -> None:
 def _item_out(db: Session, org_id: UUID, item_id: UUID) -> dict:
     item = (
         db.query(BibItem)
-        .options(selectinload(BibItem.media_links), selectinload(BibItem.holding))
+        # The copy may be in the session already, with its types as they were.
+        .populate_existing()
+        .options(
+            selectinload(BibItem.media_links), selectinload(BibItem.holding), selectinload(BibItem.material_type),
+            selectinload(BibItem.loan_type), selectinload(BibItem.temporary_loan_type),
+        )
         .filter(BibItem.item_id == item_id, BibItem.organization_id == org_id)
         .one()
     )
@@ -773,7 +815,7 @@ def add_bib_item(
         created_by_id=auth.user_id,
         updated_by_id=auth.user_id,
     )
-    changes = _resolve_location(db, org_id, body.model_dump(exclude_unset=True))
+    changes = _resolve_types(db, org_id, _resolve_location(db, org_id, body.model_dump(exclude_unset=True)))
     _apply_item_changes(item, changes | {"status": body.status})
     db.add(item)
     _commit_or_conflict(db, _BARCODE_CONFLICT)
@@ -795,7 +837,9 @@ def update_bib_item(
 ):
     _get_holding(db, org_id, record_id, holding_id)
     item = _get_item(db, org_id, holding_id, item_id)
-    _apply_item_changes(item, _resolve_location(db, org_id, body.model_dump(exclude_unset=True)))
+    _apply_item_changes(
+        item, _resolve_types(db, org_id, _resolve_location(db, org_id, body.model_dump(exclude_unset=True))),
+    )
     item.updated_by_id = auth.user_id
     item.updated_at = datetime.now(timezone.utc)
     _commit_or_conflict(db, _BARCODE_CONFLICT)

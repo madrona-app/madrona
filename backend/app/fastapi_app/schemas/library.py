@@ -147,6 +147,11 @@ class _ItemFields(BaseModel):
     location_id: str | None = None
     temporary_location_id: str | None = None
     call_number: str | None = Field(default=None, max_length=100)
+    # What the copy is and how it lends (the library's own types), and a loan
+    # type for now.
+    material_type_id: str | None = None
+    loan_type_id: str | None = None
+    temporary_loan_type_id: str | None = None
     barcode: str | None = Field(default=None, max_length=100)
     copy_number: str | None = Field(default=None, max_length=50)
     enumeration: str | None = Field(default=None, max_length=255)
@@ -172,6 +177,7 @@ class _ItemFields(BaseModel):
 
     @field_validator(
         "location_id", "temporary_location_id", "call_number",
+        "material_type_id", "loan_type_id", "temporary_loan_type_id",
         "barcode", "copy_number", "enumeration", "chronology", "condition_note",
         "withdrawn_reason", "damaged_reason", "not_for_loan_reason", "restricted_reason", mode="before",
     )
@@ -380,6 +386,41 @@ class ShelvingLocationUpdate(_LocationFields):
     """Partial update: only the fields sent are changed."""
 
 
+class _TypeFields(BaseModel):
+    """A material type or a loan type."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, max_length=100)
+    code: str | None = Field(default=None, max_length=50)
+    description: str | None = Field(default=None, max_length=2000)
+    is_active: bool | None = None
+    sort_order: int | None = Field(default=None, ge=0, le=100000)
+
+    @field_validator("name", "code", "description", mode="before")
+    @classmethod
+    def _strip(cls, value):
+        return _blank_to_none(value)
+
+
+class LibraryTypeCreate(_TypeFields):
+    name: str = Field(min_length=1, max_length=100)
+    is_active: bool = True
+    sort_order: int = Field(default=0, ge=0, le=100000)
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def _name_required(cls, value):
+        value = _blank_to_none(value)
+        if value is None:
+            raise ValueError("Name is required")
+        return value
+
+
+class LibraryTypeUpdate(_TypeFields):
+    """Partial update: only the fields sent are changed."""
+
+
 class LibraryNameOut(BaseModel):
     name_id: str
     name_type: str
@@ -440,6 +481,36 @@ class ShelvingLocationOut(BaseModel):
 
 class ShelvingLocationListResponse(BaseModel):
     items: list[ShelvingLocationOut]
+    total: int
+
+
+class _TypeOut(BaseModel):
+    name: str
+    code: str | None = None
+    description: str | None = None
+    is_active: bool = True
+    sort_order: int = 0
+    # Copies that have it (a loan type: as theirs or for now; each copy once).
+    item_count: int = 0
+    created_at: str | None = None
+    updated_at: str | None = None
+
+
+class LibraryMaterialTypeOut(_TypeOut):
+    material_type_id: str
+
+
+class LibraryLoanTypeOut(_TypeOut):
+    loan_type_id: str
+
+
+class LibraryMaterialTypeListResponse(BaseModel):
+    items: list[LibraryMaterialTypeOut]
+    total: int
+
+
+class LibraryLoanTypeListResponse(BaseModel):
+    items: list[LibraryLoanTypeOut]
     total: int
 
 
@@ -515,6 +586,15 @@ class BibItemOut(BaseModel):
     effective_location_name: str | None = None
     effective_location_code: str | None = None
     effective_call_number: str | None = None
+    material_type_id: str | None = None
+    material_type_name: str | None = None
+    loan_type_id: str | None = None
+    loan_type_name: str | None = None
+    temporary_loan_type_id: str | None = None
+    temporary_loan_type_name: str | None = None
+    # How the copy lends now: its loan type for now, else its own.
+    effective_loan_type_id: str | None = None
+    effective_loan_type_name: str | None = None
     barcode: str | None = None
     copy_number: str | None = None
     enumeration: str | None = None

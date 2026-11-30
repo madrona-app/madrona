@@ -47,6 +47,7 @@ import {
   Film,
   Library,
   MapPin,
+  Shapes,
   Tags,
   FolderHeart,
   Share2,
@@ -601,6 +602,13 @@ export const products: Product[] = [
         label: 'Shelving locations',
         path: '/organizations/:orgId/library/locations',
         icon: MapPin,
+        requiresPermission: 'library.view',
+      },
+      {
+        id: 'library-types',
+        label: 'Material and loan types',
+        path: '/organizations/:orgId/library/types',
+        icon: Shapes,
         requiresPermission: 'library.view',
       },
       {

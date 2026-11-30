@@ -32,6 +32,7 @@ vi.mock('../../lib/api/library', async (importOriginal) => {
     addBibName: vi.fn(),
     removeBibName: vi.fn(),
     getShelvingLocations: vi.fn(),
+    getLibraryTypes: vi.fn(),
     getLibraryNames: vi.fn(),
     getLibrarySubjects: vi.fn(),
     createLibraryName: vi.fn(),
@@ -67,7 +68,17 @@ const WITH_HOLDING = {
   call_number: null,
   effective_location_id: 'loc1', effective_location_name: 'Stacks', effective_location_code: 'ST',
   effective_call_number: 'TB HV1593',
+  material_type_id: null, material_type_name: null, loan_type_id: null, loan_type_name: null,
+  temporary_loan_type_id: null, temporary_loan_type_name: null,
+  effective_loan_type_id: null, effective_loan_type_name: null,
 };
+
+const libType = (id: string, name: string, extra: Partial<libraryApi.LibraryType> = {}): libraryApi.LibraryType => ({
+  id, name, code: null, description: null, is_active: true, sort_order: 0, item_count: 0,
+  created_at: null, updated_at: null, ...extra,
+});
+const MATERIALS = [libType('mt1', 'Braille volume', { code: 'BR' }), libType('mt2', 'Audio CD')];
+const LOANS = [libType('lt1', 'Standard loan'), libType('lt2', 'Reading room only')];
 
 const NO_FLAGS = {
   ...WITH_HOLDING,
@@ -149,6 +160,9 @@ beforeEach(() => {
   lib.getShelvingLocations.mockResolvedValue({
     items: [{ location_id: 'loc1', name: 'Stacks', path: 'Stacks', code: 'ST', depth: 0 }], total: 1,
   } as never);
+  lib.getLibraryTypes.mockImplementation((_org, kind) => Promise.resolve(
+    kind === 'material-types' ? { items: MATERIALS, total: 2 } : { items: LOANS, total: 2 },
+  ));
   lib.getLibrarySubjects.mockResolvedValue({ items: [], total: 0, limit: 10, offset: 0 });
   lib.getLibraryNames.mockResolvedValue({ items: [], total: 0, limit: 10, offset: 0 });
   lib.listBibMedia.mockResolvedValue({ media: [], count: 0 });
@@ -461,6 +475,49 @@ describe('LibraryRecordPage — existing record', () => {
     fireEvent.click(within(form).getByRole('button', { name: 'Add item' }));
     await waitFor(() => expect(lib.addBibItem).toHaveBeenCalledWith('org-1', 'r1', 'h1', expect.objectContaining({
       location_id: null, temporary_location_id: 'loc1', call_number: null,
+    })));
+  });
+
+  it('says what a copy is and how it lends, and changes them', async () => {
+    const typed = {
+      ...RECORD.holdings![0].items[1],
+      material_type_id: 'mt1', material_type_name: 'Braille volume', loan_type_id: 'lt1', loan_type_name: 'Standard loan',
+      // No longer in use, so not in the list: it stays an option while the copy has it.
+      temporary_loan_type_id: 'lt9', temporary_loan_type_name: 'Two-hour reserve',
+      effective_loan_type_id: 'lt9', effective_loan_type_name: 'Two-hour reserve',
+    };
+    lib.getBibRecord.mockResolvedValue({
+      ...RECORD, holdings: [{ ...RECORD.holdings![0], items: [RECORD.holdings![0].items[0], typed] }],
+    });
+    lib.updateBibItem.mockResolvedValue(typed);
+    const { container } = renderAt('/organizations/org-1/library/r1');
+    const items = await screen.findByRole('table', { name: '2 items in Holding 1: Stacks, TB HV1593' });
+    const typeColumn = within(items).getAllByRole('columnheader').findIndex((h) => h.textContent === 'Type');
+    const typeCell = (row: number) => within(within(items).getAllByRole('row')[row + 1]).getAllByRole('cell')[typeColumn - 1];
+    expect(typeCell(0)).toHaveTextContent(/^—$/);
+    expect(typeCell(1)).toHaveAccessibleName('Braille volume · Standard loan For now: Two-hour reserve');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit item T0002' }));
+    const form = screen.getByRole('form', { name: 'Edit item T0002' });
+    const group = within(form).getByRole('group', { name: 'What it is and how it lends' });
+    const material = within(group).getByRole('combobox', { name: 'Material type' });
+    const loan = within(group).getByRole('combobox', { name: 'Loan type' });
+    const forNow = within(group).getByRole('combobox', { name: 'Loan type for now' });
+    const options = (select: HTMLElement) => within(select).getAllByRole('option').map((o) => o.textContent);
+    await waitFor(() => expect(options(material)).toEqual(['Not set', 'Braille volume (BR)', 'Audio CD']));
+    expect(options(loan)).toEqual(['Not set', 'Standard loan', 'Reading room only']);
+    expect(options(forNow)).toEqual(['None', 'Two-hour reserve', 'Standard loan', 'Reading room only']);
+    expect([material, loan, forNow].map((s) => (s as HTMLSelectElement).value)).toEqual(['mt1', 'lt1', 'lt9']);
+    expect(within(group).getByRole('link', { name: 'Material and loan types' })).toHaveAttribute(
+      'href', '/organizations/org-1/library/types',
+    );
+    expect((await checkA11y(container)).violations).toEqual([]);
+
+    fireEvent.change(material, { target: { value: 'mt2' } });
+    fireEvent.change(forNow, { target: { value: '' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Save item' }));
+    await waitFor(() => expect(lib.updateBibItem).toHaveBeenCalledWith('org-1', 'r1', 'h1', 'i2', expect.objectContaining({
+      material_type_id: 'mt2', loan_type_id: 'lt1', temporary_loan_type_id: null,
     })));
   });
 

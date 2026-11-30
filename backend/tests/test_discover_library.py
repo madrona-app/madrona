@@ -147,11 +147,11 @@ class TestRecord:
             "items": [
                 {"copy_number": None, "enumeration": "v.1", "chronology": None,
                  "location": "Reading Room", "temporary_location": None, "call_number": "QA1",
-                 "status": "available", "status_label": "Available", "restrictions": ["Library use only"],
+                 "material_type": None, "status": "available", "status_label": "Available", "restrictions": ["Library use only"],
                  "images": []},
                 {"copy_number": None, "enumeration": "v.2", "chronology": None,
                  "location": "Reading Room", "temporary_location": None, "call_number": "QA1",
-                 "status": "checked_out", "status_label": "Checked out", "restrictions": ["Restricted access"],
+                 "material_type": None, "status": "checked_out", "status_label": "Checked out", "restrictions": ["Restricted access"],
                  "images": []},
             ],  # the withdrawn copy is left out; damage is for staff
         }

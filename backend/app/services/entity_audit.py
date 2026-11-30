@@ -67,6 +67,8 @@ TRACKED_ENTITIES: dict[str, dict[str, str]] = {
     "LibraryName": {"display_key": "heading", "entity_type": "library_name"},
     "LibrarySubject": {"display_key": "heading", "entity_type": "library_subject"},
     "ShelvingLocation": {"display_key": "name", "entity_type": "shelving_location"},
+    "LibraryMaterialType": {"display_key": "name", "entity_type": "library_material_type"},
+    "LibraryLoanType": {"display_key": "name", "entity_type": "library_loan_type"},
     # Insurance and indemnity ("insurance" matches the staff workspace route)
     "InsurancePolicy": {"display_key": "policy_number", "entity_type": "insurance"},
     "IndemnityArrangement": {"display_key": "reference_number", "entity_type": "indemnity_arrangement"},
@@ -1332,6 +1334,9 @@ _ENTITY_FK_COLUMNS: dict[str, dict[str, tuple[str, str]]] = {
     "BibItem": {
         "location_id": ("ShelvingLocation", "name"),
         "temporary_location_id": ("ShelvingLocation", "name"),
+        "material_type_id": ("LibraryMaterialType", "name"),
+        "loan_type_id": ("LibraryLoanType", "name"),
+        "temporary_loan_type_id": ("LibraryLoanType", "name"),
     },
     "Shipment": {
         "ship_from_location_id": ("Location", "code"),
