@@ -44,6 +44,8 @@ export interface DiscoverCollectionInfo {
   page_title: string | null;
   page_subtitle: string | null;
   show_object_count: boolean;
+  /** The Library app's public catalog is on (at /c/:orgSlug/library). */
+  library_catalog?: boolean;
   default_view_mode: 'grid' | 'list';
   default_sort: string;
   header_logo_url: string | null;
@@ -261,6 +263,8 @@ export interface DiscoverConfig {
   page_title: string | null;
   page_subtitle: string | null;
   show_object_count: boolean;
+  /** Show the Library catalog in the portal (needs the Library app). */
+  library_catalog_enabled?: boolean;
   default_view_mode: 'grid' | 'list';
   default_sort: string;
   header_logo_media_id: string | null;

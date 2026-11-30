@@ -1,5 +1,6 @@
-"""Request and response schemas for the library catalog (bib records,
-holdings, items, and their subject and name links)."""
+"""Request and response schemas for the Library app: bib records, holdings,
+items, their name and subject links and media, and the library's own name
+and subject authorities and shelving locations."""
 
 from __future__ import annotations
 
@@ -14,8 +15,16 @@ RecordType = Literal[
 ItemStatus = Literal["available", "on_loan", "missing", "withdrawn", "in_processing"]
 NameRole = Literal[
     "author", "editor", "translator", "illustrator", "narrator", "transcriber",
-    "compiler", "contributor", "publisher", "other",
+    "compiler", "contributor", "publisher",
+    "former_owner", "donor", "bookseller", "binder", "inscriber", "annotator", "autographer", "dedicatee",
+    "other",
 ]
+CopyNoteType = Literal["acquisition", "provenance", "copy_identification", "binding", "action"]
+NameType = Literal["personal", "corporate", "meeting", "family"]
+SubjectType = Literal["topical", "geographic", "genre_form", "chronological", "name", "title"]
+SubjectVocabulary = Literal["lcsh", "lcgft", "mesh", "fast", "local", "other"]
+RecordMediaUsage = Literal["cover", "title_page", "page", "spine", "other"]
+ItemMediaUsage = Literal["binding", "bookplate", "inscription", "condition", "spine", "other"]
 
 _YEAR = dict(ge=-9999, le=9999)
 
@@ -61,6 +70,8 @@ class _RecordFields(BaseModel):
     call_number: str | None = Field(default=None, max_length=100)
     format_notes: str | None = None
     notes: str | None = None
+    # Hidden from the public catalog.
+    suppressed: bool = False
 
     @field_validator(*_RECORD_TEXT_FIELDS, mode="before")
     @classmethod
@@ -104,6 +115,8 @@ class _HoldingFields(BaseModel):
     shelving_notes: str | None = None
     public_note: str | None = None
     staff_note: str | None = None
+    # Hidden from the public catalog, while the record stays shown.
+    suppressed: bool = False
 
     @field_validator(
         "location_id", "call_number", "holdings_statement", "shelving_notes",
@@ -131,11 +144,9 @@ class _ItemFields(BaseModel):
     chronology: str | None = Field(default=None, max_length=255)
     status: ItemStatus | None = None
     condition_note: str | None = None
-    collection_object_id: str | None = None
 
     @field_validator(
-        "barcode", "copy_number", "enumeration", "chronology", "condition_note",
-        "collection_object_id", mode="before",
+        "barcode", "copy_number", "enumeration", "chronology", "condition_note", mode="before",
     )
     @classmethod
     def _strip(cls, value):
@@ -151,18 +162,306 @@ class BibItemUpdate(_ItemFields):
 
 
 # ============================================================================
+# Notes about the library's copy
+# ============================================================================
+
+class _CopyNoteFields(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    note_type: CopyNoteType | None = None
+    # One MARC field holds at most 9,999 bytes.
+    text: str | None = Field(default=None, max_length=9000)
+    # MARC $3: which part the note is about, in the cataloger's words ("Copy 2", "v. 3").
+    materials_specified: str | None = Field(default=None, max_length=500)
+    is_private: bool | None = None
+    # Narrow the note to one holding or one item of the record; neither means
+    # the library's copy of the record.
+    holding_id: str | None = None
+    item_id: str | None = None
+
+    @field_validator("text", "materials_specified", "holding_id", "item_id", mode="before")
+    @classmethod
+    def _strip(cls, value):
+        return _blank_to_none(value)
+
+    @model_validator(mode="after")
+    def _one_scope(self):
+        if self.holding_id and self.item_id:
+            raise ValueError("A note is about one holding or one item, not both.")
+        return self
+
+
+class BibCopyNoteCreate(_CopyNoteFields):
+    note_type: CopyNoteType
+
+    @model_validator(mode="after")
+    def _has_text(self):
+        if not self.text:
+            raise ValueError("Enter the note.")
+        return self
+
+
+class BibCopyNoteUpdate(_CopyNoteFields):
+    @model_validator(mode="after")
+    def _text_not_cleared(self):
+        if "text" in self.model_fields_set and not self.text:
+            raise ValueError("Enter the note.")
+        if "note_type" in self.model_fields_set and self.note_type is None:
+            raise ValueError("Choose the kind of note.")
+        if "is_private" in self.model_fields_set and self.is_private is None:
+            raise ValueError("Say whether the note is private.")
+        return self
+
+
+# ============================================================================
 # Authority links
 # ============================================================================
 
 class BibSubjectAdd(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    subject_authority_id: str
+    subject_id: str
 
 
 class BibNameAdd(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    constituent_id: str
+    name_id: str
     role: NameRole = "author"
+
+
+# ============================================================================
+# Name and subject authorities, shelving locations
+# ============================================================================
+
+def _strip_list(value):
+    if value is None:
+        return None
+    if not isinstance(value, list):
+        raise ValueError("Must be a list of strings")
+    cleaned = []
+    for v in value:
+        if not isinstance(v, str):
+            raise ValueError("Must be a list of strings")
+        v = v.strip()
+        if v and v not in cleaned:
+            cleaned.append(v)
+    return cleaned or None
+
+
+class _NameFields(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name_type: NameType | None = None
+    heading: str | None = Field(default=None, max_length=500)
+    dates: str | None = Field(default=None, max_length=100)
+    variant_forms: list[str] | None = None
+    lcnaf_id: str | None = Field(default=None, max_length=50)
+    viaf_id: str | None = Field(default=None, max_length=50)
+    notes: str | None = None
+
+    @field_validator("heading", "dates", "lcnaf_id", "viaf_id", "notes", mode="before")
+    @classmethod
+    def _strip(cls, value):
+        return _blank_to_none(value)
+
+    @field_validator("variant_forms", mode="before")
+    @classmethod
+    def _variants(cls, value):
+        return _strip_list(value)
+
+
+class LibraryNameCreate(_NameFields):
+    name_type: NameType = "personal"
+    heading: str = Field(min_length=1, max_length=500)
+
+    @field_validator("heading", mode="before")
+    @classmethod
+    def _heading_required(cls, value):
+        value = _blank_to_none(value)
+        if value is None:
+            raise ValueError("Heading is required")
+        return value
+
+
+class LibraryNameUpdate(_NameFields):
+    """Partial update: only the fields sent are changed."""
+
+
+class _SubjectFields(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    heading: str | None = Field(default=None, max_length=1000)
+    subject_type: SubjectType | None = None
+    vocabulary: SubjectVocabulary | None = None
+    authority_id: str | None = Field(default=None, max_length=100)
+    notes: str | None = None
+
+    @field_validator("heading", "authority_id", "notes", mode="before")
+    @classmethod
+    def _strip(cls, value):
+        return _blank_to_none(value)
+
+
+class LibrarySubjectCreate(_SubjectFields):
+    heading: str = Field(min_length=1, max_length=1000)
+    subject_type: SubjectType = "topical"
+    vocabulary: SubjectVocabulary = "lcsh"
+
+    @field_validator("heading", mode="before")
+    @classmethod
+    def _heading_required(cls, value):
+        value = _blank_to_none(value)
+        if value is None:
+            raise ValueError("Heading is required")
+        return value
+
+
+class LibrarySubjectUpdate(_SubjectFields):
+    """Partial update: only the fields sent are changed."""
+
+
+class _LocationFields(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    parent_id: str | None = None
+    name: str | None = Field(default=None, max_length=255)
+    code: str | None = Field(default=None, max_length=50)
+    notes: str | None = None
+    is_active: bool | None = None
+    sort_order: int | None = Field(default=None, ge=0, le=100000)
+
+    @field_validator("parent_id", "name", "code", "notes", mode="before")
+    @classmethod
+    def _strip(cls, value):
+        return _blank_to_none(value)
+
+
+class ShelvingLocationCreate(_LocationFields):
+    name: str = Field(min_length=1, max_length=255)
+    is_active: bool = True
+    sort_order: int = Field(default=0, ge=0, le=100000)
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def _name_required(cls, value):
+        value = _blank_to_none(value)
+        if value is None:
+            raise ValueError("Name is required")
+        return value
+
+
+class ShelvingLocationUpdate(_LocationFields):
+    """Partial update: only the fields sent are changed."""
+
+
+class LibraryNameOut(BaseModel):
+    name_id: str
+    name_type: str
+    heading: str
+    dates: str | None = None
+    variant_forms: list[str] | None = None
+    lcnaf_id: str | None = None
+    viaf_id: str | None = None
+    notes: str | None = None
+    record_count: int = 0
+    created_at: str | None = None
+    updated_at: str | None = None
+
+
+class LibraryNameListResponse(BaseModel):
+    items: list[LibraryNameOut]
+    total: int
+    limit: int
+    offset: int
+
+
+class LibrarySubjectOut(BaseModel):
+    subject_id: str
+    heading: str
+    subject_type: str
+    vocabulary: str
+    authority_id: str | None = None
+    notes: str | None = None
+    record_count: int = 0
+    created_at: str | None = None
+    updated_at: str | None = None
+
+
+class LibrarySubjectListResponse(BaseModel):
+    items: list[LibrarySubjectOut]
+    total: int
+    limit: int
+    offset: int
+
+
+class ShelvingLocationOut(BaseModel):
+    location_id: str
+    parent_id: str | None = None
+    name: str
+    code: str | None = None
+    path: str
+    depth: int = 0
+    notes: str | None = None
+    is_active: bool = True
+    sort_order: int = 0
+    holding_count: int = 0
+    child_count: int = 0
+    created_at: str | None = None
+    updated_at: str | None = None
+
+
+class ShelvingLocationListResponse(BaseModel):
+    items: list[ShelvingLocationOut]
+    total: int
+
+
+# ============================================================================
+# Media
+# ============================================================================
+
+class BibMediaLink(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    media_id: str
+    is_primary: bool = False
+    sort_order: int = Field(default=0, ge=0, le=100000)
+    caption_override: str | None = Field(default=None, max_length=500)
+    usage_type: str | None = Field(default=None, max_length=50)
+
+    @field_validator("caption_override", "usage_type", mode="before")
+    @classmethod
+    def _strip(cls, value):
+        return _blank_to_none(value)
+
+
+class BibMediaUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    sort_order: int | None = Field(default=None, ge=0, le=100000)
+    caption_override: str | None = Field(default=None, max_length=500)
+    usage_type: str | None = Field(default=None, max_length=50)
+
+    @field_validator("caption_override", "usage_type", mode="before")
+    @classmethod
+    def _strip(cls, value):
+        return _blank_to_none(value)
+
+
+class BibMediaOut(BaseModel):
+    media_id: str
+    is_primary: bool = False
+    sort_order: int = 0
+    caption_override: str | None = None
+    usage_type: str | None = None
+    filename: str | None = None
+    media_type: str | None = None
+    mime_type: str | None = None
+    title: str | None = None
+    thumbnail_url: str | None = None
+    preview_url: str | None = None
+    url: str | None = None
+
+
+class BibMediaListResponse(BaseModel):
+    media: list[BibMediaOut]
+    count: int
 
 
 # ============================================================================
@@ -178,8 +477,7 @@ class BibItemOut(BaseModel):
     chronology: str | None = None
     status: str
     condition_note: str | None = None
-    collection_object_id: str | None = None
-    collection_object_number: str | None = None
+    media_count: int = 0
     created_at: str | None = None
     updated_at: str | None = None
 
@@ -189,11 +487,13 @@ class BibHoldingOut(BaseModel):
     bib_record_id: str
     location_id: str | None = None
     location_name: str | None = None
+    location_code: str | None = None
     call_number: str | None = None
     holdings_statement: str | None = None
     shelving_notes: str | None = None
     public_note: str | None = None
     staff_note: str | None = None
+    suppressed: bool = False
     items: list[BibItemOut] = Field(default_factory=list)
     created_at: str | None = None
     updated_at: str | None = None
@@ -201,18 +501,39 @@ class BibHoldingOut(BaseModel):
 
 class BibSubjectOut(BaseModel):
     link_id: str
-    subject_authority_id: str
-    preferred_term: str | None = None
-    lcsh_id: str | None = None
+    subject_id: str
+    heading: str | None = None
+    subject_type: str | None = None
+    vocabulary: str | None = None
+    authority_id: str | None = None
     display_order: int = 0
 
 
 class BibNameOut(BaseModel):
     link_id: str
-    constituent_id: str
-    name: str | None = None
+    name_id: str
+    heading: str | None = None
+    name_type: str | None = None
+    dates: str | None = None
     role: str
     display_order: int = 0
+
+
+class BibCopyNoteOut(BaseModel):
+    copy_note_id: str
+    bib_record_id: str
+    holding_id: str | None = None
+    item_id: str | None = None
+    note_type: str
+    text: str
+    materials_specified: str | None = None
+    is_private: bool = False
+    # What the note is about, for display: materials specified, else the
+    # holding or item it is narrowed to.
+    applies_to: str | None = None
+    display_order: int = 0
+    created_at: str | None = None
+    updated_at: str | None = None
 
 
 class BibRecordOut(BaseModel):
@@ -240,11 +561,13 @@ class BibRecordOut(BaseModel):
     call_number: str | None = None
     format_notes: str | None = None
     notes: str | None = None
+    suppressed: bool = False
     holding_count: int = 0
     item_count: int = 0
     holdings: list[BibHoldingOut] | None = None
     subjects: list[BibSubjectOut] | None = None
     names: list[BibNameOut] | None = None
+    copy_notes: list[BibCopyNoteOut] | None = None
     created_at: str | None = None
     updated_at: str | None = None
     restricted_fields: list[str] = Field(
@@ -254,8 +577,51 @@ class BibRecordOut(BaseModel):
     )
 
 
+class FacetBucket(BaseModel):
+    value: str
+    count: int
+
+
 class BibRecordListResponse(BaseModel):
     items: list[BibRecordOut]
     total: int
     limit: int
     offset: int
+    # Counts per value for the current results, when the search index
+    # answered; None when the list came from the database instead.
+    facets: dict[str, list[FacetBucket]] | None = None
+
+
+# ============================================================================
+# Settings
+# ============================================================================
+
+class LibrarySettingsUpdate(BaseModel):
+    """Every setting, sent whole. An empty code clears it."""
+    model_config = ConfigDict(extra="forbid")
+    marc_org_code: str | None
+
+    @field_validator("marc_org_code", mode="before")
+    @classmethod
+    def _code(cls, value):
+        import re
+
+        from app.models import MARC_ORG_CODE_PATTERN
+
+        if value is None:
+            return None
+        if not isinstance(value, str):
+            raise ValueError("Enter the code as text.")
+        value = value.strip()
+        if not value:
+            return None
+        if not re.fullmatch(MARC_ORG_CODE_PATTERN, value):
+            raise ValueError(
+                "A MARC organization code is letters and hyphens, such as DLC or NjP; an ISIL may also have "
+                "digits, / and :, such as DE-101. Up to 16 characters, with no spaces."
+            )
+        return value
+
+
+class LibrarySettingsOut(BaseModel):
+    marc_org_code: str | None

@@ -1,5 +1,8 @@
 /**
- * Library catalog: bibliographic records, holdings and items.
+ * Library: bibliographic records, holdings and items, the library's own name
+ * and subject authorities and shelving locations, and record and item media.
+ * Library is its own app with its own data model; none of this reads or
+ * writes Collections.
  */
 import { apiFetch } from '../apiClient';
 import { buildQueryString } from './_utils';
@@ -36,15 +39,90 @@ export const NAME_ROLES = [
   { value: 'compiler', label: 'Compiler' },
   { value: 'contributor', label: 'Contributor' },
   { value: 'publisher', label: 'Publisher' },
+  // Provenance: people and bodies connected with the library's own copy.
+  { value: 'former_owner', label: 'Former owner' },
+  { value: 'donor', label: 'Donor' },
+  { value: 'bookseller', label: 'Bookseller' },
+  { value: 'binder', label: 'Binder' },
+  { value: 'inscriber', label: 'Inscriber' },
+  { value: 'annotator', label: 'Annotator' },
+  { value: 'autographer', label: 'Signer' },
+  { value: 'dedicatee', label: 'Dedicatee' },
   { value: 'other', label: 'Other' },
 ] as const;
 export type NameRole = (typeof NAME_ROLES)[number]['value'];
+/** Roles about the library's copy (its history), not about making the work. */
+export const PROVENANCE_ROLES: ReadonlySet<string> = new Set([
+  'former_owner', 'donor', 'bookseller', 'binder', 'inscriber', 'annotator', 'autographer', 'dedicatee',
+]);
+
+/** Notes about the library's own copy: one MARC field each (541, 561, 562, 563, 583). */
+export const COPY_NOTE_TYPES = [
+  { value: 'provenance', label: 'Provenance', hint: 'Former owners, bookplates, inscriptions and other evidence of who had it (MARC 561).', privateByDefault: false },
+  { value: 'binding', label: 'Binding', hint: 'The binding of this copy (MARC 563).', privateByDefault: false },
+  { value: 'copy_identification', label: 'Copy identification', hint: 'Marks and annotations that tell this copy from others (MARC 562).', privateByDefault: false },
+  { value: 'acquisition', label: 'Source of acquisition', hint: 'Where the library got it, how, when and for how much (MARC 541). Staff only unless you say otherwise.', privateByDefault: true },
+  { value: 'action', label: 'Action', hint: 'Conservation, reformatting, review and other work on the copy (MARC 583). Staff only unless you say otherwise.', privateByDefault: true },
+] as const;
+export type CopyNoteType = (typeof COPY_NOTE_TYPES)[number]['value'];
+
+export const NAME_TYPES = [
+  { value: 'personal', label: 'Person' },
+  { value: 'corporate', label: 'Organization' },
+  { value: 'meeting', label: 'Meeting or conference' },
+  { value: 'family', label: 'Family' },
+] as const;
+export type NameType = (typeof NAME_TYPES)[number]['value'];
+
+export const SUBJECT_TYPES = [
+  { value: 'topical', label: 'Topic' },
+  { value: 'geographic', label: 'Place' },
+  { value: 'genre_form', label: 'Genre or form' },
+  { value: 'chronological', label: 'Period' },
+  { value: 'name', label: 'Name as subject' },
+  { value: 'title', label: 'Title as subject' },
+] as const;
+export type SubjectType = (typeof SUBJECT_TYPES)[number]['value'];
+
+export const SUBJECT_VOCABULARIES = [
+  { value: 'lcsh', label: 'LCSH' },
+  { value: 'lcgft', label: 'LCGFT' },
+  { value: 'mesh', label: 'MeSH' },
+  { value: 'fast', label: 'FAST' },
+  { value: 'local', label: 'Local' },
+  { value: 'other', label: 'Other' },
+] as const;
+export type SubjectVocabulary = (typeof SUBJECT_VOCABULARIES)[number]['value'];
+
+export const RECORD_MEDIA_USAGE_TYPES = [
+  { value: 'cover', label: 'Cover' },
+  { value: 'title_page', label: 'Title page' },
+  { value: 'page', label: 'Page' },
+  { value: 'spine', label: 'Spine' },
+  { value: 'other', label: 'Other' },
+];
+
+export const ITEM_MEDIA_USAGE_TYPES = [
+  { value: 'binding', label: 'Binding' },
+  { value: 'bookplate', label: 'Bookplate' },
+  { value: 'inscription', label: 'Inscription' },
+  { value: 'condition', label: 'Condition' },
+  { value: 'spine', label: 'Spine' },
+  { value: 'other', label: 'Other' },
+];
 
 const labelFrom = (list: readonly { value: string; label: string }[], value: string | null | undefined) =>
   list.find((o) => o.value === value)?.label ?? value ?? '';
 export const recordTypeLabel = (v: string | null | undefined) => labelFrom(RECORD_TYPES, v);
 export const itemStatusLabel = (v: string | null | undefined) => labelFrom(ITEM_STATUSES, v);
 export const nameRoleLabel = (v: string | null | undefined) => labelFrom(NAME_ROLES, v);
+export const itemMediaUsageLabel = (v: string | null | undefined) => labelFrom(ITEM_MEDIA_USAGE_TYPES, v);
+export const copyNoteTypeLabel = (v: string | null | undefined) => labelFrom(COPY_NOTE_TYPES, v);
+export const copyNotePrivateByDefault = (v: CopyNoteType) =>
+  COPY_NOTE_TYPES.find((t) => t.value === v)?.privateByDefault ?? false;
+export const nameTypeLabel = (v: string | null | undefined) => labelFrom(NAME_TYPES, v);
+export const subjectTypeLabel = (v: string | null | undefined) => labelFrom(SUBJECT_TYPES, v);
+export const vocabularyLabel = (v: string | null | undefined) => labelFrom(SUBJECT_VOCABULARIES, v);
 
 export interface BibItem {
   item_id: string;
@@ -55,8 +133,7 @@ export interface BibItem {
   chronology: string | null;
   status: ItemStatus;
   condition_note: string | null;
-  collection_object_id: string | null;
-  collection_object_number: string | null;
+  media_count: number;
   created_at: string | null;
   updated_at: string | null;
 }
@@ -65,12 +142,16 @@ export interface BibHolding {
   holding_id: string;
   bib_record_id: string;
   location_id: string | null;
+  /** The shelving location's full path ("Main Library, Reading Room"). */
   location_name: string | null;
+  location_code: string | null;
   call_number: string | null;
   holdings_statement: string | null;
   shelving_notes: string | null;
   public_note: string | null;
   staff_note: string | null;
+  /** Hidden from the public catalog (the record itself may still be shown). */
+  suppressed: boolean;
   items: BibItem[];
   created_at: string | null;
   updated_at: string | null;
@@ -78,18 +159,101 @@ export interface BibHolding {
 
 export interface BibSubject {
   link_id: string;
-  subject_authority_id: string;
-  preferred_term: string | null;
-  lcsh_id: string | null;
+  subject_id: string;
+  heading: string | null;
+  subject_type: SubjectType | null;
+  vocabulary: SubjectVocabulary | null;
+  authority_id: string | null;
   display_order: number;
 }
 
 export interface BibName {
   link_id: string;
-  constituent_id: string;
-  name: string | null;
+  name_id: string;
+  heading: string | null;
+  name_type: NameType | null;
+  dates: string | null;
   role: NameRole;
   display_order: number;
+}
+
+export interface LibraryName {
+  name_id: string;
+  name_type: NameType;
+  heading: string;
+  dates: string | null;
+  variant_forms: string[] | null;
+  lcnaf_id: string | null;
+  viaf_id: string | null;
+  notes: string | null;
+  record_count: number;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export type LibraryNameInput = Partial<Omit<LibraryName, 'name_id' | 'record_count' | 'created_at' | 'updated_at'>>;
+
+export interface LibrarySubject {
+  subject_id: string;
+  heading: string;
+  subject_type: SubjectType;
+  vocabulary: SubjectVocabulary;
+  authority_id: string | null;
+  notes: string | null;
+  record_count: number;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export type LibrarySubjectInput = Partial<Omit<LibrarySubject, 'subject_id' | 'record_count' | 'created_at' | 'updated_at'>>;
+
+export interface ShelvingLocation {
+  location_id: string;
+  parent_id: string | null;
+  name: string;
+  code: string | null;
+  /** Ancestors and the location itself: "Main Library, Reading Room, Range 3". */
+  path: string;
+  depth: number;
+  notes: string | null;
+  is_active: boolean;
+  sort_order: number;
+  holding_count: number;
+  child_count: number;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export interface ShelvingLocationInput {
+  parent_id?: string | null;
+  name?: string;
+  code?: string | null;
+  notes?: string | null;
+  is_active?: boolean;
+  sort_order?: number;
+}
+
+export interface BibMedia {
+  media_id: string;
+  is_primary: boolean;
+  sort_order: number;
+  caption_override: string | null;
+  usage_type: string | null;
+  filename: string | null;
+  media_type: string | null;
+  mime_type: string | null;
+  title: string | null;
+  thumbnail_url: string | null;
+  preview_url: string | null;
+  url: string | null;
+}
+
+export interface BibMediaLinkInput {
+  media_id: string;
+  is_primary?: boolean;
+  sort_order?: number;
+  caption_override?: string | null;
+  usage_type?: string | null;
 }
 
 export interface BibRecordFields {
@@ -113,6 +277,33 @@ export interface BibRecordFields {
   call_number: string | null;
   format_notes: string | null;
   notes: string | null;
+  /** Hidden from the public catalog, which shows every other record. */
+  suppressed: boolean;
+}
+
+export interface BibCopyNote {
+  copy_note_id: string;
+  bib_record_id: string;
+  holding_id: string | null;
+  item_id: string | null;
+  note_type: CopyNoteType;
+  text: string;
+  materials_specified: string | null;
+  is_private: boolean;
+  /** What the note is about: materials specified, else the holding or item it is narrowed to. */
+  applies_to: string | null;
+  display_order: number;
+  created_at?: string | null;
+  updated_at?: string | null;
+}
+
+export interface BibCopyNoteInput {
+  note_type?: CopyNoteType;
+  text?: string;
+  materials_specified?: string | null;
+  is_private?: boolean;
+  holding_id?: string | null;
+  item_id?: string | null;
 }
 
 /** Fields may be absent when a field-level policy hides them from the caller. */
@@ -124,6 +315,7 @@ export interface BibRecord extends Partial<BibRecordFields> {
   holdings?: BibHolding[];
   subjects?: BibSubject[];
   names?: BibName[];
+  copy_notes?: BibCopyNote[];
   created_at?: string | null;
   updated_at?: string | null;
   _restricted_fields?: string[];
@@ -138,6 +330,7 @@ export interface BibHoldingInput {
   shelving_notes?: string | null;
   public_note?: string | null;
   staff_note?: string | null;
+  suppressed?: boolean;
 }
 
 export interface BibItemInput {
@@ -147,17 +340,52 @@ export interface BibItemInput {
   chronology?: string | null;
   status?: ItemStatus;
   condition_note?: string | null;
-  collection_object_id?: string | null;
 }
 
-const base = (orgId: string) => `/organizations/${orgId}/library/records`;
+const lib = (orgId: string) => `/organizations/${orgId}/library`;
+const base = (orgId: string) => `${lib(orgId)}/records`;
 const json = (method: string, body: unknown) => ({ method, body: JSON.stringify(body) });
+
+export type LibraryFacetName = 'record_type' | 'language' | 'subject' | 'name' | 'location';
+export interface LibraryFacetBucket {
+  value: string;
+  count: number;
+}
+export type LibraryFacets = Partial<Record<LibraryFacetName, LibraryFacetBucket[]>>;
+export type LibrarySort = 'relevance' | 'title' | 'year_desc' | 'year_asc' | 'added';
+
+/** A search of the catalog and its filters; the list and the MARC export take the same. */
+export interface LibraryRecordFilters {
+  q?: string;
+  record_type?: string | string[];
+  language?: string[];
+  subject?: string[];
+  name?: string[];
+  location?: string[];
+  year_from?: number;
+  year_to?: number;
+  available?: boolean;
+}
+
+export interface LibraryRecordList {
+  items: BibRecord[];
+  total: number;
+  limit: number;
+  offset: number;
+  /** Counts for the current results; null when the search index is not available. */
+  facets?: LibraryFacets | null;
+}
 
 export function getBibRecords(
   orgId: string,
-  params?: { q?: string; record_type?: string; limit?: number; offset?: number },
-): Promise<{ items: BibRecord[]; total: number; limit: number; offset: number }> {
+  params?: LibraryRecordFilters & { sort?: LibrarySort; limit?: number; offset?: number },
+): Promise<LibraryRecordList> {
   return apiFetch(`${base(orgId)}${buildQueryString(params || {})}`);
+}
+
+/** Re-index the organization's records from the database. */
+export function rebuildLibrarySearchIndex(orgId: string): Promise<{ indexed: number; errors: number }> {
+  return apiFetch(`${lib(orgId)}/search-index`, { method: 'POST' });
 }
 
 export function getBibRecord(orgId: string, recordId: string): Promise<BibRecord> {
@@ -208,8 +436,8 @@ export function deleteBibItem(
   return apiFetch(`${base(orgId)}/${recordId}/holdings/${holdingId}/items/${itemId}`, { method: 'DELETE' });
 }
 
-export function addBibSubject(orgId: string, recordId: string, subjectAuthorityId: string): Promise<BibSubject> {
-  return apiFetch(`${base(orgId)}/${recordId}/subjects`, json('POST', { subject_authority_id: subjectAuthorityId }));
+export function addBibSubject(orgId: string, recordId: string, subjectId: string): Promise<BibSubject> {
+  return apiFetch(`${base(orgId)}/${recordId}/subjects`, json('POST', { subject_id: subjectId }));
 }
 
 export function removeBibSubject(orgId: string, recordId: string, linkId: string): Promise<{ message: string }> {
@@ -217,11 +445,336 @@ export function removeBibSubject(orgId: string, recordId: string, linkId: string
 }
 
 export function addBibName(
-  orgId: string, recordId: string, constituentId: string, role: NameRole,
+  orgId: string, recordId: string, nameId: string, role: NameRole,
 ): Promise<BibName> {
-  return apiFetch(`${base(orgId)}/${recordId}/names`, json('POST', { constituent_id: constituentId, role }));
+  return apiFetch(`${base(orgId)}/${recordId}/names`, json('POST', { name_id: nameId, role }));
 }
 
 export function removeBibName(orgId: string, recordId: string, linkId: string): Promise<{ message: string }> {
   return apiFetch(`${base(orgId)}/${recordId}/names/${linkId}`, { method: 'DELETE' });
+}
+
+export function addBibCopyNote(orgId: string, recordId: string, body: BibCopyNoteInput): Promise<BibCopyNote> {
+  return apiFetch(`${base(orgId)}/${recordId}/copy-notes`, json('POST', body));
+}
+
+export function updateBibCopyNote(
+  orgId: string, recordId: string, noteId: string, body: BibCopyNoteInput,
+): Promise<BibCopyNote> {
+  return apiFetch(`${base(orgId)}/${recordId}/copy-notes/${noteId}`, json('PATCH', body));
+}
+
+export function deleteBibCopyNote(orgId: string, recordId: string, noteId: string): Promise<{ message: string }> {
+  return apiFetch(`${base(orgId)}/${recordId}/copy-notes/${noteId}`, { method: 'DELETE' });
+}
+
+// ---------------------------------------------------------------------------
+// Settings (backend: routers/library_settings.py)
+// ---------------------------------------------------------------------------
+
+export interface LibrarySettings {
+  /** The library's MARC organization code or ISIL, or null. */
+  marc_org_code: string | null;
+}
+
+/** models.library.MARC_ORG_CODE_PATTERN: a MARC organization code ("DLC",
+ * "NjP") or an ISIL ("DE-101"). The server checks it too. */
+export const MARC_ORG_CODE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9:/-]{0,15}$/;
+export const MARC_ORG_CODE_HINT =
+  'A MARC organization code is letters and hyphens, such as DLC or NjP; an ISIL may also have digits, / and :, '
+  + 'such as DE-101. Up to 16 characters, with no spaces.';
+
+export const librarySettingsQueryKey = (orgId: string | undefined) => ['library-settings', orgId];
+
+export function getLibrarySettings(orgId: string): Promise<LibrarySettings> {
+  return apiFetch(`${lib(orgId)}/settings`);
+}
+
+export function updateLibrarySettings(orgId: string, body: LibrarySettings): Promise<LibrarySettings> {
+  return apiFetch(`${lib(orgId)}/settings`, json('PUT', body));
+}
+
+// ---------------------------------------------------------------------------
+// Name and subject authorities
+// ---------------------------------------------------------------------------
+
+type Page<T> = { items: T[]; total: number; limit: number; offset: number };
+
+export function getLibraryNames(
+  orgId: string,
+  params?: { q?: string; name_type?: string; limit?: number; offset?: number },
+): Promise<Page<LibraryName>> {
+  return apiFetch(`${lib(orgId)}/names${buildQueryString(params || {})}`);
+}
+
+export function getLibraryName(orgId: string, nameId: string): Promise<LibraryName> {
+  return apiFetch(`${lib(orgId)}/names/${nameId}`);
+}
+
+export function createLibraryName(orgId: string, body: LibraryNameInput): Promise<LibraryName> {
+  return apiFetch(`${lib(orgId)}/names`, json('POST', body));
+}
+
+export function updateLibraryName(orgId: string, nameId: string, body: LibraryNameInput): Promise<LibraryName> {
+  return apiFetch(`${lib(orgId)}/names/${nameId}`, json('PATCH', body));
+}
+
+export function deleteLibraryName(orgId: string, nameId: string): Promise<{ message: string }> {
+  return apiFetch(`${lib(orgId)}/names/${nameId}`, { method: 'DELETE' });
+}
+
+export function getLibrarySubjects(
+  orgId: string,
+  params?: { q?: string; subject_type?: string; vocabulary?: string; limit?: number; offset?: number },
+): Promise<Page<LibrarySubject>> {
+  return apiFetch(`${lib(orgId)}/subjects${buildQueryString(params || {})}`);
+}
+
+export function getLibrarySubject(orgId: string, subjectId: string): Promise<LibrarySubject> {
+  return apiFetch(`${lib(orgId)}/subjects/${subjectId}`);
+}
+
+export function createLibrarySubject(orgId: string, body: LibrarySubjectInput): Promise<LibrarySubject> {
+  return apiFetch(`${lib(orgId)}/subjects`, json('POST', body));
+}
+
+export function updateLibrarySubject(orgId: string, subjectId: string, body: LibrarySubjectInput): Promise<LibrarySubject> {
+  return apiFetch(`${lib(orgId)}/subjects/${subjectId}`, json('PATCH', body));
+}
+
+export function deleteLibrarySubject(orgId: string, subjectId: string): Promise<{ message: string }> {
+  return apiFetch(`${lib(orgId)}/subjects/${subjectId}`, { method: 'DELETE' });
+}
+
+// ---------------------------------------------------------------------------
+// Shelving locations
+// ---------------------------------------------------------------------------
+
+export function getShelvingLocations(
+  orgId: string,
+  params?: { include_inactive?: boolean },
+): Promise<{ items: ShelvingLocation[]; total: number }> {
+  return apiFetch(`${lib(orgId)}/locations${buildQueryString(params || {})}`);
+}
+
+export function createShelvingLocation(orgId: string, body: ShelvingLocationInput): Promise<ShelvingLocation> {
+  return apiFetch(`${lib(orgId)}/locations`, json('POST', body));
+}
+
+export function updateShelvingLocation(
+  orgId: string, locationId: string, body: ShelvingLocationInput,
+): Promise<ShelvingLocation> {
+  return apiFetch(`${lib(orgId)}/locations/${locationId}`, json('PATCH', body));
+}
+
+export function deleteShelvingLocation(orgId: string, locationId: string): Promise<{ message: string }> {
+  return apiFetch(`${lib(orgId)}/locations/${locationId}`, { method: 'DELETE' });
+}
+
+// ---------------------------------------------------------------------------
+// Media, on a record or on one item (copy)
+// ---------------------------------------------------------------------------
+
+/** Where a media route acts: a record, or one item under a holding. */
+export type BibMediaTarget =
+  | { kind: 'record'; recordId: string }
+  | { kind: 'item'; recordId: string; holdingId: string; itemId: string };
+
+const mediaBase = (orgId: string, t: BibMediaTarget) =>
+  t.kind === 'record'
+    ? `${base(orgId)}/${t.recordId}/media`
+    : `${base(orgId)}/${t.recordId}/holdings/${t.holdingId}/items/${t.itemId}/media`;
+
+export function listBibMedia(orgId: string, target: BibMediaTarget): Promise<{ media: BibMedia[]; count: number }> {
+  return apiFetch(mediaBase(orgId, target));
+}
+
+export function linkBibMedia(orgId: string, target: BibMediaTarget, body: BibMediaLinkInput): Promise<unknown> {
+  return apiFetch(mediaBase(orgId, target), json('POST', body));
+}
+
+export function updateBibMedia(
+  orgId: string, target: BibMediaTarget, mediaId: string,
+  body: { caption_override?: string | null; usage_type?: string | null; sort_order?: number },
+): Promise<BibMedia> {
+  return apiFetch(`${mediaBase(orgId, target)}/${mediaId}`, json('PATCH', body));
+}
+
+export function unlinkBibMedia(orgId: string, target: BibMediaTarget, mediaId: string): Promise<{ message: string }> {
+  return apiFetch(`${mediaBase(orgId, target)}/${mediaId}`, { method: 'DELETE' });
+}
+
+export function setPrimaryBibMedia(orgId: string, target: BibMediaTarget, mediaId: string): Promise<unknown> {
+  return apiFetch(`${mediaBase(orgId, target)}/${mediaId}/primary`, { method: 'PUT' });
+}
+
+// ---------------------------------------------------------------------------
+// MARC import and export
+// ---------------------------------------------------------------------------
+
+export interface MarcPreviewRecord {
+  index: number;
+  title: string;
+  record_type: RecordType;
+  statement_of_responsibility: string | null;
+  date_display: string | null;
+  isbn: string | null;
+  names: number;
+  subjects: number;
+  holdings: number;
+  items: number;
+  /** Why it looks like a record the library already has, or null. */
+  duplicate: string | null;
+  warnings: string[];
+}
+
+export interface MarcPreview {
+  dry_run: true;
+  total: number;
+  new: number;
+  duplicates: number;
+  by_type: Record<string, number>;
+  records: MarcPreviewRecord[];
+  errors: string[];
+  /** About the file as a whole, not one record. */
+  warnings?: string[];
+  unknown_locations: string[];
+}
+
+export interface MarcImportResult {
+  dry_run: false;
+  created: number;
+  skipped_duplicates: number;
+  names_added: number;
+  names_matched: number;
+  subjects_added: number;
+  subjects_matched: number;
+  holdings: number;
+  items: number;
+  items_skipped: number;
+  copy_notes?: number;
+  warnings: string[];
+  errors: string[];
+}
+
+export type MarcDuplicates = 'skip' | 'create';
+
+function marcForm(file: File, dryRun: boolean, duplicates: MarcDuplicates) {
+  const form = new FormData();
+  form.append('file', file);
+  form.append('dry_run', dryRun ? 'true' : 'false');
+  form.append('duplicates', duplicates);
+  return form;
+}
+
+export function previewMarcImport(orgId: string, file: File, duplicates: MarcDuplicates = 'skip'): Promise<MarcPreview> {
+  return apiFetch(`${lib(orgId)}/import`, { method: 'POST', body: marcForm(file, true, duplicates) });
+}
+
+export function runMarcImport(orgId: string, file: File, duplicates: MarcDuplicates = 'skip'): Promise<MarcImportResult> {
+  return apiFetch(`${lib(orgId)}/import`, { method: 'POST', body: marcForm(file, false, duplicates) });
+}
+
+export type MarcFormat = 'marcxml' | 'marc';
+
+/** Export the records a search finds (or all of them) as a MARC file. */
+export async function exportMarc(
+  orgId: string,
+  params: { format: MarcFormat } & LibraryRecordFilters,
+): Promise<{ blob: Blob; filename: string }> {
+  const result = await apiFetch<Blob | string>(`${lib(orgId)}/export${buildQueryString(params)}`);
+  const type = params.format === 'marc' ? 'application/marc' : 'application/marcxml+xml';
+  const blob = result instanceof Blob ? result : new Blob([result], { type });
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`;
+  return { blob, filename: `library-records-${stamp}.${params.format === 'marc' ? 'mrc' : 'xml'}` };
+}
+
+// ---------------------------------------------------------------------------
+// Copy cataloging: find a record by ISBN or LCCN in another catalog and copy it
+// ---------------------------------------------------------------------------
+
+export interface CopyCatalogSource {
+  key: string;
+  label: string;
+  note: string | null;
+}
+
+export interface CopyCatalogExisting {
+  bib_record_id: string;
+  title: string;
+  matched_on: string;
+}
+
+export interface CopyCatalogField {
+  tag: string;
+  indicators: string | null;
+  text: string;
+}
+
+export interface CopyCatalogCandidate {
+  source: string;
+  source_label: string;
+  title: string;
+  subtitle: string | null;
+  statement_of_responsibility: string | null;
+  edition: string | null;
+  place: string | null;
+  publisher: string | null;
+  date_display: string | null;
+  extent: string | null;
+  record_type: RecordType;
+  language: string | null;
+  isbn: string | null;
+  lccn: string | null;
+  oclc_number: string | null;
+  call_number: string | null;
+  names: { heading: string; role: string }[];
+  subjects: string[];
+  notes: string[];
+  existing: CopyCatalogExisting[];
+  fields: CopyCatalogField[];
+  /** The record as MARC-in-JSON, sent back unchanged to add it. */
+  marc: Record<string, unknown>;
+}
+
+export interface CopyCatalogSearchResult {
+  source: string;
+  source_label: string;
+  query: { isbn?: string; lccn?: string };
+  candidates: CopyCatalogCandidate[];
+}
+
+export interface CopyCatalogAdded {
+  bib_record_id: string;
+  title: string;
+  names_added: number;
+  names_matched: number;
+  subjects_added: number;
+  subjects_matched: number;
+  warnings: string[];
+}
+
+export type CopyCatalogIdentifier = 'isbn' | 'lccn';
+
+export function getCopyCatalogSources(orgId: string): Promise<{ sources: CopyCatalogSource[] }> {
+  return apiFetch(`${lib(orgId)}/copy-catalog/sources`);
+}
+
+export function searchCopyCatalog(
+  orgId: string,
+  source: string,
+  kind: CopyCatalogIdentifier,
+  value: string,
+): Promise<CopyCatalogSearchResult> {
+  return apiFetch(`${lib(orgId)}/copy-catalog/search${buildQueryString({ source, [kind]: value })}`);
+}
+
+export function addCopiedRecord(
+  orgId: string,
+  marc: Record<string, unknown>,
+  allowDuplicate = false,
+): Promise<CopyCatalogAdded> {
+  return apiFetch(`${lib(orgId)}/copy-catalog/records`, json('POST', { marc, allow_duplicate: allowDuplicate }));
 }

@@ -132,6 +132,12 @@ import {
   ResearchVisitPage,
   LibraryRecordsPage,
   LibraryRecordPage,
+  LibraryNamesPage,
+  LibrarySubjectsPage,
+  LibraryLocationsPage,
+  LibraryImportPage,
+  LibraryCopyCatalogPage,
+  LibrarySettingsPage,
   ValuationsPage,
   VocabularyExplorerPage,
   // Collections — workspace (detail)
@@ -214,6 +220,8 @@ import {
   MemberWelcomePage,
   MyCollectionsPage,
   NotFoundPublicPage,
+  LibraryCatalogPage,
+  LibraryRecordPublicPage,
   PublicCollectionPage,
   VenueDetailPage,
   VenueListPage,
@@ -313,6 +321,8 @@ export function AppRoutes() {
       <Route path="/c/:orgSlug/member/welcome" element={<Suspense fallback={<PageLoadingFallback />}><MemberWelcomePage /></Suspense>} />
       <Route path="/c/:orgSlug/member/collections" element={<Suspense fallback={<PageLoadingFallback />}><MyCollectionsPage /></Suspense>} />
       <Route path="/c/:orgSlug/member/collections/:collectionId" element={<Suspense fallback={<PageLoadingFallback />}><MemberCollectionPage /></Suspense>} />
+      <Route path="/c/:orgSlug/library" element={<Suspense fallback={<PageLoadingFallback />}><LibraryCatalogPage /></Suspense>} />
+      <Route path="/c/:orgSlug/library/:recordId" element={<Suspense fallback={<PageLoadingFallback />}><LibraryRecordPublicPage /></Suspense>} />
       <Route path="/c/:orgSlug/*" element={<Suspense fallback={<PageLoadingFallback />}><NotFoundPublicPage /></Suspense>} />
 
       {/* Legacy routes - redirect to org-scoped routes */}
@@ -574,6 +584,12 @@ export function AppRoutes() {
         <Route element={<AppAccessGuard name="Library" appKey="library" />}>
           <Route path="/organizations/:orgId/library" element={<LibraryRecordsPage />} />
           <Route path="/organizations/:orgId/library/create" element={<RemountOnParams><LibraryRecordPage /></RemountOnParams>} />
+          <Route path="/organizations/:orgId/library/names" element={<LibraryNamesPage />} />
+          <Route path="/organizations/:orgId/library/subjects" element={<LibrarySubjectsPage />} />
+          <Route path="/organizations/:orgId/library/locations" element={<LibraryLocationsPage />} />
+          <Route path="/organizations/:orgId/library/import" element={<LibraryImportPage />} />
+          <Route path="/organizations/:orgId/library/copy" element={<LibraryCopyCatalogPage />} />
+          <Route path="/organizations/:orgId/library/settings" element={<LibrarySettingsPage />} />
           <Route path="/organizations/:orgId/library/:recordId" element={<RemountOnParams><LibraryRecordPage /></RemountOnParams>} />
         </Route>
         {/* Legacy library routes (catalog used to live under Collections) */}

@@ -194,6 +194,7 @@ _SCHEMAS = (
     "collections",
     "content",
     "flow",
+    "library",
     "media",
     "reports",
 )
@@ -247,7 +248,7 @@ def _dedupe_indexes(metadata) -> None:
 
 
 _RLS_TEST_ROLE = "madrona_app"
-_RLS_GRANTED_SCHEMAS = ("public", "collections", "flow", "media", "reports", "content")
+_RLS_GRANTED_SCHEMAS = ("public", "collections", "flow", "media", "reports", "content", "library")
 
 
 def _grant_madrona_app_for_tests(engine) -> None:
@@ -344,6 +345,9 @@ def _seed_rls_policies_for_tests(engine) -> None:
     try:
         from seeds.seed_rls_policies import seed_rls_policies
         seed_rls_policies()
+        # Database triggers live in seeds too, outside the models.
+        from seeds.seed_library_triggers import seed_library_triggers
+        seed_library_triggers()
     finally:
         if prev is None:
             os.environ.pop("DATABASE_URL", None)

@@ -851,6 +851,26 @@ def get_sitemap(
             lastmod=lastmod, priority="0.5",
         ))
 
+    # -- The Library public catalog, when it is on -------------------------
+    from app.services.discovery_service import get_library_catalog_org
+
+    if get_library_catalog_org(db, org_slug) is not None:
+        from app.models import BibRecord
+
+        urls.append(_url_entry(f"{base_url}/c/{org_slug}/library", priority="0.6"))
+        records = (
+            db.query(BibRecord.bib_record_id, BibRecord.updated_at)
+            .filter(BibRecord.organization_id == org_id, BibRecord.suppressed == False)  # noqa: E712
+            .order_by(BibRecord.updated_at.desc())
+            .limit(5000)  # the same cap as objects
+            .all()
+        )
+        for record_id, updated in records:
+            urls.append(_url_entry(
+                f"{base_url}/c/{org_slug}/library/{record_id}",
+                lastmod=updated.strftime("%Y-%m-%d") if updated else None, priority="0.4",
+            ))
+
     xml = (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'

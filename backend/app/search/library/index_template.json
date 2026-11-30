@@ -1,0 +1,209 @@
+{
+  "index_patterns": [
+    "madrona-library-*"
+  ],
+  "template": {
+    "settings": {
+      "number_of_shards": 1,
+      "number_of_replicas": 0,
+      "refresh_interval": "1s",
+      "analysis": {
+        "analyzer": {
+          "library_text": {
+            "type": "custom",
+            "tokenizer": "standard",
+            "filter": [
+              "lowercase",
+              "asciifolding"
+            ]
+          }
+        },
+        "normalizer": {
+          "library_sort": {
+            "type": "custom",
+            "filter": [
+              "lowercase",
+              "asciifolding"
+            ]
+          },
+          "library_identifier": {
+            "type": "custom",
+            "filter": [
+              "lowercase"
+            ]
+          }
+        }
+      }
+    },
+    "mappings": {
+      "dynamic": "strict",
+      "properties": {
+        "bib_record_id": {
+          "type": "keyword"
+        },
+        "organization_id": {
+          "type": "keyword"
+        },
+        "record_type": {
+          "type": "keyword"
+        },
+        "title": {
+          "type": "text",
+          "analyzer": "library_text",
+          "fields": {
+            "sort": {
+              "type": "keyword",
+              "normalizer": "library_sort",
+              "ignore_above": 512
+            }
+          }
+        },
+        "subtitle": {
+          "type": "text",
+          "analyzer": "library_text"
+        },
+        "statement_of_responsibility": {
+          "type": "text",
+          "analyzer": "library_text"
+        },
+        "edition": {
+          "type": "text",
+          "analyzer": "library_text"
+        },
+        "place": {
+          "type": "text",
+          "analyzer": "library_text"
+        },
+        "publisher": {
+          "type": "text",
+          "analyzer": "library_text",
+          "fields": {
+            "raw": {
+              "type": "keyword",
+              "ignore_above": 512
+            }
+          }
+        },
+        "date_display": {
+          "type": "text",
+          "analyzer": "library_text"
+        },
+        "date_earliest": {
+          "type": "integer"
+        },
+        "date_latest": {
+          "type": "integer"
+        },
+        "extent": {
+          "type": "text",
+          "analyzer": "library_text"
+        },
+        "series_statement": {
+          "type": "text",
+          "analyzer": "library_text"
+        },
+        "language": {
+          "type": "keyword",
+          "ignore_above": 512
+        },
+        "identifiers": {
+          "type": "keyword",
+          "normalizer": "library_identifier"
+        },
+        "call_numbers": {
+          "type": "keyword",
+          "normalizer": "library_identifier",
+          "fields": {
+            "text": {
+              "type": "text",
+              "analyzer": "library_text"
+            }
+          }
+        },
+        "format_notes": {
+          "type": "text",
+          "analyzer": "library_text"
+        },
+        "notes": {
+          "type": "text",
+          "analyzer": "library_text"
+        },
+        "copy_notes": {
+          "type": "text",
+          "analyzer": "library_text"
+        },
+        "names": {
+          "type": "text",
+          "analyzer": "library_text",
+          "fields": {
+            "raw": {
+              "type": "keyword",
+              "ignore_above": 512
+            }
+          }
+        },
+        "subjects": {
+          "type": "text",
+          "analyzer": "library_text",
+          "fields": {
+            "raw": {
+              "type": "keyword",
+              "ignore_above": 512
+            }
+          }
+        },
+        "locations": {
+          "type": "keyword",
+          "ignore_above": 512
+        },
+        "public_locations": {
+          "type": "keyword",
+          "ignore_above": 512
+        },
+        "barcodes": {
+          "type": "keyword",
+          "normalizer": "library_identifier"
+        },
+        "staff_text": {
+          "type": "text",
+          "analyzer": "library_text"
+        },
+        "holding_count": {
+          "type": "integer"
+        },
+        "item_count": {
+          "type": "integer"
+        },
+        "available_count": {
+          "type": "integer"
+        },
+        "public_available_count": {
+          "type": "integer"
+        },
+        "suppressed": {
+          "type": "boolean"
+        },
+        "has_cover": {
+          "type": "boolean"
+        },
+        "created_at": {
+          "type": "date"
+        },
+        "updated_at": {
+          "type": "date"
+        },
+        "public_call_numbers": {
+          "type": "keyword",
+          "normalizer": "library_identifier",
+          "fields": {
+            "text": {
+              "type": "text",
+              "analyzer": "library_text"
+            }
+          }
+        }
+      }
+    }
+  },
+  "priority": 100
+}

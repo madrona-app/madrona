@@ -251,3 +251,33 @@ def bulk_index_entities_task(
     except Exception as e:
         logger.error("Bulk index failed: %s", str(e))
         return {"status": "failed", "error": str(e)}
+
+
+@celery_app.task(
+    name='app.tasks.search.reindex_library_catalogs',
+    soft_time_limit=1800,
+    time_limit=2400,
+)
+def reindex_library_catalogs() -> dict[str, Any]:
+    """Index every organization's Library records.
+
+    Scheduled once, when the Library index is first created (an install that
+    already had records, upgrading). Reads as the owner role, across
+    organizations; each organization is indexed on its own.
+    """
+    from app.models import BibRecord
+    from app.search.library import service as library_search
+    from app.tasks.rls_helpers import admin_db_session
+
+    if not library_search.is_available():
+        return {"status": "skipped", "reason": "opensearch_unavailable"}
+    results: dict[str, Any] = {}
+    with admin_db_session() as session:
+        orgs = [o for (o,) in session.query(BibRecord.organization_id).distinct()]
+        for org in orgs:
+            try:
+                results[str(org)] = library_search.reindex_organization(session, org)
+            except Exception as exc:  # noqa: BLE001 - one organization must not stop the rest
+                logger.warning("Library reindex failed for %s: %s", org, exc)
+                results[str(org)] = {"error": str(exc)}
+    return {"status": "done", "organizations": results}

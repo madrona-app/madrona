@@ -750,6 +750,148 @@ def discover_event_detail(
 
 
 # ============================================================================
+# Library public catalog
+# ============================================================================
+
+_SCHEMA_TYPES = {
+    "book": "Book", "pamphlet": "Book", "braille": "Book", "large_print": "Book",
+    "serial": "Periodical", "audio": "AudioObject", "video": "VideoObject", "manuscript": "Manuscript",
+}
+
+
+def _inject_json_ld(html: str, data: dict) -> str:
+    """A schema.org JSON-LD block in <head>. ``</`` is escaped so no value can
+    close the script element."""
+    import json
+
+    payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
+    return html.replace("</head>", f'<script type="application/ld+json">{payload}</script>\n  </head>', 1)
+
+
+def _record_json_ld(db: Session, record, url: str, image: str | None) -> dict:
+    from app.models import PROVENANCE_ROLES, BibRecordName, BibRecordSubject, LibraryName, LibrarySubject
+
+    names = (
+        db.query(LibraryName.heading, BibRecordName.role)
+        .join(BibRecordName, BibRecordName.name_id == LibraryName.name_id)
+        .filter(BibRecordName.bib_record_id == record.bib_record_id)
+        .order_by(BibRecordName.display_order).all()
+    )
+    subjects = [h for (h,) in (
+        db.query(LibrarySubject.heading)
+        .join(BibRecordSubject, BibRecordSubject.subject_id == LibrarySubject.subject_id)
+        .filter(BibRecordSubject.bib_record_id == record.bib_record_id)
+        .order_by(BibRecordSubject.display_order).all()
+    )]
+    data = {
+        "@context": "https://schema.org",
+        "@type": _SCHEMA_TYPES.get(record.record_type, "CreativeWork"),
+        "name": f"{record.title}: {record.subtitle}" if record.subtitle else record.title,
+        "url": url,
+    }
+    authors = [{"@type": "Person", "name": n} for n, role in names if role == "author"]
+    # Former owners, binders and the like are the library copy's history, not
+    # contributors to the work.
+    others = [{"@type": "Person", "name": n} for n, role in names
+              if role != "author" and role not in PROVENANCE_ROLES]
+    optional = {
+        "author": authors, "contributor": others, "about": subjects,
+        "datePublished": record.date_display or (str(record.date_earliest) if record.date_earliest else None),
+        "publisher": {"@type": "Organization", "name": record.publisher} if record.publisher else None,
+        "isbn": record.isbn, "issn": record.issn, "inLanguage": record.language,
+        "bookEdition": record.edition, "image": image,
+    }
+    data.update({k: v for k, v in optional.items() if v})
+    return data
+
+
+@router.get("/c/{org_slug}/library", summary="Discover library catalog")
+def discover_library_catalog_page(
+    org_slug: str,
+    request: Request,
+    db: Session = Depends(get_admin_db),
+):
+    """The Library catalog's search page, when the catalog is public."""
+    from app.services.discovery_service import get_library_catalog_org
+
+    redirect = _check_redirect(db, request.url.path)
+    if redirect:
+        return redirect
+    html = _read_index_html()
+    if not html:
+        return Response("Not found", status_code=404)
+    org = get_library_catalog_org(db, org_slug)
+    if not org:
+        return _serve_404(html)
+    base_url = get_settings().app_base_url.rstrip("/")
+    return HTMLResponse(_inject_og_tags(html, {
+        "title": f"Library catalog | {org.name}",
+        "description": f"Search the library of {org.name}.",
+        "url": f"{base_url}/c/{org_slug}/library",
+        "site_name": org.name,
+        "org_slug": org_slug,
+    }))
+
+
+@router.get("/c/{org_slug}/library/{record_id}", summary="Discover library record")
+def discover_library_record_page(
+    org_slug: str,
+    record_id: str,
+    request: Request,
+    db: Session = Depends(get_admin_db),
+):
+    """A record in the public Library catalog; hidden records answer 404."""
+    from app.models import BibRecord, BibRecordMedia
+    from app.services.discovery_service import get_library_catalog_org
+
+    redirect = _check_redirect(db, request.url.path)
+    if redirect:
+        return redirect
+    html = _read_index_html()
+    if not html:
+        return Response("Not found", status_code=404)
+    org = get_library_catalog_org(db, org_slug)
+    try:
+        rid = UUID(record_id)
+    except ValueError:
+        return _serve_404(html)
+    record = db.query(BibRecord).filter(
+        BibRecord.organization_id == org.organization_id,
+        BibRecord.bib_record_id == rid,
+        BibRecord.suppressed == False,  # noqa: E712
+    ).first() if org else None
+    if not record:
+        return _serve_404(html)
+
+    cover = (
+        db.query(Media)
+        .join(BibRecordMedia, BibRecordMedia.media_id == Media.media_id)
+        .filter(
+            BibRecordMedia.bib_record_id == record.bib_record_id,
+            Media.organization_id == org.organization_id,
+            Media.is_published == True,  # noqa: E712
+        )
+        .order_by(BibRecordMedia.is_primary.desc(), BibRecordMedia.sort_order)
+        .first()
+    )
+    base_url = get_settings().app_base_url.rstrip("/")
+    by = record.statement_of_responsibility
+    imprint = ", ".join(p for p in (record.publisher, record.date_display) if p)
+    tags = {
+        "title": f"{record.title} | {org.name}",
+        "description": " · ".join(p for p in (by, imprint) if p) or f"In the library of {org.name}.",
+        "url": f"{base_url}/c/{org_slug}/library/{record.bib_record_id}",
+        "site_name": org.name,
+        "org_slug": org_slug,
+    }
+    image = sign_public_image(cover, db, organization_id=org.organization_id) if cover else None
+    if image:
+        tags["image"] = image
+    page = _inject_og_tags(html, tags)
+    return HTMLResponse(_inject_json_ld(page, _record_json_ld(db, record, tags["url"], image)))
+
+
+# ============================================================================
 # Catch-all: any unmatched /c/<org_slug>/... path returns 404
 # ============================================================================
 

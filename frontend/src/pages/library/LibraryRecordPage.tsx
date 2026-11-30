@@ -18,15 +18,17 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
 import ConfirmDialog from '../../components/ConfirmDialog';
 import { LibraryHoldings } from '../../components/library/LibraryHoldings';
+import { LibraryCopyNotes } from '../../components/library/LibraryCopyNotes';
 import { LibraryAuthorityLinks } from '../../components/library/LibraryAuthorityLinks';
+import { LibraryMedia } from '../../components/library/LibraryMedia';
 import { RecordAuditHistory } from '../../components/workspace/RecordAuditHistory';
 
 const fieldClass =
   'w-full px-3 py-2 border border-lichen rounded-lg bg-parchment text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2 focus-visible:border-bark aria-[invalid=true]:border-semantic-error';
 const focusRing = 'focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
 
-type TextKey = Exclude<keyof BibRecordFields, 'record_type' | 'date_earliest' | 'date_latest'>;
-type FormState = Record<TextKey | 'date_earliest' | 'date_latest', string> & { record_type: RecordType };
+type TextKey = Exclude<keyof BibRecordFields, 'record_type' | 'date_earliest' | 'date_latest' | 'suppressed'>;
+type FormState = Record<TextKey | 'date_earliest' | 'date_latest', string> & { record_type: RecordType; suppressed: boolean };
 type FieldKey = 'title' | 'date_earliest' | 'date_latest';
 const ERROR_ORDER: FieldKey[] = ['title', 'date_earliest', 'date_latest'];
 
@@ -37,7 +39,7 @@ const TEXT_KEYS: TextKey[] = [
 ];
 
 function emptyForm(): FormState {
-  const f = { record_type: 'book' as RecordType, date_earliest: '', date_latest: '' } as FormState;
+  const f = { record_type: 'book' as RecordType, date_earliest: '', date_latest: '', suppressed: false } as FormState;
   for (const k of TEXT_KEYS) f[k] = '';
   return f;
 }
@@ -48,6 +50,7 @@ function fromRecord(r: BibRecord): FormState {
   for (const k of TEXT_KEYS) f[k] = (r[k] as string | null | undefined) ?? '';
   f.date_earliest = r.date_earliest != null ? String(r.date_earliest) : '';
   f.date_latest = r.date_latest != null ? String(r.date_latest) : '';
+  f.suppressed = !!r.suppressed;
   return f;
 }
 
@@ -56,6 +59,7 @@ function toInput(f: FormState, hidden: Set<string>): BibRecordInput {
   for (const k of TEXT_KEYS) out[k] = f[k].trim() ? f[k].trim() : null;
   out.date_earliest = f.date_earliest.trim() ? Number(f.date_earliest) : null;
   out.date_latest = f.date_latest.trim() ? Number(f.date_latest) : null;
+  out.suppressed = f.suppressed;
   // Never send fields this user cannot see: that would blank them.
   for (const k of hidden) delete out[k];
   return out as BibRecordInput;
@@ -369,6 +373,30 @@ export default function LibraryRecordPage() {
           </fieldset>
         )}
 
+        {!hidden.has('suppressed') && (
+          <fieldset className="space-y-2">
+            <legend className="text-lg font-semibold text-forest mb-2">Public catalog</legend>
+            <div className="flex items-start gap-2">
+              <input
+                type="checkbox"
+                id={fid('suppressed')}
+                checked={form.suppressed}
+                onChange={(e) => set('suppressed', e.target.checked)}
+                disabled={!canEdit}
+                aria-describedby={fid('suppressed-hint')}
+                className="h-4 w-4 mt-1"
+              />
+              <div>
+                <label htmlFor={fid('suppressed')} className="text-sm text-ink">Hide this record from the public catalog</label>
+                <p id={fid('suppressed-hint')} className="text-xs text-archive">
+                  The public catalog shows every record that is not hidden. Hide records that are on order, being
+                  processed or for staff only.
+                </p>
+              </div>
+            </div>
+          </fieldset>
+        )}
+
         {canEdit && (
           <div className="flex flex-wrap gap-3 justify-between">
             <button type="submit" disabled={saving} className={`btn btn-primary min-h-[44px] ${focusRing}`}>
@@ -391,10 +419,27 @@ export default function LibraryRecordPage() {
             subjects={record.subjects ?? []}
             names={record.names ?? []}
             canEdit={canEdit}
+            canCreate={hasPermission('library.create')}
           />
+          <section aria-labelledby={fid('media')} className="mt-6 bg-parchment border border-lichen rounded-lg p-6">
+            <h2 id={fid('media')} className="text-lg font-semibold text-forest mb-3">Media</h2>
+            <LibraryMedia
+              orgId={orgId}
+              target={{ kind: 'record', recordId: record.bib_record_id }}
+              canEdit={canEdit}
+              title="Covers and pages"
+            />
+          </section>
           <LibraryHoldings
             orgId={orgId}
             recordId={record.bib_record_id}
+            holdings={record.holdings ?? []}
+            canEdit={canEdit}
+          />
+          <LibraryCopyNotes
+            orgId={orgId}
+            recordId={record.bib_record_id}
+            notes={record.copy_notes ?? []}
             holdings={record.holdings ?? []}
             canEdit={canEdit}
           />
@@ -414,7 +459,7 @@ export default function LibraryRecordPage() {
         onClose={() => setConfirmDelete(false)}
         onConfirm={() => void handleDelete()}
         title="Delete this library record?"
-        message="The record, its holdings and items, and its subject and name links will be deleted. Subject headings, person records and object records are not changed."
+        message="The record, its holdings and items, and its name, subject and media links will be deleted. The name and subject headings and the media files themselves are not changed."
         confirmText="Delete record"
         confirmStyle="danger"
       />

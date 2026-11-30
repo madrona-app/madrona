@@ -297,7 +297,9 @@ export async function apiFetch<T = any>(
     contentType.includes('text/csv') ||
     contentType.includes('spreadsheetml') ||
     contentType.includes('image/') ||
-    contentType.includes('application/zip')
+    contentType.includes('application/zip') ||
+    // Library MARC exports: binary MARC 21 and MARCXML downloads.
+    contentType.includes('application/marc')
   )) {
     return response.blob() as unknown as T;
   }

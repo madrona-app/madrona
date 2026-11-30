@@ -1,12 +1,11 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { getLocations } from '../../lib/api/collections';
 import {
   addBibHolding,
   addBibItem,
   deleteBibHolding,
   deleteBibItem,
+  getShelvingLocations,
   ITEM_STATUSES,
   itemStatusLabel,
   updateBibHolding,
@@ -18,25 +17,15 @@ import {
   type ItemStatus,
 } from '../../lib/api/library';
 import ConfirmDialog from '../ConfirmDialog';
+import { SlideOver } from '../ui/SlideOver';
+import { LibraryMedia } from './LibraryMedia';
+import { holdingLabel, itemLabel } from './labels';
 
 const focusRing = 'focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
 const fieldClass =
   'w-full px-3 py-2 border border-lichen rounded-lg bg-parchment text-ink text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2 focus-visible:border-bark';
 
 const orNull = (s: string) => (s.trim() ? s.trim() : null);
-
-/** "Holding 1: Stacks, HV1593 .M38" — names a holding in headings and buttons. */
-function holdingLabel(h: BibHolding, index: number): string {
-  const detail = [h.location_name, h.call_number].filter(Boolean).join(', ');
-  return detail ? `Holding ${index + 1}: ${detail}` : `Holding ${index + 1}`;
-}
-
-/** "item T0001" / "item v.3" / "item 2" — names an item in buttons. */
-function itemLabel(item: BibItem, index: number): string {
-  if (item.barcode) return `item ${item.barcode}`;
-  if (item.enumeration) return `item ${item.enumeration}`;
-  return `item ${index + 1}`;
-}
 
 function TextField({
   id, label, value, onChange, multiline, inputRef, hint,
@@ -117,10 +106,12 @@ type HoldingDraft = {
   shelving_notes: string;
   public_note: string;
   staff_note: string;
+  suppressed: boolean;
 };
 
 const emptyHolding: HoldingDraft = {
   location_id: '', call_number: '', holdings_statement: '', shelving_notes: '', public_note: '', staff_note: '',
+  suppressed: false,
 };
 
 function holdingDraft(h: BibHolding): HoldingDraft {
@@ -131,6 +122,7 @@ function holdingDraft(h: BibHolding): HoldingDraft {
     shelving_notes: h.shelving_notes ?? '',
     public_note: h.public_note ?? '',
     staff_note: h.staff_note ?? '',
+    suppressed: !!h.suppressed,
   };
 }
 
@@ -142,6 +134,7 @@ function holdingInput(d: HoldingDraft): BibHoldingInput {
     shelving_notes: orNull(d.shelving_notes),
     public_note: orNull(d.public_note),
     staff_note: orNull(d.staff_note),
+    suppressed: d.suppressed,
   };
 }
 
@@ -163,15 +156,15 @@ function HoldingForm({
   const [error, setError] = useState('');
   const firstRef = useRef<HTMLSelectElement>(null);
   const { data: locations } = useQuery({
-    queryKey: ['locations', orgId, 'library-holding-picker'],
-    queryFn: () => getLocations(orgId, { is_active: true }),
+    queryKey: ['library-locations', orgId],
+    queryFn: () => getShelvingLocations(orgId),
   });
 
   useEffect(() => {
     if (focusOnMount) firstRef.current?.focus();
   }, [focusOnMount]);
 
-  const set = (key: keyof HoldingDraft) => (v: string) => setDraft((d) => ({ ...d, [key]: v }));
+  const set = (key: Exclude<keyof HoldingDraft, 'suppressed'>) => (v: string) => setDraft((d) => ({ ...d, [key]: v }));
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -199,7 +192,7 @@ function HoldingForm({
       submitText={submitText}
     >
       <div>
-        <label htmlFor={`${id}-location`} className="block text-sm font-medium text-ink mb-1">Location</label>
+        <label htmlFor={`${id}-location`} className="block text-sm font-medium text-ink mb-1">Shelving location</label>
         <select
           id={`${id}-location`}
           ref={firstRef}
@@ -207,10 +200,10 @@ function HoldingForm({
           onChange={(e) => set('location_id')(e.target.value)}
           className={fieldClass}
         >
-          <option value="">No location</option>
+          <option value="">No shelving location</option>
           {showCurrent && <option value={currentLocation.id}>{currentLocation.name ?? 'Current location'}</option>}
           {locationItems.map((l) => (
-            <option key={l.location_id} value={l.location_id}>{l.path || l.name}</option>
+            <option key={l.location_id} value={l.location_id}>{l.code ? `${l.path} (${l.code})` : l.path}</option>
           ))}
         </select>
       </div>
@@ -225,6 +218,20 @@ function HoldingForm({
       <TextField id={`${id}-shelving`} label="Shelving notes" value={draft.shelving_notes} onChange={set('shelving_notes')} multiline />
       <TextField id={`${id}-public`} label="Public note" value={draft.public_note} onChange={set('public_note')} multiline />
       <TextField id={`${id}-staff`} label="Staff note" value={draft.staff_note} onChange={set('staff_note')} multiline />
+      <div className="flex items-start gap-2">
+        <input
+          type="checkbox"
+          id={`${id}-suppressed`}
+          checked={draft.suppressed}
+          onChange={(e) => setDraft((d) => ({ ...d, suppressed: e.target.checked }))}
+          aria-describedby={`${id}-suppressed-hint`}
+          className="h-4 w-4 mt-1"
+        />
+        <div>
+          <label htmlFor={`${id}-suppressed`} className="text-sm text-ink">Hide this holding from the public catalog</label>
+          <p id={`${id}-suppressed-hint`} className="text-xs text-archive">The record stays in the catalog; this holding and its items do not show.</p>
+        </div>
+      </div>
     </FormShell>
   );
 }
@@ -356,6 +363,8 @@ function HoldingItems({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [focusId, setFocusId] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [mediaForId, setMediaForId] = useState<string | null>(null);
+  const mediaRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const items = holding.items;
 
   // After add or edit, put focus on that row's Edit button once it renders.
@@ -396,6 +405,14 @@ function HoldingItems({
 
   const editingIndex = items.findIndex((i) => i.item_id === editingId);
   const editing = editingIndex >= 0 ? items[editingIndex] : null;
+  const mediaIndex = items.findIndex((i) => i.item_id === mediaForId);
+  const mediaFor = mediaIndex >= 0 ? items[mediaIndex] : null;
+
+  const closeMedia = () => {
+    const returnTo = mediaForId;
+    setMediaForId(null);
+    if (returnTo) requestAnimationFrame(() => mediaRefs.current[returnTo]?.focus());
+  };
 
   return (
     <section aria-labelledby={`${id}-heading`} className="mt-6 border border-lichen rounded-lg p-4">
@@ -423,7 +440,7 @@ function HoldingItems({
                 <th scope="col" className="px-3 py-2 text-left font-medium text-ink">Date or issue</th>
                 <th scope="col" className="px-3 py-2 text-left font-medium text-ink">Status</th>
                 <th scope="col" className="px-3 py-2 text-left font-medium text-ink">Condition</th>
-                <th scope="col" className="px-3 py-2 text-left font-medium text-ink">Catalogued object</th>
+                <th scope="col" className="px-3 py-2 text-left font-medium text-ink">Media</th>
                 {canEdit && <th scope="col" className="px-3 py-2 text-left font-medium text-ink">Actions</th>}
               </tr>
             </thead>
@@ -439,11 +456,15 @@ function HoldingItems({
                   <td className="px-3 py-2 text-ink">{itemStatusLabel(item.status)}</td>
                   <td className="px-3 py-2 text-ink whitespace-pre-line">{item.condition_note || '—'}</td>
                   <td className="px-3 py-2 text-ink">
-                    {item.collection_object_id ? (
-                      <Link to={`/organizations/${orgId}/collections/objects/${item.collection_object_id}`} className={`text-bark hover:text-copper-dark rounded ${focusRing}`}>
-                        {item.collection_object_number || 'Object record'}
-                      </Link>
-                    ) : '—'}
+                    <button
+                      type="button"
+                      ref={(el) => { mediaRefs.current[item.item_id] = el; }}
+                      onClick={() => setMediaForId(item.item_id)}
+                      aria-label={`Media for ${itemLabel(item, index)}: ${item.media_count === 1 ? '1 file' : `${item.media_count} files`}`}
+                      className={`btn btn-tertiary min-h-[44px] ${focusRing}`}
+                    >
+                      {item.media_count === 0 ? 'None' : item.media_count === 1 ? '1 file' : `${item.media_count} files`}
+                    </button>
                   </td>
                   {canEdit && (
                     <td className="px-3 py-2">
@@ -494,6 +515,24 @@ function HoldingItems({
           onSave={add}
         />
       ))}
+
+      <SlideOver
+        isOpen={!!mediaFor}
+        onClose={closeMedia}
+        title={mediaFor ? `Media for ${itemLabel(mediaFor, mediaIndex)}` : 'Item media'}
+        subtitle={label}
+        width="xl"
+      >
+        {mediaFor && (
+          <LibraryMedia
+            orgId={orgId}
+            target={{ kind: 'item', recordId, holdingId: holding.holding_id, itemId: mediaFor.item_id }}
+            canEdit={canEdit}
+            title={`Photographs of ${itemLabel(mediaFor, mediaIndex)}`}
+            onChange={() => void refresh()}
+          />
+        )}
+      </SlideOver>
     </section>
   );
 }
@@ -596,7 +635,10 @@ export function LibraryHoldings({ orgId, recordId, holdings, canEdit }: Props) {
                 const label = holdingLabel(h, index);
                 return (
                   <tr key={h.holding_id} className="align-top">
-                    <th scope="row" className="px-3 py-2 text-left font-medium text-ink">{label}</th>
+                    <th scope="row" className="px-3 py-2 text-left font-medium text-ink">
+                      {label}
+                      {h.suppressed && <div className="text-xs font-normal text-archive">Hidden from the public catalog</div>}
+                    </th>
                     <td className="px-3 py-2 text-ink">{h.holdings_statement || '—'}</td>
                     <td className="px-3 py-2 text-ink whitespace-pre-line">{h.public_note || '—'}</td>
                     <td className="px-3 py-2 text-ink">{h.items.length}</td>

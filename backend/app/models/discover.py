@@ -14,6 +14,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -51,6 +52,12 @@ class DiscoverConfig(Base):
 
     # Display options
     show_object_count: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    # The Library app's public catalog, at /c/{slug}/library. Off until the
+    # organization turns it on: having the Library app for cataloging must
+    # not publish the catalog by itself.
+    library_catalog_enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false"),
+    )
     default_view_mode: Mapped[str] = mapped_column(String(10), nullable=False, default="grid")
     default_sort: Mapped[str] = mapped_column(String(20), nullable=False, default="relevance")
 

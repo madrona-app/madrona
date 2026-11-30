@@ -171,6 +171,9 @@ ENTITY_TYPE_PERMISSIONS: dict[str, Permission] = {
     "media_tag_definition": Permission.MEDIA_VIEW,
     "media_folder": Permission.MEDIA_VIEW,
     "bib_record": Permission.LIBRARY_VIEW,
+    "library_name": Permission.LIBRARY_VIEW,
+    "library_subject": Permission.LIBRARY_VIEW,
+    "shelving_location": Permission.LIBRARY_VIEW,
     "research_visit": Permission.USE_REQUESTS_VIEW,
     "insurance": Permission.INSURANCE_VIEW,
     "indemnity_arrangement": Permission.INSURANCE_VIEW,
@@ -515,6 +518,7 @@ def get_discover_config(
             "page_title": None,
             "page_subtitle": None,
             "show_object_count": True,
+            "library_catalog_enabled": False,
             "default_view_mode": "grid",
             "default_sort": "relevance",
             "header_logo_media_id": None,
@@ -549,6 +553,7 @@ def get_discover_config(
         "page_title": config.page_title,
         "page_subtitle": config.page_subtitle,
         "show_object_count": config.show_object_count,
+        "library_catalog_enabled": bool(config.library_catalog_enabled),
         "default_view_mode": config.default_view_mode,
         "default_sort": config.default_sort,
         "header_logo_media_id": str(config.header_logo_media_id) if config.header_logo_media_id else None,
@@ -614,6 +619,9 @@ def update_discover_config(
 
     if "show_object_count" in data:
         config.show_object_count = bool(data["show_object_count"])
+
+    if "library_catalog_enabled" in data:
+        config.library_catalog_enabled = bool(data["library_catalog_enabled"])
 
     if "default_view_mode" in data:
         if data["default_view_mode"] in ("grid", "list"):
@@ -815,6 +823,7 @@ def update_discover_config(
         "page_title": config.page_title,
         "page_subtitle": config.page_subtitle,
         "show_object_count": config.show_object_count,
+        "library_catalog_enabled": bool(config.library_catalog_enabled),
         "default_view_mode": config.default_view_mode,
         "default_sort": config.default_sort,
         "header_logo_media_id": str(config.header_logo_media_id) if config.header_logo_media_id else None,

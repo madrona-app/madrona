@@ -46,12 +46,16 @@ if [ -n "$ALEMBIC_DATABASE_URL" ]; then
   DATABASE_URL="$ALEMBIC_DATABASE_URL" python -m seeds.seed_rls_policies
   echo "Seeding app role grants..."
   DATABASE_URL="$ALEMBIC_DATABASE_URL" python -m seeds.seed_app_role_grants
+  echo "Seeding Library triggers..."
+  DATABASE_URL="$ALEMBIC_DATABASE_URL" python -m seeds.seed_library_triggers
 else
   # Single-role setup (no separate owner). Fall back to the existing DATABASE_URL.
   echo "Seeding RLS policies (single-role)..."
   python -m seeds.seed_rls_policies
   echo "Seeding app role grants (single-role)..."
   python -m seeds.seed_app_role_grants
+  echo "Seeding Library triggers (single-role)..."
+  python -m seeds.seed_library_triggers
 fi
 
 # Core bootstrap seeds — all idempotent, all safe to run on every boot.

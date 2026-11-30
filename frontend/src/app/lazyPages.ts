@@ -88,6 +88,12 @@ export const ResearchVisitsPage = React.lazy(() => import('../pages/collections/
 export const ResearchVisitPage = React.lazy(() => import('../pages/collections/ResearchVisitPage'));
 export const LibraryRecordsPage = React.lazy(() => import('../pages/library/LibraryRecordsPage'));
 export const LibraryRecordPage = React.lazy(() => import('../pages/library/LibraryRecordPage'));
+export const LibraryNamesPage = React.lazy(() => import('../pages/library/LibraryNamesPage'));
+export const LibrarySubjectsPage = React.lazy(() => import('../pages/library/LibrarySubjectsPage'));
+export const LibraryLocationsPage = React.lazy(() => import('../pages/library/LibraryLocationsPage'));
+export const LibraryImportPage = React.lazy(() => import('../pages/library/LibraryImportPage'));
+export const LibraryCopyCatalogPage = React.lazy(() => import('../pages/library/LibraryCopyCatalogPage'));
+export const LibrarySettingsPage = React.lazy(() => import('../pages/library/LibrarySettingsPage'));
 export const ValuationsPage = React.lazy(() => import('../pages/collections/ValuationsPage'));
 export const VocabularyExplorerPage = React.lazy(() => import('../pages/collections/VocabularyExplorerPage'));
 
@@ -183,6 +189,8 @@ export const EventListPublicPage = React.lazy(() => import('../pages/discover/Ev
 export const ExhibitionDetailPublicPage = React.lazy(() => import('../pages/discover/ExhibitionDetailPage'));
 export const ExhibitionListPublicPage = React.lazy(() => import('../pages/discover/ExhibitionListPage'));
 export const NotFoundPublicPage = React.lazy(() => import('../pages/discover/NotFoundPublicPage'));
+export const LibraryCatalogPage = React.lazy(() => import('../pages/discover/LibraryCatalogPage'));
+export const LibraryRecordPublicPage = React.lazy(() => import('../pages/discover/LibraryRecordPublicPage'));
 export const PublicCollectionPage = React.lazy(() => import('../pages/discover/PublicCollectionPage'));
 export const VenueDetailPage = React.lazy(() => import('../pages/discover/VenueDetailPage'));
 export const VenueListPage = React.lazy(() => import('../pages/discover/VenueListPage'));

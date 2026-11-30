@@ -1115,8 +1115,7 @@ export const BibItemOutSchema = z.object({
   chronology: z.string().nullable().optional(),
   status: z.string(),
   condition_note: z.string().nullable().optional(),
-  collection_object_id: z.string().nullable().optional(),
-  collection_object_number: z.string().nullable().optional(),
+  media_count: z.number().optional(),
   created_at: z.string().nullable().optional(),
   updated_at: z.string().nullable().optional(),
 }).passthrough();
@@ -1128,6 +1127,7 @@ export const BibHoldingOutSchema = z.object({
   bib_record_id: z.string(),
   location_id: z.string().nullable().optional(),
   location_name: z.string().nullable().optional(),
+  location_code: z.string().nullable().optional(),
   call_number: z.string().nullable().optional(),
   holdings_statement: z.string().nullable().optional(),
   shelving_notes: z.string().nullable().optional(),
@@ -1158,7 +1158,6 @@ export const _ItemFieldsSchema = z.object({
   chronology: z.string().nullable().optional(),
   status: z.enum(['available', 'on_loan', 'missing', 'withdrawn', 'in_processing']).nullable().optional(),
   condition_note: z.string().nullable().optional(),
-  collection_object_id: z.string().nullable().optional(),
 }).passthrough();
 
 export type _ItemFields = z.infer<typeof _ItemFieldsSchema>;
@@ -1170,7 +1169,6 @@ export const BibItemCreateSchema = z.object({
   chronology: z.string().nullable().optional(),
   status: z.enum(['available', 'on_loan', 'missing', 'withdrawn', 'in_processing']).optional(),
   condition_note: z.string().nullable().optional(),
-  collection_object_id: z.string().nullable().optional(),
 }).passthrough();
 
 export type BibItemCreate = z.infer<typeof BibItemCreateSchema>;
@@ -1182,13 +1180,54 @@ export const BibItemUpdateSchema = z.object({
   chronology: z.string().nullable().optional(),
   status: z.enum(['available', 'on_loan', 'missing', 'withdrawn', 'in_processing']).nullable().optional(),
   condition_note: z.string().nullable().optional(),
-  collection_object_id: z.string().nullable().optional(),
 }).passthrough();
 
 export type BibItemUpdate = z.infer<typeof BibItemUpdateSchema>;
 
+export const BibMediaLinkSchema = z.object({
+  media_id: z.string(),
+  is_primary: z.boolean().optional(),
+  sort_order: z.number().optional(),
+  caption_override: z.string().nullable().optional(),
+  usage_type: z.string().nullable().optional(),
+}).passthrough();
+
+export type BibMediaLink = z.infer<typeof BibMediaLinkSchema>;
+
+export const BibMediaOutSchema = z.object({
+  media_id: z.string(),
+  is_primary: z.boolean().optional(),
+  sort_order: z.number().optional(),
+  caption_override: z.string().nullable().optional(),
+  usage_type: z.string().nullable().optional(),
+  filename: z.string().nullable().optional(),
+  media_type: z.string().nullable().optional(),
+  mime_type: z.string().nullable().optional(),
+  title: z.string().nullable().optional(),
+  thumbnail_url: z.string().nullable().optional(),
+  preview_url: z.string().nullable().optional(),
+  url: z.string().nullable().optional(),
+}).passthrough();
+
+export type BibMediaOut = z.infer<typeof BibMediaOutSchema>;
+
+export const BibMediaListResponseSchema = z.object({
+  media: z.array(BibMediaOutSchema),
+  count: z.number(),
+}).passthrough();
+
+export type BibMediaListResponse = z.infer<typeof BibMediaListResponseSchema>;
+
+export const BibMediaUpdateSchema = z.object({
+  sort_order: z.number().nullable().optional(),
+  caption_override: z.string().nullable().optional(),
+  usage_type: z.string().nullable().optional(),
+}).passthrough();
+
+export type BibMediaUpdate = z.infer<typeof BibMediaUpdateSchema>;
+
 export const BibNameAddSchema = z.object({
-  constituent_id: z.string(),
+  name_id: z.string(),
   role: z.enum(['author', 'editor', 'translator', 'illustrator', 'narrator', 'transcriber', 'compiler', 'contributor', 'publisher', 'other']).optional(),
 }).passthrough();
 
@@ -1196,8 +1235,10 @@ export type BibNameAdd = z.infer<typeof BibNameAddSchema>;
 
 export const BibNameOutSchema = z.object({
   link_id: z.string(),
-  constituent_id: z.string(),
-  name: z.string().nullable().optional(),
+  name_id: z.string(),
+  heading: z.string().nullable().optional(),
+  name_type: z.string().nullable().optional(),
+  dates: z.string().nullable().optional(),
   role: z.string(),
   display_order: z.number().optional(),
 }).passthrough();
@@ -1256,9 +1297,11 @@ export type BibRecordCreate = z.infer<typeof BibRecordCreateSchema>;
 
 export const BibSubjectOutSchema = z.object({
   link_id: z.string(),
-  subject_authority_id: z.string(),
-  preferred_term: z.string().nullable().optional(),
-  lcsh_id: z.string().nullable().optional(),
+  subject_id: z.string(),
+  heading: z.string().nullable().optional(),
+  subject_type: z.string().nullable().optional(),
+  vocabulary: z.string().nullable().optional(),
+  authority_id: z.string().nullable().optional(),
   display_order: z.number().optional(),
 }).passthrough();
 
@@ -1334,7 +1377,7 @@ export const BibRecordUpdateSchema = z.object({
 export type BibRecordUpdate = z.infer<typeof BibRecordUpdateSchema>;
 
 export const BibSubjectAddSchema = z.object({
-  subject_authority_id: z.string(),
+  subject_id: z.string(),
 }).passthrough();
 
 export type BibSubjectAdd = z.infer<typeof BibSubjectAddSchema>;
@@ -6663,6 +6706,120 @@ export const LayoutSuggestRequestSchema = z.object({
 
 export type LayoutSuggestRequest = z.infer<typeof LayoutSuggestRequestSchema>;
 
+export const _NameFieldsSchema = z.object({
+  name_type: z.enum(['personal', 'corporate', 'meeting', 'family']).nullable().optional(),
+  heading: z.string().nullable().optional(),
+  dates: z.string().nullable().optional(),
+  variant_forms: z.array(z.string()).nullable().optional(),
+  lcnaf_id: z.string().nullable().optional(),
+  viaf_id: z.string().nullable().optional(),
+  notes: z.string().nullable().optional(),
+}).passthrough();
+
+export type _NameFields = z.infer<typeof _NameFieldsSchema>;
+
+export const LibraryNameCreateSchema = z.object({
+  name_type: z.enum(['personal', 'corporate', 'meeting', 'family']).optional(),
+  heading: z.string(),
+  dates: z.string().nullable().optional(),
+  variant_forms: z.array(z.string()).nullable().optional(),
+  lcnaf_id: z.string().nullable().optional(),
+  viaf_id: z.string().nullable().optional(),
+  notes: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryNameCreate = z.infer<typeof LibraryNameCreateSchema>;
+
+export const LibraryNameOutSchema = z.object({
+  name_id: z.string(),
+  name_type: z.string(),
+  heading: z.string(),
+  dates: z.string().nullable().optional(),
+  variant_forms: z.array(z.string()).nullable().optional(),
+  lcnaf_id: z.string().nullable().optional(),
+  viaf_id: z.string().nullable().optional(),
+  notes: z.string().nullable().optional(),
+  record_count: z.number().optional(),
+  created_at: z.string().nullable().optional(),
+  updated_at: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryNameOut = z.infer<typeof LibraryNameOutSchema>;
+
+export const LibraryNameListResponseSchema = z.object({
+  items: z.array(LibraryNameOutSchema),
+  total: z.number(),
+  limit: z.number(),
+  offset: z.number(),
+}).passthrough();
+
+export type LibraryNameListResponse = z.infer<typeof LibraryNameListResponseSchema>;
+
+export const LibraryNameUpdateSchema = z.object({
+  name_type: z.enum(['personal', 'corporate', 'meeting', 'family']).nullable().optional(),
+  heading: z.string().nullable().optional(),
+  dates: z.string().nullable().optional(),
+  variant_forms: z.array(z.string()).nullable().optional(),
+  lcnaf_id: z.string().nullable().optional(),
+  viaf_id: z.string().nullable().optional(),
+  notes: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryNameUpdate = z.infer<typeof LibraryNameUpdateSchema>;
+
+export const _SubjectFieldsSchema = z.object({
+  heading: z.string().nullable().optional(),
+  subject_type: z.enum(['topical', 'geographic', 'genre_form', 'chronological', 'name', 'title']).nullable().optional(),
+  vocabulary: z.enum(['lcsh', 'lcgft', 'mesh', 'fast', 'local', 'other']).nullable().optional(),
+  authority_id: z.string().nullable().optional(),
+  notes: z.string().nullable().optional(),
+}).passthrough();
+
+export type _SubjectFields = z.infer<typeof _SubjectFieldsSchema>;
+
+export const LibrarySubjectCreateSchema = z.object({
+  heading: z.string(),
+  subject_type: z.enum(['topical', 'geographic', 'genre_form', 'chronological', 'name', 'title']).optional(),
+  vocabulary: z.enum(['lcsh', 'lcgft', 'mesh', 'fast', 'local', 'other']).optional(),
+  authority_id: z.string().nullable().optional(),
+  notes: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibrarySubjectCreate = z.infer<typeof LibrarySubjectCreateSchema>;
+
+export const LibrarySubjectOutSchema = z.object({
+  subject_id: z.string(),
+  heading: z.string(),
+  subject_type: z.string(),
+  vocabulary: z.string(),
+  authority_id: z.string().nullable().optional(),
+  notes: z.string().nullable().optional(),
+  record_count: z.number().optional(),
+  created_at: z.string().nullable().optional(),
+  updated_at: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibrarySubjectOut = z.infer<typeof LibrarySubjectOutSchema>;
+
+export const LibrarySubjectListResponseSchema = z.object({
+  items: z.array(LibrarySubjectOutSchema),
+  total: z.number(),
+  limit: z.number(),
+  offset: z.number(),
+}).passthrough();
+
+export type LibrarySubjectListResponse = z.infer<typeof LibrarySubjectListResponseSchema>;
+
+export const LibrarySubjectUpdateSchema = z.object({
+  heading: z.string().nullable().optional(),
+  subject_type: z.enum(['topical', 'geographic', 'genre_form', 'chronological', 'name', 'title']).nullable().optional(),
+  vocabulary: z.enum(['lcsh', 'lcgft', 'mesh', 'fast', 'local', 'other']).nullable().optional(),
+  authority_id: z.string().nullable().optional(),
+  notes: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibrarySubjectUpdate = z.infer<typeof LibrarySubjectUpdateSchema>;
+
 export const LoanEnumsResponseSchema = z.object({
   loan_types: z.array(EnumItemSchema),
   statuses: z.array(EnumItemSchema),
@@ -10601,6 +10758,64 @@ export const ShareRemovedResponseSchema = z.object({
 }).passthrough();
 
 export type ShareRemovedResponse = z.infer<typeof ShareRemovedResponseSchema>;
+
+export const _LocationFieldsSchema = z.object({
+  parent_id: z.string().nullable().optional(),
+  name: z.string().nullable().optional(),
+  code: z.string().nullable().optional(),
+  notes: z.string().nullable().optional(),
+  is_active: z.boolean().nullable().optional(),
+  sort_order: z.number().nullable().optional(),
+}).passthrough();
+
+export type _LocationFields = z.infer<typeof _LocationFieldsSchema>;
+
+export const ShelvingLocationCreateSchema = z.object({
+  parent_id: z.string().nullable().optional(),
+  name: z.string(),
+  code: z.string().nullable().optional(),
+  notes: z.string().nullable().optional(),
+  is_active: z.boolean().optional(),
+  sort_order: z.number().optional(),
+}).passthrough();
+
+export type ShelvingLocationCreate = z.infer<typeof ShelvingLocationCreateSchema>;
+
+export const ShelvingLocationOutSchema = z.object({
+  location_id: z.string(),
+  parent_id: z.string().nullable().optional(),
+  name: z.string(),
+  code: z.string().nullable().optional(),
+  path: z.string(),
+  depth: z.number().optional(),
+  notes: z.string().nullable().optional(),
+  is_active: z.boolean().optional(),
+  sort_order: z.number().optional(),
+  holding_count: z.number().optional(),
+  child_count: z.number().optional(),
+  created_at: z.string().nullable().optional(),
+  updated_at: z.string().nullable().optional(),
+}).passthrough();
+
+export type ShelvingLocationOut = z.infer<typeof ShelvingLocationOutSchema>;
+
+export const ShelvingLocationListResponseSchema = z.object({
+  items: z.array(ShelvingLocationOutSchema),
+  total: z.number(),
+}).passthrough();
+
+export type ShelvingLocationListResponse = z.infer<typeof ShelvingLocationListResponseSchema>;
+
+export const ShelvingLocationUpdateSchema = z.object({
+  parent_id: z.string().nullable().optional(),
+  name: z.string().nullable().optional(),
+  code: z.string().nullable().optional(),
+  notes: z.string().nullable().optional(),
+  is_active: z.boolean().nullable().optional(),
+  sort_order: z.number().nullable().optional(),
+}).passthrough();
+
+export type ShelvingLocationUpdate = z.infer<typeof ShelvingLocationUpdateSchema>;
 
 export const ShipmentDocumentOutSchema = z.object({
   document_id: z.string(),
