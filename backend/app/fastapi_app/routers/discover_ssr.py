@@ -750,6 +750,96 @@ def discover_event_detail(
 
 
 # ============================================================================
+# Library public catalog
+# ============================================================================
+
+
+@router.get("/c/{org_slug}/library", summary="Discover library catalog")
+def discover_library_catalog_page(
+    org_slug: str,
+    request: Request,
+    db: Session = Depends(get_admin_db),
+):
+    """The Library catalog's search page, when the catalog is public."""
+    from app.services.discovery_service import get_library_catalog_org
+
+    redirect = _check_redirect(db, request.url.path)
+    if redirect:
+        return redirect
+    html = _read_index_html()
+    if not html:
+        return Response("Not found", status_code=404)
+    org = get_library_catalog_org(db, org_slug)
+    if not org:
+        return _serve_404(html)
+    base_url = get_settings().app_base_url.rstrip("/")
+    return HTMLResponse(_inject_og_tags(html, {
+        "title": f"Library catalog | {org.name}",
+        "description": f"Search the library of {org.name}.",
+        "url": f"{base_url}/c/{org_slug}/library",
+        "site_name": org.name,
+        "org_slug": org_slug,
+    }))
+
+
+@router.get("/c/{org_slug}/library/{record_id}", summary="Discover library record")
+def discover_library_record_page(
+    org_slug: str,
+    record_id: str,
+    request: Request,
+    db: Session = Depends(get_admin_db),
+):
+    """A record in the public Library catalog; hidden records answer 404."""
+    from app.models import BibRecord, BibRecordMedia
+    from app.services.discovery_service import get_library_catalog_org
+
+    redirect = _check_redirect(db, request.url.path)
+    if redirect:
+        return redirect
+    html = _read_index_html()
+    if not html:
+        return Response("Not found", status_code=404)
+    org = get_library_catalog_org(db, org_slug)
+    try:
+        rid = UUID(record_id)
+    except ValueError:
+        return _serve_404(html)
+    record = db.query(BibRecord).filter(
+        BibRecord.organization_id == org.organization_id,
+        BibRecord.bib_record_id == rid,
+        BibRecord.suppressed == False,  # noqa: E712
+    ).first() if org else None
+    if not record:
+        return _serve_404(html)
+
+    cover = (
+        db.query(Media)
+        .join(BibRecordMedia, BibRecordMedia.media_id == Media.media_id)
+        .filter(
+            BibRecordMedia.bib_record_id == record.bib_record_id,
+            Media.organization_id == org.organization_id,
+            Media.is_published == True,  # noqa: E712
+        )
+        .order_by(BibRecordMedia.is_primary.desc(), BibRecordMedia.sort_order)
+        .first()
+    )
+    base_url = get_settings().app_base_url.rstrip("/")
+    by = record.statement_of_responsibility
+    imprint = ", ".join(p for p in (record.publisher, record.date_display) if p)
+    tags = {
+        "title": f"{record.title} | {org.name}",
+        "description": " · ".join(p for p in (by, imprint) if p) or f"In the library of {org.name}.",
+        "url": f"{base_url}/c/{org_slug}/library/{record.bib_record_id}",
+        "site_name": org.name,
+        "org_slug": org_slug,
+    }
+    image = sign_public_image(cover, db, organization_id=org.organization_id) if cover else None
+    if image:
+        tags["image"] = image
+    return HTMLResponse(_inject_og_tags(html, tags))
+
+
+# ============================================================================
 # Catch-all: any unmatched /c/<org_slug>/... path returns 404
 # ============================================================================
 

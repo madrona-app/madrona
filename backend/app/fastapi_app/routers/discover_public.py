@@ -451,6 +451,7 @@ def get_discover_info(
     ).first()
 
     hero_image_url = _get_hero_image_url(config, org.organization_id, db)
+    from app.services.discovery_service import get_library_catalog_org
 
     data = {
         "organization_name": org.name,
@@ -460,6 +461,7 @@ def get_discover_info(
         "page_title": config.page_title if config else None,
         "page_subtitle": config.page_subtitle if config else None,
         "show_object_count": config.show_object_count if config else True,
+        "library_catalog": get_library_catalog_org(db, org_slug) is not None,
         "default_view_mode": config.default_view_mode if config else "grid",
         "default_sort": config.default_sort if config else "relevance",
         "header_logo_url": _get_media_url(config.header_logo_media_id, org.organization_id, db, logo=True) if config else None,

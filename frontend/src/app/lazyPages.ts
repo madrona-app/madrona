@@ -188,6 +188,8 @@ export const EventListPublicPage = React.lazy(() => import('../pages/discover/Ev
 export const ExhibitionDetailPublicPage = React.lazy(() => import('../pages/discover/ExhibitionDetailPage'));
 export const ExhibitionListPublicPage = React.lazy(() => import('../pages/discover/ExhibitionListPage'));
 export const NotFoundPublicPage = React.lazy(() => import('../pages/discover/NotFoundPublicPage'));
+export const LibraryCatalogPage = React.lazy(() => import('../pages/discover/LibraryCatalogPage'));
+export const LibraryRecordPublicPage = React.lazy(() => import('../pages/discover/LibraryRecordPublicPage'));
 export const PublicCollectionPage = React.lazy(() => import('../pages/discover/PublicCollectionPage'));
 export const VenueDetailPage = React.lazy(() => import('../pages/discover/VenueDetailPage'));
 export const VenueListPage = React.lazy(() => import('../pages/discover/VenueListPage'));

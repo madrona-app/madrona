@@ -58,6 +58,7 @@ class DiscoverConfigOut(BaseModel):
     page_title: str | None = None
     page_subtitle: str | None = None
     show_object_count: bool | None = None
+    library_catalog_enabled: bool = False
     default_view_mode: str | None = None
     default_sort: str | None = None
     header_logo_media_id: str | None = None

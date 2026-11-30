@@ -219,6 +219,8 @@ import {
   MemberWelcomePage,
   MyCollectionsPage,
   NotFoundPublicPage,
+  LibraryCatalogPage,
+  LibraryRecordPublicPage,
   PublicCollectionPage,
   VenueDetailPage,
   VenueListPage,
@@ -318,6 +320,8 @@ export function AppRoutes() {
       <Route path="/c/:orgSlug/member/welcome" element={<Suspense fallback={<PageLoadingFallback />}><MemberWelcomePage /></Suspense>} />
       <Route path="/c/:orgSlug/member/collections" element={<Suspense fallback={<PageLoadingFallback />}><MyCollectionsPage /></Suspense>} />
       <Route path="/c/:orgSlug/member/collections/:collectionId" element={<Suspense fallback={<PageLoadingFallback />}><MemberCollectionPage /></Suspense>} />
+      <Route path="/c/:orgSlug/library" element={<Suspense fallback={<PageLoadingFallback />}><LibraryCatalogPage /></Suspense>} />
+      <Route path="/c/:orgSlug/library/:recordId" element={<Suspense fallback={<PageLoadingFallback />}><LibraryRecordPublicPage /></Suspense>} />
       <Route path="/c/:orgSlug/*" element={<Suspense fallback={<PageLoadingFallback />}><NotFoundPublicPage /></Suspense>} />
 
       {/* Legacy routes - redirect to org-scoped routes */}

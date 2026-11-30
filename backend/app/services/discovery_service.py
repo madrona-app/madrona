@@ -26,9 +26,10 @@ logger = logging.getLogger(__name__)
 
 
 # Apps whose switch takes a public surface on or off: Discover (the portal,
-# IIIF and linked data) and Content (the site's pages and blog). Their public
-# responses share the organization's slug-keyed cache.
-PUBLIC_SURFACE_APPS = frozenset({"discover", "content"})
+# IIIF and linked data), Content (the site's pages and blog) and Library (its
+# public catalog, in the portal). Their public responses share the
+# organization's slug-keyed cache.
+PUBLIC_SURFACE_APPS = frozenset({"discover", "content", "library"})
 
 
 def portal_app_changed(organization_id, org_slug: str | None, app_key: str) -> None:
@@ -110,6 +111,25 @@ def get_portal_org_by_id(db: Session, organization_id) -> Organization | None:
         .filter(Organization.organization_id == organization_id)
         .first()
     )
+
+
+def get_library_catalog_org(db: Session, slug: str) -> Organization | None:
+    """The organization behind a portal slug whose Library catalog is public, or None.
+
+    Three switches must all be on: the portal (Discover), the Library app, and
+    the portal's "library catalog" setting, which is off until the
+    organization turns it on. Every public Library route resolves its
+    organization through here.
+    """
+    from app.models import DiscoverConfig
+
+    org = get_portal_org(db, slug)
+    if org is None or not public_app_on(db, org.organization_id, "library"):
+        return None
+    enabled = db.query(DiscoverConfig.library_catalog_enabled).filter(
+        DiscoverConfig.organization_id == org.organization_id,
+    ).scalar()
+    return org if enabled else None
 
 
 def get_visitor_org(db: Session, slug: str):
