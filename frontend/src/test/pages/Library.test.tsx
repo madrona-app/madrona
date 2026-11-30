@@ -60,6 +60,14 @@ function grant(keys: string[] | 'all') {
   } as never);
 }
 
+const NO_FLAGS = {
+  status_changed_at: null,
+  withdrawn: false, withdrawn_on: null, withdrawn_reason: null,
+  damaged: false, damaged_on: null, damaged_reason: null,
+  not_for_loan: false, not_for_loan_on: null, not_for_loan_reason: null,
+  restricted: false, restricted_on: null, restricted_reason: null,
+};
+
 const RECORD: BibRecord = {
   bib_record_id: 'r1',
   organization_id: 'org-1',
@@ -92,10 +100,11 @@ const RECORD: BibRecord = {
     items: [
       { item_id: 'i1', holding_id: 'h1', barcode: 'T0001', copy_number: '1', enumeration: 'v.1', chronology: null,
         status: 'available', condition_note: null, media_count: 2,
-        created_at: null, updated_at: null },
+        created_at: null, updated_at: null, ...NO_FLAGS,
+        damaged: true, damaged_on: '2019-05-02', damaged_reason: 'Water' },
       { item_id: 'i2', holding_id: 'h1', barcode: 'T0002', copy_number: '1', enumeration: 'v.2', chronology: null,
-        status: 'on_loan', condition_note: null, media_count: 0,
-        created_at: null, updated_at: null },
+        status: 'checked_out', condition_note: null, media_count: 0,
+        created_at: null, updated_at: null, ...NO_FLAGS },
     ],
   }],
   subjects: [{
@@ -234,7 +243,7 @@ describe('LibraryRecordPage — existing record', () => {
           changed_by: 'u1', changed_by_name: 'Ada Librarian', changed_by_email: null, request_method: 'PATCH',
           changed_fields: ['status'], summary: 'Updated item: T0002',
           child_entity_type: 'bib_item', child_entity_id: 'i2', child_display_key: 'T0002',
-          field_diffs: [{ field_name: 'status', old_value: 'available', new_value: 'on_loan' }],
+          field_diffs: [{ field_name: 'status', old_value: 'available', new_value: 'checked_out' }],
         },
         {
           event_id: 'e1', change_type: 'created', changed_at: '2026-11-12T10:00:00+00:00',
@@ -247,7 +256,7 @@ describe('LibraryRecordPage — existing record', () => {
     expect(await screen.findByRole('heading', { level: 2, name: 'Change history' })).toBeInTheDocument();
     expect(reports.getRecordAuditHistory).toHaveBeenCalledWith('org-1', 'bib_record', 'r1', expect.anything());
     const list = await screen.findByRole('list', { name: 'Change history, newest first' });
-    expect(within(list).getByText('Item T0002: Status changed from available to on loan.')).toBeInTheDocument();
+    expect(within(list).getByText('Item T0002: Status changed from available to checked out.')).toBeInTheDocument();
     expect(within(list).getByText('Created bib record')).toBeInTheDocument();
     expect((await checkA11y(container)).violations).toEqual([]);
   });
@@ -264,7 +273,10 @@ describe('LibraryRecordPage — existing record', () => {
 
     const items = screen.getByRole('table', { name: '2 items in Holding 1: Stacks, TB HV1593' });
     expect(within(items).getByRole('rowheader', { name: 'T0001' })).toBeInTheDocument();
-    expect(within(items).getByRole('cell', { name: 'On loan' })).toBeInTheDocument();
+    expect(within(items).getByRole('cell', { name: 'Checked out' })).toBeInTheDocument();
+    expect(within(within(items).getByRole('list', { name: 'Flags' })).getByRole('listitem')).toHaveTextContent(
+      'Damaged · May 2, 2019 · Water',
+    );
     expect(within(items).getByRole('button', { name: 'Edit item T0001' })).toBeInTheDocument();
     expect(within(items).getByRole('button', { name: 'Remove item T0002 from Holding 1: Stacks, TB HV1593' })).toBeInTheDocument();
 
@@ -323,6 +335,60 @@ describe('LibraryRecordPage — existing record', () => {
     fireEvent.click(within(form).getByRole('button', { name: 'Save item' }));
     await waitFor(() => expect(lib.updateBibItem).toHaveBeenCalledWith('org-1', 'r1', 'h1', 'i1', expect.objectContaining({ status: 'missing' })));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Edit item T0001' })).toHaveFocus());
+  });
+
+  it('offers staff only the statuses staff set, and keeps a circulation status until changed', async () => {
+    lib.getBibRecord.mockResolvedValue(RECORD);
+    renderAt('/organizations/org-1/library/r1');
+    const add = await screen.findByRole('form', { name: 'Add an item to Holding 1: Stacks, TB HV1593' });
+    const options = (form: HTMLElement) => within(within(form).getByRole('combobox', { name: /^Status/ }))
+      .getAllByRole('option').map((o) => o.textContent);
+    expect(options(add)).toEqual(['Available', 'In processing', 'Missing', 'Lost']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit item T0002' }));
+    const form = screen.getByRole('form', { name: 'Edit item T0002' });
+    expect(options(form)).toEqual(['Available', 'In processing', 'Missing', 'Lost', 'Checked out (set by circulation)']);
+    lib.updateBibItem.mockResolvedValue(RECORD.holdings![0].items[1]);
+    fireEvent.change(within(form).getByLabelText(/^Barcode/), { target: { value: 'T0002b' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Save item' }));
+    await waitFor(() => expect(lib.updateBibItem).toHaveBeenCalledWith(
+      'org-1', 'r1', 'h1', 'i2', expect.objectContaining({ barcode: 'T0002b', status: 'checked_out' }),
+    ));
+  });
+
+  it('sets a flag with its date and reason, and clears one', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 10, 30, 23, 30));  // late evening: the local date, not UTC's
+    try {
+      lib.getBibRecord.mockResolvedValue(RECORD);
+      lib.updateBibItem.mockResolvedValue(RECORD.holdings![0].items[1]);
+      const { container } = renderAt('/organizations/org-1/library/r1');
+      fireEvent.click(await screen.findByRole('button', { name: 'Edit item T0002' }));
+      const form = screen.getByRole('form', { name: 'Edit item T0002' });
+      const flags = within(form).getByRole('group', { name: 'Flags' });
+      expect(within(flags).queryByLabelText('Date withdrawn')).not.toBeInTheDocument();
+      fireEvent.click(within(flags).getByRole('checkbox', { name: 'Withdrawn' }));
+      expect(within(flags).getByLabelText('Date withdrawn')).toHaveValue('2026-11-30');
+      fireEvent.change(within(flags).getByLabelText('Reason withdrawn'), { target: { value: ' Duplicate ' } });
+      expect((await checkA11y(container)).violations).toEqual([]);
+      fireEvent.click(within(form).getByRole('button', { name: 'Save item' }));
+      await waitFor(() => expect(lib.updateBibItem).toHaveBeenCalledWith('org-1', 'r1', 'h1', 'i2', expect.objectContaining({
+        withdrawn: true, withdrawn_on: '2026-11-30', withdrawn_reason: 'Duplicate', damaged: false,
+      })));
+      expect(lib.updateBibItem.mock.calls[0][4]).not.toHaveProperty('damaged_on');
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Edit item T0001' }));
+      const other = screen.getByRole('form', { name: 'Edit item T0001' });
+      const damaged = within(within(other).getByRole('group', { name: 'Flags' })).getByRole('checkbox', { name: 'Damaged' });
+      expect(damaged).toBeChecked();
+      expect(within(other).getByLabelText('What is damaged')).toHaveValue('Water');
+      fireEvent.click(damaged);
+      fireEvent.click(within(other).getByRole('button', { name: 'Save item' }));
+      await waitFor(() => expect(lib.updateBibItem).toHaveBeenLastCalledWith('org-1', 'r1', 'h1', 'i1', expect.objectContaining({ damaged: false })));
+      expect(lib.updateBibItem.mock.calls.at(-1)![4]).not.toHaveProperty('damaged_reason');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('removes an item and moves focus to the items heading', async () => {

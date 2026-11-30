@@ -28,7 +28,7 @@ Routes (all under /api/organizations/{org_id}/library/records):
   PATCH  /{record_id}/holdings/{holding_id}
   DELETE /{record_id}/holdings/{holding_id}
   POST   /{record_id}/holdings/{holding_id}/items
-  PATCH  /{record_id}/holdings/{holding_id}/items/{item_id}
+  PATCH  /{record_id}/holdings/{holding_id}/items/{item_id}   (status and flags: services/library_items.py)
   DELETE /{record_id}/holdings/{holding_id}/items/{item_id}
   POST   /{record_id}/subjects
   DELETE /{record_id}/subjects/{link_id}
@@ -80,6 +80,7 @@ from app.fastapi_app.schemas.library import (
 )
 from app.fastapi_app.schemas.common import MessageResponse
 from app.models import (
+    BIB_ITEM_FLAGS,
     BIB_ITEM_MEDIA_USAGE_TYPES,
     BIB_RECORD_MEDIA_USAGE_TYPES,
     BibHolding,
@@ -95,6 +96,7 @@ from app.models import (
     ShelvingLocation,
 )
 from app.permissions import Permission
+from app.services import library_items
 from app.services.api_security import escape_ilike
 from app.services.field_access_service import apply_field_access, get_write_restricted_fields
 from app.services.validation_utils import parse_uuid_or_raise
@@ -125,7 +127,14 @@ def _serialize_item(item: BibItem) -> dict:
         "enumeration": item.enumeration,
         "chronology": item.chronology,
         "status": item.status,
+        "status_changed_at": _iso(item.status_changed_at),
         "condition_note": item.condition_note,
+        **{
+            key: (_iso(value) if key.endswith("_on") else value)
+            for flag in BIB_ITEM_FLAGS
+            for key in (flag, f"{flag}_on", f"{flag}_reason")
+            for value in (getattr(item, key),)
+        },
         "media_count": len(item.media_links),
         "created_at": _iso(item.created_at),
         "updated_at": _iso(item.updated_at),
@@ -448,7 +457,7 @@ def _database_filters(db: Session, query, org_id: UUID, params):
         query = query.filter(exists().where(
             BibItem.holding_id == BibHolding.holding_id,
             BibHolding.bib_record_id == BibRecord.bib_record_id,
-            BibItem.status == "available",
+            BibItem.is_available,
         ))
     return query
 
@@ -711,6 +720,13 @@ def delete_bib_holding(
 # Items
 # ============================================================================
 
+def _apply_item_changes(item: BibItem, changes: dict) -> None:
+    try:
+        library_items.apply_changes(item, changes, today=datetime.now(timezone.utc).date())
+    except library_items.ItemChangeRefused as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+
+
 def _item_out(db: Session, org_id: UUID, item_id: UUID) -> dict:
     item = (
         db.query(BibItem)
@@ -734,14 +750,13 @@ def add_bib_item(
     db: Session = Depends(get_db),
 ):
     _get_holding(db, org_id, record_id, holding_id)
-    values = body.model_dump()
     item = BibItem(
         organization_id=org_id,
         holding_id=holding_id,
         created_by_id=auth.user_id,
         updated_by_id=auth.user_id,
-        **values,
     )
+    _apply_item_changes(item, body.model_dump(exclude_unset=True) | {"status": body.status})
     db.add(item)
     _commit_or_conflict(db, _BARCODE_CONFLICT)
     return _item_out(db, org_id, item.item_id)
@@ -762,11 +777,7 @@ def update_bib_item(
 ):
     _get_holding(db, org_id, record_id, holding_id)
     item = _get_item(db, org_id, holding_id, item_id)
-    changes = body.model_dump(exclude_unset=True)
-    if "status" in changes and changes["status"] is None:
-        raise HTTPException(status_code=422, detail="Status is required")
-    for key, value in changes.items():
-        setattr(item, key, value)
+    _apply_item_changes(item, body.model_dump(exclude_unset=True))
     item.updated_by_id = auth.user_id
     item.updated_at = datetime.now(timezone.utc)
     _commit_or_conflict(db, _BARCODE_CONFLICT)

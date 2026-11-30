@@ -82,7 +82,7 @@ def test_holdings_and_copies_count_but_staff_only_and_circulation_do_not(db_sess
 
     _backdate(db_session)
     holding.staff_note = "changed"
-    item.status = "on_loan"
+    item.status = "checked_out"
     db_session.flush()
     assert _touched(db_session, s.rec) == [False]
 
@@ -97,6 +97,32 @@ def test_holdings_and_copies_count_but_staff_only_and_circulation_do_not(db_sess
 
     _backdate(db_session)
     db_session.delete(item)
+    db_session.flush()
+    assert _touched(db_session, s.rec) == [True]
+
+
+def test_withdrawing_a_copy_counts_but_its_other_flags_do_not(db_session):
+    """A withdrawn copy leaves what harvesters receive; damage, loan and
+    access flags are not in it."""
+    from app.models import BibHolding, BibItem
+
+    s = _seed(db_session)
+    holding = db_session.query(BibHolding).filter(
+        BibHolding.bib_record_id == s.rec.bib_record_id, BibHolding.suppressed == False,  # noqa: E712
+    ).one()
+    item = db_session.query(BibItem).filter(BibItem.holding_id == holding.holding_id).first()
+
+    _backdate(db_session)
+    item.damaged, item.not_for_loan, item.restricted = True, True, True
+    db_session.flush()
+    assert _touched(db_session, s.rec) == [False]
+
+    item.withdrawn = True
+    db_session.flush()
+    assert _touched(db_session, s.rec) == [True]
+
+    _backdate(db_session)
+    item.withdrawn = False
     db_session.flush()
     assert _touched(db_session, s.rec) == [True]
 

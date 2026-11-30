@@ -18,7 +18,8 @@ changes the record, and must move its datestamp:
 Some routes touched the record and some did not; triggers make it hold for
 every write path, including ones not written yet. Only columns that reach a
 harvested record count: a copy's circulation status does not, or every loan
-would make a record new again.
+would make a record new again; withdrawing a copy does, as it takes the copy
+out of what harvesters receive.
 
 A record created in the same transaction already has updated_at = now()
 (the column default), so the triggers skip it: a MARC import of thousands of
@@ -107,7 +108,7 @@ TRIGGERS = (
      "INSERT OR DELETE OR UPDATE OF bib_record_id, location_id, call_number, holdings_statement, public_note, suppressed",
      None),
     ("bib_items", "trg_bib_items_touch_record",
-     "INSERT OR DELETE OR UPDATE OF holding_id, copy_number, enumeration, chronology",
+     "INSERT OR DELETE OR UPDATE OF holding_id, copy_number, enumeration, chronology, withdrawn",
      None),
     ("bib_record_names", "trg_bib_record_names_touch_record", "INSERT OR DELETE OR UPDATE", None),
     ("bib_record_subjects", "trg_bib_record_subjects_touch_record", "INSERT OR DELETE OR UPDATE", None),

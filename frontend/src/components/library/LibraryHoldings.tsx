@@ -6,6 +6,7 @@ import {
   deleteBibHolding,
   deleteBibItem,
   getShelvingLocations,
+  ITEM_FLAGS,
   ITEM_STATUSES,
   itemStatusLabel,
   updateBibHolding,
@@ -14,8 +15,10 @@ import {
   type BibHoldingInput,
   type BibItem,
   type BibItemInput,
+  type ItemFlag,
   type ItemStatus,
 } from '../../lib/api/library';
+import { formatDateShort } from '../../lib/formatters';
 import ConfirmDialog from '../ConfirmDialog';
 import { SlideOver } from '../ui/SlideOver';
 import { LibraryMedia } from './LibraryMedia';
@@ -240,6 +243,8 @@ function HoldingForm({
 // Item form
 // ============================================================================
 
+type FlagDraft = { set: boolean; on: string; reason: string };
+
 type ItemDraft = {
   barcode: string;
   copy_number: string;
@@ -247,11 +252,31 @@ type ItemDraft = {
   chronology: string;
   status: ItemStatus;
   condition_note: string;
+  flags: Record<ItemFlag, FlagDraft>;
 };
+
+const flagDrafts = (from?: BibItem) => Object.fromEntries(ITEM_FLAGS.map((f) => [f.value, {
+  set: from ? from[f.value] : false,
+  on: (from && from[`${f.value}_on`]) ?? '',
+  reason: (from && from[`${f.value}_reason`]) ?? '',
+}])) as Record<ItemFlag, FlagDraft>;
 
 const emptyItem: ItemDraft = {
   barcode: '', copy_number: '', enumeration: '', chronology: '', status: 'available', condition_note: '',
+  flags: flagDrafts(),
 };
+
+/** Today in the person's own time zone, as a date input wants it. */
+function localToday(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** A calendar date ("2019-05-02") for display, read as that day wherever the reader is. */
+function formatDay(iso: string): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  return formatDateShort(new Date(y, m - 1, d));
+}
 
 function itemDraft(i: BibItem): ItemDraft {
   return {
@@ -261,11 +286,12 @@ function itemDraft(i: BibItem): ItemDraft {
     chronology: i.chronology ?? '',
     status: i.status,
     condition_note: i.condition_note ?? '',
+    flags: flagDrafts(i),
   };
 }
 
 function itemInput(d: ItemDraft): BibItemInput {
-  return {
+  const input: BibItemInput = {
     barcode: orNull(d.barcode),
     copy_number: orNull(d.copy_number),
     enumeration: orNull(d.enumeration),
@@ -273,6 +299,79 @@ function itemInput(d: ItemDraft): BibItemInput {
     status: d.status,
     condition_note: orNull(d.condition_note),
   };
+  for (const { value } of ITEM_FLAGS) {
+    const flag = d.flags[value];
+    input[value] = flag.set;
+    // A cleared flag loses its date and reason; the server clears them.
+    if (flag.set) {
+      input[`${value}_on`] = flag.on || null;
+      input[`${value}_reason`] = orNull(flag.reason);
+    }
+  }
+  return input;
+}
+
+function ItemFlagsFields({
+  id, flags, onChange,
+}: {
+  id: string;
+  flags: Record<ItemFlag, FlagDraft>;
+  onChange: (flag: ItemFlag, next: FlagDraft) => void;
+}) {
+  return (
+    <fieldset className="sm:col-span-2 border border-lichen rounded-lg p-3">
+      <legend className="px-1 text-sm font-medium text-ink">Flags</legend>
+      <p className="text-xs text-archive mb-2">They hold whatever the status says. Reasons are for staff.</p>
+      <div className="space-y-3">
+        {ITEM_FLAGS.map((f) => {
+          const flag = flags[f.value];
+          const fid = `${id}-flag-${f.value}`;
+          return (
+            <div key={f.value}>
+              <div className="flex items-start gap-2">
+                <input
+                  type="checkbox"
+                  id={fid}
+                  checked={flag.set}
+                  onChange={(e) => onChange(f.value, e.target.checked
+                    ? { ...flag, set: true, on: flag.on || localToday() }
+                    : { ...flag, set: false })}
+                  aria-describedby={`${fid}-hint`}
+                  className="h-4 w-4 mt-1"
+                />
+                <div>
+                  <label htmlFor={fid} className="text-sm text-ink">{f.label}</label>
+                  <p id={`${fid}-hint`} className="text-xs text-archive">{f.hint}</p>
+                </div>
+              </div>
+              {flag.set && (
+                <div className="grid gap-3 sm:grid-cols-2 mt-2 ml-6">
+                  <div>
+                    <label htmlFor={`${fid}-on`} className="block text-sm font-medium text-ink mb-1">{f.dateLabel}</label>
+                    <p id={`${fid}-on-hint`} className="text-xs text-archive mb-1">Leave empty if not known.</p>
+                    <input
+                      id={`${fid}-on`}
+                      type="date"
+                      value={flag.on}
+                      onChange={(e) => onChange(f.value, { ...flag, on: e.target.value })}
+                      aria-describedby={`${fid}-on-hint`}
+                      className={fieldClass}
+                    />
+                  </div>
+                  <TextField
+                    id={`${fid}-reason`}
+                    label={f.reasonLabel}
+                    value={flag.reason}
+                    onChange={(v) => onChange(f.value, { ...flag, reason: v })}
+                  />
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
 }
 
 function ItemForm({
@@ -295,7 +394,10 @@ function ItemForm({
     if (focusOnMount) firstRef.current?.focus();
   }, [focusOnMount]);
 
-  const set = (key: keyof ItemDraft) => (v: string) => setDraft((d) => ({ ...d, [key]: v }));
+  const set = (key: Exclude<keyof ItemDraft, 'flags'>) => (v: string) => setDraft((d) => ({ ...d, [key]: v }));
+  const setFlag = (flag: ItemFlag, next: FlagDraft) => setDraft((d) => ({ ...d, flags: { ...d.flags, [flag]: next } }));
+  // A copy in a circulation status keeps it until changed: circulation set it.
+  const statuses = ITEM_STATUSES.filter((s) => s.byStaff || s.value === initial.status);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -333,11 +435,23 @@ function ItemForm({
       <TextField id={`${id}-chron`} label="Date or issue" hint="Chronology, for example 1957." value={draft.chronology} onChange={set('chronology')} />
       <div>
         <label htmlFor={`${id}-status`} className="block text-sm font-medium text-ink mb-1">Status</label>
-        <select id={`${id}-status`} value={draft.status} onChange={(e) => set('status')(e.target.value)} className={fieldClass}>
-          {ITEM_STATUSES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+        <p id={`${id}-status-hint`} className="text-xs text-archive mb-1">
+          Checked out, in use, paged, awaiting pickup and in transit are set by circulation.
+        </p>
+        <select
+          id={`${id}-status`}
+          value={draft.status}
+          onChange={(e) => set('status')(e.target.value)}
+          aria-describedby={`${id}-status-hint`}
+          className={fieldClass}
+        >
+          {statuses.map((s) => (
+            <option key={s.value} value={s.value}>{s.byStaff ? s.label : `${s.label} (set by circulation)`}</option>
+          ))}
         </select>
       </div>
       <TextField id={`${id}-condition`} label="Condition note" value={draft.condition_note} onChange={set('condition_note')} multiline />
+      <ItemFlagsFields id={id} flags={draft.flags} onChange={setFlag} />
     </FormShell>
   );
 }
@@ -345,6 +459,31 @@ function ItemForm({
 // ============================================================================
 // Items of one holding
 // ============================================================================
+
+function ItemStatusCell({ item }: { item: BibItem }) {
+  const flags = ITEM_FLAGS.filter((f) => item[f.value]);
+  return (
+    <>
+      {itemStatusLabel(item.status)}
+      {item.status_changed_at && (
+        <span className="block text-xs text-archive">since {formatDateShort(item.status_changed_at)}</span>
+      )}
+      {flags.length > 0 && (
+        <ul aria-label="Flags" className="flex flex-wrap gap-1 mt-1">
+          {flags.map((f) => {
+            const on = item[`${f.value}_on`];
+            const reason = item[`${f.value}_reason`];
+            return (
+              <li key={f.value} className="px-2 py-0.5 rounded-full text-xs bg-stone border border-lichen text-ink">
+                {[f.label, on ? formatDay(on) : null, reason].filter(Boolean).join(' · ')}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </>
+  );
+}
 
 function HoldingItems({
   orgId, recordId, holding, label, canEdit, announce, refresh,
@@ -453,7 +592,9 @@ function HoldingItems({
                   <td className="px-3 py-2 text-ink">{item.copy_number || '—'}</td>
                   <td className="px-3 py-2 text-ink">{item.enumeration || '—'}</td>
                   <td className="px-3 py-2 text-ink">{item.chronology || '—'}</td>
-                  <td className="px-3 py-2 text-ink">{itemStatusLabel(item.status)}</td>
+                  <td className="px-3 py-2 text-ink">
+                    <ItemStatusCell item={item} />
+                  </td>
                   <td className="px-3 py-2 text-ink whitespace-pre-line">{item.condition_note || '—'}</td>
                   <td className="px-3 py-2 text-ink">
                     <button

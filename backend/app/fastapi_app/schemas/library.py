@@ -4,6 +4,7 @@ and subject authorities and shelving locations."""
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -12,7 +13,10 @@ RecordType = Literal[
     "book", "serial", "pamphlet", "braille", "large_print",
     "audio", "video", "manuscript", "other",
 ]
-ItemStatus = Literal["available", "on_loan", "missing", "withdrawn", "in_processing"]
+ItemStatus = Literal[
+    "available", "in_processing", "missing", "lost",
+    "checked_out", "in_use", "paged", "awaiting_pickup", "in_transit",
+]
 NameRole = Literal[
     "author", "editor", "translator", "illustrator", "narrator", "transcriber",
     "compiler", "contributor", "publisher",
@@ -142,11 +146,28 @@ class _ItemFields(BaseModel):
     copy_number: str | None = Field(default=None, max_length=50)
     enumeration: str | None = Field(default=None, max_length=255)
     chronology: str | None = Field(default=None, max_length=255)
+    # Staff may set only some statuses; services/library_items.py checks
+    # which, so the refusal can say why.
     status: ItemStatus | None = None
     condition_note: str | None = None
 
+    # Flags: each with the date it was set (None: not known) and a reason.
+    withdrawn: bool | None = None
+    withdrawn_on: date | None = None
+    withdrawn_reason: str | None = Field(default=None, max_length=500)
+    damaged: bool | None = None
+    damaged_on: date | None = None
+    damaged_reason: str | None = Field(default=None, max_length=500)
+    not_for_loan: bool | None = None
+    not_for_loan_on: date | None = None
+    not_for_loan_reason: str | None = Field(default=None, max_length=500)
+    restricted: bool | None = None
+    restricted_on: date | None = None
+    restricted_reason: str | None = Field(default=None, max_length=500)
+
     @field_validator(
-        "barcode", "copy_number", "enumeration", "chronology", "condition_note", mode="before",
+        "barcode", "copy_number", "enumeration", "chronology", "condition_note",
+        "withdrawn_reason", "damaged_reason", "not_for_loan_reason", "restricted_reason", mode="before",
     )
     @classmethod
     def _strip(cls, value):
@@ -476,7 +497,20 @@ class BibItemOut(BaseModel):
     enumeration: str | None = None
     chronology: str | None = None
     status: str
+    status_changed_at: str | None = None
     condition_note: str | None = None
+    withdrawn: bool = False
+    withdrawn_on: str | None = None
+    withdrawn_reason: str | None = None
+    damaged: bool = False
+    damaged_on: str | None = None
+    damaged_reason: str | None = None
+    not_for_loan: bool = False
+    not_for_loan_on: str | None = None
+    not_for_loan_reason: str | None = None
+    restricted: bool = False
+    restricted_on: str | None = None
+    restricted_reason: str | None = None
     media_count: int = 0
     created_at: str | None = None
     updated_at: str | None = None
