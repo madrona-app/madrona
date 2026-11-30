@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import logging
 
-from sqlalchemy import event
+from sqlalchemy import event, or_
 from sqlalchemy.orm import Session
 
 logger = logging.getLogger(__name__)
@@ -82,7 +82,8 @@ def _collect(session: Session, _flush_context) -> None:
 
 
 def _resolve(session: Session, p: dict) -> set:
-    from app.models import BibHolding, BibItem, BibRecordName, BibRecordSubject, ShelvingLocation
+    from app.models import BibHolding, BibItem, BibRecordName, BibRecordSubject
+    from app.services.library_holdings import within
 
     ids = set(p["records"])
     holding_ids = set(p["holdings"])
@@ -96,19 +97,13 @@ def _resolve(session: Session, p: dict) -> set:
         ids |= {r for (r,) in session.query(BibRecordSubject.bib_record_id)
                 .filter(BibRecordSubject.subject_id.in_(p["subjects"]))}
     for org_id in {org for org, _ in p["locations"]}:
-        # A renamed or moved location changes the path of everything under it.
-        children: dict = {}
-        for loc, parent in session.query(ShelvingLocation.location_id, ShelvingLocation.parent_id).filter(
-            ShelvingLocation.organization_id == org_id,
-        ):
-            children.setdefault(parent, []).append(loc)
-        affected, stack = set(), [loc for org, loc in p["locations"] if org == org_id]
-        while stack:
-            loc = stack.pop()
-            if loc not in affected:
-                affected.add(loc)
-                stack.extend(children.get(loc, []))
+        # A renamed or moved location changes the path of everything under
+        # it: holdings shelved there, and copies shelved or kept there.
+        affected = within(session, org_id, {loc for org, loc in p["locations"] if org == org_id})
         ids |= {r for (r,) in session.query(BibHolding.bib_record_id).filter(BibHolding.location_id.in_(affected))}
+        ids |= {r for (r,) in session.query(BibHolding.bib_record_id).join(
+            BibItem, BibItem.holding_id == BibHolding.holding_id,
+        ).filter(or_(BibItem.location_id.in_(affected), BibItem.temporary_location_id.in_(affected)))}
     return ids - set(p["deleted"])
 
 

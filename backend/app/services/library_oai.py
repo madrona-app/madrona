@@ -186,17 +186,10 @@ def _public_marc(db: Session, record: BibRecord, paths: dict, org_code: str | No
              if link.name is not None]
     subjects = [link.subject for link in sorted(record.subject_links, key=lambda x: x.display_order)
                 if link.subject is not None]
-    holdings = []
-    for h in record.holdings:
-        if h.suppressed:
-            continue
-        where = paths.get(h.location_id) if h.location_id else None
-        holdings.append(mc.HoldingData(
-            location_code=where.code if where else None, location_name=where.path if where else None,
-            call_number=h.call_number, public_note=h.public_note, staff_note=None,
-            items=[mc.ItemData(None, i.copy_number, i.enumeration) for i in h.items if not i.withdrawn],
-        ))
     from app.services.library_copy_notes import public_notes
+    from app.services.library_holdings import marc_holdings
+
+    holdings = marc_holdings(record, paths, public=True)
 
     marc = mc.to_marc(record, names, subjects, holdings, copy_notes=public_notes(record), org_code=org_code)
     # Private copy notes were never written; this also holds for anything

@@ -10,7 +10,10 @@ described at three levels, the way library systems do it:
   location (local call number, a holdings statement such as "v.1-12,
   1956-1968").
 - ``BibItem``: one physical piece (a volume, a copy, a cassette), with its
-  barcode, copy number, enumeration/chronology and circulation status.
+  barcode, copy number, enumeration/chronology and circulation status. A
+  copy is where its holding is unless it says otherwise: it may have its own
+  shelving location and call number, and a temporary location
+  (services/library_holdings.py).
 
 Library is its own app with its own data model, in its own ``library``
 schema. Names and subjects are library authority records (``LibraryName``,
@@ -276,6 +279,12 @@ class BibItem(Base):
     - ``restricted``: seen only with permission.
 
     Clearing a flag clears its date and reason; the audit log keeps them.
+
+    Where the copy is: ``location_id`` and ``call_number`` are the copy's own
+    when it is shelved apart from its holding (NULL: the holding's), and
+    ``temporary_location_id`` is where it is for now (on display, at the
+    bindery, on a reserve shelf). services/library_holdings.py works out the
+    effective values.
     """
 
     __tablename__ = "bib_items"
@@ -283,6 +292,15 @@ class BibItem(Base):
     item_id: Mapped[uuid.UUID] = uuid_pk()
     organization_id: Mapped[uuid.UUID] = _org_fk()
     holding_id: Mapped[uuid.UUID] = _fk(f"{SCHEMA}.bib_holdings.holding_id", ondelete="CASCADE")
+    # Deleting a location in use is refused (routers/library_authorities.py);
+    # should one go anyway, the copy falls back to its holding's location.
+    location_id: Mapped[uuid.UUID | None] = _fk(
+        f"{SCHEMA}.shelving_locations.location_id", ondelete="SET NULL", nullable=True,
+    )
+    temporary_location_id: Mapped[uuid.UUID | None] = _fk(
+        f"{SCHEMA}.shelving_locations.location_id", ondelete="SET NULL", nullable=True,
+    )
+    call_number: Mapped[str | None] = mapped_column(String(100), nullable=True)
 
     barcode: Mapped[str | None] = mapped_column(String(100), nullable=True)
     copy_number: Mapped[str | None] = mapped_column(String(50), nullable=True)
@@ -326,6 +344,11 @@ class BibItem(Base):
             for flag in BIB_ITEM_FLAGS
         ),
         Index("ix_bib_items_holding", "organization_id", "holding_id"),
+        Index("ix_bib_items_location", "location_id", postgresql_where=text("location_id IS NOT NULL")),
+        Index(
+            "ix_bib_items_temporary_location", "temporary_location_id",
+            postgresql_where=text("temporary_location_id IS NOT NULL"),
+        ),
         {"schema": SCHEMA},
     )
 

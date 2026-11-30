@@ -11,7 +11,7 @@ changes the record, and must move its datestamp:
     added, changed or removed;
   * a name or subject heading the record uses edited (the library's own
     authority files), or a shelving location it is shelved in, or under,
-    renamed or moved.
+    renamed or moved (a holding's location, or a copy's own).
   * the library's MARC organization code set or changed: it is in every
     record (001/003, 040, 852, $5), so every record's datestamp moves.
 
@@ -19,7 +19,10 @@ Some routes touched the record and some did not; triggers make it hold for
 every write path, including ones not written yet. Only columns that reach a
 harvested record count: a copy's circulation status does not, or every loan
 would make a record new again; withdrawing a copy does, as it takes the copy
-out of what harvesters receive.
+out of what harvesters receive. So does a copy's own shelving location or
+call number (it is written as a location of its own, an 852), but not its
+temporary location, which harvested records leave out, as they leave out
+the status.
 
 A record created in the same transaction already has updated_at = now()
 (the column default), so the triggers skip it: a MARC import of thousands of
@@ -86,10 +89,15 @@ BEGIN
             UNION
             SELECT s.location_id FROM library.shelving_locations s JOIN tree t ON s.parent_id = t.location_id
         )
+        -- Where a holding is shelved, or a copy shelved apart from its
+        -- holding; temporary locations are not harvested.
         UPDATE library.bib_records r SET updated_at = now()
           FROM library.bib_holdings h
-         WHERE h.location_id IN (SELECT location_id FROM tree) AND r.bib_record_id = h.bib_record_id
-           AND r.updated_at IS DISTINCT FROM now();
+         WHERE r.bib_record_id = h.bib_record_id AND r.updated_at IS DISTINCT FROM now()
+           AND (h.location_id IN (SELECT location_id FROM tree)
+                OR EXISTS (SELECT 1 FROM library.bib_items i
+                            WHERE i.holding_id = h.holding_id
+                              AND i.location_id IN (SELECT location_id FROM tree)));
 
     ELSIF TG_TABLE_NAME = 'library_settings' THEN
         -- The MARC organization code is in every record the library sends
@@ -108,7 +116,8 @@ TRIGGERS = (
      "INSERT OR DELETE OR UPDATE OF bib_record_id, location_id, call_number, holdings_statement, public_note, suppressed",
      None),
     ("bib_items", "trg_bib_items_touch_record",
-     "INSERT OR DELETE OR UPDATE OF holding_id, copy_number, enumeration, chronology, withdrawn",
+     "INSERT OR DELETE OR UPDATE OF holding_id, location_id, call_number, copy_number, enumeration, chronology, "
+     "withdrawn",
      None),
     ("bib_record_names", "trg_bib_record_names_touch_record", "INSERT OR DELETE OR UPDATE", None),
     ("bib_record_subjects", "trg_bib_record_subjects_touch_record", "INSERT OR DELETE OR UPDATE", None),

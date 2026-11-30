@@ -28,7 +28,8 @@ Routes (all under /api/organizations/{org_id}/library/records):
   PATCH  /{record_id}/holdings/{holding_id}
   DELETE /{record_id}/holdings/{holding_id}
   POST   /{record_id}/holdings/{holding_id}/items
-  PATCH  /{record_id}/holdings/{holding_id}/items/{item_id}   (status and flags: services/library_items.py)
+  PATCH  /{record_id}/holdings/{holding_id}/items/{item_id}   (status and flags: services/library_items.py;
+                                                              locations: services/library_holdings.py)
   DELETE /{record_id}/holdings/{holding_id}/items/{item_id}
   POST   /{record_id}/subjects
   DELETE /{record_id}/subjects/{link_id}
@@ -118,10 +119,28 @@ def _iso(value) -> str | None:
     return value.isoformat() if value is not None else None
 
 
-def _serialize_item(item: BibItem) -> dict:
+def _location_fields(prefix: str, location_id, paths: dict) -> dict:
+    where = paths.get(location_id) if location_id else None
+    return {
+        f"{prefix}_id": str(location_id) if location_id else None,
+        f"{prefix}_name": where.path if where is not None else None,
+        f"{prefix}_code": where.code if where is not None else None,
+    }
+
+
+def _serialize_item(item: BibItem, holding: BibHolding, paths: dict) -> dict:
+    from app.services import library_holdings as shelving
+
     return {
         "item_id": str(item.item_id),
         "holding_id": str(item.holding_id),
+        # The copy's own (None: its holding's), and where it is for now.
+        **_location_fields("location", item.location_id, paths),
+        **_location_fields("temporary_location", item.temporary_location_id, paths),
+        "call_number": item.call_number,
+        # What holds once the holding's values fill in (services/library_holdings.py).
+        **_location_fields("effective_location", shelving.effective_location_id(item, holding), paths),
+        "effective_call_number": shelving.effective_call_number(item, holding),
         "barcode": item.barcode,
         "copy_number": item.copy_number,
         "enumeration": item.enumeration,
@@ -159,7 +178,7 @@ def _serialize_holding(holding: BibHolding, paths: dict) -> dict:
         "public_note": holding.public_note,
         "staff_note": holding.staff_note,
         "suppressed": bool(holding.suppressed),
-        "items": [_serialize_item(i) for i in sorted(holding.items, key=_item_sort_key)],
+        "items": [_serialize_item(i, holding, paths) for i in sorted(holding.items, key=_item_sort_key)],
         "created_at": _iso(holding.created_at),
         "updated_at": _iso(holding.updated_at),
     }
@@ -319,16 +338,17 @@ def _get_item(db: Session, org_id: UUID, holding_id: UUID, item_id: UUID) -> Bib
 
 
 def _resolve_location(db: Session, org_id: UUID, values: dict) -> dict:
-    """A holding's location must be one of this organization's shelving locations."""
+    """A holding's or copy's locations must be this organization's shelving locations."""
     out = dict(values)
-    if out.get("location_id"):
-        lid = parse_uuid_or_raise(out["location_id"], "location_id")
-        found = db.query(ShelvingLocation.location_id).filter(
-            ShelvingLocation.location_id == lid, ShelvingLocation.organization_id == org_id,
-        ).first()
-        if not found:
-            raise HTTPException(status_code=400, detail="Shelving location not found")
-        out["location_id"] = lid
+    for key in ("location_id", "temporary_location_id"):
+        if out.get(key):
+            lid = parse_uuid_or_raise(out[key], key)
+            found = db.query(ShelvingLocation.location_id).filter(
+                ShelvingLocation.location_id == lid, ShelvingLocation.organization_id == org_id,
+            ).first()
+            if not found:
+                raise HTTPException(status_code=400, detail="Shelving location not found")
+            out[key] = lid
     return out
 
 
@@ -370,6 +390,12 @@ def filtered_records(db: Session, org_id: UUID, q: str | None, record_type: str 
             BibHolding.organization_id == org_id,
             BibHolding.call_number.ilike(term, escape="\\"),
         )
+        item_call_number = exists().where(
+            BibItem.holding_id == BibHolding.holding_id,
+            BibHolding.bib_record_id == BibRecord.bib_record_id,
+            BibItem.organization_id == org_id,
+            BibItem.call_number.ilike(term, escape="\\"),
+        )
         barcode = exists().where(
             BibItem.holding_id == BibHolding.holding_id,
             BibHolding.bib_record_id == BibRecord.bib_record_id,
@@ -384,6 +410,7 @@ def filtered_records(db: Session, org_id: UUID, q: str | None, record_type: str 
             BibRecord.issn.ilike(term, escape="\\"),
             BibRecord.call_number.ilike(term, escape="\\"),
             holding_call_number,
+            item_call_number,
             barcode,
         ))
     return query
@@ -415,7 +442,7 @@ def database_matches(db: Session, org_id: UUID, params):
 
 def _database_filters(db: Session, query, org_id: UUID, params):
     """The list's filters in SQL, for when the search index is not available."""
-    from app.models import LibraryName, LibrarySubject, ShelvingLocation
+    from app.models import LibraryName, LibrarySubject
 
     if params.language:
         query = query.filter(BibRecord.language.in_(params.language))
@@ -432,22 +459,12 @@ def _database_filters(db: Session, query, org_id: UUID, params):
             LibraryName.heading.in_(params.name),
         ))
     if params.location:
-        wanted = {loc for loc, path in _paths(db, org_id).items() if path.path in params.location}
-        # A location also covers everything shelved under it.
-        children: dict = {}
-        for loc, parent in db.query(ShelvingLocation.location_id, ShelvingLocation.parent_id).filter(
-            ShelvingLocation.organization_id == org_id,
-        ):
-            children.setdefault(parent, []).append(loc)
-        stack, every = list(wanted), set()
-        while stack:
-            loc = stack.pop()
-            if loc not in every:
-                every.add(loc)
-                stack.extend(children.get(loc, []))
-        query = query.filter(exists().where(
-            BibHolding.bib_record_id == BibRecord.bib_record_id,
-            BibHolding.location_id.in_(every or {None}),
+        from app.services import library_holdings as shelving
+
+        # A location also covers everything shelved under it, and a copy
+        # counts where it is shelved and where it is for now.
+        query = query.filter(shelving.at_locations(
+            org_id, shelving.under_paths(db, org_id, params.location), public=False,
         ))
     if params.year_from is not None:
         query = query.filter(func.coalesce(BibRecord.date_latest, BibRecord.date_earliest) >= params.year_from)
@@ -730,11 +747,11 @@ def _apply_item_changes(item: BibItem, changes: dict) -> None:
 def _item_out(db: Session, org_id: UUID, item_id: UUID) -> dict:
     item = (
         db.query(BibItem)
-        .options(selectinload(BibItem.media_links))
+        .options(selectinload(BibItem.media_links), selectinload(BibItem.holding))
         .filter(BibItem.item_id == item_id, BibItem.organization_id == org_id)
         .one()
     )
-    return _serialize_item(item)
+    return _serialize_item(item, item.holding, _paths(db, org_id))
 
 
 @router.post(
@@ -756,7 +773,8 @@ def add_bib_item(
         created_by_id=auth.user_id,
         updated_by_id=auth.user_id,
     )
-    _apply_item_changes(item, body.model_dump(exclude_unset=True) | {"status": body.status})
+    changes = _resolve_location(db, org_id, body.model_dump(exclude_unset=True))
+    _apply_item_changes(item, changes | {"status": body.status})
     db.add(item)
     _commit_or_conflict(db, _BARCODE_CONFLICT)
     return _item_out(db, org_id, item.item_id)
@@ -777,7 +795,7 @@ def update_bib_item(
 ):
     _get_holding(db, org_id, record_id, holding_id)
     item = _get_item(db, org_id, holding_id, item_id)
-    _apply_item_changes(item, body.model_dump(exclude_unset=True))
+    _apply_item_changes(item, _resolve_location(db, org_id, body.model_dump(exclude_unset=True)))
     item.updated_by_id = auth.user_id
     item.updated_at = datetime.now(timezone.utc)
     _commit_or_conflict(db, _BARCODE_CONFLICT)

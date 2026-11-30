@@ -99,6 +99,7 @@ def export_marc(
     from app.services import marc_crosswalk as mc
     from app.services.field_access_service import get_restricted_fields
     from app.services.library_copy_notes import ordered
+    from app.services.library_holdings import marc_holdings
     from app.services.library_locations import location_paths
     from app.services.library_settings import marc_org_code
     from app.services.validation_utils import parse_uuid_or_raise
@@ -151,15 +152,7 @@ def export_marc(
     for record in records:
         names = [(link.name, link.role) for link in sorted(record.name_links, key=lambda x: x.display_order)]
         subjects = [link.subject for link in sorted(record.subject_links, key=lambda x: x.display_order)]
-        holdings = []
-        for h in record.holdings:
-            where = paths.get(h.location_id) if h.location_id else None
-            holdings.append(mc.HoldingData(
-                location_code=where.code if where else None,
-                location_name=where.path if where else None,
-                call_number=h.call_number, public_note=h.public_note, staff_note=h.staff_note,
-                items=[mc.ItemData(i.barcode, i.copy_number, i.enumeration) for i in h.items],
-            ))
+        holdings = marc_holdings(record, paths, public=False)
         marc_records.append(mc.to_marc(
             record, names, subjects, holdings, copy_notes=ordered(record.copy_notes), org_code=org_code,
             hidden=frozenset(hidden),

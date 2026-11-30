@@ -15,7 +15,8 @@ Like the rest of the portal these routes are anonymous and use
     unknown catalog, 404;
   * every query is scoped to that organization;
   * a record hidden from the public catalog is not found, and a hidden
-    holding (with its items) is left out of a record;
+    holding (with its items) is left out of a record; a copy's location is
+    where it is shelved and, if elsewhere, where it is for now;
   * only public fields are sent: never barcodes, staff or shelving notes,
     condition notes, MARC, or who changed what. Withdrawn copies are left
     out;
@@ -51,7 +52,6 @@ from app.models import (
     LibraryName,
     LibrarySubject,
     Media,
-    ShelvingLocation,
 )
 from app.services.api_security import escape_ilike
 
@@ -184,22 +184,11 @@ def _database_search(db: Session, org_id: UUID, params):
             LibraryName.heading.in_(params.name),
         ))
     if params.location:
-        from app.services.library_locations import location_paths
+        from app.services import library_holdings as shelving
 
-        paths = location_paths(db, org_id)
-        wanted = {loc for loc, p in paths.items() if p.path in params.location}
-        children: dict = {}
-        for loc, parent in db.query(ShelvingLocation.location_id, ShelvingLocation.parent_id).filter(
-            ShelvingLocation.organization_id == org_id,
-        ):
-            children.setdefault(parent, []).append(loc)
-        every, stack = set(), list(wanted)
-        while stack:
-            loc = stack.pop()
-            if loc not in every:
-                every.add(loc)
-                stack.extend(children.get(loc, []))
-        query = query.filter(exists().where(*_shown_holding(org_id), BibHolding.location_id.in_(every or {None})))
+        query = query.filter(shelving.at_locations(
+            org_id, shelving.under_paths(db, org_id, params.location), public=True,
+        ))
     if params.year_from is not None:
         query = query.filter(func.coalesce(BibRecord.date_latest, BibRecord.date_earliest) >= params.year_from)
     if params.year_to is not None:
@@ -291,6 +280,7 @@ def get_public_record(
     if record is None:
         raise HTTPException(status_code=404, detail={"code": "not_found", "message": "Record not found"})
 
+    from app.services import library_holdings as shelving
     from app.services.library_copy_notes import public_payload
     from app.services.library_items import public_status
 
@@ -326,16 +316,25 @@ def get_public_record(
             found = image(link, media)
             if found:
                 item_images.setdefault(link.item_id, []).append(found)
+
+    def path(location_id) -> str | None:
+        where = paths.get(location_id) if location_id else None
+        return where.path if where is not None else None
+
     holdings = []
     for h in sorted(record.holdings, key=lambda x: (x.call_number or "", x.created_at)):
         if h.suppressed:
             continue
-        where = paths.get(h.location_id) if h.location_id else None
         items = [
             {
                 "copy_number": i.copy_number,
                 "enumeration": i.enumeration,
                 "chronology": i.chronology,
+                # Where the copy is shelved, and where it is for now, if
+                # elsewhere: on display, at the bindery.
+                "location": path(shelving.permanent_location_id(i, h)),
+                "temporary_location": path(i.temporary_location_id),
+                "call_number": shelving.effective_call_number(i, h) or record.call_number,
                 **public_status(i),
                 "images": item_images.get(i.item_id, []),
             }
@@ -343,7 +342,7 @@ def get_public_record(
             if not i.withdrawn
         ]
         holdings.append({
-            "location": where.path if where else None,
+            "location": path(h.location_id),
             "call_number": h.call_number or record.call_number,
             "holdings_statement": h.holdings_statement,
             "public_note": h.public_note,

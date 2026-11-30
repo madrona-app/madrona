@@ -158,6 +158,22 @@ export const vocabularyLabel = (v: string | null | undefined) => labelFrom(SUBJE
 export type BibItem = ItemFlagFields & {
   item_id: string;
   holding_id: string;
+  /** The copy's own shelving location, when shelved apart from its holding (null: the holding's). */
+  location_id: string | null;
+  location_name: string | null;
+  location_code: string | null;
+  /** Where the copy is for now: on display, at the bindery. */
+  temporary_location_id: string | null;
+  temporary_location_name: string | null;
+  temporary_location_code: string | null;
+  /** The copy's own call number (null: the holding's). */
+  call_number: string | null;
+  /** Where the copy is now: its temporary location, else its own, else its holding's. */
+  effective_location_id: string | null;
+  effective_location_name: string | null;
+  effective_location_code: string | null;
+  /** The copy's call number, else its holding's. */
+  effective_call_number: string | null;
   barcode: string | null;
   copy_number: string | null;
   enumeration: string | null;
@@ -252,6 +268,8 @@ export interface ShelvingLocation {
   is_active: boolean;
   sort_order: number;
   holding_count: number;
+  /** Copies whose own or temporary location this is. */
+  item_count: number;
   child_count: number;
   created_at: string | null;
   updated_at: string | null;
@@ -367,6 +385,9 @@ export interface BibHoldingInput {
 }
 
 export type BibItemInput = Partial<ItemFlagFields> & {
+  location_id?: string | null;
+  temporary_location_id?: string | null;
+  call_number?: string | null;
   barcode?: string | null;
   copy_number?: string | null;
   enumeration?: string | null;

@@ -55,7 +55,7 @@ const BLIND: LibrarySubject = {
 
 const loc = (id: string, name: string, path: string, depth: number, parent: string | null, extra: Partial<ShelvingLocation> = {}): ShelvingLocation => ({
   location_id: id, parent_id: parent, name, code: null, path, depth, notes: null, is_active: true,
-  sort_order: 0, holding_count: 0, child_count: 0, created_at: null, updated_at: null, ...extra,
+  sort_order: 0, holding_count: 0, item_count: 0, child_count: 0, created_at: null, updated_at: null, ...extra,
 });
 const LOCATIONS = [
   loc('main', 'Main Library', 'Main Library', 0, null, { child_count: 1, code: 'MAIN' }),
@@ -194,6 +194,29 @@ describe('LibraryLocationsPage', () => {
     await waitFor(() => expect(lib.createShelvingLocation).toHaveBeenCalledWith('org-1', expect.objectContaining({
       name: 'Range 4', parent_id: 'room', sort_order: 0, is_active: true,
     })));
+  });
+
+  it('counts copies there as a reason it cannot be deleted', async () => {
+    lib.getShelvingLocations.mockResolvedValue({
+      items: [...LOCATIONS.slice(0, 3), { ...LOCATIONS[3], item_count: 2 }], total: LOCATIONS.length,
+    });
+    renderAt('/organizations/org-1/library/locations');
+    fireEvent.click(await screen.findByRole('button', { name: 'Annex' }));
+    const form = await screen.findByRole('form', { name: 'Edit Annex' });
+    fireEvent.click(within(form).getByRole('button', { name: 'Delete location' }));
+    const confirm = await screen.findByRole('dialog', { name: 'Delete Annex?' });
+    expect(confirm).toHaveTextContent('Holdings or copies are here or it has locations inside it, so it cannot be deleted.');
+  });
+
+  it('shows someone who may only view how many copies are there', async () => {
+    grant(['library.view']);
+    lib.getShelvingLocations.mockResolvedValue({
+      items: [...LOCATIONS.slice(0, 3), { ...LOCATIONS[3], item_count: 2 }], total: LOCATIONS.length,
+    });
+    renderAt('/organizations/org-1/library/locations');
+    fireEvent.click(await screen.findByRole('button', { name: 'Annex' }));
+    const term = await screen.findByText('Copies shelved apart from their holding, or here for now');
+    expect(term.nextElementSibling).toHaveTextContent('2');
   });
 
   it('never offers a location, or one inside it, as its own parent', async () => {

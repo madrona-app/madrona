@@ -2,7 +2,9 @@
 
 One document per record, built from the database: the record's columns, its
 names and subjects, and its holdings and items folded in (locations, call
-numbers, barcodes, availability) and the notes about the library's copy.
+numbers, barcodes, availability) and the notes about the library's copy. A
+copy shelved apart from its holding, or kept elsewhere for now, adds its own
+location and call number.
 Fields that only staff may search (``barcodes``, ``staff_text``, which also
 holds private copy notes) and the public counterparts of holdings data
 (``public_locations``, ``public_call_numbers``, ``public_available_count``,
@@ -106,26 +108,29 @@ def build_documents(db: Session, record_ids: list[UUID]) -> list[dict]:
 
 def _document(r: BibRecord, ancestors: dict[UUID, list[str]], has_cover: bool) -> dict:
     from app.services.library_copy_notes import public_notes
+    from app.services.library_holdings import record_location_ids
 
-    locations: set[str] = set()
-    public_locations: set[str] = set()
+    # A record is under every location a holding or copy is shelved or kept
+    # at, and every location those are inside (services/library_holdings.py).
+    locations = {p for loc in record_location_ids(r, public=False) for p in ancestors.get(loc, [])}
+    public_locations = {p for loc in record_location_ids(r, public=True) for p in ancestors.get(loc, [])}
     call_numbers: set[str] = {r.call_number} if r.call_number else set()
     public_call_numbers = set(call_numbers)
     barcodes: set[str] = set()
     staff_text: list[str] = []
     item_count = available = public_available = 0
     for h in r.holdings:
-        where = ancestors.get(h.location_id, []) if h.location_id else []
-        locations.update(where)
         if h.call_number:
             call_numbers.add(h.call_number)
-        if not h.suppressed:
-            public_locations.update(where)
-            if h.call_number:
-                public_call_numbers.add(h.call_number)
+        if not h.suppressed and h.call_number:
+            public_call_numbers.add(h.call_number)
         staff_text += [t for t in (h.staff_note, h.shelving_notes) if t]
         for i in h.items:
             item_count += 1
+            if i.call_number:
+                call_numbers.add(i.call_number)
+                if not h.suppressed and not i.withdrawn:
+                    public_call_numbers.add(i.call_number)
             if i.barcode:
                 barcodes.add(i.barcode)
             if i.condition_note:

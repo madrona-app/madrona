@@ -17,6 +17,7 @@ import {
   type BibItemInput,
   type ItemFlag,
   type ItemStatus,
+  type ShelvingLocation,
 } from '../../lib/api/library';
 import { formatDateShort } from '../../lib/formatters';
 import ConfirmDialog from '../ConfirmDialog';
@@ -246,6 +247,9 @@ function HoldingForm({
 type FlagDraft = { set: boolean; on: string; reason: string };
 
 type ItemDraft = {
+  location_id: string;
+  temporary_location_id: string;
+  call_number: string;
   barcode: string;
   copy_number: string;
   enumeration: string;
@@ -262,6 +266,7 @@ const flagDrafts = (from?: BibItem) => Object.fromEntries(ITEM_FLAGS.map((f) => 
 }])) as Record<ItemFlag, FlagDraft>;
 
 const emptyItem: ItemDraft = {
+  location_id: '', temporary_location_id: '', call_number: '',
   barcode: '', copy_number: '', enumeration: '', chronology: '', status: 'available', condition_note: '',
   flags: flagDrafts(),
 };
@@ -280,6 +285,9 @@ function formatDay(iso: string): string {
 
 function itemDraft(i: BibItem): ItemDraft {
   return {
+    location_id: i.location_id ?? '',
+    temporary_location_id: i.temporary_location_id ?? '',
+    call_number: i.call_number ?? '',
     barcode: i.barcode ?? '',
     copy_number: i.copy_number ?? '',
     enumeration: i.enumeration ?? '',
@@ -292,6 +300,9 @@ function itemDraft(i: BibItem): ItemDraft {
 
 function itemInput(d: ItemDraft): BibItemInput {
   const input: BibItemInput = {
+    location_id: d.location_id || null,
+    temporary_location_id: d.temporary_location_id || null,
+    call_number: orNull(d.call_number),
     barcode: orNull(d.barcode),
     copy_number: orNull(d.copy_number),
     enumeration: orNull(d.enumeration),
@@ -374,9 +385,97 @@ function ItemFlagsFields({
   );
 }
 
-function ItemForm({
-  heading, initial, submitText, onSave, onCancel, cancelLabel, focusOnMount,
+/** A location select listing the library's locations in use, and the
+ *  copy's current one even when it is no longer in use. */
+function LocationSelect({
+  id, label, hint, value, onChange, emptyLabel, current, locations,
 }: {
+  id: string;
+  label: string;
+  hint: string;
+  value: string;
+  onChange: (v: string) => void;
+  emptyLabel: string;
+  current?: { id: string | null; name: string | null };
+  locations: ShelvingLocation[];
+}) {
+  const showCurrent = current?.id && !locations.some((l) => l.location_id === current.id);
+  return (
+    <div>
+      <label htmlFor={id} className="block text-sm font-medium text-ink mb-1">{label}</label>
+      <p id={`${id}-hint`} className="text-xs text-archive mb-1">{hint}</p>
+      <select id={id} value={value} onChange={(e) => onChange(e.target.value)} aria-describedby={`${id}-hint`} className={fieldClass}>
+        <option value="">{emptyLabel}</option>
+        {showCurrent && <option value={current.id ?? ''}>{current.name ?? 'Current location'}</option>}
+        {locations.map((l) => (
+          <option key={l.location_id} value={l.location_id}>{l.code ? `${l.path} (${l.code})` : l.path}</option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+function ItemWhereFields({
+  id, orgId, holding, draft, current, onChange,
+}: {
+  id: string;
+  orgId: string;
+  holding: BibHolding;
+  draft: ItemDraft;
+  current?: BibItem;
+  onChange: (key: 'location_id' | 'temporary_location_id' | 'call_number') => (v: string) => void;
+}) {
+  const { data: locations } = useQuery({
+    queryKey: ['library-locations', orgId],
+    queryFn: () => getShelvingLocations(orgId),
+  });
+  const items = locations?.items ?? [];
+  return (
+    <fieldset className="sm:col-span-2 border border-lichen rounded-lg p-3">
+      <legend className="px-1 text-sm font-medium text-ink">Where it is</legend>
+      <p className="text-xs text-archive mb-2">A copy is shelved where its holding is, unless it says otherwise here.</p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <LocationSelect
+          id={`${id}-location`}
+          label="Shelved at"
+          hint="Only for a copy shelved apart from the rest of its holding."
+          value={draft.location_id}
+          onChange={onChange('location_id')}
+          emptyLabel={`With its holding${holding.location_name ? ` (${holding.location_name})` : ''}`}
+          current={current ? { id: current.location_id, name: current.location_name } : undefined}
+          locations={items}
+        />
+        <TextField
+          id={`${id}-call`}
+          label="Call number"
+          hint={holding.call_number
+            ? `Leave empty to use the holding's: ${holding.call_number}.`
+            : "Leave empty to use the holding's."}
+          value={draft.call_number}
+          onChange={onChange('call_number')}
+        />
+        <LocationSelect
+          id={`${id}-temporary`}
+          label="Temporary location"
+          hint="Where the copy is for now: on display, at the bindery, on a reserve shelf. Clear it when the copy is back."
+          value={draft.temporary_location_id}
+          onChange={onChange('temporary_location_id')}
+          emptyLabel="None"
+          current={current ? { id: current.temporary_location_id, name: current.temporary_location_name } : undefined}
+          locations={items}
+        />
+      </div>
+    </fieldset>
+  );
+}
+
+function ItemForm({
+  orgId, holding, current, heading, initial, submitText, onSave, onCancel, cancelLabel, focusOnMount,
+}: {
+  orgId: string;
+  holding: BibHolding;
+  /** The copy being edited, if any. */
+  current?: BibItem;
   heading: string;
   initial: ItemDraft;
   submitText: string;
@@ -451,6 +550,7 @@ function ItemForm({
         </select>
       </div>
       <TextField id={`${id}-condition`} label="Condition note" value={draft.condition_note} onChange={set('condition_note')} multiline />
+      <ItemWhereFields id={id} orgId={orgId} holding={holding} draft={draft} current={current} onChange={set} />
       <ItemFlagsFields id={id} flags={draft.flags} onChange={setFlag} />
     </FormShell>
   );
@@ -480,6 +580,22 @@ function ItemStatusCell({ item }: { item: BibItem }) {
             );
           })}
         </ul>
+      )}
+    </>
+  );
+}
+
+/** Where a copy is, when not simply with its holding. */
+function ItemWhereCell({ item }: { item: BibItem }) {
+  const own = [item.location_id ? item.location_name ?? 'Its own location' : null, item.call_number]
+    .filter(Boolean).join(' · ');
+  if (!own && !item.temporary_location_id) return <span className="text-archive">With the holding</span>;
+  return (
+    <>
+      {own && <span className="block">{own}</span>}
+      {own && item.temporary_location_id && ' '}
+      {item.temporary_location_id && (
+        <span className="block text-xs text-archive">For now: {item.temporary_location_name ?? 'a temporary location'}</span>
       )}
     </>
   );
@@ -577,6 +693,7 @@ function HoldingItems({
                 <th scope="col" className="px-3 py-2 text-left font-medium text-ink">Copy</th>
                 <th scope="col" className="px-3 py-2 text-left font-medium text-ink">Volume or part</th>
                 <th scope="col" className="px-3 py-2 text-left font-medium text-ink">Date or issue</th>
+                <th scope="col" className="px-3 py-2 text-left font-medium text-ink">Where</th>
                 <th scope="col" className="px-3 py-2 text-left font-medium text-ink">Status</th>
                 <th scope="col" className="px-3 py-2 text-left font-medium text-ink">Condition</th>
                 <th scope="col" className="px-3 py-2 text-left font-medium text-ink">Media</th>
@@ -592,6 +709,9 @@ function HoldingItems({
                   <td className="px-3 py-2 text-ink">{item.copy_number || '—'}</td>
                   <td className="px-3 py-2 text-ink">{item.enumeration || '—'}</td>
                   <td className="px-3 py-2 text-ink">{item.chronology || '—'}</td>
+                  <td className="px-3 py-2 text-ink">
+                    <ItemWhereCell item={item} />
+                  </td>
                   <td className="px-3 py-2 text-ink">
                     <ItemStatusCell item={item} />
                   </td>
@@ -640,6 +760,9 @@ function HoldingItems({
       {canEdit && (editing ? (
         <ItemForm
           key={editing.item_id}
+          orgId={orgId}
+          holding={holding}
+          current={editing}
           heading={`Edit ${itemLabel(editing, editingIndex)}`}
           initial={itemDraft(editing)}
           submitText="Save item"
@@ -650,6 +773,8 @@ function HoldingItems({
         />
       ) : (
         <ItemForm
+          orgId={orgId}
+          holding={holding}
           heading={`Add an item to ${label}`}
           initial={emptyItem}
           submitText="Add item"

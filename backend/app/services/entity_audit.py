@@ -1325,6 +1325,14 @@ _ENTITY_FK_COLUMNS: dict[str, dict[str, tuple[str, str]]] = {
     "Crate": {
         "location_id": ("Location", "code"),
     },
+    # Library shelving locations, the library's own (not Collections').
+    "BibHolding": {
+        "location_id": ("ShelvingLocation", "name"),
+    },
+    "BibItem": {
+        "location_id": ("ShelvingLocation", "name"),
+        "temporary_location_id": ("ShelvingLocation", "name"),
+    },
     "Shipment": {
         "ship_from_location_id": ("Location", "code"),
         "ship_to_location_id": ("Location", "code"),

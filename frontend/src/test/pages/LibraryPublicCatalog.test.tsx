@@ -35,6 +35,9 @@ const RESULTS: PublicLibrarySearch = {
   facets: { subject: [{ value: 'Examples', count: 7 }], language: [{ value: 'English', count: 40 }], name: [], location: [] },
 };
 
+/** Where the holding is: a copy with nothing of its own. */
+const SHELVED = { location: 'Main, Reading Room', temporary_location: null, call_number: 'QA1 c.1' };
+
 const RECORD: PublicLibraryRecord = {
   bib_record_id: 'r1', title: 'A public book', subtitle: null, statement_of_responsibility: 'Ann Writer',
   record_type: 'book', edition: null, place: 'New York', publisher: 'Example Press', date_display: '2001',
@@ -45,8 +48,9 @@ const RECORD: PublicLibraryRecord = {
   holdings: [{
     location: 'Main, Reading Room', call_number: 'QA1 c.1', holdings_statement: 'v.1-2', public_note: 'Ask at the desk',
     items: [
-      { copy_number: null, enumeration: 'v.1', chronology: null, status: 'available', status_label: 'Available', restrictions: [], images: [] },
-      { copy_number: '2', enumeration: 'v.2', chronology: null, status: 'checked_out', status_label: 'Checked out',
+      { copy_number: null, enumeration: 'v.1', chronology: null, ...SHELVED, status: 'available', status_label: 'Available',
+        restrictions: [], images: [] },
+      { copy_number: '2', enumeration: 'v.2', chronology: null, ...SHELVED, status: 'checked_out', status_label: 'Checked out',
         restrictions: ['Library use only'], images: [] },
     ],
   }],
@@ -159,6 +163,32 @@ describe('LibraryRecordPublicPage', () => {
       '@type': 'Book', name: 'Odd </script><b>title', isbn: '9780000000002',
       author: [{ '@type': 'Person', name: 'Writer, Ann' }], about: ['Examples', 'Made-up things'],
     });
+  });
+
+  it('says where a copy is when it is not with the rest of its holding', async () => {
+    const copies = () => screen.getByRole('table', { name: 'Main, Reading Room · QA1 c.1 (v.1-2)' });
+    const first = renderAt('/c/test-museum/library/r1');
+    await screen.findByRole('heading', { level: 1, name: 'A public book' });
+    expect(within(copies()).queryByRole('columnheader', { name: 'Where' })).not.toBeInTheDocument();
+    first.unmount();
+
+    api.getPublicLibraryRecord.mockResolvedValue({
+      ...RECORD,
+      holdings: [{
+        ...RECORD.holdings[0],
+        items: [
+          { ...RECORD.holdings[0].items[0], location: 'Annex', call_number: 'QA1 c.3' },
+          { ...RECORD.holdings[0].items[1], temporary_location: 'Exhibition Hall' },
+        ],
+      }],
+    });
+    const { container } = renderAt('/c/test-museum/library/r1');
+    await screen.findByRole('heading', { level: 1, name: 'A public book' });
+    expect(within(copies()).getByRole('columnheader', { name: 'Where' })).toBeInTheDocument();
+    const rows = within(copies()).getAllByRole('row').slice(1);
+    expect(within(rows[0]).getByRole('cell', { name: 'Annex · QA1 c.3' })).toBeInTheDocument();
+    expect(within(rows[1]).getByRole('cell', { name: 'Main, Reading Room · QA1 c.1 Temporarily at Exhibition Hall' })).toBeInTheDocument();
+    expect((await checkA11y(container)).violations).toEqual([]);
   });
 
   it('shows notes about the library\'s copies, and photographs of a copy', async () => {
