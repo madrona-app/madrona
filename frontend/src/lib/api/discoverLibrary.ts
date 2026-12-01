@@ -40,6 +40,8 @@ export interface PublicLibraryItem {
   temporary_location: string | null;
   /** The copy's call number, else its holding's, else the record's. */
   call_number: string | null;
+  /** What the copy is: "Audio CD", "Braille volume". */
+  material_type: string | null;
   status: string;
   status_label: string;
   /** What a reader needs to know to use the copy: "Library use only", "Restricted access". */

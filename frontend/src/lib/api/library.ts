@@ -174,6 +174,17 @@ export type BibItem = ItemFlagFields & {
   effective_location_code: string | null;
   /** The copy's call number, else its holding's. */
   effective_call_number: string | null;
+  /** What the copy is (the library's own material types). */
+  material_type_id: string | null;
+  material_type_name: string | null;
+  /** How it lends, and how it lends for now (the library's own loan types). */
+  loan_type_id: string | null;
+  loan_type_name: string | null;
+  temporary_loan_type_id: string | null;
+  temporary_loan_type_name: string | null;
+  /** How it lends now: its loan type for now, else its own. */
+  effective_loan_type_id: string | null;
+  effective_loan_type_name: string | null;
   barcode: string | null;
   copy_number: string | null;
   enumeration: string | null;
@@ -274,6 +285,26 @@ export interface ShelvingLocation {
   created_at: string | null;
   updated_at: string | null;
 }
+
+/** The library's two lists of types: what a copy is, and how it lends. */
+export type LibraryTypeKind = 'material-types' | 'loan-types';
+
+/** A material type or a loan type. */
+export interface LibraryType {
+  id: string;
+  name: string;
+  code: string | null;
+  description: string | null;
+  /** Offered when describing a copy. */
+  is_active: boolean;
+  sort_order: number;
+  /** Copies that have it (a loan type: as theirs or for now). */
+  item_count: number;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export type LibraryTypeInput = Partial<Pick<LibraryType, 'name' | 'code' | 'description' | 'is_active' | 'sort_order'>>;
 
 export interface ShelvingLocationInput {
   parent_id?: string | null;
@@ -388,6 +419,9 @@ export type BibItemInput = Partial<ItemFlagFields> & {
   location_id?: string | null;
   temporary_location_id?: string | null;
   call_number?: string | null;
+  material_type_id?: string | null;
+  loan_type_id?: string | null;
+  temporary_loan_type_id?: string | null;
   barcode?: string | null;
   copy_number?: string | null;
   enumeration?: string | null;
@@ -623,6 +657,41 @@ export function updateShelvingLocation(
 
 export function deleteShelvingLocation(orgId: string, locationId: string): Promise<{ message: string }> {
   return apiFetch(`${lib(orgId)}/locations/${locationId}`, { method: 'DELETE' });
+}
+
+// ---------------------------------------------------------------------------
+// Material types and loan types
+// ---------------------------------------------------------------------------
+
+type RawLibraryType = Omit<LibraryType, 'id'> & { material_type_id?: string; loan_type_id?: string };
+
+/** The API names the id by kind (material_type_id, loan_type_id); here it is `id`. */
+function libraryType(raw: RawLibraryType): LibraryType {
+  const { material_type_id, loan_type_id, ...rest } = raw;
+  return { ...rest, id: (material_type_id ?? loan_type_id)! };
+}
+
+export async function getLibraryTypes(
+  orgId: string, kind: LibraryTypeKind, params?: { include_inactive?: boolean },
+): Promise<{ items: LibraryType[]; total: number }> {
+  const out = await apiFetch<{ items: RawLibraryType[]; total: number }>(
+    `${lib(orgId)}/${kind}${buildQueryString(params || {})}`,
+  );
+  return { items: out.items.map(libraryType), total: out.total };
+}
+
+export async function createLibraryType(orgId: string, kind: LibraryTypeKind, body: LibraryTypeInput): Promise<LibraryType> {
+  return libraryType(await apiFetch<RawLibraryType>(`${lib(orgId)}/${kind}`, json('POST', body)));
+}
+
+export async function updateLibraryType(
+  orgId: string, kind: LibraryTypeKind, typeId: string, body: LibraryTypeInput,
+): Promise<LibraryType> {
+  return libraryType(await apiFetch<RawLibraryType>(`${lib(orgId)}/${kind}/${typeId}`, json('PATCH', body)));
+}
+
+export function deleteLibraryType(orgId: string, kind: LibraryTypeKind, typeId: string): Promise<{ message: string }> {
+  return apiFetch(`${lib(orgId)}/${kind}/${typeId}`, { method: 'DELETE' });
 }
 
 // ---------------------------------------------------------------------------

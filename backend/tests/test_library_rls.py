@@ -40,6 +40,8 @@ _TABLES = [
     ("library.bib_item_media", "item_id", "item_id"),
     ("library.bib_copy_notes", "copy_note_id", "copy_note_id"),
     ("library.library_settings", "organization_id", "org_id"),
+    ("library.material_types", "material_type_id", "material_type_id"),
+    ("library.loan_types", "loan_type_id", "loan_type_id"),
 ]
 
 
@@ -53,6 +55,8 @@ def _seed(session, *, name, slug):
         BibRecordMedia,
         BibRecordName,
         BibRecordSubject,
+        LibraryLoanType,
+        LibraryMaterialType,
         LibraryName,
         LibrarySettings,
         LibrarySubject,
@@ -92,7 +96,9 @@ def _seed(session, *, name, slug):
         filename=f"{name}-cover.jpg", file_size=10, mime_type="image/jpeg", media_type="image",
         processing_status="completed",
     )
-    session.add_all([subject, person, location, media])
+    material = LibraryMaterialType(organization_id=org.organization_id, name="Braille volume")
+    loan = LibraryLoanType(organization_id=org.organization_id, name="Standard loan")
+    session.add_all([subject, person, location, media, material, loan])
     session.flush()
     record = BibRecord(organization_id=org.organization_id, title=f"{name} book", record_type="braille")
     session.add(record)
@@ -101,7 +107,8 @@ def _seed(session, *, name, slug):
                          call_number=f"{name}-CALL", location_id=location.location_id)
     session.add(holding)
     session.flush()
-    item = BibItem(organization_id=org.organization_id, holding_id=holding.holding_id, barcode="SHARED-BARCODE")
+    item = BibItem(organization_id=org.organization_id, holding_id=holding.holding_id, barcode="SHARED-BARCODE",
+                   material_type_id=material.material_type_id, loan_type_id=loan.loan_type_id)
     session.add(item)
     session.flush()
     session.add(BibRecordSubject(
@@ -128,6 +135,8 @@ def _seed(session, *, name, slug):
         location_id=location.location_id,
         media_id=media.media_id,
         copy_note_id=note.copy_note_id,
+        material_type_id=material.material_type_id,
+        loan_type_id=loan.loan_type_id,
         title=record.title,
         token=generate_access_token(
             user_id=str(user.user_id), email=user.email,

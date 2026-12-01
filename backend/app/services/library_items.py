@@ -11,6 +11,9 @@ Flags hold whatever the status, each with a date and a reason
 (models.library.BibItem says what each means). Setting a flag dates it today
 unless a date is given; a date may be left unknown, as for copies migrated
 without one. Clearing a flag clears its date and reason.
+
+A copy's loan type may be set for now (a copy on a reserve shelf lends for
+two hours); how it lends now is that one, else its own.
 """
 
 from __future__ import annotations
@@ -106,6 +109,11 @@ def apply_changes(item: BibItem, changes: dict, *, today: date) -> None:
 
     for key, value in changes.items():
         setattr(item, key, value)
+
+
+def effective_loan_type(item: BibItem):
+    """How the copy lends now: its loan type for now, else its own."""
+    return item.temporary_loan_type or item.loan_type
 
 
 def public_status(item: BibItem) -> dict:

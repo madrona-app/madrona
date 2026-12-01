@@ -1,10 +1,12 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import {
   addBibHolding,
   addBibItem,
   deleteBibHolding,
   deleteBibItem,
+  getLibraryTypes,
   getShelvingLocations,
   ITEM_FLAGS,
   ITEM_STATUSES,
@@ -17,6 +19,7 @@ import {
   type BibItemInput,
   type ItemFlag,
   type ItemStatus,
+  type LibraryType,
   type ShelvingLocation,
 } from '../../lib/api/library';
 import { formatDateShort } from '../../lib/formatters';
@@ -250,6 +253,9 @@ type ItemDraft = {
   location_id: string;
   temporary_location_id: string;
   call_number: string;
+  material_type_id: string;
+  loan_type_id: string;
+  temporary_loan_type_id: string;
   barcode: string;
   copy_number: string;
   enumeration: string;
@@ -267,6 +273,7 @@ const flagDrafts = (from?: BibItem) => Object.fromEntries(ITEM_FLAGS.map((f) => 
 
 const emptyItem: ItemDraft = {
   location_id: '', temporary_location_id: '', call_number: '',
+  material_type_id: '', loan_type_id: '', temporary_loan_type_id: '',
   barcode: '', copy_number: '', enumeration: '', chronology: '', status: 'available', condition_note: '',
   flags: flagDrafts(),
 };
@@ -288,6 +295,9 @@ function itemDraft(i: BibItem): ItemDraft {
     location_id: i.location_id ?? '',
     temporary_location_id: i.temporary_location_id ?? '',
     call_number: i.call_number ?? '',
+    material_type_id: i.material_type_id ?? '',
+    loan_type_id: i.loan_type_id ?? '',
+    temporary_loan_type_id: i.temporary_loan_type_id ?? '',
     barcode: i.barcode ?? '',
     copy_number: i.copy_number ?? '',
     enumeration: i.enumeration ?? '',
@@ -303,6 +313,9 @@ function itemInput(d: ItemDraft): BibItemInput {
     location_id: d.location_id || null,
     temporary_location_id: d.temporary_location_id || null,
     call_number: orNull(d.call_number),
+    material_type_id: d.material_type_id || null,
+    loan_type_id: d.loan_type_id || null,
+    temporary_loan_type_id: d.temporary_loan_type_id || null,
     barcode: orNull(d.barcode),
     copy_number: orNull(d.copy_number),
     enumeration: orNull(d.enumeration),
@@ -469,6 +482,93 @@ function ItemWhereFields({
   );
 }
 
+/** A select of the library's material or loan types in use, and the
+ *  copy's current one even when it is no longer in use. */
+function TypeSelect({
+  id, label, hint, value, onChange, emptyLabel, current, types,
+}: {
+  id: string;
+  label: string;
+  hint: ReactNode;
+  value: string;
+  onChange: (v: string) => void;
+  emptyLabel: string;
+  current?: { id: string | null; name: string | null };
+  types: LibraryType[];
+}) {
+  const showCurrent = current?.id && !types.some((t) => t.id === current.id);
+  return (
+    <div>
+      <label htmlFor={id} className="block text-sm font-medium text-ink mb-1">{label}</label>
+      <p id={`${id}-hint`} className="text-xs text-archive mb-1">{hint}</p>
+      <select id={id} value={value} onChange={(e) => onChange(e.target.value)} aria-describedby={`${id}-hint`} className={fieldClass}>
+        <option value="">{emptyLabel}</option>
+        {showCurrent && <option value={current.id ?? ''}>{current.name ?? 'Current type'}</option>}
+        {types.map((t) => (
+          <option key={t.id} value={t.id}>{t.code ? `${t.name} (${t.code})` : t.name}</option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+function ItemTypeFields({
+  id, orgId, draft, current, onChange,
+}: {
+  id: string;
+  orgId: string;
+  draft: ItemDraft;
+  current?: BibItem;
+  onChange: (key: 'material_type_id' | 'loan_type_id' | 'temporary_loan_type_id') => (v: string) => void;
+}) {
+  const { data: materials } = useQuery({
+    queryKey: ['library-types', orgId, 'material-types', 'active'],
+    queryFn: () => getLibraryTypes(orgId, 'material-types'),
+  });
+  const { data: loans } = useQuery({
+    queryKey: ['library-types', orgId, 'loan-types', 'active'],
+    queryFn: () => getLibraryTypes(orgId, 'loan-types'),
+  });
+  const typesPage = <Link to={`/organizations/${orgId}/library/types`} className={`text-bark underline rounded ${focusRing}`}>Material and loan types</Link>;
+  return (
+    <fieldset className="sm:col-span-2 border border-lichen rounded-lg p-3">
+      <legend className="px-1 text-sm font-medium text-ink">What it is and how it lends</legend>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <TypeSelect
+          id={`${id}-material`}
+          label="Material type"
+          hint={<>What this copy is. The library&apos;s list is on {typesPage}.</>}
+          value={draft.material_type_id}
+          onChange={onChange('material_type_id')}
+          emptyLabel="Not set"
+          current={current ? { id: current.material_type_id, name: current.material_type_name } : undefined}
+          types={materials?.items ?? []}
+        />
+        <TypeSelect
+          id={`${id}-loan`}
+          label="Loan type"
+          hint="How this copy lends."
+          value={draft.loan_type_id}
+          onChange={onChange('loan_type_id')}
+          emptyLabel="Not set"
+          current={current ? { id: current.loan_type_id, name: current.loan_type_name } : undefined}
+          types={loans?.items ?? []}
+        />
+        <TypeSelect
+          id={`${id}-temporary-loan`}
+          label="Loan type for now"
+          hint="How it lends for a while, such as from a reserve shelf. Clear it when that ends."
+          value={draft.temporary_loan_type_id}
+          onChange={onChange('temporary_loan_type_id')}
+          emptyLabel="None"
+          current={current ? { id: current.temporary_loan_type_id, name: current.temporary_loan_type_name } : undefined}
+          types={loans?.items ?? []}
+        />
+      </div>
+    </fieldset>
+  );
+}
+
 function ItemForm({
   orgId, holding, current, heading, initial, submitText, onSave, onCancel, cancelLabel, focusOnMount,
 }: {
@@ -551,6 +651,7 @@ function ItemForm({
       </div>
       <TextField id={`${id}-condition`} label="Condition note" value={draft.condition_note} onChange={set('condition_note')} multiline />
       <ItemWhereFields id={id} orgId={orgId} holding={holding} draft={draft} current={current} onChange={set} />
+      <ItemTypeFields id={id} orgId={orgId} draft={draft} current={current} onChange={set} />
       <ItemFlagsFields id={id} flags={draft.flags} onChange={setFlag} />
     </FormShell>
   );
@@ -596,6 +697,21 @@ function ItemWhereCell({ item }: { item: BibItem }) {
       {own && item.temporary_location_id && ' '}
       {item.temporary_location_id && (
         <span className="block text-xs text-archive">For now: {item.temporary_location_name ?? 'a temporary location'}</span>
+      )}
+    </>
+  );
+}
+
+/** What a copy is and how it lends. */
+function ItemTypeCell({ item }: { item: BibItem }) {
+  const own = [item.material_type_name, item.loan_type_name].filter(Boolean).join(' · ');
+  if (!own && !item.temporary_loan_type_id) return <>—</>;
+  return (
+    <>
+      {own && <span className="block">{own}</span>}
+      {own && item.temporary_loan_type_id && ' '}
+      {item.temporary_loan_type_id && (
+        <span className="block text-xs text-archive">For now: {item.temporary_loan_type_name ?? 'another loan type'}</span>
       )}
     </>
   );
@@ -694,6 +810,7 @@ function HoldingItems({
                 <th scope="col" className="px-3 py-2 text-left font-medium text-ink">Volume or part</th>
                 <th scope="col" className="px-3 py-2 text-left font-medium text-ink">Date or issue</th>
                 <th scope="col" className="px-3 py-2 text-left font-medium text-ink">Where</th>
+                <th scope="col" className="px-3 py-2 text-left font-medium text-ink">Type</th>
                 <th scope="col" className="px-3 py-2 text-left font-medium text-ink">Status</th>
                 <th scope="col" className="px-3 py-2 text-left font-medium text-ink">Condition</th>
                 <th scope="col" className="px-3 py-2 text-left font-medium text-ink">Media</th>
@@ -711,6 +828,9 @@ function HoldingItems({
                   <td className="px-3 py-2 text-ink">{item.chronology || '—'}</td>
                   <td className="px-3 py-2 text-ink">
                     <ItemWhereCell item={item} />
+                  </td>
+                  <td className="px-3 py-2 text-ink">
+                    <ItemTypeCell item={item} />
                   </td>
                   <td className="px-3 py-2 text-ink">
                     <ItemStatusCell item={item} />

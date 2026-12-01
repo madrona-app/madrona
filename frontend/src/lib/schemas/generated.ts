@@ -1172,6 +1172,14 @@ export const BibItemOutSchema = z.object({
   effective_location_name: z.string().nullable().optional(),
   effective_location_code: z.string().nullable().optional(),
   effective_call_number: z.string().nullable().optional(),
+  material_type_id: z.string().nullable().optional(),
+  material_type_name: z.string().nullable().optional(),
+  loan_type_id: z.string().nullable().optional(),
+  loan_type_name: z.string().nullable().optional(),
+  temporary_loan_type_id: z.string().nullable().optional(),
+  temporary_loan_type_name: z.string().nullable().optional(),
+  effective_loan_type_id: z.string().nullable().optional(),
+  effective_loan_type_name: z.string().nullable().optional(),
   barcode: z.string().nullable().optional(),
   copy_number: z.string().nullable().optional(),
   enumeration: z.string().nullable().optional(),
@@ -1233,6 +1241,9 @@ export const _ItemFieldsSchema = z.object({
   location_id: z.string().nullable().optional(),
   temporary_location_id: z.string().nullable().optional(),
   call_number: z.string().nullable().optional(),
+  material_type_id: z.string().nullable().optional(),
+  loan_type_id: z.string().nullable().optional(),
+  temporary_loan_type_id: z.string().nullable().optional(),
   barcode: z.string().nullable().optional(),
   copy_number: z.string().nullable().optional(),
   enumeration: z.string().nullable().optional(),
@@ -1259,6 +1270,9 @@ export const BibItemCreateSchema = z.object({
   location_id: z.string().nullable().optional(),
   temporary_location_id: z.string().nullable().optional(),
   call_number: z.string().nullable().optional(),
+  material_type_id: z.string().nullable().optional(),
+  loan_type_id: z.string().nullable().optional(),
+  temporary_loan_type_id: z.string().nullable().optional(),
   barcode: z.string().nullable().optional(),
   copy_number: z.string().nullable().optional(),
   enumeration: z.string().nullable().optional(),
@@ -1285,6 +1299,9 @@ export const BibItemUpdateSchema = z.object({
   location_id: z.string().nullable().optional(),
   temporary_location_id: z.string().nullable().optional(),
   call_number: z.string().nullable().optional(),
+  material_type_id: z.string().nullable().optional(),
+  loan_type_id: z.string().nullable().optional(),
+  temporary_loan_type_id: z.string().nullable().optional(),
   barcode: z.string().nullable().optional(),
   copy_number: z.string().nullable().optional(),
   enumeration: z.string().nullable().optional(),
@@ -6844,6 +6861,61 @@ export const LayoutSuggestRequestSchema = z.object({
 
 export type LayoutSuggestRequest = z.infer<typeof LayoutSuggestRequestSchema>;
 
+export const _TypeOutSchema = z.object({
+  name: z.string(),
+  code: z.string().nullable().optional(),
+  description: z.string().nullable().optional(),
+  is_active: z.boolean().optional(),
+  sort_order: z.number().optional(),
+  item_count: z.number().optional(),
+  created_at: z.string().nullable().optional(),
+  updated_at: z.string().nullable().optional(),
+}).passthrough();
+
+export type _TypeOut = z.infer<typeof _TypeOutSchema>;
+
+export const LibraryLoanTypeOutSchema = z.object({
+  name: z.string(),
+  code: z.string().nullable().optional(),
+  description: z.string().nullable().optional(),
+  is_active: z.boolean().optional(),
+  sort_order: z.number().optional(),
+  item_count: z.number().optional(),
+  created_at: z.string().nullable().optional(),
+  updated_at: z.string().nullable().optional(),
+  loan_type_id: z.string(),
+}).passthrough();
+
+export type LibraryLoanTypeOut = z.infer<typeof LibraryLoanTypeOutSchema>;
+
+export const LibraryLoanTypeListResponseSchema = z.object({
+  items: z.array(LibraryLoanTypeOutSchema),
+  total: z.number(),
+}).passthrough();
+
+export type LibraryLoanTypeListResponse = z.infer<typeof LibraryLoanTypeListResponseSchema>;
+
+export const LibraryMaterialTypeOutSchema = z.object({
+  name: z.string(),
+  code: z.string().nullable().optional(),
+  description: z.string().nullable().optional(),
+  is_active: z.boolean().optional(),
+  sort_order: z.number().optional(),
+  item_count: z.number().optional(),
+  created_at: z.string().nullable().optional(),
+  updated_at: z.string().nullable().optional(),
+  material_type_id: z.string(),
+}).passthrough();
+
+export type LibraryMaterialTypeOut = z.infer<typeof LibraryMaterialTypeOutSchema>;
+
+export const LibraryMaterialTypeListResponseSchema = z.object({
+  items: z.array(LibraryMaterialTypeOutSchema),
+  total: z.number(),
+}).passthrough();
+
+export type LibraryMaterialTypeListResponse = z.infer<typeof LibraryMaterialTypeListResponseSchema>;
+
 export const _NameFieldsSchema = z.object({
   name_type: z.enum(['personal', 'corporate', 'meeting', 'family']).nullable().optional(),
   heading: z.string().nullable().optional(),
@@ -6969,6 +7041,36 @@ export const LibrarySubjectUpdateSchema = z.object({
 }).passthrough();
 
 export type LibrarySubjectUpdate = z.infer<typeof LibrarySubjectUpdateSchema>;
+
+export const _TypeFieldsSchema = z.object({
+  name: z.string().nullable().optional(),
+  code: z.string().nullable().optional(),
+  description: z.string().nullable().optional(),
+  is_active: z.boolean().nullable().optional(),
+  sort_order: z.number().nullable().optional(),
+}).passthrough();
+
+export type _TypeFields = z.infer<typeof _TypeFieldsSchema>;
+
+export const LibraryTypeCreateSchema = z.object({
+  name: z.string(),
+  code: z.string().nullable().optional(),
+  description: z.string().nullable().optional(),
+  is_active: z.boolean().optional(),
+  sort_order: z.number().optional(),
+}).passthrough();
+
+export type LibraryTypeCreate = z.infer<typeof LibraryTypeCreateSchema>;
+
+export const LibraryTypeUpdateSchema = z.object({
+  name: z.string().nullable().optional(),
+  code: z.string().nullable().optional(),
+  description: z.string().nullable().optional(),
+  is_active: z.boolean().nullable().optional(),
+  sort_order: z.number().nullable().optional(),
+}).passthrough();
+
+export type LibraryTypeUpdate = z.infer<typeof LibraryTypeUpdateSchema>;
 
 export const LoanEnumsResponseSchema = z.object({
   loan_types: z.array(EnumItemSchema),
