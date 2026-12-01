@@ -24,6 +24,7 @@ vi.mock('../../lib/api/library', async (importOriginal) => {
     getLibraryTypes: vi.fn(),
     getShelvingLocations: vi.fn(),
     getLibraryPatronBlocks: vi.fn(),
+    getLibraryLoans: vi.fn(),
   };
 });
 
@@ -98,6 +99,7 @@ beforeEach(() => {
   });
   lib.getLibraryPatron.mockResolvedValue(JANE);
   lib.getLibraryPatronBlocks.mockResolvedValue({ items: [] });
+  lib.getLibraryLoans.mockResolvedValue({ items: [], total: 0, limit: 20, offset: 0 });
   lib.getLibraryTypes.mockResolvedValue({ items: [], total: 0 });
   lib.getShelvingLocations.mockResolvedValue({
     items: [{ location_id: 'l1', path: 'Main, Vault' }, { location_id: 'l2', path: 'Annex' }] as never, total: 2,

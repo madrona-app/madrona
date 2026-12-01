@@ -100,7 +100,7 @@ from app.models import (
     ShelvingLocation,
 )
 from app.permissions import Permission
-from app.services import library_items, library_requests
+from app.services import library_items, library_loans, library_requests
 from app.services.api_security import escape_ilike
 from app.services.field_access_service import apply_field_access, get_write_restricted_fields
 from app.services.validation_utils import parse_uuid_or_raise
@@ -700,6 +700,8 @@ def delete_bib_record(
     record = _get_record(db, org_id, record_id)
     if library_requests.record_is_held(db, org_id, record_id):
         raise HTTPException(status_code=409, detail=_HELD_BELOW.format(what="record"))
+    if library_loans.record_on_loan(db, org_id, record_id):
+        raise HTTPException(status_code=409, detail=_LENT_BELOW.format(what="record"))
     db.delete(record)
     db.commit()
     return {"message": "Library record deleted"}
@@ -772,6 +774,8 @@ def delete_bib_holding(
     holding = _get_holding(db, org_id, record_id, holding_id)
     if library_requests.holding_is_held(db, org_id, holding_id):
         raise HTTPException(status_code=409, detail=_HELD_BELOW.format(what="holding"))
+    if library_loans.holding_on_loan(db, org_id, holding_id):
+        raise HTTPException(status_code=409, detail=_LENT_BELOW.format(what="holding"))
     db.delete(holding)
     db.commit()
     return {"message": "Holding removed"}
@@ -786,10 +790,12 @@ _HELD = (
     "finish or cancel the request first"
 )
 _HELD_BELOW = "A copy of this {what} is requested in the reading room; finish or cancel the request first"
+_LENT = "This copy is on loan, so its status is checked out; check it in first"
+_LENT_BELOW = "A copy of this {what} is on loan; check it in first"
 
 
 def _check_not_held(db: Session, org_id: UUID, item: BibItem, changes: dict) -> None:
-    """While an open request holds a copy, its status is the request's, and
+    """While an open request or loan holds a copy, its status is theirs, and
     the copy stays in the collection: no status by hand, no withdrawing."""
     moves = "status" in changes and changes["status"] != item.status
     withdraws = changes.get("withdrawn") is True and not item.withdrawn
@@ -800,6 +806,8 @@ def _check_not_held(db: Session, org_id: UUID, item: BibItem, changes: dict) -> 
     db.refresh(item)
     if library_requests.item_is_held(db, org_id, item.item_id):
         raise HTTPException(status_code=409, detail=_HELD)
+    if library_loans.item_on_loan(db, org_id, item.item_id):
+        raise HTTPException(status_code=409, detail=_LENT)
 
 
 def _apply_item_changes(item: BibItem, changes: dict) -> None:
@@ -890,6 +898,8 @@ def delete_bib_item(
     item = _get_item(db, org_id, holding_id, item_id)
     if library_requests.item_is_held(db, org_id, item_id):
         raise HTTPException(status_code=409, detail=_HELD)
+    if library_loans.item_on_loan(db, org_id, item_id):
+        raise HTTPException(status_code=409, detail=_LENT)
     db.delete(item)
     db.commit()
     return {"message": "Item removed"}

@@ -13,8 +13,8 @@
  * library.patrons.edit, deleting one library.patrons.delete.
  *
  * Below the registration are the patron's blocks (PatronBlocks), which stop
- * them placing requests or being handed anything while one is in force, and
- * their reading-room requests.
+ * them placing requests, being handed anything or borrowing while one is in
+ * force, the copies they have on loan, and their reading-room requests.
  */
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -35,6 +35,7 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
 import ConfirmDialog from '../../components/ConfirmDialog';
 import PatronBlocks from '../../components/library/PatronBlocks';
+import PatronLoans from '../../components/library/PatronLoans';
 import PatronRequests from '../../components/library/PatronRequests';
 import { formatPeriod } from '../../components/library/libraryListKinds';
 import { addMonths, today } from '../../lib/libraryDates';
@@ -439,6 +440,9 @@ export default function LibraryPatronPage() {
       {body}
       {patron && (
         <PatronBlocks orgId={orgId} patronId={patron.patron_id} patronName={patron.display_name} canEdit={canEdit} />
+      )}
+      {patron && hasPermission('library.circulation.view') && (
+        <PatronLoans orgId={orgId} patronId={patron.patron_id} canLend={hasPermission('library.circulation.edit')} />
       )}
       {patron && hasPermission('library.circulation.view') && (
         <PatronRequests orgId={orgId} patronId={patron.patron_id} canPlace={hasPermission('library.circulation.edit')} />

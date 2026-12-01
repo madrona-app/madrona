@@ -28,6 +28,7 @@ vi.mock('../../lib/api/library', async (importOriginal) => {
     deleteLibraryPatron: vi.fn(),
     getLibraryRequests: vi.fn(),
     getLibraryPatronBlocks: vi.fn(),
+    getLibraryLoans: vi.fn(),
   };
 });
 
@@ -88,6 +89,7 @@ beforeEach(() => {
   grant('all');
   lib.getLibraryTypes.mockResolvedValue({ items: CATEGORIES, total: CATEGORIES.length });
   lib.getLibraryPatronBlocks.mockResolvedValue({ items: [] });
+  lib.getLibraryLoans.mockResolvedValue({ items: [], total: 0, limit: 20, offset: 0 });
   lib.getLibraryPatrons.mockResolvedValue({
     items: [
       summary('p1', 'Smith', { display_name: 'Smith, Jane', card_number: 'R-100', email: 'jane@example.org', category_name: 'Visiting researcher', expires_on: '2027-01-05' }),

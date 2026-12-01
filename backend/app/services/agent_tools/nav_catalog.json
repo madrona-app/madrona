@@ -1217,6 +1217,32 @@
       "appKey": "library"
     },
     {
+      "id": "library:library-loans",
+      "product": "library",
+      "label": "Loans",
+      "pathPattern": "/organizations/:orgId/library/loans",
+      "breadcrumb": [
+        "Loans"
+      ],
+      "keywords": [
+        "borrow",
+        "check in",
+        "check out",
+        "checkin",
+        "checkout",
+        "circulation desk",
+        "issue",
+        "lending",
+        "library",
+        "loans",
+        "overdue",
+        "renew",
+        "return"
+      ],
+      "permission": "library.circulation.view",
+      "appKey": "library"
+    },
+    {
       "id": "library:library-locations",
       "product": "library",
       "label": "Shelving locations",

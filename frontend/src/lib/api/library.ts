@@ -1145,6 +1145,57 @@ export function getLibraryRequests(
 
 /** Reading-room statistics for a period (both days included), by the SAA/ACRL-RBMS measures. */
 // ---------------------------------------------------------------------------
+// Loans (backend: routers/library_loans.py)
+// ---------------------------------------------------------------------------
+
+export interface LibraryLoan {
+  loan_id: string;
+  /** Null once the patron (or the copy) has been deleted. */
+  patron: LibraryRequestPatron | null;
+  item: LibraryRequestItem | null;
+  loan_policy: { id: string; name: string; max_renewals: number } | null;
+  loaned_at: string;
+  loaned_by: string | null;
+  due_at: string;
+  /** Open and past its due date. */
+  overdue: boolean;
+  renewals: number;
+  last_renewed_at: string | null;
+  returned_at: string | null;
+  returned_by: string | null;
+}
+
+export type LoanStatusFilter = 'open' | 'overdue' | 'returned' | 'all';
+
+export function getLibraryLoans(
+  orgId: string,
+  params?: { status?: LoanStatusFilter; patron_id?: string; item_id?: string; q?: string; limit?: number; offset?: number },
+): Promise<{ items: LibraryLoan[]; total: number; limit: number; offset: number }> {
+  return apiFetch(`${lib(orgId)}/loans${buildQueryString(params || {})}`);
+}
+
+/** Lend a copy: the patron by id or card number, the copy by id or barcode. */
+export function checkOutLibraryLoan(
+  orgId: string,
+  body: ({ patron_id: string } | { card_number: string }) & ({ item_id: string } | { barcode: string }),
+): Promise<LibraryLoan> {
+  return apiFetch(`${lib(orgId)}/loans`, json('POST', body));
+}
+
+/** Check in the copy scanned. */
+export function checkInLibraryCopy(orgId: string, body: { barcode: string } | { item_id: string }): Promise<LibraryLoan> {
+  return apiFetch(`${lib(orgId)}/loans/check-in`, json('POST', body));
+}
+
+export function checkInLibraryLoan(orgId: string, loanId: string): Promise<LibraryLoan> {
+  return apiFetch(`${lib(orgId)}/loans/${loanId}/check-in`, { method: 'POST' });
+}
+
+export function renewLibraryLoan(orgId: string, loanId: string): Promise<LibraryLoan> {
+  return apiFetch(`${lib(orgId)}/loans/${loanId}/renew`, { method: 'POST' });
+}
+
+// ---------------------------------------------------------------------------
 // The reading-room sign-in register
 // ---------------------------------------------------------------------------
 

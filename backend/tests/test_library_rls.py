@@ -10,7 +10,7 @@ design.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -52,6 +52,7 @@ _TABLES = [
     ("library.requests", "request_id", "request_id"),
     ("library.request_uses", "use_id", "use_id"),
     ("library.visits", "visit_id", "visit_id"),
+    ("library.loans", "loan_id", "loan_id"),
 ]
 
 
@@ -65,6 +66,7 @@ def _seed(session, *, name, slug):
         BibRecordMedia,
         BibRecordName,
         BibRecordSubject,
+        LibraryLoan,
         LibraryLoanType,
         LibraryMaterialType,
         LibraryName,
@@ -159,6 +161,10 @@ def _seed(session, *, name, slug):
     use = LibraryRequestUse(organization_id=org.organization_id, request_id=request.request_id,
                             issued_at=now, returned_at=now)
     session.add(use)
+    # A loan, checked in, so the copy is on the shelf for the API tests.
+    lent = LibraryLoan(organization_id=org.organization_id, patron_id=patron.patron_id, item_id=item.item_id,
+                       loaned_at=now, due_at=now + timedelta(days=21), returned_at=now)
+    session.add(lent)
     # A visit today, signed out, for the statistics and the register.
     visit = LibraryVisit(organization_id=org.organization_id, patron_id=patron.patron_id,
                          signed_in_at=now, signed_out_at=now)
@@ -182,6 +188,7 @@ def _seed(session, *, name, slug):
         request_id=request.request_id,
         use_id=use.use_id,
         visit_id=visit.visit_id,
+        loan_id=lent.loan_id,
         title=record.title,
         token=generate_access_token(
             user_id=str(user.user_id), email=user.email,
@@ -303,6 +310,31 @@ class TestApiUnderRls:
             json={"card_number": "SHARED-CARD", "barcode": "SHARED-BARCODE"},
         )
         assert r.status_code == 409 and "Please see us" in r.text and "Damage" not in r.text
+
+    def test_loans_are_only_own_orgs(self, rls_client, tenants):
+        alpha, beta = tenants
+        as_alpha = AuthenticatedClient(rls_client, alpha.token)
+        lib = f"/api/organizations/{alpha.org_id}/library"
+        listed = as_alpha.get(f"{lib}/loans?status=all")
+        assert listed.status_code == 200, listed.text[:300]
+        assert [x["loan_id"] for x in listed.get_json()["items"]] == [str(alpha.loan_id)]
+        assert as_alpha.get(f"{lib}/loans/{beta.loan_id}").status_code == 404
+        assert as_alpha.post(f"{lib}/loans/{beta.loan_id}/renew", json={}).status_code == 404
+        # A rule that lends everything, made here under the app role.
+        policy = as_alpha.post(f"{lib}/loan-policies", json={"name": "Standard", "loan_period": 2, "loan_period_unit": "weeks"})
+        assert policy.status_code == 201, policy.text[:300]
+        assert as_alpha.post(f"{lib}/circulation-rules", json={"loan_policy_id": policy.get_json()["loan_policy_id"]}).status_code == 201
+        # The card and barcode both libraries use lend this library's copy to its patron.
+        r = as_alpha.post(f"{lib}/loans", json={"card_number": "shared-card", "barcode": "SHARED-BARCODE"})
+        assert r.status_code == 201, r.text[:300]
+        assert (r.get_json()["patron"]["display_name"], r.get_json()["item"]["title"]) == ("Alpha reader", "Alpha book")
+        for body in ({"patron_id": str(beta.patron_id), "barcode": "SHARED-BARCODE"},
+                     {"card_number": "SHARED-CARD", "item_id": str(beta.item_id)}):
+            assert as_alpha.post(f"{lib}/loans", json=body).status_code == 400, body
+        back = as_alpha.post(f"{lib}/loans/check-in", json={"barcode": "SHARED-BARCODE"})
+        assert back.status_code == 200 and back.get_json()["returned_at"]
+        # Another library's copy cannot be checked in here.
+        assert as_alpha.post(f"{lib}/loans/check-in", json={"item_id": str(beta.item_id)}).status_code == 400
 
     def test_visits_are_only_own_orgs(self, rls_client, tenants):
         alpha, beta = tenants
