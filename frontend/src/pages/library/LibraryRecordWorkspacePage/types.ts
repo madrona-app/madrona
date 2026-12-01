@@ -15,8 +15,8 @@ export type FormData = Record<TextKey | 'date_earliest' | 'date_latest', string>
   suppressed: boolean;
 };
 /** Fields that can be wrong, in the order they appear. */
-export type CheckedKey = 'title' | 'date_earliest' | 'date_latest';
-export const CHECKED_KEYS: CheckedKey[] = ['title', 'date_earliest', 'date_latest'];
+export type CheckedKey = 'record_type' | 'title' | 'date_earliest' | 'date_latest';
+export const CHECKED_KEYS: CheckedKey[] = ['record_type', 'title', 'date_earliest', 'date_latest'];
 
 export const TEXT_KEYS: TextKey[] = [
   'title', 'subtitle', 'statement_of_responsibility', 'edition', 'place', 'publisher',
@@ -55,6 +55,8 @@ const YEAR = /^-?\d{1,4}$/;
 
 export function validate(f: FormData, hidden: Set<string>): Partial<Record<CheckedKey, string>> {
   const errors: Partial<Record<CheckedKey, string>> = {};
+  // The workspace select offers an empty choice; a record always has a type.
+  if (!hidden.has('record_type') && !f.record_type) errors.record_type = 'Choose a record type.';
   if (!hidden.has('title') && !f.title.trim()) errors.title = 'Enter a title.';
   const early = f.date_earliest.trim();
   const late = f.date_latest.trim();

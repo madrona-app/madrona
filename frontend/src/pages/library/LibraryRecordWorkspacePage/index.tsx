@@ -90,7 +90,9 @@ function LibraryRecordWorkspace() {
   const { firstError, refusals } = form;
   useEffect(() => {
     if (!firstError || !refusals) return;
-    document.querySelector<HTMLElement>(`[data-field="${firstError}"] input, [data-field="${firstError}"] textarea`)?.focus();
+    document.querySelector<HTMLElement>(
+      `[data-field="${firstError}"] input, [data-field="${firstError}"] textarea, [data-field="${firstError}"] select`,
+    )?.focus();
   }, [firstError, refusals]);
 
   if (!orgId) return null;
@@ -201,17 +203,22 @@ function LibraryRecordWorkspace() {
         {useNewLayout && <SectionGroupDivider label="Description" icon={BookOpen} />}
         {section('title', 'Title and responsibility', <BookOpen size={18} />, (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <EditableSelect
-              label="Record type"
-              name="record_type"
-              value={formData.record_type}
-              isEditing={isEditing}
-              onChange={(v) => updateField('record_type', v as RecordType)}
-              onSave={() => void save()}
-              options={RECORD_TYPES.map((t) => ({ value: t.value, label: t.label }))}
-              required
-              restricted={hidden.has('record_type')}
-            />
+            <div data-field="record_type">
+              <EditableSelect
+                label="Record type"
+                name="record_type"
+                value={formData.record_type}
+                isEditing={isEditing}
+                onChange={(v) => updateField('record_type', v as RecordType)}
+                onSave={() => void save()}
+                options={RECORD_TYPES.map((t) => ({ value: t.value, label: t.label }))}
+                placeholder="Choose a type"
+                saveStatus={errors.record_type ? 'error' : undefined}
+                saveError={errors.record_type}
+                required
+                restricted={hidden.has('record_type')}
+              />
+            </div>
             {field('title', 'Title', { required: true, className: 'md:col-span-2' })}
             {field('subtitle', 'Subtitle', { className: 'md:col-span-3' })}
             {field('statement_of_responsibility', 'Statement of responsibility', {

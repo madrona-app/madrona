@@ -613,6 +613,16 @@ describe('LibraryRecordPage — existing record', () => {
     expect(lib.updateBibRecord.mock.calls[0][2]).not.toHaveProperty('notes');
   });
 
+  it('never saves a record without a type, though the select offers an empty choice', async () => {
+    lib.getBibRecord.mockResolvedValue(RECORD);
+    renderAt('/organizations/org-1/library/r1');
+    const type = await screen.findByRole('combobox', { name: /Record type/ });
+    fireEvent.change(type, { target: { value: '' } });
+    fireEvent.blur(type);
+    expect((await screen.findAllByRole('alert'))[0]).toHaveTextContent('Choose a record type.');
+    expect(lib.updateBibRecord).not.toHaveBeenCalled();
+  });
+
   it('saves as it is edited, and not while a field is wrong', async () => {
     lib.getBibRecord.mockResolvedValue(RECORD);
     lib.updateBibRecord.mockImplementation(async (_o, _r, body) => ({ ...RECORD, ...body }) as never);
