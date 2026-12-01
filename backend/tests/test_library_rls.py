@@ -288,6 +288,14 @@ class TestApiUnderRls:
             assert as_alpha.post(requests, json=body).status_code == 400, body
         paging = as_alpha.get(f"{requests}/paging").get_json()
         assert [r["request_id"] for r in paging["items"]] == [placed["request_id"]]
+        # Statistics count this library's hand-outs only: each seeds one.
+        from datetime import date, timedelta
+        week = f"start={date.today() - timedelta(days=3)}&end={date.today() + timedelta(days=3)}"
+        stats = as_alpha.get(f"{requests}/statistics?{week}")
+        assert stats.status_code == 200, stats.text[:300]
+        totals = stats.get_json()["totals"]
+        assert (totals["checkouts"], totals["unique_users"], totals["registered_users"]) == (1, 1, 1)
+        assert [m["title"] for m in stats.get_json()["most_used"]] == ["Alpha book"]
 
     def test_other_orgs_record_not_reachable(self, rls_client, tenants):
         alpha, beta = tenants

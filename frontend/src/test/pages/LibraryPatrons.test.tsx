@@ -47,7 +47,7 @@ const category = (id: string, name: string, extra: Partial<LibraryType> = {}): L
 });
 const CATEGORIES = [
   category('c1', 'Visiting researcher', { registration_months: 12, patron_count: 3, code: 'VR' }),
-  category('c2', 'Staff'),
+  category('c2', 'Staff', { associated: true }),
   category('c3', 'Retired', { is_active: false }),
 ];
 
@@ -246,9 +246,9 @@ describe('LibraryPatronCategoriesPage', () => {
     const { container } = renderAt('/organizations/org-1/library/patrons/categories');
     const table = await screen.findByRole('table', { name: 'Patron categories' });
     const row = within(table).getByRole('rowheader', { name: /Visiting researcher/ }).closest('tr')!;
-    expect(within(row).getAllByRole('cell').map((c) => c.textContent)).toEqual(['VR', '1 year', '3']);
+    expect(within(row).getAllByRole('cell').map((c) => c.textContent)).toEqual(['VR', '1 year', 'External', '3']);
     const staff = within(table).getByRole('rowheader', { name: /Staff/ }).closest('tr')!;
-    expect(within(staff).getAllByRole('cell').map((c) => c.textContent)).toEqual(['None', 'Does not end', '0']);
+    expect(within(staff).getAllByRole('cell').map((c) => c.textContent)).toEqual(['None', 'Does not end', 'Internal', '0']);
     expect((await checkA11y(container)).violations).toEqual([]);
 
     fireEvent.click(screen.getByRole('button', { name: 'New patron category' }));
@@ -260,9 +260,14 @@ describe('LibraryPatronCategoriesPage', () => {
     expect(within(form).getByLabelText('Registration lasts (months)')).toHaveFocus();
     fireEvent.change(within(form).getByLabelText('Registration lasts (months)'), { target: { value: '6' } });
     expect(within(form).getByLabelText('In use (offered when registering a patron)')).toBeChecked();
+    const associated = within(form).getByLabelText('Its patrons belong to the library or its parent organization');
+    expect(associated).not.toBeChecked();
+    expect(associated).toHaveAccessibleDescription(/count them as internal users/);
+    fireEvent.click(associated);
     fireEvent.click(within(form).getByRole('button', { name: 'Add patron category' }));
     await waitFor(() => expect(lib.createLibraryType).toHaveBeenCalledWith('org-1', 'patron-categories', {
       name: 'Student', code: null, description: null, sort_order: 0, is_active: true, registration_months: 6,
+      associated: true,
     }));
   });
 
@@ -285,6 +290,7 @@ describe('LibraryPatronCategoriesPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Visiting researcher' }));
     const panel = await screen.findByRole('dialog', { name: 'Visiting researcher' });
     expect(within(panel).getByText('Registration lasts').nextElementSibling).toHaveTextContent('1 year');
+    expect(within(panel).getByText('Counted as').nextElementSibling).toHaveTextContent('External users');
     expect(within(panel).getByText('Patrons').nextElementSibling).toHaveTextContent('3');
     expect(screen.queryByRole('form')).not.toBeInTheDocument();
   });

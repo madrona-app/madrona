@@ -17,7 +17,7 @@ import {
   type LibraryType,
   type LibraryTypeInput,
 } from '../../lib/api/library';
-import { formatPeriod, type ListKind } from './libraryListKinds';
+import { formatPeriod, userKind, type ListKind } from './libraryListKinds';
 import { formatNumber } from '@/lib/formatters';
 import { usePermissions } from '../../hooks/usePermissions';
 import { MadronaLoader } from '../ui/MadronaLoader';
@@ -36,6 +36,7 @@ interface Draft {
   sort_order: string;
   is_active: boolean;
   registration_months: string;
+  associated: boolean;
 }
 
 export function ListEntryForm({
@@ -53,7 +54,8 @@ export function ListEntryForm({
     name: editing.name, code: editing.code ?? '', description: editing.description ?? '',
     sort_order: String(editing.sort_order), is_active: editing.is_active,
     registration_months: editing.registration_months ? String(editing.registration_months) : '',
-  } : { name: '', code: '', description: '', sort_order: '0', is_active: true, registration_months: '' });
+    associated: !!editing.associated,
+  } : { name: '', code: '', description: '', sort_order: '0', is_active: true, registration_months: '', associated: false });
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -86,6 +88,7 @@ export function ListEntryForm({
       }
       input.registration_months = months;
     }
+    if (list.hasAssociation) input.associated = draft.associated;
     setSaving(true);
     try {
       const saved = editing
@@ -148,6 +151,26 @@ export function ListEntryForm({
           />
           <p id={`${id}-period-hint`} className="text-xs text-archive mt-1">
             A new registration ends this many months after it starts, and renewing adds it again. Empty: registrations do not end. A change applies from now on; no end date already set moves.
+          </p>
+        </div>
+      )}
+      {list.hasAssociation && (
+        <div>
+          <div className="flex items-center gap-2">
+            <input
+              id={`${id}-associated`}
+              type="checkbox"
+              checked={draft.associated}
+              onChange={(e) => setDraft((d) => ({ ...d, associated: e.target.checked }))}
+              aria-describedby={`${id}-associated-hint`}
+              className="h-5 w-5"
+            />
+            <label htmlFor={`${id}-associated`} className="text-sm text-ink">
+              Its patrons belong to the library or its parent organization
+            </label>
+          </div>
+          <p id={`${id}-associated-hint`} className="text-xs text-archive mt-1">
+            Such as staff, students or members. Reading-room statistics count them as internal users and everyone else as external.
           </p>
         </div>
       )}
@@ -232,6 +255,9 @@ export function ListEntryDetails({ list, entry }: { list: ListKind; entry: Libra
       {list.hasPeriod && (
         <div><dt className="font-medium text-ink">Registration lasts</dt><dd>{formatPeriod(entry.registration_months)}</dd></div>
       )}
+      {list.hasAssociation && (
+        <div><dt className="font-medium text-ink">Counted as</dt><dd>{userKind(entry.associated)} users</dd></div>
+      )}
       <div><dt className="font-medium text-ink">{list.countLabel}</dt><dd>{formatNumber(list.count(entry))}</dd></div>
       <div><dt className="font-medium text-ink">In use</dt><dd>{entry.is_active ? 'Yes' : 'No'}</dd></div>
       {entry.description && <div><dt className="font-medium text-ink">Description</dt><dd>{entry.description}</dd></div>}
@@ -287,6 +313,7 @@ export function ListSection({
                 <th scope="col" className="px-4 py-3 text-left text-sm font-medium text-ink">Name</th>
                 <th scope="col" className="px-4 py-3 text-left text-sm font-medium text-ink">Code</th>
                 {list.hasPeriod && <th scope="col" className="px-4 py-3 text-left text-sm font-medium text-ink">Registration lasts</th>}
+                {list.hasAssociation && <th scope="col" className="px-4 py-3 text-left text-sm font-medium text-ink">Counted as</th>}
                 <th scope="col" className="px-4 py-3 text-left text-sm font-medium text-ink">{list.countLabel}</th>
               </tr>
             </thead>
@@ -307,6 +334,7 @@ export function ListSection({
                   </th>
                   <td className="px-4 py-3 text-ink">{t.code || <span className="text-archive">None</span>}</td>
                   {list.hasPeriod && <td className="px-4 py-3 text-ink">{formatPeriod(t.registration_months)}</td>}
+                  {list.hasAssociation && <td className="px-4 py-3 text-ink">{userKind(t.associated)}</td>}
                   <td className="px-4 py-3 text-ink">{formatNumber(list.count(t))}</td>
                 </tr>
               ))}
