@@ -130,10 +130,14 @@ describe('LibraryCirculationRulesPage', () => {
     const closed = within(form).getByLabelText('If due on a day the library is closed');
     expect(closed).toHaveValue('next_open_day');
     fireEvent.change(closed, { target: { value: 'previous_open_day' } });
+    const holds = within(form).getByLabelText('Patrons may place holds');
+    expect(holds).toBeChecked();
+    expect(holds).toHaveAccessibleDescription(/to borrow the next one back/);
+    fireEvent.click(holds);
     fireEvent.click(within(form).getByRole('button', { name: 'Save policy' }));
     await waitFor(() => expect(lib.createLoanPolicy).toHaveBeenCalledWith('org-1', {
       name: 'Short loan', description: null, loanable: true, loan_period: 4, loan_period_unit: 'hours', max_renewals: 0, max_loans: 2,
-      closed_day_due: 'previous_open_day',
+      closed_day_due: 'previous_open_day', holds_allowed: false,
     }));
     expect(await screen.findByText('Saved the policy Short loan.')).toBeInTheDocument();
 

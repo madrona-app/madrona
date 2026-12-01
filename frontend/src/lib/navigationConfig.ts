@@ -1,5 +1,6 @@
 import {
   CalendarDays,
+  Bookmark,
   ArrowLeftRight,
   Workflow,
   History,
@@ -607,6 +608,14 @@ export const products: Product[] = [
         label: 'Loans',
         path: '/organizations/:orgId/library/loans',
         icon: ArrowLeftRight,
+        requiresPermission: 'library.circulation.view',
+      },
+      // Who is waiting for which title: the circulation permission too.
+      {
+        id: 'library-holds',
+        label: 'Holds',
+        path: '/organizations/:orgId/library/holds',
+        icon: Bookmark,
         requiresPermission: 'library.circulation.view',
       },
       // The library's own authority files and shelving locations: not

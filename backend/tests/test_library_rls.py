@@ -54,6 +54,7 @@ _TABLES = [
     ("library.visits", "visit_id", "visit_id"),
     ("library.loans", "loan_id", "loan_id"),
     ("library.closures", "closure_id", "closure_id"),
+    ("library.holds", "hold_id", "hold_id"),
 ]
 
 
@@ -68,6 +69,7 @@ def _seed(session, *, name, slug):
         BibRecordName,
         BibRecordSubject,
         LibraryClosure,
+        LibraryHold,
         LibraryLoan,
         LibraryLoanType,
         LibraryMaterialType,
@@ -174,6 +176,11 @@ def _seed(session, *, name, slug):
     closure = LibraryClosure(organization_id=org.organization_id, name=f"{name} holiday",
                              starts_on=date(2026, 12, 25), ends_on=date(2026, 12, 25), every_year=True)
     session.add(closure)
+    # A hold, cancelled, so the copy stays on the shelf for the API tests.
+    hold = LibraryHold(organization_id=org.organization_id, patron_id=patron.patron_id,
+                       bib_record_id=record.bib_record_id, status="cancelled", placed_at=now, closed_at=now,
+                       notes=f"{name} hold")
+    session.add(hold)
     session.flush()
     return SimpleNamespace(
         org_id=org.organization_id,
@@ -195,6 +202,7 @@ def _seed(session, *, name, slug):
         visit_id=visit.visit_id,
         loan_id=lent.loan_id,
         closure_id=closure.closure_id,
+        hold_id=hold.hold_id,
         title=record.title,
         token=generate_access_token(
             user_id=str(user.user_id), email=user.email,
@@ -359,6 +367,35 @@ class TestApiUnderRls:
         assert as_alpha.post(f"{cal}/closures", json={"name": "Stocktaking", "starts_on": "2026-12-28"}).status_code == 201
         assert as_alpha.post(f"{cal}/move-due-dates", json={}).get_json() == {"moved": 0}
 
+    def test_holds_are_only_own_orgs(self, rls_client, tenants):
+        alpha, beta = tenants
+        as_alpha = AuthenticatedClient(rls_client, alpha.token)
+        lib = f"/api/organizations/{alpha.org_id}/library"
+        listed = as_alpha.get(f"{lib}/holds?status=all")
+        assert listed.status_code == 200, listed.text[:300]
+        assert [x["notes"] for x in listed.get_json()["items"]] == ["Alpha hold"]
+        assert as_alpha.get(f"{lib}/holds/{beta.hold_id}").status_code == 404
+        assert as_alpha.patch(f"{lib}/holds/{beta.hold_id}", json={"notes": "x"}).status_code == 404
+        assert as_alpha.post(f"{lib}/holds/{beta.hold_id}/cancel", json={}).status_code == 404
+        policy = as_alpha.post(f"{lib}/loan-policies", json={"name": "Standard", "loan_period": 2, "loan_period_unit": "weeks"})
+        assert as_alpha.post(f"{lib}/circulation-rules", json={"loan_policy_id": policy.get_json()["loan_policy_id"]}).status_code == 201
+        # Placed here under the app role, by the card and barcode both libraries use.
+        r = as_alpha.post(f"{lib}/holds", json={"card_number": "SHARED-CARD", "barcode": "SHARED-BARCODE"})
+        assert r.status_code == 201, r.text[:300]
+        assert (r.get_json()["patron"]["display_name"], r.get_json()["record"]["title"]) == ("Alpha reader", "Alpha book")
+        assert as_alpha.post(f"{lib}/holds", json={"patron_id": str(beta.patron_id), "bib_record_id": str(alpha.record_id)}).status_code == 400
+        assert as_alpha.post(f"{lib}/holds", json={"card_number": "SHARED-CARD", "bib_record_id": str(beta.record_id)}).status_code == 400
+        pulls = as_alpha.get(f"{lib}/holds/to-pull").get_json()["items"]
+        assert [p["item"]["item_id"] for p in pulls] == [str(alpha.item_id)]
+        ready = as_alpha.post(f"{lib}/holds/put-aside", json={"barcode": "SHARED-BARCODE"})
+        assert ready.status_code == 200 and ready.get_json()["status"] == "ready", ready.text[:300]
+        assert as_alpha.post(f"{lib}/holds/put-aside", json={"item_id": str(beta.item_id)}).status_code == 400
+        assert as_alpha.post(f"{lib}/holds/clear-shelf", json={}).get_json() == {"expired": 0, "copies": [], "lapsed": 0}
+        lent = as_alpha.post(f"{lib}/loans", json={"card_number": "SHARED-CARD", "barcode": "SHARED-BARCODE"})
+        assert lent.status_code == 201, lent.text[:300]
+        held = as_alpha.get(f"{lib}/holds/{ready.get_json()['hold_id']}").get_json()
+        assert (held["status"], held["loan_id"]) == ("fulfilled", lent.get_json()["loan_id"])
+
     def test_visits_are_only_own_orgs(self, rls_client, tenants):
         alpha, beta = tenants
         as_alpha = AuthenticatedClient(rls_client, alpha.token)
@@ -516,7 +553,7 @@ class TestApiUnderRls:
         alpha, beta = tenants
         as_alpha = AuthenticatedClient(rls_client, alpha.token)
         assert as_alpha.get(f"/api/organizations/{alpha.org_id}/library/settings").get_json() == {
-            "marc_org_code": "XxAlpha", "catalog_requests_enabled": False, "catalog_requests_note": None,
+            "marc_org_code": "XxAlpha", "catalog_requests_enabled": False, "catalog_requests_note": None, "hold_pickup_days": 7,
         }
         assert as_alpha.get(f"/api/organizations/{beta.org_id}/library/settings").status_code == 403
 

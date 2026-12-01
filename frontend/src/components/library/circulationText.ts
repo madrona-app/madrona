@@ -34,7 +34,8 @@ export function policyTerms(policy: LibraryLoanPolicy): string {
   const limit = policy.max_loans === null ? 'no limit on how many' : `up to ${formatNumber(policy.max_loans)} at once`;
   const closed = policy.closed_day_due === 'next_open_day' ? ''
     : `; ${CLOSED_DAY_OPTIONS.find((o) => o.value === policy.closed_day_due)?.short ?? ''}`;
-  return `${renewals}; ${limit}${closed}`;
+  const holds = policy.holds_allowed === false ? '; no holds' : '';
+  return `${renewals}; ${limit}${closed}${holds}`;
 }
 
 /** What a rule names, for its label: "Main, Stacks · Staff", or "Everything". */

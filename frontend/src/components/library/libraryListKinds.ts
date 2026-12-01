@@ -25,6 +25,8 @@ export interface ListKind {
   hasPeriod?: boolean;
   /** Patron categories: whether its patrons belong to the library (internal users). */
   hasAssociation?: boolean;
+  /** Patron categories: how many holds its patrons may have open at once. */
+  hasHoldLimit?: boolean;
 }
 
 const copiesHave = (n: number) => `${formatNumber(n)} ${n === 1 ? 'copy has' : 'copies have'}`;
@@ -68,10 +70,14 @@ export const PATRON_CATEGORIES: ListKind = {
   permissions: { create: 'library.patrons.edit', edit: 'library.patrons.edit', delete: 'library.patrons.edit' },
   hasPeriod: true,
   hasAssociation: true,
+  hasHoldLimit: true,
 };
 
 /** How reading-room statistics count a category's patrons. */
 export const userKind = (associated: boolean | undefined) => (associated ? 'Internal' : 'External');
+
+/** "5 at once", or no limit. */
+export const formatHoldLimit = (n: number | null | undefined) => (n ? `${formatNumber(n)} at once` : 'No limit');
 
 /** "12 months", "1 year", "18 months". */
 export function formatPeriod(months: number | null | undefined): string {

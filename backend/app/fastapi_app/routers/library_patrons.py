@@ -60,7 +60,7 @@ from app.fastapi_app.schemas.library import (
 )
 from app.models import LibraryPatron, LibraryPatronBlock, LibraryPatronCategory, User
 from app.permissions import Permission
-from app.services import library_loans, library_patron_sessions, library_patrons, library_requests, library_time
+from app.services import library_holds, library_loans, library_patron_sessions, library_patrons, library_requests, library_time
 from app.services.api_security import escape_ilike
 from app.services.validation_utils import parse_uuid_or_raise
 
@@ -333,8 +333,8 @@ def delete_patron(
     """Delete a patron and everything kept about them. Their history keeps
     only that they were registered and changed, by whom and when, and their
     past reading-room requests stay, without them, for the statistics. A
-    patron with open requests, or copies on loan, is not deleted until those
-    are closed."""
+    patron with open requests or holds, or copies on loan, is not deleted
+    until those are closed."""
     patron = _get(db, org_id, patron_id)
     open_requests = library_requests.open_requests_of(db, org_id, patron_id)
     if open_requests:
@@ -346,6 +346,11 @@ def delete_patron(
     if open_loans:
         copies = "copy" if open_loans == 1 else "copies"
         raise HTTPException(status_code=409, detail=f"This patron has {open_loans} {copies} on loan; check them in first")
+    open_holds = library_holds.open_holds_of(db, org_id, patron_id)
+    if open_holds:
+        raise HTTPException(status_code=409, detail=(
+            f"This patron has {open_holds} open hold{'s' if open_holds != 1 else ''}; cancel them first"
+        ))
     db.delete(patron)
     db.commit()
     return {"message": "Patron deleted"}

@@ -19,6 +19,7 @@ import { MadronaLoader } from '../../components/ui/MadronaLoader';
 import ConfirmDialog from '../../components/ConfirmDialog';
 import { LibraryHoldings } from '../../components/library/LibraryHoldings';
 import { LibraryCopyNotes } from '../../components/library/LibraryCopyNotes';
+import RecordHolds from '../../components/library/RecordHolds';
 import { LibraryAuthorityLinks } from '../../components/library/LibraryAuthorityLinks';
 import { LibraryMedia } from '../../components/library/LibraryMedia';
 import { RecordAuditHistory } from '../../components/workspace/RecordAuditHistory';
@@ -436,6 +437,9 @@ export default function LibraryRecordPage() {
             holdings={record.holdings ?? []}
             canEdit={canEdit}
           />
+          {hasPermission('library.circulation.view') && (
+            <RecordHolds orgId={orgId} recordId={record.bib_record_id} title={record.title ?? ''} holdings={record.holdings ?? []} />
+          )}
           <LibraryCopyNotes
             orgId={orgId}
             recordId={record.bib_record_id}

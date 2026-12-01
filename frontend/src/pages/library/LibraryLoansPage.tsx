@@ -7,7 +7,9 @@
  * Check a copy out by scanning a card and a barcode, check one in by its
  * barcode, and see the loans: open ones by due date, overdue first, with
  * renew and check in; overdue ones; returned ones. Whether and for how long
- * a copy is lent comes from the circulation rules. Seeing loans takes
+ * a copy is lent comes from the circulation rules. A copy checked in that a
+ * hold is waiting for is put aside for it: the desk is told to take it to
+ * the hold shelf, for whom, and until when. Seeing loans takes
  * library.circulation.view; lending, renewing and checking in
  * library.circulation.edit.
  */
@@ -29,6 +31,7 @@ import { formatDateShort, formatNumber, formatTime } from '@/lib/formatters';
 import { usePermissions } from '../../hooks/usePermissions';
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
 import { copyLabel } from '../../components/library/libraryRequests';
+import { holdShelfNotice, shelvingNotice } from '../../components/library/holdText';
 
 const LIMIT = 25;
 const focusRing = 'focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
@@ -178,6 +181,7 @@ export default function LibraryLoansPage() {
   const [debounced, setDebounced] = useState('');
   const [offset, setOffset] = useState(0);
   const [said, setSaid] = useState('');
+  const [notice, setNotice] = useState('');
   const [failure, setFailure] = useState('');
 
   useEffect(() => {
@@ -210,15 +214,33 @@ export default function LibraryLoansPage() {
   const loans = data?.items ?? [];
   const total = data?.total ?? 0;
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['library-loans', orgId] });
-  const done = (message: string) => {
+  const done = (message: string, shown = '') => {
     setFailure('');
     setSaid(message);
+    setNotice(shown);
     void refresh();
+    if (shown) void queryClient.invalidateQueries({ queryKey: ['library-holds', orgId] });
+  };
+  /** A copy back that a hold wants goes to the hold shelf: said where the desk can see it. */
+  const backFor = (loan: LibraryLoan, message: string) => {
+    const hold = loan.put_aside_for;
+    if (!hold) return done(message);
+    const shown = `${copyLabel(loan.item)}: ${holdShelfNotice(hold)}`;
+    done(`${message} ${shown}`, shown);
   };
   const act = async (work: () => Promise<LibraryLoan>, message: (loan: LibraryLoan) => string) => {
     setFailure('');
     try {
       done(message(await work()));
+    } catch (err) {
+      setFailure((err as Error).message);
+    }
+  };
+  const checkInRow = async (row: LibraryLoan) => {
+    setFailure('');
+    try {
+      const loan = await checkInLibraryLoan(orgId, row.loan_id);
+      backFor(loan, `Checked in: ${copyLabel(loan.item)}.`);
     } catch (err) {
       setFailure((err as Error).message);
     }
@@ -252,6 +274,12 @@ export default function LibraryLoansPage() {
 
       <p role="status" aria-live="polite" className="sr-only">{said}</p>
       {failure && <p role="alert" className="bg-semantic-error/10 border border-semantic-error/30 rounded-lg p-4 mb-4 text-semantic-error">{failure}</p>}
+      {notice && (
+        <div className="bg-semantic-success/10 border border-semantic-success/30 rounded-lg p-4 mb-4 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-ink font-medium">{notice}</p>
+          <button type="button" onClick={() => setNotice('')} className={`btn btn-tertiary min-h-[44px] ${focusRing}`}>Done</button>
+        </div>
+      )}
 
       {canAct && (
         <div className="grid gap-4 lg:grid-cols-[2fr_1fr] mb-6">
@@ -259,9 +287,13 @@ export default function LibraryLoansPage() {
             key={patronId ?? 'desk'}
             orgId={orgId}
             patronId={patronId}
-            onLent={(loan) => done(`Checked out: ${copyLabel(loan.item)}, to ${loan.patron?.display_name ?? 'the patron'}, due ${dueText(loan)}.`)}
+            onLent={(loan) => {
+              const message = `Checked out: ${copyLabel(loan.item)}, to ${loan.patron?.display_name ?? 'the patron'}, due ${dueText(loan)}.`;
+              const other = loan.other_copy_now ? `The copy put aside for them before: ${shelvingNotice(loan.other_copy_now)}` : '';
+              done(other ? `${message} ${other}` : message, other);
+            }}
           />
-          <CheckIn orgId={orgId} onBack={(loan) => done(`Checked in: ${copyLabel(loan.item)}${loan.overdue ? ' (it was overdue)' : ''}.`)} />
+          <CheckIn orgId={orgId} onBack={(loan) => backFor(loan, `Checked in: ${copyLabel(loan.item)}${loan.overdue ? ' (it was overdue)' : ''}.`)} />
         </div>
       )}
 
@@ -340,7 +372,7 @@ export default function LibraryLoansPage() {
                             </button>
                             <button
                               type="button"
-                              onClick={() => void act(() => checkInLibraryLoan(orgId, loan.loan_id), (l) => `Checked in: ${copyLabel(l.item)}.`)}
+                              onClick={() => void checkInRow(loan)}
                               aria-label={`Check in ${copy}`}
                               className={`btn btn-tertiary min-h-[44px] ${focusRing}`}
                             >

@@ -45,6 +45,7 @@ def _out(row: LibrarySettings | None) -> dict:
         "marc_org_code": row.marc_org_code if row else None,
         "catalog_requests_enabled": bool(row.catalog_requests_enabled) if row else False,
         "catalog_requests_note": row.catalog_requests_note if row else None,
+        "hold_pickup_days": row.hold_pickup_days if row and row.hold_pickup_days else 7,
     }
 
 
@@ -72,6 +73,8 @@ def update_library_settings(
     changes = body.model_dump(exclude_unset=True)
     if changes.get("catalog_requests_enabled", False) is None:
         raise HTTPException(status_code=422, detail="Say whether the catalog takes requests")
+    if "hold_pickup_days" in changes and changes["hold_pickup_days"] is None:
+        raise HTTPException(status_code=422, detail="Say how many days copies wait on the hold shelf")
     changed = {key for key, value in changes.items() if getattr(row, key) != value}
     if existing and not changed:
         # Unchanged: saving again must not send every record to harvesters again.

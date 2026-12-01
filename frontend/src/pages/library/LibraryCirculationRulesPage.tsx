@@ -75,6 +75,7 @@ interface PolicyDraft {
   max_renewals: string;
   max_loans: string;
   closed_day_due: ClosedDayDue;
+  holds_allowed: boolean;
 }
 
 const toPolicyDraft = (p: LibraryLoanPolicy | null): PolicyDraft => ({
@@ -86,6 +87,7 @@ const toPolicyDraft = (p: LibraryLoanPolicy | null): PolicyDraft => ({
   max_renewals: String(p?.max_renewals ?? 0),
   max_loans: p?.max_loans != null ? String(p.max_loans) : '',
   closed_day_due: p?.closed_day_due ?? 'next_open_day',
+  holds_allowed: p?.holds_allowed ?? true,
 });
 
 function PolicyForm({ policy, onSave, onCancel }: {
@@ -169,6 +171,13 @@ function PolicyForm({ policy, onSave, onCancel }: {
             </select>
             <p id={`${id}-closed-hint`} className="text-xs text-archive mt-1">The days it is closed are on the Calendar page.</p>
           </div>
+          <div className="sm:col-span-4 flex items-start gap-2">
+            <input id={`${id}-holds`} type="checkbox" checked={draft.holds_allowed} onChange={(e) => set('holds_allowed')(e.target.checked)} aria-describedby={`${id}-holds-hint`} className="mt-1" />
+            <div>
+              <label htmlFor={`${id}-holds`} className="text-sm font-medium text-ink">Patrons may place holds</label>
+              <p id={`${id}-holds-hint`} className="text-xs text-archive">On copies lent under this policy, to borrow the next one back.</p>
+            </div>
+          </div>
         </div>
       )}
       <p className="text-xs text-archive">
@@ -194,6 +203,7 @@ const policyInput = (d: PolicyDraft) => ({
       max_renewals: Number(d.max_renewals),
       max_loans: d.max_loans ? Number(d.max_loans) : null,
       closed_day_due: d.closed_day_due,
+      holds_allowed: d.holds_allowed,
     }
     : { loan_period: null, loan_period_unit: null, max_renewals: 0, max_loans: null }),
 });

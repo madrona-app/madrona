@@ -114,6 +114,7 @@ def _policy_out(p: LibraryLoanPolicy, counts: dict) -> dict:
         "max_renewals": p.max_renewals,
         "max_loans": p.max_loans,
         "closed_day_due": p.closed_day_due,
+        "holds_allowed": p.holds_allowed,
         "rule_count": counts.get(p.loan_policy_id, 0),
         "created_at": _iso(p.created_at),
         "updated_at": _iso(p.updated_at),
@@ -192,7 +193,7 @@ def update_loan_policy(
     by the new terms."""
     p = _get_policy(db, org_id, loan_policy_id)
     changes = body.model_dump(exclude_unset=True)
-    for required in ("name", "loanable", "max_renewals", "closed_day_due"):
+    for required in ("name", "loanable", "max_renewals", "closed_day_due", "holds_allowed"):
         if required in changes and changes[required] is None:
             raise HTTPException(status_code=422, detail=f"{required.replace('_', ' ').capitalize()} is required")
     if "name" in changes:

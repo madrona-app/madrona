@@ -695,6 +695,9 @@ class LibraryPatronCategory(_LibraryTypeColumns, Base):
     organization (staff, students, members), so reading-room statistics count
     them as internal users, the SAA/ACRL-RBMS standard's "User Association";
     everyone else is external.
+
+    ``max_holds`` is how many holds its patrons may have open at once (empty:
+    no limit).
     """
 
     __tablename__ = "patron_categories"
@@ -703,6 +706,9 @@ class LibraryPatronCategory(_LibraryTypeColumns, Base):
     organization_id: Mapped[uuid.UUID] = _org_fk()
     registration_months: Mapped[int | None] = mapped_column(Integer, nullable=True)
     associated: Mapped[bool] = _flag()
+    # How many holds a patron in the category may have open at once; empty:
+    # no limit.
+    max_holds: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_by_id: Mapped[uuid.UUID | None] = _user_fk("created_by")
     updated_by_id: Mapped[uuid.UUID | None] = _user_fk("updated_by")
 
@@ -711,6 +717,7 @@ class LibraryPatronCategory(_LibraryTypeColumns, Base):
             "registration_months IS NULL OR registration_months BETWEEN 1 AND 1200",
             name="check_patron_categories_registration_months",
         ),
+        CheckConstraint("max_holds IS NULL OR max_holds BETWEEN 1 AND 1000", name="check_patron_categories_max_holds"),
         *_type_table_args("patron_categories"),
     )
 
@@ -886,7 +893,8 @@ class LibraryLoanPolicy(Base):
     ``max_renewals`` times, and lets a patron have at most ``max_loans``
     copies under it at once (empty: no limit). A loan that would fall due on
     a day the library is closed moves as ``closed_day_due`` says: to the end
-    of the next open day, of the last open day before, or not at all. No
+    of the next open day, of the last open day before, or not at all.
+    ``holds_allowed``: patrons may place holds on copies lent under it. No
     policy charges fines:
     lending without fines is the default, and fines will be a separate
     policy when they come.
@@ -908,6 +916,8 @@ class LibraryLoanPolicy(Base):
     closed_day_due: Mapped[str] = mapped_column(
         String(20), nullable=False, default="next_open_day", server_default=text("'next_open_day'"),
     )
+    # Patrons may place holds on copies lent under it.
+    holds_allowed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=text("true"))
 
     created_at: Mapped[datetime] = timestamp_now()
     updated_at: Mapped[datetime] = timestamp_now()
@@ -1040,6 +1050,111 @@ class LibraryLoan(Base):
         Index("ix_loans_patron_open", "patron_id", postgresql_where=text("returned_at IS NULL AND patron_id IS NOT NULL")),
         Index("ix_loans_org_due_open", "organization_id", "due_at", postgresql_where=text("returned_at IS NULL")),
         Index("ix_loans_org_loaned", "organization_id", "loaned_at"),
+        {"schema": SCHEMA},
+    )
+
+
+# A hold's course: in the queue for its title (``waiting``), then a copy is
+# put aside on the hold shelf for the patron (``ready``), until they borrow it
+# (``fulfilled``), it is ``cancelled``, or it is not collected in time, or not
+# filled before the patron no longer needs it (``expired``).
+LIBRARY_HOLD_OPEN_STATUSES = ("waiting", "ready")
+LIBRARY_HOLD_CLOSED_STATUSES = ("fulfilled", "cancelled", "expired")
+LIBRARY_HOLD_STATUSES = LIBRARY_HOLD_OPEN_STATUSES + LIBRARY_HOLD_CLOSED_STATUSES
+
+
+class LibraryHold(Base):
+    """A patron waiting to borrow a title: the next copy back, or one copy
+    only (``item_level``).
+
+    Holds on a title queue in the order they were placed. When a copy comes
+    back, it is put aside for the first hold it can fill, and kept on the
+    hold shelf until ``pickup_by``, the last day to collect it; while it is,
+    the copy is awaiting pickup and is lent to that patron only
+    (services/library_holds.py). ``item_id`` is the copy asked for, for a
+    hold on one copy, or the copy put aside.
+
+    A hold can be suspended until a day (``suspended_until``: it keeps its
+    place and is passed over before then), and lapses after the day the
+    patron no longer needs it (``expires_on``).
+
+    Like loans, a hold is its own record, kept out of the audit history.
+    Deleting the patron, the record or the copy clears them from closed
+    holds; while a hold is open they cannot be deleted (the API says so).
+    """
+
+    __tablename__ = "holds"
+
+    hold_id: Mapped[uuid.UUID] = uuid_pk()
+    organization_id: Mapped[uuid.UUID] = _org_fk()
+    patron_id: Mapped[uuid.UUID | None] = _fk(f"{SCHEMA}.patrons.patron_id", ondelete="SET NULL", nullable=True)
+    bib_record_id: Mapped[uuid.UUID | None] = _fk(
+        f"{SCHEMA}.bib_records.bib_record_id", ondelete="SET NULL", nullable=True,
+    )
+    item_id: Mapped[uuid.UUID | None] = _fk(f"{SCHEMA}.bib_items.item_id", ondelete="SET NULL", nullable=True)
+    item_level: Mapped[bool] = _flag()
+
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="waiting")
+    suspended_until: Mapped[date | None] = mapped_column(Date, nullable=True)
+    expires_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    cancel_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # The patron placed it themselves, in the public catalog.
+    placed_online: Mapped[bool] = _flag()
+
+    placed_at: Mapped[datetime] = timestamp_now()
+    placed_by_id: Mapped[uuid.UUID | None] = _user_fk("placed_by")
+    updated_at: Mapped[datetime] = timestamp_now()
+    updated_by_id: Mapped[uuid.UUID | None] = _user_fk("updated_by")
+    # When a copy was put aside for it, by whom, and the last day to collect it.
+    ready_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    ready_by_id: Mapped[uuid.UUID | None] = _user_fk("ready_by")
+    pickup_by: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # The loan that filled it.
+    loan_id: Mapped[uuid.UUID | None] = _fk(f"{SCHEMA}.loans.loan_id", ondelete="SET NULL", nullable=True)
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    closed_by_id: Mapped[uuid.UUID | None] = _user_fk("closed_by")
+
+    patron: Mapped["LibraryPatron | None"] = relationship("LibraryPatron")
+    record: Mapped["BibRecord | None"] = relationship("BibRecord")
+    item: Mapped["BibItem | None"] = relationship("BibItem")
+
+    __table_args__ = (
+        CheckConstraint(_in_list("status", LIBRARY_HOLD_STATUSES), name="check_holds_status"),
+        CheckConstraint(
+            f"({_in_list('status', LIBRARY_HOLD_CLOSED_STATUSES)}) = (closed_at IS NOT NULL)",
+            name="check_holds_closed_at",
+        ),
+        CheckConstraint("cancel_reason IS NULL OR status = 'cancelled'", name="check_holds_cancel_reason"),
+        # An open hold is on a record; a ready one, or one on one copy, names it.
+        CheckConstraint(
+            f"NOT ({_in_list('status', LIBRARY_HOLD_OPEN_STATUSES)}) OR "
+            "(bib_record_id IS NOT NULL AND patron_id IS NOT NULL AND (item_id IS NOT NULL OR NOT item_level))",
+            name="check_holds_open",
+        ),
+        CheckConstraint(
+            "status <> 'ready' OR (item_id IS NOT NULL AND ready_at IS NOT NULL AND pickup_by IS NOT NULL)",
+            name="check_holds_ready",
+        ),
+        # One copy is put aside for one hold at a time.
+        Index("uq_holds_ready_item", "item_id", unique=True, postgresql_where=text("status = 'ready'")),
+        # A patron holds a title once, and a copy once: holds on single
+        # copies of one record (the volumes of a set) are separate.
+        Index(
+            "uq_holds_open_patron_record", "patron_id", "bib_record_id", unique=True,
+            postgresql_where=text(f"{_in_list('status', LIBRARY_HOLD_OPEN_STATUSES)} AND NOT item_level"),
+        ),
+        Index(
+            "uq_holds_open_patron_item", "patron_id", "item_id", unique=True,
+            postgresql_where=text(f"{_in_list('status', LIBRARY_HOLD_OPEN_STATUSES)} AND item_level"),
+        ),
+        Index(
+            "ix_holds_record_queue", "bib_record_id", "placed_at",
+            postgresql_where=text("status = 'waiting'"),
+        ),
+        Index("ix_holds_org_status", "organization_id", "status"),
+        Index("ix_holds_patron", "patron_id", postgresql_where=text("patron_id IS NOT NULL")),
+        Index("ix_holds_item", "item_id", postgresql_where=text("item_id IS NOT NULL")),
         {"schema": SCHEMA},
     )
 
@@ -1412,6 +1527,9 @@ class LibrarySettings(Base):
     ``closed_weekdays`` are the days of the week the library is always
     closed, as ISO numbers (Monday 1 to Sunday 7), at least one day open
     (services/library_calendar.py).
+
+    ``hold_pickup_days`` is how many days the library is open that a copy
+    put aside for a hold waits on the hold shelf (services/library_holds.py).
     """
 
     __tablename__ = "library_settings"
@@ -1425,6 +1543,7 @@ class LibrarySettings(Base):
     closed_weekdays: Mapped[list[int]] = mapped_column(
         ARRAY(SmallInteger), nullable=False, default=list, server_default=text("'{}'::smallint[]"),
     )
+    hold_pickup_days: Mapped[int] = mapped_column(Integer, nullable=False, default=7, server_default=text("7"))
     updated_at: Mapped[datetime] = timestamp_now()
     updated_by: Mapped[uuid.UUID | None] = _user_fk("updated_by")
 
@@ -1437,6 +1556,7 @@ class LibrarySettings(Base):
             "closed_weekdays <@ '{1,2,3,4,5,6,7}'::smallint[] AND cardinality(closed_weekdays) < 7",
             name="check_library_settings_closed_weekdays",
         ),
+        CheckConstraint("hold_pickup_days BETWEEN 1 AND 60", name="check_library_settings_hold_pickup_days"),
         {"schema": SCHEMA},
     )
 
@@ -1453,6 +1573,9 @@ __all__ = [
     "BIB_RECORD_MEDIA_USAGE_TYPES",
     "BIB_RECORD_TYPES",
     "CLOSED_DAY_DUE_RULES",
+    "LIBRARY_HOLD_CLOSED_STATUSES",
+    "LIBRARY_HOLD_OPEN_STATUSES",
+    "LIBRARY_HOLD_STATUSES",
     "LIBRARY_NAME_TYPES",
     "LOAN_PERIOD_UNITS",
     "LIBRARY_REQUEST_CLOSED_STATUSES",
@@ -1473,6 +1596,7 @@ __all__ = [
     "BibRecordTombstone",
     "LibraryCirculationRule",
     "LibraryClosure",
+    "LibraryHold",
     "LibraryLoan",
     "LibraryLoanPolicy",
     "LibraryLoanType",

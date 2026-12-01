@@ -502,12 +502,12 @@ class TestRecordSettingsAndPages:
         db_session.commit()
         url = f"/api/organizations/{org.organization_id}/library/settings"
         assert client.get(url).get_json() == {
-            "marc_org_code": None, "catalog_requests_enabled": False, "catalog_requests_note": None,
+            "marc_org_code": None, "catalog_requests_enabled": False, "catalog_requests_note": None, "hold_pickup_days": 7,
         }
         client.put(url, json={"marc_org_code": "XxLib"})
         r = client.put(url, json={"catalog_requests_enabled": True, "catalog_requests_note": "  Ready next day. "})
         assert r.get_json() == {
-            "marc_org_code": "XxLib", "catalog_requests_enabled": True, "catalog_requests_note": "Ready next day.",
+            "marc_org_code": "XxLib", "catalog_requests_enabled": True, "catalog_requests_note": "Ready next day.", "hold_pickup_days": 7,
         }
         assert client.put(url, json={}).get_json()["catalog_requests_enabled"] is True
         assert client.put(url, json={"catalog_requests_enabled": None}).status_code == 422

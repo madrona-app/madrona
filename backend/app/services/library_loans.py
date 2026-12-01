@@ -4,7 +4,8 @@ A copy is lent when:
 
 - the patron's registration is current and no block stops them;
 - the copy is on the shelf (available): not requested in the reading room,
-  not out already, not missing;
+  not out already, not missing; or it is on the hold shelf, put aside for
+  this patron's hold (services/library_holds.py);
 - the circulation rules choose a policy that lends it, and the copy itself
   isn't kept in the library (library use only, restricted, withdrawn), as
   services/library_circulation_rules.py decides;
@@ -16,8 +17,9 @@ moved off a day the library is closed as the policy says
 back.
 
 Renewing asks the rules again, as they are now, for the same copy and
-patron: the policy must still lend it and allow another renewal, and the
-patron must still be registered and not blocked. The new due date runs from
+patron: the policy must still lend it and allow another renewal, the
+patron must still be registered and not blocked, and no other patron's hold
+may be waiting that the copy could fill. The new due date runs from
 the renewal by the policy, and is never earlier than the one it replaces.
 
 Checking in is always allowed, whatever the patron's state.
@@ -37,7 +39,7 @@ from sqlalchemy.orm import Session
 
 from app.models import BibHolding, BibItem, LibraryLoan, LibraryPatron
 from app.services import library_circulation_rules as rules
-from app.services import library_items, library_patrons
+from app.services import library_holds, library_items, library_patrons
 from app.services.library_calendar import Calendar
 
 
@@ -88,7 +90,13 @@ def check_out(
     problem = _patron_problem(patron, today, "borrowing", "borrow")
     if problem:
         raise LoanRefused(problem)
-    if item.status != "available":
+    held = library_holds.ready_hold_on(db, org_id, item.item_id)
+    if held is not None and held.patron_id != patron.patron_id:
+        for_whom = library_patrons.display_name(held.patron) if held.patron is not None else "another patron"
+        raise LoanRefused(
+            f"This copy is on the hold shelf for {for_whom}, to collect by {held.pickup_by.isoformat()}."
+        )
+    if item.status != "available" and held is None:
         label = library_items.STATUS_LABELS.get(item.status, item.status)
         raise LoanRefused(f"This copy is “{label}”, so it can't be lent now.")
     resolution = rules.resolve(db, org_id, item, patron)
@@ -130,6 +138,8 @@ def renew(
     if not resolution.loanable:
         raise LoanRefused(f"This loan can't be renewed: {resolution.reason}")
     policy = resolution.policy
+    if library_holds.wanted_by_others(db, org_id, item, patron.patron_id, today):
+        raise LoanRefused("Another patron has a hold on this title, so this loan can't be renewed.")
     if loan.renewals >= policy.max_renewals:
         raise LoanRefused(
             f"Loans under “{policy.name}” can't be renewed." if policy.max_renewals == 0

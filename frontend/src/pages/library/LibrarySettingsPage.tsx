@@ -9,7 +9,10 @@
  *
  * Requests from the public catalog: whether registered patrons may sign in to
  * it with an emailed link and request copies for the reading room, and what
- * they are told when they do. Backend: routers/library_settings.py.
+ * they are told when they do.
+ *
+ * The hold shelf: how many days the library is open that a copy put aside
+ * for a hold waits to be collected. Backend: routers/library_settings.py.
  */
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { useParams } from 'react-router-dom';
@@ -246,6 +249,82 @@ function RequestsForm({ orgId, enabled, note, canManage }: {
   );
 }
 
+/** How long copies wait on the hold shelf. Mounted once the settings have loaded. */
+function HoldShelfForm({ orgId, days, canManage }: { orgId: string; days: number; canManage: boolean }) {
+  const id = useId();
+  const queryClient = useQueryClient();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [draft, setDraft] = useState(String(days));
+  const [error, setError] = useState('');
+  const [status, setStatus] = useState('');
+
+  const mutation = useMutation({
+    mutationFn: (value: number) => updateLibrarySettings(orgId, { hold_pickup_days: value }),
+    onSuccess: (next) => {
+      queryClient.setQueryData(librarySettingsQueryKey(orgId), next);
+      setDraft(String(next.hold_pickup_days));
+      setError('');
+      setStatus(`Saved. Copies put aside from now on wait ${next.hold_pickup_days} open day${next.hold_pickup_days === 1 ? '' : 's'}.`);
+    },
+    onError: (err) => {
+      setStatus('');
+      setError(`The setting could not be saved: ${getFriendlyErrorMessage(err)}`);
+      inputRef.current?.focus();
+    },
+  });
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (mutation.isPending) return;
+    const value = Number(draft);
+    if (!Number.isInteger(value) || value < 1 || value > 60) {
+      setStatus('');
+      setError('Enter a whole number of days, from 1 to 60.');
+      inputRef.current?.focus();
+      return;
+    }
+    mutation.mutate(value);
+  };
+
+  return (
+    <>
+      <form onSubmit={submit} noValidate className="space-y-4">
+        <p className="text-sm text-archive">
+          A copy put aside for a hold waits on the hold shelf for this many days the library is open, not counting the
+          day it is put aside; the days it is closed are on the Calendar page. After that, clearing the hold shelf lets
+          it go to the next hold. Copies already on the shelf keep the day they were given.
+        </p>
+        <div>
+          <label htmlFor={`${id}-days`} className="block text-sm font-medium text-ink mb-1">Days on the hold shelf</label>
+          <input
+            id={`${id}-days`}
+            ref={inputRef}
+            type="number"
+            min={1}
+            max={60}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            readOnly={!canManage}
+            aria-invalid={error ? true : undefined}
+            className={fieldClass}
+          />
+        </div>
+        {error && <p role="alert" className="text-sm text-semantic-error">{error}</p>}
+        {canManage ? (
+          <button type="submit" className={`btn-primary text-sm min-h-[44px] ${focusRing}`} aria-disabled={mutation.isPending || undefined}>
+            {mutation.isPending ? 'Saving…' : 'Save hold shelf days'}
+          </button>
+        ) : (
+          <p className="text-sm text-accessible-gray">Changing this requires permission to manage organization settings.</p>
+        )}
+      </form>
+      <div role="status" aria-live="polite" className="text-sm text-semantic-success min-h-[1.25rem]">
+        {status}
+      </div>
+    </>
+  );
+}
+
 export default function LibrarySettingsPage() {
   const { orgId = '' } = useParams<{ orgId: string }>();
   const id = useId();
@@ -294,6 +373,21 @@ export default function LibrarySettingsPage() {
               orgId={orgId}
               enabled={settings.data.catalog_requests_enabled}
               note={settings.data.catalog_requests_note ?? ''}
+              canManage={hasPermission('org.manage_settings')}
+            />
+          )}
+        </div>
+      </section>
+
+      <section aria-labelledby={`${id}-holds`} className="bg-parchment rounded-lg border border-lichen shadow-sm">
+        <div className="px-6 py-4 border-b border-lichen">
+          <h2 id={`${id}-holds`} className="text-lg font-semibold text-ink">The hold shelf</h2>
+        </div>
+        <div className="px-6 py-5 space-y-3">
+          {settings.data && (
+            <HoldShelfForm
+              orgId={orgId}
+              days={settings.data.hold_pickup_days ?? 7}
               canManage={hasPermission('org.manage_settings')}
             />
           )}

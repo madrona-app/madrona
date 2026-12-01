@@ -72,6 +72,7 @@ const SYNONYMS: Record<string, string[]> = {
   'library-types': ['item types', 'formats', 'material type', 'loan type', 'circulation type'],
   'library-loans': ['loans', 'check out', 'check in', 'checkout', 'checkin', 'circulation desk', 'overdue', 'renew', 'issue', 'return', 'borrow', 'lending'],
   'library-circulation-rules': ['loan policies', 'loan rules', 'circulation policies', 'loan period', 'renewals', 'lending rules', 'issuing rules', 'policy matrix'],
+  'library-holds': ['holds', 'reserves', 'reservations', 'hold shelf', 'holds queue', 'pickup', 'pick up', 'pull list', 'holds to pull', 'waiting list', 'requests to borrow'],
   'library-calendar': ['closed days', 'holidays', 'opening days', 'closures', 'library calendar', 'due dates', 'bank holidays'],
   'library-patrons': ['readers', 'researchers', 'borrowers', 'registration', 'library card', 'patron category', 'reader registration'],
   'library-requests': ['requests', 'call slips', 'paging list', 'pull list', 'retrieval', 'reading room desk', 'circulation', 'special collections', 'reading room statistics', 'user days', 'checkouts', 'sign-in register', 'sign in', 'visitor log', 'user hours'],
