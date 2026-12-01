@@ -1,22 +1,23 @@
 /**
  * RequestCopy — on a public catalog record, the way to request one copy for
  * the reading room: a link to sign in, or, signed in, a short form (the day
- * they will come, a note for the desk). The server checks everything again
+ * they will come, a note for the desk). A day the library is closed is
+ * refused here first. The server checks everything again
  * (routers/discover_library_patron.py).
  */
 import { useId, useState, type FormEvent } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { placeMyLibraryRequest } from '../../../lib/api/discoverLibraryPatron';
+import { NO_CLOSED_DAYS, placeMyLibraryRequest, type LibraryClosedDays } from '../../../lib/api/discoverLibraryPatron';
 import { today } from '../../../lib/libraryDates';
 import { myRequestsKey } from './useLibraryPatronSession';
-import { PATRON_LINK_CLASS, patronPath, rememberReturn } from './patronText';
+import { closedDaysText, closedOnMessage, PATRON_LINK_CLASS, patronPath, rememberReturn } from './patronText';
 
 const focusRing = 'focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
 const fieldClass =
   'w-full px-3 py-2 border border-lichen rounded-lg bg-parchment text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2 focus-visible:border-bark';
 
-export default function RequestCopy({ orgSlug, itemId, requestable, copy, signedIn, onRequested }: {
+export default function RequestCopy({ orgSlug, itemId, requestable, copy, signedIn, closed = NO_CLOSED_DAYS, onRequested }: {
   orgSlug: string;
   itemId: string;
   /** On the shelf now. Once this patron has requested it, it no longer is,
@@ -25,6 +26,8 @@ export default function RequestCopy({ orgSlug, itemId, requestable, copy, signed
   /** "v.2", or "this copy": names the copy in labels. */
   copy: string;
   signedIn: boolean;
+  /** When the library is closed (the patron session says). */
+  closed?: LibraryClosedDays;
   /** Called once the copy is requested, to refresh what the page shows. */
   onRequested: () => void;
 }) {
@@ -72,11 +75,17 @@ export default function RequestCopy({ orgSlug, itemId, requestable, copy, signed
     );
   }
 
+  const closedText = closedDaysText(closed);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (sending) return;
     if (neededOn && neededOn < today()) {
       setError('Choose today or a later day.');
+      return;
+    }
+    const shut = neededOn ? closedOnMessage(closed, neededOn) : null;
+    if (shut) {
+      setError(shut);
       return;
     }
     setError('');
@@ -98,7 +107,16 @@ export default function RequestCopy({ orgSlug, itemId, requestable, copy, signed
       {error && <p role="alert" className="text-sm text-semantic-error">{error}</p>}
       <div>
         <label htmlFor={`${uid}-day`} className="block text-sm font-medium text-ink mb-1">The day you will come (optional)</label>
-        <input id={`${uid}-day`} type="date" min={today()} value={neededOn} onChange={(e) => setNeededOn(e.target.value)} className={fieldClass} />
+        <input
+          id={`${uid}-day`}
+          type="date"
+          min={today()}
+          value={neededOn}
+          onChange={(e) => setNeededOn(e.target.value)}
+          aria-describedby={closedText ? `${uid}-day-hint` : undefined}
+          className={fieldClass}
+        />
+        {closedText && <p id={`${uid}-day-hint`} className="text-xs text-archive mt-1">{closedText}</p>}
       </div>
       <div>
         <label htmlFor={`${uid}-notes`} className="block text-sm font-medium text-ink mb-1">A note for the desk (optional)</label>

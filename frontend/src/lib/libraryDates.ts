@@ -41,3 +41,26 @@ export function formatMonth(month: string, locale?: string): string {
   const [y, m] = month.split('-').map(Number);
   return new Date(y, m - 1, 1).toLocaleDateString(locale, { month: 'long', year: 'numeric' });
 }
+
+/** Days of the week by ISO number: Monday 1 to Sunday 7 (index n - 1). */
+export const WEEKDAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const;
+
+/** The ISO day of the week of "2026-12-01": Monday 1 to Sunday 7. */
+export function isoWeekday(day: string): number {
+  const [y, m, d] = day.split('-').map(Number);
+  const weekday = new Date(y, m - 1, d).getDay();
+  return weekday === 0 ? 7 : weekday;
+}
+
+/** The day `days` after (or before) "2026-12-01". */
+export function addDays(day: string, days: number): string {
+  const [y, m, d] = day.split('-').map(Number);
+  return asDay(new Date(y, m - 1, d + days));
+}
+
+/** Whole days from one day to another ("2026-12-01" to "2026-12-03": 2). */
+export function daysBetween(from: string, to: string): number {
+  const [y1, m1, d1] = from.split('-').map(Number);
+  const [y2, m2, d2] = to.split('-').map(Number);
+  return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86_400_000);
+}

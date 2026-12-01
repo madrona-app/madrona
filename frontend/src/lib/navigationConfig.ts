@@ -1,4 +1,5 @@
 import {
+  CalendarDays,
   ArrowLeftRight,
   Workflow,
   History,
@@ -644,6 +645,14 @@ export const products: Product[] = [
         label: 'Circulation rules',
         path: '/organizations/:orgId/library/circulation-rules',
         icon: Scale,
+        requiresPermission: 'library.circulation.view',
+      },
+      // The days the library is closed, which move due dates.
+      {
+        id: 'library-calendar',
+        label: 'Calendar',
+        path: '/organizations/:orgId/library/calendar',
+        icon: CalendarDays,
         requiresPermission: 'library.circulation.view',
       },
       {

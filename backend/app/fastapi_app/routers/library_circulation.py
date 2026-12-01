@@ -59,7 +59,7 @@ from app.models import (
 )
 from app.permissions import Permission
 from app.services import library_circulation_rules as rules_service
-from app.services import library_holdings, library_items, library_patrons, library_time
+from app.services import library_calendar, library_holdings, library_items, library_patrons, library_time
 from app.services.library_locations import location_paths
 from app.services.validation_utils import parse_uuid_or_raise
 
@@ -113,6 +113,7 @@ def _policy_out(p: LibraryLoanPolicy, counts: dict) -> dict:
         "loan_period_unit": p.loan_period_unit,
         "max_renewals": p.max_renewals,
         "max_loans": p.max_loans,
+        "closed_day_due": p.closed_day_due,
         "rule_count": counts.get(p.loan_policy_id, 0),
         "created_at": _iso(p.created_at),
         "updated_at": _iso(p.updated_at),
@@ -191,7 +192,7 @@ def update_loan_policy(
     by the new terms."""
     p = _get_policy(db, org_id, loan_policy_id)
     changes = body.model_dump(exclude_unset=True)
-    for required in ("name", "loanable", "max_renewals"):
+    for required in ("name", "loanable", "max_renewals", "closed_day_due"):
         if required in changes and changes[required] is None:
             raise HTTPException(status_code=422, detail=f"{required.replace('_', ' ').capitalize()} is required")
     if "name" in changes:
@@ -395,7 +396,9 @@ def match_circulation_rule(
     )
     due = None
     if resolution.loanable:
-        due = rules_service.due_at(resolution.policy, _now(), library_time.zone(db, org_id)).isoformat()
+        due = rules_service.due_at(
+            resolution.policy, _now(), library_time.zone(db, org_id), library_calendar.load(db, org_id),
+        ).isoformat()
     return {
         "item_id": str(item.item_id),
         "barcode": item.barcode,

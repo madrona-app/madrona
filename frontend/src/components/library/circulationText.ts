@@ -2,7 +2,7 @@
  * Loan policies and circulation rules in desk words. Kept out of the .tsx
  * files so those export components only.
  */
-import type { LibraryCirculationRule, LibraryLoanPolicy, LoanPeriodUnit } from '../../lib/api/library';
+import type { ClosedDayDue, LibraryCirculationRule, LibraryLoanPolicy, LoanPeriodUnit } from '../../lib/api/library';
 import { formatNumber } from '@/lib/formatters';
 
 export const UNIT_OPTIONS: { value: LoanPeriodUnit; one: string; many: string }[] = [
@@ -10,6 +10,12 @@ export const UNIT_OPTIONS: { value: LoanPeriodUnit; one: string; many: string }[
   { value: 'days', one: 'day', many: 'days' },
   { value: 'weeks', one: 'week', many: 'weeks' },
   { value: 'months', one: 'month', many: 'months' },
+];
+
+export const CLOSED_DAY_OPTIONS: { value: ClosedDayDue; label: string; short: string }[] = [
+  { value: 'next_open_day', label: 'Due at the end of the next open day', short: 'next open day' },
+  { value: 'previous_open_day', label: 'Due at the end of the open day before', short: 'open day before' },
+  { value: 'keep', label: 'Due as it falls, even when closed', short: 'kept on closed days' },
 ];
 
 /** "3 weeks", or "Library use only". */
@@ -26,7 +32,9 @@ export function policyTerms(policy: LibraryLoanPolicy): string {
     : policy.max_renewals === 1 ? 'Renewable once'
       : `Renewable ${formatNumber(policy.max_renewals)} times`;
   const limit = policy.max_loans === null ? 'no limit on how many' : `up to ${formatNumber(policy.max_loans)} at once`;
-  return `${renewals}; ${limit}`;
+  const closed = policy.closed_day_due === 'next_open_day' ? ''
+    : `; ${CLOSED_DAY_OPTIONS.find((o) => o.value === policy.closed_day_due)?.short ?? ''}`;
+  return `${renewals}; ${limit}${closed}`;
 }
 
 /** What a rule names, for its label: "Main, Stacks · Staff", or "Everything". */

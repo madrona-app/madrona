@@ -41,7 +41,7 @@ function grant(keys: string[] | 'all') {
 
 const policy = (id: string, name: string, extra: Partial<LibraryLoanPolicy> = {}): LibraryLoanPolicy => ({
   loan_policy_id: id, name, description: null, loanable: true, loan_period: 3, loan_period_unit: 'weeks',
-  max_renewals: 2, max_loans: null, rule_count: 1, created_at: null, updated_at: null, ...extra,
+  max_renewals: 2, max_loans: null, closed_day_due: 'next_open_day', rule_count: 1, created_at: null, updated_at: null, ...extra,
 });
 const STANDARD = policy('p1', 'Standard', { description: 'Most books' });
 const READING = policy('p2', 'Reading room only', { loanable: false, loan_period: null, loan_period_unit: null, max_renewals: 0, rule_count: 0 });
@@ -88,6 +88,10 @@ describe('circulation words', () => {
     expect(policyTerms(STANDARD)).toBe('Renewable 2 times; no limit on how many');
     expect(policyTerms({ ...STANDARD, max_renewals: 1, max_loans: 10 })).toBe('Renewable once; up to 10 at once');
     expect(policyTerms({ ...STANDARD, max_renewals: 0 })).toBe('Not renewable; no limit on how many');
+    expect(policyTerms({ ...STANDARD, closed_day_due: 'previous_open_day' })).toBe(
+      'Renewable 2 times; no limit on how many; open day before',
+    );
+    expect(policyTerms({ ...STANDARD, closed_day_due: 'keep' })).toMatch(/; kept on closed days$/);
     expect(policyTerms(READING)).toMatch(/used in the reading room, not borrowed/);
     expect(ruleLabel(STAFF_MAIN)).toBe('Main · Staff');
     expect(ruleLabel(rule('r9'))).toBe('Everything');
@@ -123,9 +127,13 @@ describe('LibraryCirculationRulesPage', () => {
     fireEvent.change(within(form).getByLabelText('Lends for'), { target: { value: '4' } });
     fireEvent.change(within(form).getByLabelText('Unit'), { target: { value: 'hours' } });
     fireEvent.change(within(form).getByLabelText('At most at once'), { target: { value: '2' } });
+    const closed = within(form).getByLabelText('If due on a day the library is closed');
+    expect(closed).toHaveValue('next_open_day');
+    fireEvent.change(closed, { target: { value: 'previous_open_day' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Save policy' }));
     await waitFor(() => expect(lib.createLoanPolicy).toHaveBeenCalledWith('org-1', {
       name: 'Short loan', description: null, loanable: true, loan_period: 4, loan_period_unit: 'hours', max_renewals: 0, max_loans: 2,
+      closed_day_due: 'previous_open_day',
     }));
     expect(await screen.findByText('Saved the policy Short loan.')).toBeInTheDocument();
 

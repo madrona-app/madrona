@@ -1169,6 +1169,28 @@
       "appKey": "guide"
     },
     {
+      "id": "library:library-calendar",
+      "product": "library",
+      "label": "Calendar",
+      "pathPattern": "/organizations/:orgId/library/calendar",
+      "breadcrumb": [
+        "Calendar"
+      ],
+      "keywords": [
+        "bank holidays",
+        "calendar",
+        "closed days",
+        "closures",
+        "due dates",
+        "holidays",
+        "library",
+        "library calendar",
+        "opening days"
+      ],
+      "permission": "library.circulation.view",
+      "appKey": "library"
+    },
+    {
       "id": "library:library-catalog",
       "product": "library",
       "label": "Catalog",

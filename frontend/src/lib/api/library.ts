@@ -807,6 +807,9 @@ export function deleteBibCopyNote(orgId: string, recordId: string, noteId: strin
 // ---------------------------------------------------------------------------
 
 export type LoanPeriodUnit = 'hours' | 'days' | 'weeks' | 'months';
+/** A loan due on a day the library is closed: due at the end of the next
+ * open day, of the last open day before, or as it falls. */
+export type ClosedDayDue = 'next_open_day' | 'previous_open_day' | 'keep';
 
 export interface LibraryLoanPolicy {
   loan_policy_id: string;
@@ -819,6 +822,7 @@ export interface LibraryLoanPolicy {
   max_renewals: number;
   /** At most this many copies under it at once, per patron; null: no limit. */
   max_loans: number | null;
+  closed_day_due: ClosedDayDue;
   /** Rules that choose it. */
   rule_count: number;
   created_at: string | null;
@@ -833,6 +837,7 @@ export type LibraryLoanPolicyInput = Partial<{
   loan_period_unit: LoanPeriodUnit | null;
   max_renewals: number;
   max_loans: number | null;
+  closed_day_due: ClosedDayDue;
 }>;
 
 export interface LibraryNamedRef {
@@ -918,6 +923,83 @@ export function matchCirculationRule(
   orgId: string, params: { barcode: string; card_number?: string },
 ): Promise<LibraryCirculationMatch> {
   return apiFetch(`${lib(orgId)}/circulation-rules/match${buildQueryString(params)}`);
+}
+
+// ---------------------------------------------------------------------------
+// Calendar (backend: routers/library_calendar.py)
+// ---------------------------------------------------------------------------
+
+export interface LibraryClosure {
+  closure_id: string;
+  name: string;
+  starts_on: string;
+  ends_on: string;
+  /** On the same dates every year, from its first. */
+  every_year: boolean;
+  /** The dates it next covers, today's if it covers today; null once a
+   * one-off closure is over. */
+  next_starts_on: string | null;
+  next_ends_on: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export type LibraryClosureInput = Partial<{
+  name: string;
+  starts_on: string;
+  ends_on: string;
+  every_year: boolean;
+}>;
+
+export interface LibraryCalendar {
+  /** ISO weekday numbers, Monday 1 to Sunday 7. */
+  closed_weekdays: number[];
+  /** Coming and current first, by their next dates; then past ones, latest first. */
+  closures: LibraryClosure[];
+  /** Open loans, not yet overdue, due on a day the library is closed. */
+  loans_due_on_closed_days: number;
+  /** The library's own date and time zone. */
+  today: string;
+  time_zone: string;
+}
+
+export interface LibraryCalendarDay {
+  date: string;
+  open: boolean;
+  /** The closure's name, or "Closed on Sundays". */
+  closed_because: string | null;
+}
+
+export const libraryCalendarQueryKey = (orgId: string | undefined) => ['library-calendar', orgId];
+
+export function getLibraryCalendar(orgId: string): Promise<LibraryCalendar> {
+  return apiFetch(`${lib(orgId)}/calendar`);
+}
+
+export function setClosedWeekdays(orgId: string, closedWeekdays: number[]): Promise<LibraryCalendar> {
+  return apiFetch(`${lib(orgId)}/calendar/weekdays`, json('PUT', { closed_weekdays: closedWeekdays }));
+}
+
+/** Each day from ``from`` to ``to``, both included (up to 366). */
+export function getLibraryCalendarDays(orgId: string, from: string, to: string): Promise<{ items: LibraryCalendarDay[] }> {
+  return apiFetch(`${lib(orgId)}/calendar/days${buildQueryString({ from, to })}`);
+}
+
+export function createLibraryClosure(orgId: string, body: LibraryClosureInput): Promise<LibraryClosure> {
+  return apiFetch(`${lib(orgId)}/calendar/closures`, json('POST', body));
+}
+
+export function updateLibraryClosure(orgId: string, closureId: string, body: LibraryClosureInput): Promise<LibraryClosure> {
+  return apiFetch(`${lib(orgId)}/calendar/closures/${closureId}`, json('PATCH', body));
+}
+
+export function deleteLibraryClosure(orgId: string, closureId: string): Promise<{ message: string }> {
+  return apiFetch(`${lib(orgId)}/calendar/closures/${closureId}`, { method: 'DELETE' });
+}
+
+/** Open loans due on a closed day move to the end of the next open day. */
+export function moveLoansOffClosedDays(orgId: string): Promise<{ moved: number }> {
+  return apiFetch(`${lib(orgId)}/calendar/move-due-dates`, { method: 'POST' });
 }
 
 // ---------------------------------------------------------------------------

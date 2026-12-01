@@ -19,6 +19,9 @@ a library that has set no rules lends nothing.
 The copy itself can keep it in the library whatever the rule says: a copy
 marked library use only, or restricted, is not lent, and a withdrawn copy
 is no longer the library's to lend.
+
+A due date that falls on a day the library is closed moves as the policy
+says (services/library_calendar.py).
 """
 
 from __future__ import annotations
@@ -33,7 +36,7 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session, selectinload
 
 from app.models import BibHolding, BibItem, LibraryCirculationRule, LibraryLoanPolicy, LibraryPatron
-from app.services import library_holdings, library_items
+from app.services import library_calendar, library_holdings, library_items
 from app.services.library_locations import location_and_ancestors
 
 
@@ -135,15 +138,24 @@ def _add_months(day: date, months: int) -> date:
     return date(year, month, min(day.day, calendar.monthrange(year, month)[1]))
 
 
-def due_at(policy: LibraryLoanPolicy, start: datetime, zone: ZoneInfo) -> datetime:
+def due_at(
+    policy: LibraryLoanPolicy, start: datetime, zone: ZoneInfo, calendar: library_calendar.Calendar | None = None,
+) -> datetime:
     """When a loan made at ``start`` is due. Hours run from the moment; days,
     weeks and months end at the close of the last day, 23:59 in the
-    library's time zone, as most libraries count them. Closed days are not
-    yet taken into account."""
+    library's time zone, as most libraries count them. With the library's
+    ``calendar``, a due date on a closed day moves as the policy says
+    (services/library_calendar.py)."""
     if not policy.loanable or policy.loan_period is None:
         raise ValueError("A policy that does not lend has no due date")
+
+    def _settle(due: datetime) -> datetime:
+        if calendar is None:
+            return due
+        return library_calendar.off_closed_days(due, start, zone, calendar, policy.closed_day_due)
+
     if policy.loan_period_unit == "hours":
-        return start + timedelta(hours=policy.loan_period)
+        return _settle(start + timedelta(hours=policy.loan_period))
     local_day = start.astimezone(zone).date()
     if policy.loan_period_unit == "days":
         last = local_day + timedelta(days=policy.loan_period)
@@ -151,4 +163,4 @@ def due_at(policy: LibraryLoanPolicy, start: datetime, zone: ZoneInfo) -> dateti
         last = local_day + timedelta(weeks=policy.loan_period)
     else:
         last = _add_months(local_day, policy.loan_period)
-    return datetime.combine(last, time(23, 59), tzinfo=zone)
+    return _settle(datetime.combine(last, time(23, 59), tzinfo=zone))

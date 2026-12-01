@@ -4,8 +4,10 @@
  * so the page the emailed link opens can take them back. Kept out of the
  * .tsx files so those export components only.
  */
-import type { LibraryPatronIdentity } from '../../../lib/api/discoverLibraryPatron';
+import type { LibraryClosedDays, LibraryPatronIdentity } from '../../../lib/api/discoverLibraryPatron';
 import { formatDayShort } from '@/lib/formatters';
+import { WEEKDAY_NAMES, isoWeekday } from '../../../lib/libraryDates';
+import { listOf, onDays, weekdaysPlural } from '../../../components/library/calendarText';
 
 export const PATRON_LINK_CLASS =
   'text-bark hover:text-copper-dark underline underline-offset-2 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
@@ -46,5 +48,24 @@ export function cannotRequest(patron: LibraryPatronIdentity): string | null {
     const until = patron.blocked_until ? ` until ${formatDayShort(patron.blocked_until)}` : '';
     return `You can't request items${until}. ${patron.block_message ?? 'Please contact the library.'}`;
   }
+  return null;
+}
+
+/** "The library is closed on Sundays, and from Dec 24, 2026 to Jan 2, 2027
+ * (Winter break)." Null when it is open every day ahead. */
+export function closedDaysText(closed: LibraryClosedDays): string | null {
+  const parts: string[] = [];
+  if (closed.weekdays.length) parts.push(`on ${weekdaysPlural(closed.weekdays)}`);
+  for (const c of closed.closures) parts.push(`${onDays(c.starts_on, c.ends_on)} (${c.name})`);
+  return parts.length ? `The library is closed ${listOf(parts)}.` : null;
+}
+
+/** What a patron is told when they choose a closed day ("2026-12-25"), as
+ * the server says it; null when the library is open then. */
+export function closedOnMessage(closed: LibraryClosedDays, day: string): string | null {
+  const closure = closed.closures.find((c) => c.starts_on <= day && day <= c.ends_on);
+  if (closure) return `The library is closed on ${formatDayShort(day)} (${closure.name}). Choose another day.`;
+  const weekday = isoWeekday(day);
+  if (closed.weekdays.includes(weekday)) return `The library is closed on ${WEEKDAY_NAMES[weekday - 1]}s. Choose another day.`;
   return null;
 }

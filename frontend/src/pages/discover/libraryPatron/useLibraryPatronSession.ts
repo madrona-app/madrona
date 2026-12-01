@@ -7,7 +7,7 @@ export const myRequestsKey = (orgSlug: string) => ['library-patron-requests', or
 
 /**
  * Whether this library takes requests from its public catalog, what it tells
- * patrons, and who is signed in. Any failure reads as "off", so no control
+ * patrons, when it is closed, and who is signed in. Any failure reads as "off", so no control
  * is shown that cannot work.
  */
 export function useLibraryPatronSession(orgSlug: string | undefined) {
@@ -30,5 +30,7 @@ export function useLibraryPatronSession(orgSlug: string | undefined) {
     return queryClient.invalidateQueries({ queryKey: patronSessionKey(orgSlug) });
   }, [orgSlug, queryClient]);
   const state = query.data ?? OFF_SESSION;
-  return { isLoading: query.isLoading, enabled: state.enabled, note: state.note, patron: state.patron, refresh };
+  return {
+    isLoading: query.isLoading, enabled: state.enabled, note: state.note, closed: state.closed, patron: state.patron, refresh,
+  };
 }

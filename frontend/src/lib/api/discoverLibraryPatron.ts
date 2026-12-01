@@ -22,9 +22,20 @@ const PatronSchema = z.object({
 });
 export type LibraryPatronIdentity = z.infer<typeof PatronSchema>;
 
+const ClosedSchema = z.object({
+  /** ISO weekday numbers, Monday 1 to Sunday 7. */
+  weekdays: z.array(z.number().int()),
+  /** Closures in the coming months, by their next dates. */
+  closures: z.array(z.object({ name: z.string(), starts_on: z.string(), ends_on: z.string() })),
+});
+/** When the library is closed, so a patron doesn't ask for those days. */
+export type LibraryClosedDays = z.infer<typeof ClosedSchema>;
+export const NO_CLOSED_DAYS: LibraryClosedDays = { weekdays: [], closures: [] };
+
 const SessionSchema = z.object({
   enabled: z.boolean(),
   note: z.string().nullable(),
+  closed: ClosedSchema.optional(),
   patron: PatronSchema.nullable(),
 });
 export interface LibraryPatronSessionState {
@@ -32,6 +43,7 @@ export interface LibraryPatronSessionState {
   enabled: boolean;
   /** What the library tells patrons when they request. */
   note: string | null;
+  closed: LibraryClosedDays;
   patron: LibraryPatronIdentity | null;
 }
 
@@ -60,11 +72,12 @@ export type MyLibraryRequests = z.infer<typeof MyRequestsSchema>;
 
 const base = (orgSlug: string) => `/discover/${encodeURIComponent(orgSlug)}/library/patron`;
 
-export const OFF_SESSION: LibraryPatronSessionState = { enabled: false, note: null, patron: null };
+export const OFF_SESSION: LibraryPatronSessionState = { enabled: false, note: null, closed: NO_CLOSED_DAYS, patron: null };
 
 export async function getLibraryPatronSession(orgSlug: string): Promise<LibraryPatronSessionState> {
   try {
-    return validate(SessionSchema, await apiFetch(`${base(orgSlug)}/session`, { skipAuth: true }));
+    const session = validate(SessionSchema, await apiFetch(`${base(orgSlug)}/session`, { skipAuth: true }));
+    return { ...session, closed: session.closed ?? NO_CLOSED_DAYS };
   } catch (err) {
     if (err instanceof ApiError && err.status === 404) return OFF_SESSION;
     throw err;

@@ -15,7 +15,7 @@ import * as patronApi from '../../lib/api/discoverLibraryPatron';
 import { ApiError } from '../../lib/apiClient';
 import { checkA11y } from '../a11y';
 import type { PublicLibraryRecord } from '../../lib/api/discoverLibrary';
-import type { LibraryPatronIdentity, MyLibraryRequest } from '../../lib/api/discoverLibraryPatron';
+import type { LibraryClosedDays, LibraryPatronIdentity, MyLibraryRequest } from '../../lib/api/discoverLibraryPatron';
 
 vi.mock('../../lib/api/discover', () => ({ getDiscoverInfo: vi.fn() }));
 vi.mock('../../lib/api/content', () => ({ getPublicMenu: vi.fn() }));
@@ -91,8 +91,9 @@ function renderAt(path: string) {
   );
 }
 
-const signedIn = (patron: LibraryPatronIdentity | null = ADA) =>
-  patrons.getLibraryPatronSession.mockResolvedValue({ enabled: true, note: NOTE, patron });
+const OPEN_DAILY = { weekdays: [], closures: [] };
+const signedIn = (patron: LibraryPatronIdentity | null = ADA, closed: LibraryClosedDays = OPEN_DAILY) =>
+  patrons.getLibraryPatronSession.mockResolvedValue({ enabled: true, note: NOTE, closed, patron });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -139,6 +140,27 @@ describe('requesting from a record', () => {
     expect(screen.getByRole('link', { name: 'See my requests' })).toHaveAttribute('href', '/c/lib/library/patron/requests');
   });
 
+  it('says when the library is closed, and refuses those days before sending', async () => {
+    signedIn(ADA, { weekdays: [7], closures: [{ name: 'Winter break', starts_on: '2099-12-24', ends_on: '2100-01-02' }] });
+    patrons.placeMyLibraryRequest.mockResolvedValue({} as never);
+    renderAt('/c/lib/library/r1');
+    fireEvent.click(await screen.findByRole('button', { name: 'Request v.1' }));
+    const form = screen.getByRole('form', { name: 'Request v.1' });
+    const day = within(form).getByLabelText('The day you will come (optional)');
+    expect(day).toHaveAccessibleDescription(/^The library is closed on Sundays and from .+ to .+ \(Winter break\)\.$/);
+    const send = () => fireEvent.click(within(form).getByRole('button', { name: 'Send request' }));
+    fireEvent.change(day, { target: { value: '2099-12-25' } });
+    send();
+    expect(await within(form).findByRole('alert')).toHaveTextContent(/closed on .+ \(Winter break\)\. Choose another day\./);
+    fireEvent.change(day, { target: { value: '2099-12-20' } });
+    send();
+    expect(await within(form).findByRole('alert')).toHaveTextContent('The library is closed on Sundays. Choose another day.');
+    expect(patrons.placeMyLibraryRequest).not.toHaveBeenCalled();
+    fireEvent.change(day, { target: { value: '2099-12-21' } });
+    send();
+    await waitFor(() => expect(patrons.placeMyLibraryRequest).toHaveBeenCalledWith('lib', { item_id: 'i1', needed_on: '2099-12-21', notes: null }));
+  });
+
   it('tells a blocked patron why, and offers nothing to request', async () => {
     signedIn({ ...ADA, blocked: true, block_message: 'Please see the librarian' });
     renderAt('/c/lib/library/r1');
@@ -147,7 +169,7 @@ describe('requesting from a record', () => {
   });
 
   it('offers nothing where the library takes no requests', async () => {
-    patrons.getLibraryPatronSession.mockResolvedValue({ enabled: false, note: null, patron: null });
+    patrons.getLibraryPatronSession.mockResolvedValue({ enabled: false, note: null, closed: OPEN_DAILY, patron: null });
     renderAt('/c/lib/library/r1');
     await screen.findByRole('table');
     expect(screen.queryByText(/Sign in to request/)).not.toBeInTheDocument();
@@ -177,7 +199,7 @@ describe('LibraryPatronSignInPage', () => {
   });
 
   it('says so where the library takes no requests', async () => {
-    patrons.getLibraryPatronSession.mockResolvedValue({ enabled: false, note: null, patron: null });
+    patrons.getLibraryPatronSession.mockResolvedValue({ enabled: false, note: null, closed: OPEN_DAILY, patron: null });
     renderAt('/c/lib/library/patron/sign-in');
     expect(await screen.findByRole('heading', { name: 'Requests are not available' })).toBeInTheDocument();
   });
