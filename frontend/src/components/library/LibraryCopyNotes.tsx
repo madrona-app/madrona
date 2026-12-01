@@ -13,6 +13,7 @@ import {
   type CopyNoteType,
 } from '../../lib/api/library';
 import ConfirmDialog from '../ConfirmDialog';
+import { AddArea } from './AddArea';
 import { holdingLabel, itemLabel } from './labels';
 
 const focusRing = 'focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
@@ -56,7 +57,7 @@ function inputOf(d: Draft): BibCopyNoteInput {
 }
 
 function NoteForm({
-  heading, holdings, initial, submitText, onSave, onCancel, cancelLabel, focusOnMount,
+  heading, holdings, initial, submitText, onSave, onCancel, cancelLabel, focusOnMount, isNew = false,
 }: {
   heading: string;
   holdings: BibHolding[];
@@ -66,11 +67,12 @@ function NoteForm({
   onCancel?: () => void;
   cancelLabel?: string;
   focusOnMount?: boolean;
+  /** A new note: the staff-only box follows its kind until someone ticks or clears it. */
+  isNew?: boolean;
 }) {
   const id = useId();
   const [draft, setDraft] = useState<Draft>(initial);
-  // The staff-only box follows the kind of note until someone ticks or clears it.
-  const [privacyChosen, setPrivacyChosen] = useState(!!onCancel);
+  const [privacyChosen, setPrivacyChosen] = useState(!isNew);
   const [textError, setTextError] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -95,10 +97,6 @@ function NoteForm({
     setSaving(true);
     try {
       await onSave(inputOf(draft));
-      if (!onCancel) {
-        setDraft(emptyDraft());
-        setPrivacyChosen(false);
-      }
     } catch (err) {
       setError(`Could not save the note: ${(err as Error).message}`);
     } finally {
@@ -241,12 +239,12 @@ function noteLabel(n: BibCopyNote, notes: BibCopyNote[]): string {
 /**
  * Notes about the library's own copies: where each came from, who owned it,
  * its binding and markings, and work done on it. Staff-only notes never reach
- * the public catalog or records harvested from it.
+ * the public catalog or records harvested from it. Shown inside a workspace
+ * section, which gives it its heading.
  */
 export function LibraryCopyNotes({ orgId, recordId, notes, holdings, canEdit }: Props) {
-  const id = useId();
   const queryClient = useQueryClient();
-  const headingRef = useRef<HTMLHeadingElement>(null);
+  const topRef = useRef<HTMLDivElement>(null);
   const editRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const [announcement, setAnnouncement] = useState('');
   const [error, setError] = useState('');
@@ -285,7 +283,7 @@ export function LibraryCopyNotes({ orgId, recordId, notes, holdings, canEdit }: 
       await refresh();
       setAnnouncement(`Removed ${label.toLowerCase()}.`);
       if (editingId === n.copy_note_id) setEditingId(null);
-      headingRef.current?.focus();
+      topRef.current?.focus();
     } catch (err) {
       setError(`Could not remove ${label.toLowerCase()}: ${(err as Error).message}`);
     }
@@ -294,10 +292,7 @@ export function LibraryCopyNotes({ orgId, recordId, notes, holdings, canEdit }: 
   const editing = notes.find((n) => n.copy_note_id === editingId) ?? null;
 
   return (
-    <section aria-labelledby={`${id}-heading`} className="mt-6 bg-parchment border border-lichen rounded-lg p-6">
-      <h2 id={`${id}-heading`} ref={headingRef} tabIndex={-1} className="text-lg font-semibold text-forest mb-1 focus:outline-none">
-        About the library&apos;s copies
-      </h2>
+    <div ref={topRef} tabIndex={-1} role="group" aria-label="Notes about the library's copies" className="focus:outline-none">
       <p className="text-sm text-archive mb-3">
         Provenance, binding, markings, where a copy came from and work done on it. Former owners and binders can
         also be added as names, so readers can search for them.
@@ -367,13 +362,20 @@ export function LibraryCopyNotes({ orgId, recordId, notes, holdings, canEdit }: 
           focusOnMount
         />
       ) : (
-        <NoteForm
-          heading="Add a note about a copy"
-          holdings={holdings}
-          initial={emptyDraft()}
-          submitText="Add note"
-          onSave={add}
-        />
+        <AddArea label="Add a note about a copy">
+          {({ close }) => (
+            <NoteForm
+              heading="Add a note about a copy"
+              holdings={holdings}
+              initial={emptyDraft()}
+              submitText="Add note"
+              onSave={async (input) => { await add(input); close(); }}
+              onCancel={() => close()}
+              cancelLabel="Cancel adding a note"
+              isNew
+            />
+          )}
+        </AddArea>
       ))}
 
       <ConfirmDialog
@@ -385,6 +387,6 @@ export function LibraryCopyNotes({ orgId, recordId, notes, holdings, canEdit }: 
         confirmText="Remove note"
         confirmStyle="danger"
       />
-    </section>
+    </div>
   );
 }

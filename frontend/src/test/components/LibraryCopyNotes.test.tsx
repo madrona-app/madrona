@@ -49,7 +49,7 @@ beforeEach(() => {
 describe('LibraryCopyNotes', () => {
   it('lists each note with what it is about and whether it is staff only', async () => {
     const { container } = renderNotes();
-    const section = screen.getByRole('region', { name: "About the library's copies" });
+    const section = screen.getByRole('group', { name: "Notes about the library's copies" });
     const items = within(section).getAllByRole('listitem');
     expect(items[0]).toHaveTextContent('Provenance — copy 2');
     expect(items[0]).toHaveTextContent('Bookplate of a made-up collector.');
@@ -63,7 +63,10 @@ describe('LibraryCopyNotes', () => {
 
   it('defaults "Staff only" from the kind of note until it is set by hand', () => {
     renderNotes([]);
+    expect(screen.queryByLabelText('Kind of note')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Add a note about a copy' }));
     const kind = screen.getByLabelText('Kind of note');
+    expect(kind).toHaveFocus();
     const staffOnly = screen.getByLabelText('Staff only') as HTMLInputElement;
     expect(staffOnly.checked).toBe(false); // provenance
     fireEvent.change(kind, { target: { value: 'acquisition' } });
@@ -77,11 +80,12 @@ describe('LibraryCopyNotes', () => {
   it('adds a note about one copy, with trimmed values', async () => {
     lib.addBibCopyNote.mockResolvedValue({ ...NOTES[0], copy_note_id: 'n3', note_type: 'binding', is_private: false });
     renderNotes([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Add a note about a copy' }));
     fireEvent.change(screen.getByLabelText('Kind of note'), { target: { value: 'binding' } });
     const about = screen.getByLabelText('About');
     expect(within(about).getByRole('group', { name: 'Holding 1: Rare Book Room, PR3560 1667' })).toBeInTheDocument();
     fireEvent.change(about, { target: { value: 'i:i2' } });
-    fireEvent.change(screen.getByLabelText(/^Note/), { target: { value: '  Contemporary calf.  ' } });
+    fireEvent.change(screen.getByLabelText(/^Note(\s|\*|$)/), { target: { value: '  Contemporary calf.  ' } });
     fireEvent.change(screen.getByLabelText('Which part (optional)'), { target: { value: ' Front board ' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add note' }));
     await waitFor(() => expect(lib.addBibCopyNote).toHaveBeenCalledWith('org-1', 'r1', {
@@ -89,13 +93,25 @@ describe('LibraryCopyNotes', () => {
       holding_id: null, item_id: 'i2',
     }));
     expect(await screen.findByText('Added a binding note.')).toBeInTheDocument();
-    expect((screen.getByLabelText(/^Note/) as HTMLTextAreaElement).value).toBe('');
+    // Done: the form closes, and focus is back on the button.
+    expect(screen.queryByLabelText(/^Note(\s|\*|$)/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add a note about a copy' })).toHaveFocus();
+  });
+
+  it('closes the form on Cancel, adding nothing', () => {
+    renderNotes([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Add a note about a copy' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel adding a note' }));
+    expect(screen.queryByLabelText('Kind of note')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add a note about a copy' })).toHaveFocus();
+    expect(lib.addBibCopyNote).not.toHaveBeenCalled();
   });
 
   it('asks for the note before saving', async () => {
     renderNotes([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Add a note about a copy' }));
     fireEvent.click(screen.getByRole('button', { name: 'Add note' }));
-    const text = screen.getByLabelText(/^Note/);
+    const text = screen.getByLabelText(/^Note(\s|\*|$)/);
     expect(await screen.findByText('Enter the note.')).toBeInTheDocument();
     expect(text).toHaveAttribute('aria-invalid', 'true');
     expect(text).toHaveFocus();
@@ -128,13 +144,13 @@ describe('LibraryCopyNotes', () => {
     expect(dialog).toHaveTextContent('Bookplate of a made-up collector.');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Remove note' }));
     await waitFor(() => expect(lib.deleteBibCopyNote).toHaveBeenCalledWith('org-1', 'r1', 'n1'));
-    await waitFor(() => expect(screen.getByRole('heading', { name: "About the library's copies" })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole('group', { name: "Notes about the library's copies" })).toHaveFocus());
   });
 
   it('is read-only without edit permission', () => {
     renderNotes(NOTES, false);
     expect(screen.getByText('Bookplate of a made-up collector.')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Edit|Remove/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Edit|Remove|Add a note/ })).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Kind of note')).not.toBeInTheDocument();
   });
 });

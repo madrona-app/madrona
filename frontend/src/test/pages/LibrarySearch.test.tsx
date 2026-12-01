@@ -3,7 +3,7 @@ import { render, screen, waitFor, fireEvent, within } from '@testing-library/rea
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import LibraryRecordsPage from '../../pages/library/LibraryRecordsPage';
-import LibraryRecordPage from '../../pages/library/LibraryRecordPage';
+import LibraryRecordPage from '../../pages/library/LibraryRecordWorkspacePage';
 import * as libraryApi from '../../lib/api/library';
 import * as reportsApi from '../../lib/api/reports';
 import * as usePermissionsHook from '../../hooks/usePermissions';
@@ -11,6 +11,19 @@ import { checkA11y } from '../a11y';
 import type { BibRecord, LibraryRecordList } from '../../lib/api/library';
 
 vi.mock('../../hooks/usePermissions', () => ({ usePermissions: vi.fn() }));
+// The record page is a workspace: it tells the Guide and the page context what it shows.
+vi.mock('../../contexts/AgentChatContext', () => ({
+  useAgentChatContext: () => ({
+    setEntityContext: vi.fn(), isOpen: false, entityContext: null, openChat: vi.fn(),
+    closeChat: vi.fn(), openChatWithMessage: vi.fn(), registerDispatch: vi.fn(),
+  }),
+}));
+vi.mock('../../contexts/PageContext', () => ({
+  usePageContext: () => ({ setPageContext: vi.fn(), clearEntityContext: vi.fn(), hasProvider: true }),
+}));
+vi.mock('../../contexts/ToastContext', () => ({
+  useToast: () => ({ showToast: vi.fn(), toasts: [], dismissToast: vi.fn() }),
+}));
 vi.mock('../../hooks/useAuth', () => ({ useAuth: () => ({ hasAppAccess: () => true }) }));
 vi.mock('../../lib/api/library', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../lib/api/library')>();
@@ -168,11 +181,13 @@ describe('Hiding from the public catalog', () => {
     lib.getBibRecord.mockResolvedValue(RECORD);
     lib.updateBibRecord.mockResolvedValue({ ...RECORD, suppressed: true });
     renderAt('/organizations/org-1/library/r1');
+    await screen.findByRole('heading', { level: 1 });
+    fireEvent.click(within(document.getElementById('section-catalog')!).getAllByRole('button')[0]);
     const box = await screen.findByRole('checkbox', { name: 'Hide this record from the public catalog' });
     expect(box).not.toBeChecked();
     expect(box).toHaveAccessibleDescription(/shows every record that is not hidden/);
+    // Saved as soon as it is ticked: no Save button.
     fireEvent.click(box);
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(lib.updateBibRecord).toHaveBeenCalledWith('org-1', 'r1', expect.objectContaining({ suppressed: true })));
   });
 
