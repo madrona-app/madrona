@@ -286,25 +286,81 @@ export interface ShelvingLocation {
   updated_at: string | null;
 }
 
-/** The library's two lists of types: what a copy is, and how it lends. */
-export type LibraryTypeKind = 'material-types' | 'loan-types';
+/** The library's own lists: what a copy is, how it lends, and what kind of
+ * patron someone is. */
+export type LibraryTypeKind = 'material-types' | 'loan-types' | 'patron-categories';
 
-/** A material type or a loan type. */
+/** A material type, a loan type or a patron category. */
 export interface LibraryType {
   id: string;
   name: string;
   code: string | null;
   description: string | null;
-  /** Offered when describing a copy. */
+  /** Offered when describing a copy (or registering a patron). */
   is_active: boolean;
   sort_order: number;
-  /** Copies that have it (a loan type: as theirs or for now). */
-  item_count: number;
+  /** Types: copies that have it (a loan type: as theirs or for now). */
+  item_count?: number;
+  /** Patron categories: patrons in it. */
+  patron_count?: number;
+  /** Patron categories: months a registration lasts; null, it does not end. */
+  registration_months?: number | null;
   created_at: string | null;
   updated_at: string | null;
 }
 
-export type LibraryTypeInput = Partial<Pick<LibraryType, 'name' | 'code' | 'description' | 'is_active' | 'sort_order'>>;
+export type LibraryTypeInput = Partial<
+  Pick<LibraryType, 'name' | 'code' | 'description' | 'is_active' | 'sort_order' | 'registration_months'>
+>;
+
+/** Expired: the registration ended before today. */
+export type PatronStatus = 'current' | 'expired';
+
+/** A patron as the list shows them: enough to find someone, not their address. */
+export interface LibraryPatronSummary {
+  patron_id: string;
+  card_number: string | null;
+  family_name: string;
+  given_names: string | null;
+  /** "Family, Given". */
+  display_name: string;
+  email: string | null;
+  category_id: string | null;
+  category_name: string | null;
+  registered_on: string | null;
+  /** Null: the registration does not end. */
+  expires_on: string | null;
+  status: PatronStatus;
+}
+
+export interface LibraryPatron extends LibraryPatronSummary {
+  phone: string | null;
+  address: string | null;
+  affiliation: string | null;
+  research_topic: string | null;
+  identity_checked_on: string | null;
+  rules_accepted_on: string | null;
+  /** Staff notes; never shown to the patron. */
+  notes: string | null;
+  /** How long a renewal adds: the category's registration period, if any. */
+  category_registration_months: number | null;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export type LibraryPatronInput = Partial<Record<
+  | 'card_number' | 'family_name' | 'given_names' | 'email' | 'phone' | 'address' | 'affiliation'
+  | 'research_topic' | 'category_id' | 'registered_on' | 'expires_on' | 'identity_checked_on'
+  | 'rules_accepted_on' | 'notes',
+  string | null
+>>;
+
+export interface LibraryPatronList {
+  items: LibraryPatronSummary[];
+  total: number;
+  limit: number;
+  offset: number;
+}
 
 export interface ShelvingLocationInput {
   parent_id?: string | null;
@@ -663,12 +719,15 @@ export function deleteShelvingLocation(orgId: string, locationId: string): Promi
 // Material types and loan types
 // ---------------------------------------------------------------------------
 
-type RawLibraryType = Omit<LibraryType, 'id'> & { material_type_id?: string; loan_type_id?: string };
+type RawLibraryType = Omit<LibraryType, 'id'> & {
+  material_type_id?: string; loan_type_id?: string; patron_category_id?: string;
+};
 
-/** The API names the id by kind (material_type_id, loan_type_id); here it is `id`. */
+/** The API names the id by kind (material_type_id, loan_type_id,
+ * patron_category_id); here it is `id`. */
 function libraryType(raw: RawLibraryType): LibraryType {
-  const { material_type_id, loan_type_id, ...rest } = raw;
-  return { ...rest, id: (material_type_id ?? loan_type_id)! };
+  const { material_type_id, loan_type_id, patron_category_id, ...rest } = raw;
+  return { ...rest, id: (material_type_id ?? loan_type_id ?? patron_category_id)! };
 }
 
 export async function getLibraryTypes(
@@ -692,6 +751,38 @@ export async function updateLibraryType(
 
 export function deleteLibraryType(orgId: string, kind: LibraryTypeKind, typeId: string): Promise<{ message: string }> {
   return apiFetch(`${lib(orgId)}/${kind}/${typeId}`, { method: 'DELETE' });
+}
+
+// ---------------------------------------------------------------------------
+// Patrons
+// ---------------------------------------------------------------------------
+
+export function getLibraryPatrons(
+  orgId: string,
+  params?: { q?: string; category_id?: string; status?: PatronStatus; limit?: number; offset?: number },
+): Promise<LibraryPatronList> {
+  return apiFetch(`${lib(orgId)}/patrons${buildQueryString(params || {})}`);
+}
+
+export function getLibraryPatron(orgId: string, patronId: string): Promise<LibraryPatron> {
+  return apiFetch(`${lib(orgId)}/patrons/${patronId}`);
+}
+
+export function createLibraryPatron(orgId: string, body: LibraryPatronInput): Promise<LibraryPatron> {
+  return apiFetch(`${lib(orgId)}/patrons`, json('POST', body));
+}
+
+export function updateLibraryPatron(orgId: string, patronId: string, body: LibraryPatronInput): Promise<LibraryPatron> {
+  return apiFetch(`${lib(orgId)}/patrons/${patronId}`, json('PATCH', body));
+}
+
+/** Add the category's registration period to the end date, or to today if that has passed. */
+export function renewLibraryPatron(orgId: string, patronId: string): Promise<LibraryPatron> {
+  return apiFetch(`${lib(orgId)}/patrons/${patronId}/renew`, { method: 'POST' });
+}
+
+export function deleteLibraryPatron(orgId: string, patronId: string): Promise<{ message: string }> {
+  return apiFetch(`${lib(orgId)}/patrons/${patronId}`, { method: 'DELETE' });
 }
 
 // ---------------------------------------------------------------------------

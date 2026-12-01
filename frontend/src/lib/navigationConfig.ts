@@ -48,6 +48,7 @@ import {
   Library,
   MapPin,
   Shapes,
+  IdCard,
   Tags,
   FolderHeart,
   Share2,
@@ -580,6 +581,14 @@ export const products: Product[] = [
         path: '/organizations/:orgId/library',
         icon: BookOpen,
         requiresPermission: 'library.view',
+      },
+      // Personal data: its own permission, which cataloguing does not give.
+      {
+        id: 'library-patrons',
+        label: 'Patrons',
+        path: '/organizations/:orgId/library/patrons',
+        icon: IdCard,
+        requiresPermission: 'library.patrons.view',
       },
       // The library's own authority files and shelving locations: not
       // Collections' people, subjects or storage locations.

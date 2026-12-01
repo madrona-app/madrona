@@ -142,6 +142,7 @@ def create_app() -> FastAPI:
     from app.fastapi_app.routers.library_copy_notes import router as library_copy_notes_router
     from app.fastapi_app.routers.library_settings import router as library_settings_router
     from app.fastapi_app.routers.library_types import router as library_types_router
+    from app.fastapi_app.routers.library_patrons import router as library_patrons_router
     from app.fastapi_app.routers.collections_procedure_value import router as procedure_value_router
     from app.fastapi_app.routers.media_collections import router as media_collections_router
     from app.fastapi_app.routers.media_tags import router as media_tags_router
@@ -278,6 +279,7 @@ def create_app() -> FastAPI:
     app.include_router(library_copy_notes_router)
     app.include_router(library_settings_router)
     app.include_router(library_types_router)
+    app.include_router(library_patrons_router)
     app.include_router(procedure_value_router)
     app.include_router(media_collections_router)
     app.include_router(media_tags_router)

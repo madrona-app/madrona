@@ -4,6 +4,7 @@ and subject authorities and shelving locations."""
 
 from __future__ import annotations
 
+import re
 from datetime import date
 from typing import Literal
 
@@ -421,6 +422,78 @@ class LibraryTypeUpdate(_TypeFields):
     """Partial update: only the fields sent are changed."""
 
 
+class LibraryPatronCategoryCreate(LibraryTypeCreate):
+    # Months a registration in the category lasts; empty: it does not end.
+    registration_months: int | None = Field(default=None, ge=1, le=1200)
+
+
+class LibraryPatronCategoryUpdate(LibraryTypeUpdate):
+    """Partial update: only the fields sent are changed."""
+
+    registration_months: int | None = Field(default=None, ge=1, le=1200)
+
+
+# Something with an @ and a dot after it, and no spaces: enough to catch a
+# slip, without refusing an address a mail server would take.
+_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+class _PatronFields(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    card_number: str | None = Field(default=None, max_length=64)
+    family_name: str | None = Field(default=None, max_length=200)
+    given_names: str | None = Field(default=None, max_length=200)
+    email: str | None = Field(default=None, max_length=320)
+    phone: str | None = Field(default=None, max_length=50)
+    address: str | None = Field(default=None, max_length=2000)
+    affiliation: str | None = Field(default=None, max_length=300)
+    research_topic: str | None = Field(default=None, max_length=4000)
+    category_id: str | None = None
+    registered_on: date | None = None
+    expires_on: date | None = None
+    identity_checked_on: date | None = None
+    rules_accepted_on: date | None = None
+    notes: str | None = Field(default=None, max_length=10000)
+
+    @field_validator(
+        "card_number", "family_name", "given_names", "email", "phone", "address",
+        "affiliation", "research_topic", "category_id", "notes", mode="before",
+    )
+    @classmethod
+    def _strip(cls, value):
+        return _blank_to_none(value)
+
+    @field_validator("email")
+    @classmethod
+    def _email(cls, value):
+        if value is not None and not _EMAIL.match(value):
+            raise ValueError("Enter an email address such as name@example.org")
+        return value
+
+    @model_validator(mode="after")
+    def _expires_after_registered(self):
+        if self.registered_on and self.expires_on and self.expires_on < self.registered_on:
+            raise ValueError("The registration cannot end before it starts")
+        return self
+
+
+class LibraryPatronCreate(_PatronFields):
+    family_name: str = Field(min_length=1, max_length=200)
+
+    @field_validator("family_name", mode="before")
+    @classmethod
+    def _family_name_required(cls, value):
+        value = _blank_to_none(value)
+        if value is None:
+            raise ValueError("Family name is required")
+        return value
+
+
+class LibraryPatronUpdate(_PatronFields):
+    """Partial update: only the fields sent are changed."""
+
+
 class LibraryNameOut(BaseModel):
     name_id: str
     name_type: str
@@ -484,16 +557,19 @@ class ShelvingLocationListResponse(BaseModel):
     total: int
 
 
-class _TypeOut(BaseModel):
+class _ListEntryOut(BaseModel):
     name: str
     code: str | None = None
     description: str | None = None
     is_active: bool = True
     sort_order: int = 0
-    # Copies that have it (a loan type: as theirs or for now; each copy once).
-    item_count: int = 0
     created_at: str | None = None
     updated_at: str | None = None
+
+
+class _TypeOut(_ListEntryOut):
+    # Copies that have it (a loan type: as theirs or for now; each copy once).
+    item_count: int = 0
 
 
 class LibraryMaterialTypeOut(_TypeOut):
@@ -512,6 +588,60 @@ class LibraryMaterialTypeListResponse(BaseModel):
 class LibraryLoanTypeListResponse(BaseModel):
     items: list[LibraryLoanTypeOut]
     total: int
+
+
+class LibraryPatronCategoryOut(_ListEntryOut):
+    patron_category_id: str
+    registration_months: int | None = None
+    # Patrons in the category.
+    patron_count: int = 0
+
+
+class LibraryPatronCategoryListResponse(BaseModel):
+    items: list[LibraryPatronCategoryOut]
+    total: int
+
+
+PatronStatus = Literal["current", "expired"]
+
+
+class LibraryPatronSummaryOut(BaseModel):
+    """What the patron list shows: enough to find someone, not their address."""
+
+    patron_id: str
+    card_number: str | None = None
+    family_name: str
+    given_names: str | None = None
+    # "Family, Given" as libraries file names.
+    display_name: str
+    email: str | None = None
+    category_id: str | None = None
+    category_name: str | None = None
+    registered_on: str | None = None
+    expires_on: str | None = None
+    # Expired: the registration ended before today.
+    status: PatronStatus = "current"
+
+
+class LibraryPatronOut(LibraryPatronSummaryOut):
+    phone: str | None = None
+    address: str | None = None
+    affiliation: str | None = None
+    research_topic: str | None = None
+    identity_checked_on: str | None = None
+    rules_accepted_on: str | None = None
+    notes: str | None = None
+    # How long a renewal adds: the category's registration period, if any.
+    category_registration_months: int | None = None
+    created_at: str | None = None
+    updated_at: str | None = None
+
+
+class LibraryPatronListResponse(BaseModel):
+    items: list[LibraryPatronSummaryOut]
+    total: int
+    limit: int
+    offset: int
 
 
 # ============================================================================

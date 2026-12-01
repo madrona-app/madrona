@@ -298,6 +298,27 @@ PERMISSION_REGISTRY: Dict[Permission, PermissionMetadata] = {
         display_name='Delete Library Records',
         description='Delete library records and everything under them'
     ),
+    Permission.LIBRARY_PATRONS_VIEW: PermissionMetadata(
+        key=Permission.LIBRARY_PATRONS_VIEW.value,
+        scope='library',
+        action='patrons_view',
+        display_name='View Library Patrons',
+        description='View library patrons: who they are and how to reach them'
+    ),
+    Permission.LIBRARY_PATRONS_EDIT: PermissionMetadata(
+        key=Permission.LIBRARY_PATRONS_EDIT.value,
+        scope='library',
+        action='patrons_edit',
+        display_name='Register Library Patrons',
+        description='Register library patrons, change them, and keep the patron categories'
+    ),
+    Permission.LIBRARY_PATRONS_DELETE: PermissionMetadata(
+        key=Permission.LIBRARY_PATRONS_DELETE.value,
+        scope='library',
+        action='patrons_delete',
+        display_name='Delete Library Patrons',
+        description='Delete library patrons'
+    ),
     Permission.DISCOVER_PUBLISH: PermissionMetadata(
         key=Permission.DISCOVER_PUBLISH.value,
         scope='discover',
