@@ -48,8 +48,8 @@ export interface PublicLibraryItem {
   restrictions: string[];
   /** Published photographs of this copy: its binding, bookplate, inscriptions. */
   images: PublicLibraryImage[];
-  /** Only where the library takes requests from the catalog: the copy's id,
-   * and whether it is on the shelf to request. */
+  /** Only where patrons may request copies or place holds from the catalog:
+   * the copy's id; and, for requests, whether it is on the shelf to request. */
   item_id?: string;
   requestable?: boolean;
 }
@@ -95,8 +95,10 @@ export interface PublicLibraryRecord extends Omit<PublicLibraryRecordSummary, 'c
   holdings: PublicLibraryHolding[];
   copy_notes: PublicCopyNote[];
   images: PublicLibraryImage[];
-  /** The library takes requests from the catalog (routers/discover_library_patron.py). */
+  /** Signed-in patrons may request copies for the reading room here (routers/discover_library_patron.py). */
   requests_enabled?: boolean;
+  /** Signed-in patrons may place holds here. */
+  holds_enabled?: boolean;
 }
 
 export interface PublicLibraryQuery {

@@ -205,6 +205,7 @@ export const LibraryCatalogPage = React.lazy(() => import('../pages/discover/Lib
 export const LibraryRecordPublicPage = React.lazy(() => import('../pages/discover/LibraryRecordPublicPage'));
 export const LibraryPatronSignInPage = React.lazy(() => import('../pages/discover/libraryPatron/LibraryPatronSignInPage'));
 export const LibraryPatronWelcomePage = React.lazy(() => import('../pages/discover/libraryPatron/LibraryPatronWelcomePage'));
+export const LibraryPatronAccountPage = React.lazy(() => import('../pages/discover/libraryPatron/LibraryPatronAccountPage'));
 export const LibraryPatronRequestsPage = React.lazy(() => import('../pages/discover/libraryPatron/LibraryPatronRequestsPage'));
 export const PublicCollectionPage = React.lazy(() => import('../pages/discover/PublicCollectionPage'));
 export const VenueDetailPage = React.lazy(() => import('../pages/discover/VenueDetailPage'));

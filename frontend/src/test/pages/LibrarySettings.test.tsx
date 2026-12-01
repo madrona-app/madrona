@@ -17,10 +17,12 @@ vi.mock('../../lib/api/library', async (importOriginal) => {
 const lib = vi.mocked(libraryApi);
 
 const settings = (code: string | null, extra: Partial<libraryApi.LibrarySettings> = {}): libraryApi.LibrarySettings => ({
-  marc_org_code: code, catalog_requests_enabled: false, catalog_requests_note: null, ...extra,
+  marc_org_code: code, catalog_accounts_enabled: false, catalog_renewals_enabled: false, catalog_holds_enabled: false,
+  catalog_requests_enabled: false, catalog_requests_note: null, hold_pickup_days: 7, ...extra,
 });
 const codeSection = () => screen.getByRole('region', { name: 'MARC organization code' });
-const requestsSection = () => screen.getByRole('region', { name: 'Requests from the public catalog' });
+const ACCOUNTS = 'Patron accounts in the public catalog';
+const requestsSection = () => screen.getByRole('region', { name: ACCOUNTS });
 
 function renderPage() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -109,22 +111,36 @@ describe('LibrarySettingsPage', () => {
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
   });
 
-  it('turns on requests from the public catalog, with what patrons are told', async () => {
+  it('turns on patron accounts, then what patrons may do there, with what they are told', async () => {
     lib.getLibrarySettings.mockResolvedValue(settings('DLC'));
-    lib.updateLibrarySettings.mockResolvedValue(settings('DLC', { catalog_requests_enabled: true, catalog_requests_note: 'Ready next day.' }));
+    lib.updateLibrarySettings.mockResolvedValue(settings('DLC', {
+      catalog_accounts_enabled: true, catalog_holds_enabled: true, catalog_requests_enabled: true,
+      catalog_requests_note: 'Ready next day.',
+    }));
     renderPage();
-    const box = await within(await screen.findByRole('region', { name: 'Requests from the public catalog' }))
-      .findByRole('checkbox', { name: 'Registered patrons can request items from the public catalog' });
+    const section = await screen.findByRole('region', { name: ACCOUNTS });
+    const box = await within(section).findByRole('checkbox', { name: 'Registered patrons can sign in to the public catalog' });
     expect(box).not.toBeChecked();
+    const doings = within(section).getByRole('group', { name: 'What they can do there' });
+    const holds = within(doings).getByRole('checkbox', { name: 'Place and cancel holds' });
+    expect(holds).toBeDisabled();
+    expect(holds).toHaveAccessibleDescription(/On titles the catalog shows/);
     fireEvent.click(box);
+    expect(holds).toBeEnabled();
+    fireEvent.click(holds);
+    fireEvent.click(within(doings).getByRole('checkbox', { name: 'Request copies to use in the reading room' }));
     fireEvent.change(within(requestsSection()).getByLabelText('What patrons are told when they request (optional)'), {
       target: { value: '  Ready next day. ' },
     });
-    fireEvent.click(within(requestsSection()).getByRole('button', { name: 'Save request settings' }));
+    expect((await checkA11y(section)).violations).toEqual([]);
+    fireEvent.click(within(requestsSection()).getByRole('button', { name: 'Save catalog account settings' }));
     await waitFor(() => expect(lib.updateLibrarySettings).toHaveBeenCalledWith('org-1', {
+      catalog_accounts_enabled: true, catalog_renewals_enabled: false, catalog_holds_enabled: true,
       catalog_requests_enabled: true, catalog_requests_note: 'Ready next day.',
     }));
-    expect(await within(requestsSection()).findByRole('status')).toHaveTextContent('can request items from the public catalog');
+    expect(await within(requestsSection()).findByRole('status')).toHaveTextContent(
+      'Registered patrons can sign in to the public catalog, see their account, place holds and request items.',
+    );
     // The code form is untouched.
     expect(within(codeSection()).getByRole('textbox')).toHaveValue('DLC');
   });
@@ -132,18 +148,20 @@ describe('LibrarySettingsPage', () => {
   it('says why the request settings could not be saved', async () => {
     lib.updateLibrarySettings.mockRejectedValue(new Error('Server said no'));
     renderPage();
-    fireEvent.click(await within(await screen.findByRole('region', { name: 'Requests from the public catalog' }))
-      .findByRole('button', { name: 'Save request settings' }));
+    fireEvent.click(await within(await screen.findByRole('region', { name: ACCOUNTS }))
+      .findByRole('button', { name: 'Save catalog account settings' }));
     expect(await within(requestsSection()).findByRole('alert')).toHaveTextContent('could not be saved: Server said no');
   });
 
   it('shows the request settings read-only without permission', async () => {
     permissions.manage = false;
-    lib.getLibrarySettings.mockResolvedValue(settings(null, { catalog_requests_enabled: true, catalog_requests_note: 'Ready' }));
+    lib.getLibrarySettings.mockResolvedValue(settings(null, {
+      catalog_accounts_enabled: true, catalog_requests_enabled: true, catalog_requests_note: 'Ready',
+    }));
     renderPage();
-    const box = await within(await screen.findByRole('region', { name: 'Requests from the public catalog' })).findByRole('checkbox');
-    expect(box).toBeChecked();
-    expect(box).toBeDisabled();
+    const boxes = await within(await screen.findByRole('region', { name: ACCOUNTS })).findAllByRole('checkbox');
+    expect(boxes.map((b) => (b as HTMLInputElement).checked)).toEqual([true, false, false, true]);
+    for (const box of boxes) expect(box).toBeDisabled();
     expect(within(requestsSection()).getByRole('textbox')).toHaveAttribute('readonly');
     expect(within(requestsSection()).queryByRole('button')).not.toBeInTheDocument();
   });

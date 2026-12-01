@@ -553,7 +553,7 @@ class TestApiUnderRls:
         alpha, beta = tenants
         as_alpha = AuthenticatedClient(rls_client, alpha.token)
         assert as_alpha.get(f"/api/organizations/{alpha.org_id}/library/settings").get_json() == {
-            "marc_org_code": "XxAlpha", "catalog_requests_enabled": False, "catalog_requests_note": None, "hold_pickup_days": 7,
+            "marc_org_code": "XxAlpha", "catalog_accounts_enabled": False, "catalog_renewals_enabled": False, "catalog_holds_enabled": False, "catalog_requests_enabled": False, "catalog_requests_note": None, "hold_pickup_days": 7,
         }
         assert as_alpha.get(f"/api/organizations/{beta.org_id}/library/settings").status_code == 403
 

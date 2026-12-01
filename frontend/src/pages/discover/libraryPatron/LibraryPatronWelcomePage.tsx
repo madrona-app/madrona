@@ -37,12 +37,12 @@ export default function LibraryPatronWelcomePage() {
   const { orgSlug = '' } = useParams<{ orgSlug: string }>();
   return (
     <PatronPageLayout orgSlug={orgSlug} title="Signing in">
-      {(session) => <Exchange orgSlug={orgSlug} note={session.note} />}
+      {() => <Exchange orgSlug={orgSlug} />}
     </PatronPageLayout>
   );
 }
 
-function Exchange({ orgSlug, note }: { orgSlug: string; note: string | null }) {
+function Exchange({ orgSlug }: { orgSlug: string }) {
   const queryClient = useQueryClient();
   const [token] = useState(tokenFromHash);
   const [state, setState] = useState<ExchangeState>(() =>
@@ -58,11 +58,12 @@ function Exchange({ orgSlug, note }: { orgSlug: string; note: string | null }) {
     if (!token) return;
     exchangeLibraryPatronSignInLink(orgSlug, token)
       .then((patron) => {
-        queryClient.setQueryData(patronSessionKey(orgSlug), { enabled: true, note, patron });
+        // The session as it is now, with the patron signed in.
+        void queryClient.invalidateQueries({ queryKey: patronSessionKey(orgSlug) });
         setState({ kind: 'done', patron, back: takeReturn(orgSlug) });
       })
       .catch(() => setState({ kind: 'failed', message: NOT_ACCEPTED }));
-  }, [orgSlug, queryClient, token, note]);
+  }, [orgSlug, queryClient, token]);
 
   useEffect(() => {
     if (state.kind !== 'working') headingRef.current?.focus();
@@ -97,7 +98,7 @@ function Exchange({ orgSlug, note }: { orgSlug: string; note: string | null }) {
         {state.back && (
           <li><Link to={state.back} className={PATRON_LINK_CLASS}>Back to the item you were looking at</Link></li>
         )}
-        <li><Link to={patronPath(orgSlug, 'requests')} className={PATRON_LINK_CLASS}>Go to my requests</Link></li>
+        <li><Link to={patronPath(orgSlug, 'account')} className={PATRON_LINK_CLASS}>Go to my account</Link></li>
         <li><Link to={`/c/${orgSlug}/library`} className={PATRON_LINK_CLASS}>Search the library catalog</Link></li>
       </ul>
     </>

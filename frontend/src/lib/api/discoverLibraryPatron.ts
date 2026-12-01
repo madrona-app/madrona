@@ -1,5 +1,6 @@
 /**
- * Library patrons in the public catalog: sign-in by emailed link, and
+ * Library patrons in the public catalog: sign-in by emailed link; what they
+ * have on loan, renewing it; their holds, placing and cancelling them; and
  * requesting copies to use in the reading room.
  *
  * Backend: routers/discover_library_patron.py. The patron session is an
@@ -32,15 +33,22 @@ const ClosedSchema = z.object({
 export type LibraryClosedDays = z.infer<typeof ClosedSchema>;
 export const NO_CLOSED_DAYS: LibraryClosedDays = { weekdays: [], closures: [] };
 
+const FeaturesSchema = z.object({ renewals: z.boolean(), holds: z.boolean(), requests: z.boolean() });
+/** What signed-in patrons may do in the catalog, as the library allows. */
+export type LibraryPatronFeatures = z.infer<typeof FeaturesSchema>;
+export const NO_FEATURES: LibraryPatronFeatures = { renewals: false, holds: false, requests: false };
+
 const SessionSchema = z.object({
   enabled: z.boolean(),
+  features: FeaturesSchema.optional(),
   note: z.string().nullable(),
   closed: ClosedSchema.optional(),
   patron: PatronSchema.nullable(),
 });
 export interface LibraryPatronSessionState {
-  /** False when the library doesn't take requests from the catalog (API 404). */
+  /** False when the library doesn't let patrons sign in to the catalog (API 404). */
   enabled: boolean;
+  features: LibraryPatronFeatures;
   /** What the library tells patrons when they request. */
   note: string | null;
   closed: LibraryClosedDays;
@@ -70,14 +78,79 @@ const MyRequestsSchema = z.object({
 });
 export type MyLibraryRequests = z.infer<typeof MyRequestsSchema>;
 
+const LoanSchema = z.object({
+  loan_id: z.string(),
+  title: z.string().nullable(),
+  /** Null once the record is no longer in the public catalog. */
+  bib_record_id: z.string().nullable(),
+  copy: z.string().nullable(),
+  loaned_at: z.string(),
+  due_at: z.string(),
+  /** The day it is due, in the library's own time. */
+  due_on: z.string(),
+  /** "15:00" for a loan counted in hours; null when due at the day's close. */
+  due_time: z.string().nullable(),
+  overdue: z.boolean(),
+  renewals: z.number().int(),
+  can_renew: z.boolean(),
+  /** Why it can't be renewed, when renewing is on and it can't. */
+  renew_problem: z.string().nullable(),
+});
+export type MyLibraryLoan = z.infer<typeof LoanSchema>;
+
+const MyLoansSchema = z.object({
+  patron: PatronSchema,
+  /** Why no loan can be renewed now (their registration, a block). */
+  cannot_renew: z.string().nullable(),
+  loans: z.array(LoanSchema),
+});
+export type MyLibraryLoans = z.infer<typeof MyLoansSchema>;
+
+const HoldSchema = z.object({
+  hold_id: z.string(),
+  status: z.enum(['waiting', 'ready', 'fulfilled', 'cancelled', 'expired']),
+  status_label: z.string(),
+  title: z.string().nullable(),
+  bib_record_id: z.string().nullable(),
+  item_level: z.boolean(),
+  /** The copy a hold on one copy is for, or the one put aside. */
+  copy: z.string().nullable(),
+  /** Place among the title's waiting holds, first 1. */
+  queue_position: z.number().int().nullable(),
+  /** Waiting, but not to be put aside for them until after suspended_until. */
+  suspended: z.boolean(),
+  suspended_until: z.string().nullable(),
+  expires_on: z.string().nullable(),
+  placed_at: z.string(),
+  /** Ready: the last day to collect it. */
+  pickup_by: z.string().nullable(),
+  closed_at: z.string().nullable(),
+  can_cancel: z.boolean(),
+});
+export type MyLibraryHold = z.infer<typeof HoldSchema>;
+
+const MyHoldsSchema = z.object({
+  patron: PatronSchema,
+  /** Why the patron can't place holds now. */
+  cannot_hold: z.string().nullable(),
+  /** Days the library is open that a copy waits on the hold shelf. */
+  pickup_days: z.number().int(),
+  open: z.array(HoldSchema),
+  /** Closed in the last 30 days. */
+  closed: z.array(HoldSchema),
+});
+export type MyLibraryHolds = z.infer<typeof MyHoldsSchema>;
+
 const base = (orgSlug: string) => `/discover/${encodeURIComponent(orgSlug)}/library/patron`;
 
-export const OFF_SESSION: LibraryPatronSessionState = { enabled: false, note: null, closed: NO_CLOSED_DAYS, patron: null };
+export const OFF_SESSION: LibraryPatronSessionState = {
+  enabled: false, features: NO_FEATURES, note: null, closed: NO_CLOSED_DAYS, patron: null,
+};
 
 export async function getLibraryPatronSession(orgSlug: string): Promise<LibraryPatronSessionState> {
   try {
     const session = validate(SessionSchema, await apiFetch(`${base(orgSlug)}/session`, { skipAuth: true }));
-    return { ...session, closed: session.closed ?? NO_CLOSED_DAYS };
+    return { ...session, features: session.features ?? NO_FEATURES, closed: session.closed ?? NO_CLOSED_DAYS };
   } catch (err) {
     if (err instanceof ApiError && err.status === 404) return OFF_SESSION;
     throw err;
@@ -119,4 +192,34 @@ export async function cancelMyLibraryRequest(orgSlug: string, requestId: string)
     method: 'POST', skipAuth: true,
   });
   return validate(RequestSchema, data);
+}
+
+export async function getMyLibraryLoans(orgSlug: string): Promise<MyLibraryLoans> {
+  return validate(MyLoansSchema, await apiFetch(`${base(orgSlug)}/loans`, { skipAuth: true }));
+}
+
+export async function renewMyLibraryLoan(orgSlug: string, loanId: string): Promise<MyLibraryLoan> {
+  const data = await apiFetch(`${base(orgSlug)}/loans/${encodeURIComponent(loanId)}/renew`, {
+    method: 'POST', skipAuth: true,
+  });
+  return validate(LoanSchema, data);
+}
+
+export async function getMyLibraryHolds(orgSlug: string): Promise<MyLibraryHolds> {
+  return validate(MyHoldsSchema, await apiFetch(`${base(orgSlug)}/holds`, { skipAuth: true }));
+}
+
+export async function placeMyLibraryHold(
+  orgSlug: string,
+  body: { bib_record_id: string; item_id?: string | null; expires_on?: string | null },
+): Promise<MyLibraryHold> {
+  const data = await apiFetch(`${base(orgSlug)}/holds`, { method: 'POST', body: JSON.stringify(body), skipAuth: true });
+  return validate(HoldSchema, data);
+}
+
+export async function cancelMyLibraryHold(orgSlug: string, holdId: string): Promise<MyLibraryHold> {
+  const data = await apiFetch(`${base(orgSlug)}/holds/${encodeURIComponent(holdId)}/cancel`, {
+    method: 'POST', skipAuth: true,
+  });
+  return validate(HoldSchema, data);
 }

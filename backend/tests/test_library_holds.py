@@ -149,8 +149,11 @@ class TestPlacing:
         _hold(lib, lib.ben)
         r = _hold(lib, lib.ben, status=409)
         assert "a hold on this title already" in _detail(r)
+        # What they hold is said, not what was asked for.
         r = _hold(lib, lib.ben, barcode="H-1", item_level=True, status=409)
-        assert "already" in _detail(r)
+        assert "a hold on this title already" in _detail(r)
+        r = _hold(lib, lib.ada, status=409)
+        assert "a hold on a copy of this title already" in _detail(r)
 
     def test_not_what_the_patron_has_out(self, lib):
         _lend(lib, lib.copies.a, lib.ada)

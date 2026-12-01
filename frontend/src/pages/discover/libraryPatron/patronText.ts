@@ -4,7 +4,7 @@
  * so the page the emailed link opens can take them back. Kept out of the
  * .tsx files so those export components only.
  */
-import type { LibraryClosedDays, LibraryPatronIdentity } from '../../../lib/api/discoverLibraryPatron';
+import type { LibraryClosedDays, LibraryPatronFeatures, LibraryPatronIdentity } from '../../../lib/api/discoverLibraryPatron';
 import { formatDayShort } from '@/lib/formatters';
 import { WEEKDAY_NAMES, isoWeekday } from '../../../lib/libraryDates';
 import { listOf, onDays, weekdaysPlural } from '../../../components/library/calendarText';
@@ -12,7 +12,7 @@ import { listOf, onDays, weekdaysPlural } from '../../../components/library/cale
 export const PATRON_LINK_CLASS =
   'text-bark hover:text-copper-dark underline underline-offset-2 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
 
-export const patronPath = (orgSlug: string, page: 'sign-in' | 'welcome' | 'requests') =>
+export const patronPath = (orgSlug: string, page: 'sign-in' | 'welcome' | 'account') =>
   `/c/${orgSlug}/library/patron/${page}`;
 
 const returnKey = (orgSlug: string) => `library-patron-return:${orgSlug}`;
@@ -39,16 +39,35 @@ export function takeReturn(orgSlug: string): string | null {
   }
 }
 
-/** Why the patron can't request now, if they can't: said to them. */
-export function cannotRequest(patron: LibraryPatronIdentity): string | null {
+/** Why the patron can't ``doing`` now ("request items", "renew loans or
+ * place holds"), if they can't: said to them. */
+export function cannotRequest(patron: LibraryPatronIdentity, doing = 'request items'): string | null {
   if (!patron.registration_current) {
-    return `Your registration ended on ${formatDayShort(patron.registration_ends)}. Ask the library to renew it, then you can request items again.`;
+    return `Your registration ended on ${formatDayShort(patron.registration_ends)}. Ask the library to renew it, then you can ${doing} again.`;
   }
   if (patron.blocked) {
     const until = patron.blocked_until ? ` until ${formatDayShort(patron.blocked_until)}` : '';
-    return `You can't request items${until}. ${patron.block_message ?? 'Please contact the library.'}`;
+    return `You can't ${doing}${until}. ${patron.block_message ?? 'Please contact the library.'}`;
   }
   return null;
+}
+
+/** What a signed-in patron may do, as said in a sentence: "renew loans,
+ * place holds or request items". Empty when nothing. */
+export function patronDoings(features: LibraryPatronFeatures): string {
+  const doings = [
+    features.renewals && 'renew loans',
+    features.holds && 'place holds',
+    features.requests && 'request items',
+  ].filter((d): d is string => !!d);
+  if (doings.length <= 1) return doings[0] ?? '';
+  return `${doings.slice(0, -1).join(', ')} or ${doings[doings.length - 1]}`;
+}
+
+/** "Due Dec 15, 2026" or "Due Dec 15, 2026 at 15:00", in the library's
+ * own time as the server gives it. */
+export function dueText(dueOn: string, dueTime: string | null): string {
+  return `${formatDayShort(dueOn)}${dueTime ? ` at ${dueTime}` : ''}`;
 }
 
 /** "The library is closed on Sundays, and from Dec 24, 2026 to Jan 2, 2027

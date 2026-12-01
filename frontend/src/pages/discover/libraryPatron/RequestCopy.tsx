@@ -56,9 +56,9 @@ export default function RequestCopy({ orgSlug, itemId, requestable, copy, signed
   }
   if (done) {
     return (
-      <p role="status" className="mt-1 text-sm text-ink">
+      <p role="status" className="mt-1 basis-full text-sm text-ink">
         Requested.{' '}
-        <Link to={patronPath(orgSlug, 'requests')} className={PATRON_LINK_CLASS}>See my requests</Link>
+        <Link to={patronPath(orgSlug, 'account')} className={PATRON_LINK_CLASS}>See my requests</Link>
       </p>
     );
   }
@@ -103,7 +103,7 @@ export default function RequestCopy({ orgSlug, itemId, requestable, copy, signed
   };
 
   return (
-    <form onSubmit={(e) => void submit(e)} noValidate aria-label={`Request ${copy}`} className="mt-2 space-y-3 max-w-sm">
+    <form onSubmit={(e) => void submit(e)} noValidate aria-label={`Request ${copy}`} className="mt-2 basis-full space-y-3 max-w-sm">
       {error && <p role="alert" className="text-sm text-semantic-error">{error}</p>}
       <div>
         <label htmlFor={`${uid}-day`} className="block text-sm font-medium text-ink mb-1">The day you will come (optional)</label>

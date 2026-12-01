@@ -1606,7 +1606,12 @@ class LibrarySettingsUpdate(BaseModel):
     """Only the settings sent are changed. An empty code or note clears it."""
     model_config = ConfigDict(extra="forbid")
     marc_org_code: str | None = None
-    # Registered patrons may sign in to the public catalog and request copies.
+    # Registered patrons may sign in to the public catalog and see their
+    # loans, holds and requests; with that on, renew loans, place holds and
+    # request copies for the reading room, each as turned on.
+    catalog_accounts_enabled: bool | None = None
+    catalog_renewals_enabled: bool | None = None
+    catalog_holds_enabled: bool | None = None
     catalog_requests_enabled: bool | None = None
     # What patrons are told when they request (when copies are fetched, how
     # long they are kept at the desk).
@@ -1643,6 +1648,9 @@ class LibrarySettingsUpdate(BaseModel):
 
 class LibrarySettingsOut(BaseModel):
     marc_org_code: str | None
+    catalog_accounts_enabled: bool = False
+    catalog_renewals_enabled: bool = False
+    catalog_holds_enabled: bool = False
     catalog_requests_enabled: bool = False
     catalog_requests_note: str | None = None
     hold_pickup_days: int = 7

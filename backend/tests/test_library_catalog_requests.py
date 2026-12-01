@@ -51,7 +51,7 @@ def _seed(db, *, slug=None, catalog_on=True, requests_on=True):
     enable_app(db, oid, "discover")
     enable_app(db, oid, "library")
     db.add(DiscoverConfig(organization_id=oid, library_catalog_enabled=catalog_on))
-    db.add(LibrarySettings(organization_id=oid, catalog_requests_enabled=requests_on,
+    db.add(LibrarySettings(organization_id=oid, catalog_accounts_enabled=requests_on, catalog_requests_enabled=requests_on,
                            catalog_requests_note="Requests before noon are ready the same day."))
     ada = LibraryPatron(organization_id=oid, family_name="Okafor", given_names="Ada", card_number="R-1",
                         email="ada@example.com")
@@ -140,6 +140,11 @@ class TestSwitches:
             ("get", f"{b}/requests", None),
             ("post", f"{b}/requests", {"item_id": str(lib.items.free.item_id)}),
             ("post", f"{b}/requests/{uuid.uuid4()}/cancel", None),
+            ("get", f"{b}/loans", None),
+            ("post", f"{b}/loans/{uuid.uuid4()}/renew", None),
+            ("get", f"{b}/holds", None),
+            ("post", f"{b}/holds", {"bib_record_id": str(lib.record.bib_record_id)}),
+            ("post", f"{b}/holds/{uuid.uuid4()}/cancel", None),
         ]:
             res = getattr(client, method)(url, **({"json": body} if body is not None else {}))
             assert res.status_code == 404, (method, url, res.status_code)
@@ -156,6 +161,7 @@ class TestSwitches:
         assert res.status_code == 200
         assert res.json == {
             "enabled": True,
+            "features": {"renewals": False, "holds": False, "requests": True},
             "note": "Requests before noon are ready the same day.",
             "closed": {"weekdays": [], "closures": []},
             "patron": None,
@@ -502,12 +508,17 @@ class TestRecordSettingsAndPages:
         db_session.commit()
         url = f"/api/organizations/{org.organization_id}/library/settings"
         assert client.get(url).get_json() == {
-            "marc_org_code": None, "catalog_requests_enabled": False, "catalog_requests_note": None, "hold_pickup_days": 7,
+            "marc_org_code": None, "catalog_accounts_enabled": False, "catalog_renewals_enabled": False, "catalog_holds_enabled": False, "catalog_requests_enabled": False,
+            "catalog_requests_note": None, "hold_pickup_days": 7,
         }
         client.put(url, json={"marc_org_code": "XxLib"})
-        r = client.put(url, json={"catalog_requests_enabled": True, "catalog_requests_note": "  Ready next day. "})
+        r = client.put(url, json={
+            "catalog_accounts_enabled": True, "catalog_requests_enabled": True, "catalog_requests_note": "  Ready next day. ",
+        })
         assert r.get_json() == {
-            "marc_org_code": "XxLib", "catalog_requests_enabled": True, "catalog_requests_note": "Ready next day.", "hold_pickup_days": 7,
+            "marc_org_code": "XxLib", "catalog_accounts_enabled": True, "catalog_renewals_enabled": False,
+            "catalog_holds_enabled": False, "catalog_requests_enabled": True, "catalog_requests_note": "Ready next day.",
+            "hold_pickup_days": 7,
         }
         assert client.put(url, json={}).get_json()["catalog_requests_enabled"] is True
         assert client.put(url, json={"catalog_requests_enabled": None}).status_code == 422
@@ -517,12 +528,17 @@ class TestRecordSettingsAndPages:
     def test_the_patron_pages(self, client, lib, db_session, ssr_html):  # noqa: F811 - fixture
         from app.models import LibrarySettings
 
-        for page in ("sign-in", "welcome", "requests"):
+        for page in ("sign-in", "welcome", "account", "requests"):
             res = client.get(f"/c/{lib.slug}/library/patron/{page}")
             assert res.status_code == 200, page
             assert '<meta name="robots" content="noindex">' in res.text
         assert client.get(f"/c/{lib.slug}/library/patron/elsewhere").status_code == 404
+        # Requests off, accounts on: the patron still signs in.
         db_session.query(LibrarySettings).filter(LibrarySettings.organization_id == lib.oid).update(
             {"catalog_requests_enabled": False})
+        db_session.commit()
+        assert client.get(f"/c/{lib.slug}/library/patron/sign-in").status_code == 200
+        db_session.query(LibrarySettings).filter(LibrarySettings.organization_id == lib.oid).update(
+            {"catalog_accounts_enabled": False})
         db_session.commit()
         assert client.get(f"/c/{lib.slug}/library/patron/sign-in").status_code == 404

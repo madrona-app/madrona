@@ -1518,11 +1518,16 @@ class LibrarySettings(Base):
     as the agency that created or changed a record (040). Without one,
     records go out without those.
 
-    ``catalog_requests_enabled`` lets registered patrons sign in to the
-    public catalog with an emailed link and request copies to use in the
-    reading room (routers/discover_library_patron.py); off until the library
-    turns it on. ``catalog_requests_note`` is what they are told when they
-    request: when copies are fetched, how long they are kept at the desk.
+    ``catalog_accounts_enabled`` lets registered patrons sign in to the
+    public catalog with an emailed link and see their loans, holds and
+    reading-room requests (routers/discover_library_patron.py). With it on,
+    ``catalog_renewals_enabled`` lets them renew loans there,
+    ``catalog_holds_enabled`` place and cancel holds, and
+    ``catalog_requests_enabled`` request copies to use in the reading room;
+    each is off until the library turns it on, and does nothing while
+    accounts are off. ``catalog_requests_note`` is what they are told when
+    they request: when copies are fetched, how long they are kept at the
+    desk.
 
     ``closed_weekdays`` are the days of the week the library is always
     closed, as ISO numbers (Monday 1 to Sunday 7), at least one day open
@@ -1538,6 +1543,9 @@ class LibrarySettings(Base):
         UUID(as_uuid=True), ForeignKey("organizations.organization_id", ondelete="CASCADE"), primary_key=True,
     )
     marc_org_code: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    catalog_accounts_enabled: Mapped[bool] = _flag()
+    catalog_renewals_enabled: Mapped[bool] = _flag()
+    catalog_holds_enabled: Mapped[bool] = _flag()
     catalog_requests_enabled: Mapped[bool] = _flag()
     catalog_requests_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     closed_weekdays: Mapped[list[int]] = mapped_column(

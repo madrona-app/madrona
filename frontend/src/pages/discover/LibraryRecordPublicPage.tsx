@@ -12,7 +12,9 @@
  *
  * Where the library takes requests from its catalog, each copy on the shelf
  * can be requested for the reading room: signed-in patrons get a short form,
- * others a link to sign in (libraryPatron/RequestCopy).
+ * others a link to sign in (libraryPatron/RequestCopy). Where it takes holds,
+ * a signed-in patron can place one on the title, or, where the copies are
+ * volumes of a set, on one volume (libraryPatron/HoldTitle).
  */
 import { useEffect, useId } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
@@ -25,6 +27,7 @@ import { ApiError } from '../../lib/apiClient';
 import { CollectionSiteShell } from './components/CollectionSiteShell';
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
 import RequestCopy from './libraryPatron/RequestCopy';
+import HoldTitle from './libraryPatron/HoldTitle';
 import { useLibraryPatronSession } from './libraryPatron/useLibraryPatronSession';
 import { cannotRequest, PATRON_LINK_CLASS, patronPath, rememberReturn } from './libraryPatron/patronText';
 
@@ -112,10 +115,20 @@ export default function LibraryRecordPublicPage() {
   const queryClient = useQueryClient();
   const location = useLocation();
   const patronSession = useLibraryPatronSession(orgSlug);
-  // Copies can be requested here when the library takes requests from its
-  // catalog and the patron isn't stopped from requesting.
-  const offer = !!record?.requests_enabled && patronSession.enabled;
-  const stopped = patronSession.patron ? cannotRequest(patronSession.patron) : null;
+  // Copies can be requested, and the title held, here when the library lets
+  // patrons do so from its catalog and the patron isn't stopped from it.
+  const requestsOffer = !!record?.requests_enabled && patronSession.features.requests;
+  const holdsOffer = !!record?.holds_enabled && patronSession.features.holds;
+  const offer = patronSession.enabled && (requestsOffer || holdsOffer);
+  const doing = [holdsOffer && 'place holds', requestsOffer && 'request items'].filter(Boolean).join(' or ');
+  const stopped = patronSession.patron && offer ? cannotRequest(patronSession.patron, doing) : null;
+  const ready = !!patronSession.patron && !stopped;
+  // Copies that are volumes of a set (v.1, v.2) can each be held.
+  const volumes = new Set((record?.holdings ?? []).flatMap((h) => h.items)
+    .filter((i) => i.enumeration || i.chronology).map((i) => `${i.enumeration ?? ''}|${i.chronology ?? ''}`));
+  const byVolume = volumes.size > 1;
+  const holdOne = (item: PublicLibraryItem) => ready && holdsOffer && byVolume && !!(item.enumeration || item.chronology);
+  const requestOne = requestsOffer && patronSession.enabled && !stopped;
   const refreshRecord = () => queryClient.invalidateQueries({ queryKey: ['public-library-record', orgSlug, recordId] });
   const catalog = `/c/${orgSlug}/library`;
   const search = (key: string, value: string) => `${catalog}?${new URLSearchParams({ [key]: value }).toString()}`;
@@ -194,15 +207,18 @@ export default function LibraryRecordPublicPage() {
               <section aria-labelledby={`${uid}-copies`}>
                 <h2 id={`${uid}-copies`} className="text-lg font-semibold text-forest mb-2">Where to find it</h2>
                 {offer && (
-                  <div className="text-sm text-ink mb-3 space-y-1">
+                  <div className="text-sm text-ink mb-3 space-y-2">
                     {patronSession.patron ? (
                       <p>
                         Signed in as {patronSession.patron.display_name}.{' '}
-                        <Link to={patronPath(orgSlug!, 'requests')} className={PATRON_LINK_CLASS}>My requests</Link>
+                        <Link to={patronPath(orgSlug!, 'account')} className={PATRON_LINK_CLASS}>My account</Link>
                       </p>
                     ) : (
                       <p>
-                        Registered readers can request copies to use in the reading room.{' '}
+                        {holdsOffer && requestsOffer
+                          ? 'Registered readers can place holds on this title, and request copies to use in the reading room.'
+                          : holdsOffer ? 'Registered readers can place holds on this title.'
+                            : 'Registered readers can request copies to use in the reading room.'}{' '}
                         <Link
                           to={patronPath(orgSlug!, 'sign-in')}
                           onClick={() => rememberReturn(orgSlug!, location.pathname)}
@@ -213,8 +229,17 @@ export default function LibraryRecordPublicPage() {
                       </p>
                     )}
                     {stopped && <p className="text-semantic-error">{stopped}</p>}
-                    {patronSession.patron && !stopped && patronSession.note && (
+                    {ready && requestsOffer && patronSession.note && (
                       <p className="text-archive whitespace-pre-line">{patronSession.note}</p>
+                    )}
+                    {ready && holdsOffer && (
+                      <HoldTitle
+                        orgSlug={orgSlug!}
+                        recordId={record.bib_record_id}
+                        hint={byVolume
+                          ? 'This holds the next copy of any volume. To hold a particular volume, use Hold beside it below.'
+                          : undefined}
+                      />
                     )}
                   </div>
                 )}
@@ -263,16 +288,23 @@ export default function LibraryRecordPublicPage() {
                                 )}
                                 <td className="px-3 py-2 text-ink">
                                   {[item.status_label, ...(item.restrictions ?? [])].join(' · ')}
-                                  {offer && !stopped && item.item_id && (
-                                    <RequestCopy
-                                      orgSlug={orgSlug!}
-                                      itemId={item.item_id}
-                                      requestable={!!item.requestable}
-                                      copy={copyLabel(item)}
-                                      signedIn={!!patronSession.patron}
-                                      closed={patronSession.closed}
-                                      onRequested={() => void refreshRecord()}
-                                    />
+                                  {item.item_id && (holdOne(item) || requestOne) && (
+                                    <div className="flex flex-wrap items-start gap-2">
+                                      {holdOne(item) && (
+                                        <HoldTitle orgSlug={orgSlug!} recordId={record.bib_record_id} itemId={item.item_id} copy={copyLabel(item)} />
+                                      )}
+                                      {requestOne && (
+                                        <RequestCopy
+                                          orgSlug={orgSlug!}
+                                          itemId={item.item_id}
+                                          requestable={!!item.requestable}
+                                          copy={copyLabel(item)}
+                                          signedIn={!!patronSession.patron}
+                                          closed={patronSession.closed}
+                                          onRequested={() => void refreshRecord()}
+                                        />
+                                      )}
+                                    </div>
                                   )}
                                 </td>
                               </tr>

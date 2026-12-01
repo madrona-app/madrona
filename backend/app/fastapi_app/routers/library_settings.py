@@ -9,9 +9,11 @@ changes every such record, so a database trigger moves every record's
 datestamp (seeds/seed_library_triggers.py) and harvesters collect them all
 again.
 
-Requests from the public catalog: whether registered patrons may sign in to
-it and request copies for the reading room (routers/discover_library_patron.py),
-and what they are told when they do. Off until the library turns it on.
+Patron accounts in the public catalog: whether registered patrons may sign
+in to it and see their loans, holds and requests, and, with that on, renew
+loans, place holds and request copies for the reading room there
+(routers/discover_library_patron.py); what they are told when they request.
+Each off until the library turns it on.
 
 PUT changes only the settings sent.
 """
@@ -40,10 +42,20 @@ _APP = "library"
 _PATH = "/api/organizations/{org_id}/library/settings"
 
 
+# What patrons may do in the public catalog, and how each is said when it
+# changes.
+_CATALOG_FLAGS = {
+    "catalog_accounts_enabled": "patron accounts",
+    "catalog_renewals_enabled": "renewals",
+    "catalog_holds_enabled": "holds",
+    "catalog_requests_enabled": "requests",
+}
+
+
 def _out(row: LibrarySettings | None) -> dict:
     return {
         "marc_org_code": row.marc_org_code if row else None,
-        "catalog_requests_enabled": bool(row.catalog_requests_enabled) if row else False,
+        **{flag: bool(getattr(row, flag)) if row else False for flag in _CATALOG_FLAGS},
         "catalog_requests_note": row.catalog_requests_note if row else None,
         "hold_pickup_days": row.hold_pickup_days if row and row.hold_pickup_days else 7,
     }
@@ -71,8 +83,9 @@ def update_library_settings(
         row = LibrarySettings(organization_id=org_id, catalog_requests_enabled=False)
         db.add(row)
     changes = body.model_dump(exclude_unset=True)
-    if changes.get("catalog_requests_enabled", False) is None:
-        raise HTTPException(status_code=422, detail="Say whether the catalog takes requests")
+    for flag, what in _CATALOG_FLAGS.items():
+        if flag in changes and changes[flag] is None:
+            raise HTTPException(status_code=422, detail=f"Say whether {what} are on in the catalog")
     if "hold_pickup_days" in changes and changes["hold_pickup_days"] is None:
         raise HTTPException(status_code=422, detail="Say how many days copies wait on the hold shelf")
     changed = {key for key, value in changes.items() if getattr(row, key) != value}
@@ -87,7 +100,8 @@ def update_library_settings(
     if "marc_org_code" in changed:
         logger.info("Library MARC organization code for org %s set to %r by user %s",
                     org_id, row.marc_org_code, auth.user_id)
-    if "catalog_requests_enabled" in changed:
-        logger.info("Library catalog requests for org %s turned %s by user %s",
-                    org_id, "on" if row.catalog_requests_enabled else "off", auth.user_id)
+    for flag, what in _CATALOG_FLAGS.items():
+        if flag in changed:
+            logger.info("Library catalog %s for org %s turned %s by user %s",
+                        what, org_id, "on" if getattr(row, flag) else "off", auth.user_id)
     return _out(row)

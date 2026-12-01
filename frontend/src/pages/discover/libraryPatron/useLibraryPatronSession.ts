@@ -1,14 +1,17 @@
 import { useCallback } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { getLibraryPatronSession, OFF_SESSION } from '../../../lib/api/discoverLibraryPatron';
+import { getLibraryPatronSession, NO_FEATURES, OFF_SESSION } from '../../../lib/api/discoverLibraryPatron';
 
 export const patronSessionKey = (orgSlug: string) => ['library-patron-session', orgSlug] as const;
 export const myRequestsKey = (orgSlug: string) => ['library-patron-requests', orgSlug] as const;
+export const myLoansKey = (orgSlug: string) => ['library-patron-loans', orgSlug] as const;
+export const myHoldsKey = (orgSlug: string) => ['library-patron-holds', orgSlug] as const;
 
 /**
- * Whether this library takes requests from its public catalog, what it tells
- * patrons, when it is closed, and who is signed in. Any failure reads as "off", so no control
- * is shown that cannot work.
+ * Whether this library lets patrons sign in to its public catalog, what they
+ * may do there (renew, hold, request), what it tells them, when it is
+ * closed, and who is signed in. Any failure reads as "off", so no control is
+ * shown that cannot work.
  */
 export function useLibraryPatronSession(orgSlug: string | undefined) {
   const queryClient = useQueryClient();
@@ -31,6 +34,12 @@ export function useLibraryPatronSession(orgSlug: string | undefined) {
   }, [orgSlug, queryClient]);
   const state = query.data ?? OFF_SESSION;
   return {
-    isLoading: query.isLoading, enabled: state.enabled, note: state.note, closed: state.closed, patron: state.patron, refresh,
+    isLoading: query.isLoading,
+    enabled: state.enabled,
+    features: state.features ?? NO_FEATURES,
+    note: state.note,
+    closed: state.closed,
+    patron: state.patron,
+    refresh,
   };
 }

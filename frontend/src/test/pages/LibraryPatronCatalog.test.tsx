@@ -7,6 +7,7 @@ import LibraryRecordPublicPage from '../../pages/discover/LibraryRecordPublicPag
 import LibraryPatronSignInPage from '../../pages/discover/libraryPatron/LibraryPatronSignInPage';
 import LibraryPatronWelcomePage from '../../pages/discover/libraryPatron/LibraryPatronWelcomePage';
 import LibraryPatronRequestsPage from '../../pages/discover/libraryPatron/LibraryPatronRequestsPage';
+import LibraryPatronAccountPage from '../../pages/discover/libraryPatron/LibraryPatronAccountPage';
 import { rememberReturn, takeReturn } from '../../pages/discover/libraryPatron/patronText';
 import * as discoverApi from '../../lib/api/discover';
 import * as contentApi from '../../lib/api/content';
@@ -15,7 +16,9 @@ import * as patronApi from '../../lib/api/discoverLibraryPatron';
 import { ApiError } from '../../lib/apiClient';
 import { checkA11y } from '../a11y';
 import type { PublicLibraryRecord } from '../../lib/api/discoverLibrary';
-import type { LibraryClosedDays, LibraryPatronIdentity, MyLibraryRequest } from '../../lib/api/discoverLibraryPatron';
+import type {
+  LibraryClosedDays, LibraryPatronFeatures, LibraryPatronIdentity, MyLibraryHold, MyLibraryLoan, MyLibraryRequest,
+} from '../../lib/api/discoverLibraryPatron';
 
 vi.mock('../../lib/api/discover', () => ({ getDiscoverInfo: vi.fn() }));
 vi.mock('../../lib/api/content', () => ({ getPublicMenu: vi.fn() }));
@@ -31,6 +34,11 @@ vi.mock('../../lib/api/discoverLibraryPatron', async (importOriginal) => {
     getMyLibraryRequests: vi.fn(),
     placeMyLibraryRequest: vi.fn(),
     cancelMyLibraryRequest: vi.fn(),
+    getMyLibraryLoans: vi.fn(),
+    renewMyLibraryLoan: vi.fn(),
+    getMyLibraryHolds: vi.fn(),
+    placeMyLibraryHold: vi.fn(),
+    cancelMyLibraryHold: vi.fn(),
   };
 });
 
@@ -67,6 +75,21 @@ const request = (id: string, status: MyLibraryRequest['status'], extra: Partial<
   requested_at: '2026-12-01T10:00:00Z', closed_at: null, can_cancel: status === 'pending', ...extra,
 });
 
+const loan = (id: string, extra: Partial<MyLibraryLoan> = {}): MyLibraryLoan => ({
+  loan_id: id, title: 'Letters home', bib_record_id: 'r1', copy: 'v.1', loaned_at: '2026-11-20T15:00:00Z',
+  due_at: '2026-12-11T04:59:00Z', due_on: '2026-12-10', due_time: null, overdue: false, renewals: 0,
+  can_renew: true, renew_problem: null, ...extra,
+});
+
+const hold = (id: string, status: MyLibraryHold['status'], extra: Partial<MyLibraryHold> = {}): MyLibraryHold => ({
+  hold_id: id, status,
+  status_label: { waiting: 'Waiting', ready: 'Ready to collect', fulfilled: 'Checked out to you', cancelled: 'Cancelled', expired: 'No longer needed' }[status],
+  title: 'Letters home', bib_record_id: 'r1', item_level: false, copy: null, queue_position: status === 'waiting' ? 1 : null,
+  suspended: false, suspended_until: null, expires_on: null, placed_at: '2026-11-25T10:00:00Z', pickup_by: null,
+  closed_at: status === 'waiting' || status === 'ready' ? null : '2026-11-28T10:00:00Z',
+  can_cancel: status === 'waiting' || status === 'ready', ...extra,
+});
+
 function Where() {
   const loc = useLocation();
   return <p data-testid="where">{loc.pathname}</p>;
@@ -83,6 +106,7 @@ function renderAt(path: string) {
             <Route path="/c/:orgSlug/library/patron/sign-in" element={<><LibraryPatronSignInPage /><Where /></>} />
             <Route path="/c/:orgSlug/library/patron/welcome" element={<LibraryPatronWelcomePage />} />
             <Route path="/c/:orgSlug/library/patron/requests" element={<LibraryPatronRequestsPage />} />
+            <Route path="/c/:orgSlug/library/patron/account" element={<><LibraryPatronAccountPage /><Where /></>} />
             <Route path="/c/:orgSlug/library/:recordId" element={<><LibraryRecordPublicPage /><Where /></>} />
           </Routes>
         </MemoryRouter>
@@ -92,8 +116,12 @@ function renderAt(path: string) {
 }
 
 const OPEN_DAILY = { weekdays: [], closures: [] };
-const signedIn = (patron: LibraryPatronIdentity | null = ADA, closed: LibraryClosedDays = OPEN_DAILY) =>
-  patrons.getLibraryPatronSession.mockResolvedValue({ enabled: true, note: NOTE, closed, patron });
+const REQUESTS_ONLY: LibraryPatronFeatures = { renewals: false, holds: false, requests: true };
+const EVERYTHING: LibraryPatronFeatures = { renewals: true, holds: true, requests: true };
+const OFF = { enabled: false, features: patronApi.NO_FEATURES, note: null, closed: OPEN_DAILY, patron: null };
+const signedIn = (
+  patron: LibraryPatronIdentity | null = ADA, closed: LibraryClosedDays = OPEN_DAILY, features = REQUESTS_ONLY,
+) => patrons.getLibraryPatronSession.mockResolvedValue({ enabled: true, features, note: NOTE, closed, patron });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -101,6 +129,9 @@ beforeEach(() => {
   vi.mocked(contentApi.getPublicMenu).mockResolvedValue({ items: [] } as never);
   catalog.getPublicLibraryRecord.mockResolvedValue(RECORD);
   signedIn(null);
+  patrons.getMyLibraryLoans.mockResolvedValue({ patron: ADA, cannot_renew: null, loans: [] });
+  patrons.getMyLibraryHolds.mockResolvedValue({ patron: ADA, cannot_hold: null, pickup_days: 7, open: [], closed: [] });
+  patrons.getMyLibraryRequests.mockResolvedValue({ patron: ADA, open: [], closed: [] });
 });
 afterEach(() => window.localStorage.clear());
 
@@ -137,7 +168,7 @@ describe('requesting from a record', () => {
     fireEvent.click(within(form).getByRole('button', { name: 'Send request' }));
     await waitFor(() => expect(patrons.placeMyLibraryRequest).toHaveBeenLastCalledWith('lib', { item_id: 'i1', needed_on: null, notes: 'Box 3' }));
     expect(await screen.findByRole('status')).toHaveTextContent('Requested.');
-    expect(screen.getByRole('link', { name: 'See my requests' })).toHaveAttribute('href', '/c/lib/library/patron/requests');
+    expect(screen.getByRole('link', { name: 'See my requests' })).toHaveAttribute('href', '/c/lib/library/patron/account');
   });
 
   it('says when the library is closed, and refuses those days before sending', async () => {
@@ -169,7 +200,7 @@ describe('requesting from a record', () => {
   });
 
   it('offers nothing where the library takes no requests', async () => {
-    patrons.getLibraryPatronSession.mockResolvedValue({ enabled: false, note: null, closed: OPEN_DAILY, patron: null });
+    patrons.getLibraryPatronSession.mockResolvedValue(OFF);
     renderAt('/c/lib/library/r1');
     await screen.findByRole('table');
     expect(screen.queryByText(/Sign in to request/)).not.toBeInTheDocument();
@@ -199,9 +230,9 @@ describe('LibraryPatronSignInPage', () => {
   });
 
   it('says so where the library takes no requests', async () => {
-    patrons.getLibraryPatronSession.mockResolvedValue({ enabled: false, note: null, closed: OPEN_DAILY, patron: null });
+    patrons.getLibraryPatronSession.mockResolvedValue(OFF);
     renderAt('/c/lib/library/patron/sign-in');
-    expect(await screen.findByRole('heading', { name: 'Requests are not available' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Library accounts are not available' })).toBeInTheDocument();
   });
 });
 
@@ -215,7 +246,25 @@ describe('LibraryPatronWelcomePage', () => {
     expect(patrons.exchangeLibraryPatronSignInLink).toHaveBeenCalledWith('lib', 'abc123');
     expect(window.location.hash).toBe('');
     expect(screen.getByRole('link', { name: 'Back to the item you were looking at' })).toHaveAttribute('href', '/c/lib/library/r1');
-    expect(screen.getByRole('link', { name: 'Go to my requests' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Go to my account' })).toHaveAttribute('href', '/c/lib/library/patron/account');
+  });
+
+  it('takes the first loader away when the emailed link opens the page', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const loader = document.createElement('div');
+      loader.id = 'initial-loader';
+      document.body.appendChild(loader);
+      patrons.exchangeLibraryPatronSignInLink.mockResolvedValue(ADA);
+      window.history.replaceState(null, '', '/c/lib/library/patron/welcome#token=abc123');
+      renderAt('/c/lib/library/patron/welcome');
+      await screen.findByRole('heading', { name: 'You are signed in' });
+      expect(loader).toHaveClass('fade-out');
+      vi.advanceTimersByTime(300);
+      expect(document.getElementById('initial-loader')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('says when the link is missing or not accepted', async () => {
@@ -233,7 +282,7 @@ describe('LibraryPatronWelcomePage', () => {
   });
 });
 
-describe('LibraryPatronRequestsPage', () => {
+describe('requests on the account page', () => {
   it('lists open and earlier requests, cancels one, and signs out', async () => {
     signedIn();
     patrons.getMyLibraryRequests.mockResolvedValue({
@@ -244,6 +293,8 @@ describe('LibraryPatronRequestsPage', () => {
     patrons.cancelMyLibraryRequest.mockResolvedValue(request('q1', 'cancelled'));
     patrons.libraryPatronSignOut.mockResolvedValue();
     const { container } = renderAt('/c/lib/library/patron/requests');
+    // The old address opens the account.
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/c/lib/library/patron/account'));
     const open = await screen.findByRole('region', { name: 'Open' });
     const items = within(open).getAllByRole('listitem');
     expect(items[0]).toHaveTextContent(/Letters home, v\.1.*Requested · requested .* · for /);
@@ -268,14 +319,180 @@ describe('LibraryPatronRequestsPage', () => {
     const ended = { ...ADA, registration_current: false, registration_ends: '2026-01-31' };
     signedIn(ended);
     patrons.getMyLibraryRequests.mockResolvedValue({ patron: ended, open: [], closed: [] });
-    renderAt('/c/lib/library/patron/requests');
+    patrons.getMyLibraryLoans.mockResolvedValue({ patron: ended, cannot_renew: null, loans: [] });
+    renderAt('/c/lib/library/patron/account');
     expect(await screen.findByText(/Your registration ended on .*Ask the library to renew it/)).toBeInTheDocument();
-    expect(screen.getByText(/Nothing requested/)).toBeInTheDocument();
+    expect(await screen.findByText(/Nothing requested/)).toBeInTheDocument();
   });
 
   it('asks to sign in when there is no session', async () => {
-    patrons.getMyLibraryRequests.mockRejectedValue(new ApiError('Sign in', 401));
-    renderAt('/c/lib/library/patron/requests');
+    patrons.getMyLibraryLoans.mockRejectedValue(new ApiError('Sign in', 401));
+    renderAt('/c/lib/library/patron/account');
     expect(await screen.findByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/c/lib/library/patron/sign-in');
+  });
+});
+
+describe('loans on the account page', () => {
+  it('lists what is on loan, renews one, and says why another cannot be', async () => {
+    signedIn(ADA, OPEN_DAILY, EVERYTHING);
+    patrons.getMyLibraryLoans.mockResolvedValue({
+      patron: ADA, cannot_renew: null,
+      loans: [
+        loan('l1', { overdue: true, due_on: '2026-11-30', title: 'Atlas', copy: null }),
+        loan('l2', { due_time: '15:00', renewals: 1 }),
+        loan('l3', { title: 'Wanted', can_renew: false, renew_problem: 'Someone else is waiting for this title, so it can’t be renewed.' }),
+      ],
+    });
+    patrons.renewMyLibraryLoan.mockRejectedValueOnce(new Error('You’ve renewed this loan 2 times, as often as the library allows.'));
+    patrons.renewMyLibraryLoan.mockResolvedValueOnce(loan('l2', { due_on: '2026-12-31', due_time: null, renewals: 2 }));
+    const { container } = renderAt('/c/lib/library/patron/account');
+    const onLoan = await screen.findByRole('region', { name: 'On loan' });
+    const rows = within(onLoan).getAllByRole('listitem');
+    expect(rows[0]).toHaveTextContent(/Atlas.*Overdue: was due Nov 30, 2026/);
+    expect(rows[1]).toHaveTextContent(/Letters home, v\.1.*Due Dec 10, 2026 at 15:00 · renewed 1 time/);
+    expect(rows[2]).toHaveTextContent('Someone else is waiting for this title');
+    expect(within(rows[2]).queryByRole('button')).not.toBeInTheDocument();
+    expect((await checkA11y(container)).violations).toEqual([]);
+
+    fireEvent.click(within(rows[1]).getByRole('button', { name: 'Renew: Letters home' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Not renewed: Letters home. You’ve renewed this loan 2 times');
+    fireEvent.click(within(rows[1]).getByRole('button', { name: 'Renew: Letters home' }));
+    await waitFor(() => expect(patrons.renewMyLibraryLoan).toHaveBeenLastCalledWith('lib', 'l2'));
+    expect(await screen.findByText('Renewed: Letters home. Now due Dec 31, 2026.')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('sends patrons to the desk where renewing here is off', async () => {
+    signedIn();
+    patrons.getMyLibraryLoans.mockResolvedValue({ patron: ADA, cannot_renew: null, loans: [loan('l1', { can_renew: false })] });
+    renderAt('/c/lib/library/patron/account');
+    const onLoan = await screen.findByRole('region', { name: 'On loan' });
+    expect(within(onLoan).queryByRole('button')).not.toBeInTheDocument();
+    expect(onLoan).toHaveTextContent('To renew a loan, ask at the library.');
+    // No holds, and the library takes none here: no section for them.
+    expect(screen.queryByRole('region', { name: 'Holds' })).not.toBeInTheDocument();
+  });
+
+  it('says why a blocked patron can do none of it', async () => {
+    const blocked = { ...ADA, blocked: true, block_message: 'Please see the librarian.' };
+    signedIn(blocked, OPEN_DAILY, EVERYTHING);
+    patrons.getMyLibraryLoans.mockResolvedValue({ patron: blocked, cannot_renew: 'You can’t renew loans.', loans: [loan('l1', { can_renew: false })] });
+    renderAt('/c/lib/library/patron/account');
+    expect(await screen.findByText("You can't renew loans, place holds or request items. Please see the librarian.")).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'On loan' })).toHaveTextContent('Renewing is not possible until that is resolved.');
+  });
+});
+
+describe('holds on the account page', () => {
+  it('lists ready and waiting holds, and cancels one only once confirmed', async () => {
+    signedIn(ADA, OPEN_DAILY, EVERYTHING);
+    patrons.getMyLibraryHolds.mockResolvedValue({
+      patron: ADA, cannot_hold: null, pickup_days: 5,
+      open: [
+        hold('h1', 'ready', { title: 'Atlas', copy: 'copy 2', pickup_by: '2026-12-08' }),
+        hold('h2', 'waiting', { queue_position: 2, expires_on: '2027-01-31' }),
+        hold('h4', 'waiting', { title: 'Away', status_label: 'Suspended', suspended: true, suspended_until: '2026-12-15' }),
+      ],
+      closed: [hold('h3', 'expired', { title: 'Old map', status_label: 'Not collected in time' })],
+    });
+    patrons.cancelMyLibraryHold.mockResolvedValue(hold('h2', 'cancelled'));
+    const { container } = renderAt('/c/lib/library/patron/account');
+    const holds = await screen.findByRole('region', { name: 'Holds' });
+    const [ready, waiting, away] = within(holds).getAllByRole('listitem');
+    expect(ready).toHaveTextContent(/Atlas, copy 2.*Ready to collect by Dec 8, 2026/);
+    expect(waiting).toHaveTextContent(/Waiting · number 2 in the queue · not needed after Jan 31, 2027/);
+    expect(away).toHaveTextContent(/Away.*Suspended until Dec 15, 2026 · number 1 in the queue/);
+    expect(holds).toHaveTextContent('It is kept for you for 5 days the library is open.');
+    const closed = within(holds).getByRole('region', { name: 'Closed in the last 30 days' });
+    expect(closed).toHaveTextContent(/Old map.*Not collected in time/);
+    expect(within(closed).queryByRole('button')).not.toBeInTheDocument();
+    expect((await checkA11y(container)).violations).toEqual([]);
+
+    fireEvent.click(within(ready).getByRole('button', { name: 'Cancel hold: Atlas' }));
+    const askReady = within(ready).getByRole('group', { name: 'Cancel your hold on Atlas?' });
+    expect(askReady).toHaveTextContent('The copy put aside for you goes to the next person waiting.');
+    fireEvent.click(within(askReady).getByRole('button', { name: 'Keep it' }));
+    expect(within(ready).queryByRole('group')).not.toBeInTheDocument();
+
+    fireEvent.click(within(waiting).getByRole('button', { name: 'Cancel hold: Letters home' }));
+    const ask = within(waiting).getByRole('group', { name: 'Cancel your hold on Letters home?' });
+    expect(ask).toHaveTextContent('You lose your place in the queue.');
+    expect(patrons.cancelMyLibraryHold).not.toHaveBeenCalled();
+    fireEvent.click(within(ask).getByRole('button', { name: 'Cancel the hold' }));
+    await waitFor(() => expect(patrons.cancelMyLibraryHold).toHaveBeenCalledWith('lib', 'h2'));
+    expect(await screen.findByText('Hold cancelled: Letters home.')).toBeInTheDocument();
+  });
+
+  it('invites holds when there are none', async () => {
+    signedIn(ADA, OPEN_DAILY, EVERYTHING);
+    renderAt('/c/lib/library/patron/account');
+    const holds = await screen.findByRole('region', { name: 'Holds' });
+    expect(holds).toHaveTextContent('No holds. Find a title in the library catalog and place a hold.');
+  });
+});
+
+describe('placing a hold from a record', () => {
+  const ONE_COPY: PublicLibraryRecord = {
+    ...RECORD, requests_enabled: false, holds_enabled: true,
+    holdings: [{ ...RECORD.holdings[0], items: [{ ...RECORD.holdings[0].items[1], enumeration: null, requestable: undefined }] }],
+  };
+
+  it('invites signing in where the library takes holds', async () => {
+    patrons.getLibraryPatronSession.mockResolvedValue({ ...OFF, enabled: true, features: EVERYTHING });
+    catalog.getPublicLibraryRecord.mockResolvedValue(ONE_COPY);
+    renderAt('/c/lib/library/r1');
+    expect(await screen.findByText(/Registered readers can place holds on this title\./)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/c/lib/library/patron/sign-in');
+    expect(screen.queryByRole('button', { name: 'Place a hold' })).not.toBeInTheDocument();
+  });
+
+  it('places a hold on the title, saying where the patron is in the queue', async () => {
+    signedIn(ADA, OPEN_DAILY, EVERYTHING);
+    catalog.getPublicLibraryRecord.mockResolvedValue(ONE_COPY);
+    patrons.placeMyLibraryHold.mockRejectedValueOnce(new Error('You have a copy of this title on loan already.'));
+    patrons.placeMyLibraryHold.mockResolvedValueOnce(hold('h9', 'waiting', { queue_position: 3 }));
+    const { container } = renderAt('/c/lib/library/r1');
+    fireEvent.click(await screen.findByRole('button', { name: 'Place a hold' }));
+    const form = screen.getByRole('form', { name: 'Place a hold' });
+    const lastDay = within(form).getByLabelText('Not needed after (optional)');
+    expect(lastDay).toHaveAccessibleDescription('If no copy is ready for you by then, the hold ends.');
+    expect((await checkA11y(container)).violations).toEqual([]);
+    fireEvent.change(lastDay, { target: { value: '2000-01-01' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Place hold' }));
+    expect(await within(form).findByRole('alert')).toHaveTextContent('Choose today or a later day.');
+    expect(patrons.placeMyLibraryHold).not.toHaveBeenCalled();
+    fireEvent.change(lastDay, { target: { value: '2099-06-30' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Place hold' }));
+    expect(await within(form).findByRole('alert')).toHaveTextContent('You have a copy of this title on loan already.');
+    fireEvent.click(within(form).getByRole('button', { name: 'Place hold' }));
+    await waitFor(() => expect(patrons.placeMyLibraryHold).toHaveBeenLastCalledWith('lib', {
+      bib_record_id: 'r1', item_id: null, expires_on: '2099-06-30',
+    }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Hold placed. You are number 3 in the queue.');
+    expect(screen.getByRole('link', { name: 'See my holds' })).toHaveAttribute('href', '/c/lib/library/patron/account');
+  });
+
+  it('holds one volume of a set', async () => {
+    signedIn(ADA, OPEN_DAILY, EVERYTHING);
+    catalog.getPublicLibraryRecord.mockResolvedValue({ ...RECORD, holds_enabled: true });
+    patrons.placeMyLibraryHold.mockResolvedValue(hold('h9', 'waiting', { item_level: true, copy: 'v.2', queue_position: 1 }));
+    renderAt('/c/lib/library/r1');
+    fireEvent.click(await screen.findByRole('button', { name: 'Place a hold' }));
+    expect(screen.getByRole('form', { name: 'Place a hold' })).toHaveTextContent('To hold a particular volume, use Hold beside it below.');
+    const v2 = within(screen.getByRole('table')).getByRole('rowheader', { name: 'v.2' }).closest('tr')!;
+    fireEvent.click(within(v2).getByRole('button', { name: 'Place a hold on v.2' }));
+    fireEvent.click(within(within(v2).getByRole('form', { name: 'Place a hold on v.2' })).getByRole('button', { name: 'Place hold' }));
+    await waitFor(() => expect(patrons.placeMyLibraryHold).toHaveBeenCalledWith('lib', {
+      bib_record_id: 'r1', item_id: 'i2', expires_on: null,
+    }));
+    expect(await within(v2).findByRole('status')).toHaveTextContent('Hold placed. You are first in the queue.');
+  });
+
+  it('tells a blocked patron why, and offers neither holds nor requests', async () => {
+    signedIn({ ...ADA, blocked: true, block_message: 'Please see the librarian' }, OPEN_DAILY, EVERYTHING);
+    catalog.getPublicLibraryRecord.mockResolvedValue({ ...RECORD, holds_enabled: true });
+    renderAt('/c/lib/library/r1');
+    expect(await screen.findByText("You can't place holds or request items. Please see the librarian")).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /hold|Request/i })).not.toBeInTheDocument();
   });
 });

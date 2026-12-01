@@ -7833,6 +7833,9 @@ export type LibraryRequestUpdate = z.infer<typeof LibraryRequestUpdateSchema>;
 
 export const LibrarySettingsOutSchema = z.object({
   marc_org_code: z.string().nullable().optional(),
+  catalog_accounts_enabled: z.boolean().optional(),
+  catalog_renewals_enabled: z.boolean().optional(),
+  catalog_holds_enabled: z.boolean().optional(),
   catalog_requests_enabled: z.boolean().optional(),
   catalog_requests_note: z.string().nullable().optional(),
   hold_pickup_days: z.number().optional(),
@@ -7842,6 +7845,9 @@ export type LibrarySettingsOut = z.infer<typeof LibrarySettingsOutSchema>;
 
 export const LibrarySettingsUpdateSchema = z.object({
   marc_org_code: z.string().nullable().optional(),
+  catalog_accounts_enabled: z.boolean().nullable().optional(),
+  catalog_renewals_enabled: z.boolean().nullable().optional(),
+  catalog_holds_enabled: z.boolean().nullable().optional(),
   catalog_requests_enabled: z.boolean().nullable().optional(),
   catalog_requests_note: z.string().nullable().optional(),
   hold_pickup_days: z.number().nullable().optional(),
