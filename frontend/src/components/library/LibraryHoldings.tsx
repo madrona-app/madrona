@@ -25,6 +25,7 @@ import {
 import { formatDateShort } from '../../lib/formatters';
 import ConfirmDialog from '../ConfirmDialog';
 import { SlideOver } from '../ui/SlideOver';
+import { AddArea } from './AddArea';
 import { LibraryMedia } from './LibraryMedia';
 import { holdingLabel, itemLabel } from './labels';
 
@@ -603,7 +604,11 @@ function ItemForm({
     setError('');
     try {
       await onSave(itemInput(draft));
-      if (!onCancel) setDraft(emptyItem);
+      // Adding: ready for the next copy, as copies are often added in a run.
+      if (!onCancel) {
+        setDraft(emptyItem);
+        firstRef.current?.focus();
+      }
     } catch (err) {
       setError(`Could not save the item: ${(err as Error).message}`);
       firstRef.current?.focus();
@@ -750,7 +755,6 @@ function HoldingItems({
     const created = await addBibItem(orgId, recordId, holding.holding_id, input);
     await refresh();
     announce(`Added ${created.barcode ? `item ${created.barcode}` : 'an item'} to ${label}.`);
-    setFocusId(created.item_id);
   };
 
   const save = async (item: BibItem, index: number, input: BibItemInput) => {
@@ -892,14 +896,18 @@ function HoldingItems({
           focusOnMount
         />
       ) : (
-        <ItemForm
-          orgId={orgId}
-          holding={holding}
-          heading={`Add an item to ${label}`}
-          initial={emptyItem}
-          submitText="Add item"
-          onSave={add}
-        />
+        <AddArea label={`Add an item to ${label}`} doneLabel="Done adding items">
+          {() => (
+            <ItemForm
+              orgId={orgId}
+              holding={holding}
+              heading={`Add an item to ${label}`}
+              initial={emptyItem}
+              submitText="Add item"
+              onSave={add}
+            />
+          )}
+        </AddArea>
       ))}
 
       <SlideOver
@@ -934,11 +942,11 @@ interface Props {
   canEdit: boolean;
 }
 
-/** Holdings of a library record, each with its items: tables plus add/edit/remove. */
+/** Holdings of a library record, each with its items: tables plus add/edit/remove.
+ * Shown inside a workspace section, which gives it its heading. */
 export function LibraryHoldings({ orgId, recordId, holdings, canEdit }: Props) {
-  const id = useId();
   const queryClient = useQueryClient();
-  const headingRef = useRef<HTMLHeadingElement>(null);
+  const topRef = useRef<HTMLDivElement>(null);
   const editRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const [announcement, setAnnouncement] = useState('');
   const [error, setError] = useState('');
@@ -978,7 +986,7 @@ export function LibraryHoldings({ orgId, recordId, holdings, canEdit }: Props) {
       const n = h.items.length;
       setAnnouncement(`Removed ${label}${n ? ` and its ${n === 1 ? 'item' : `${n} items`}` : ''}.`);
       if (editingId === h.holding_id) setEditingId(null);
-      headingRef.current?.focus();
+      topRef.current?.focus();
     } catch (err) {
       setError(`Could not remove ${label}: ${(err as Error).message}`);
     }
@@ -988,10 +996,7 @@ export function LibraryHoldings({ orgId, recordId, holdings, canEdit }: Props) {
   const editing = editingIndex >= 0 ? holdings[editingIndex] : null;
 
   return (
-    <section aria-labelledby={`${id}-heading`} className="bg-parchment border border-lichen rounded-lg p-6">
-      <h2 id={`${id}-heading`} ref={headingRef} tabIndex={-1} className="text-lg font-semibold text-forest mb-3 focus:outline-none">
-        Holdings and items
-      </h2>
+    <div ref={topRef} tabIndex={-1} role="group" aria-label="Holdings and items" className="focus:outline-none">
       <p role="status" aria-live="polite" className="sr-only">{announcement}</p>
       {error && (
         <p role="alert" className="mb-3 p-3 rounded-lg bg-semantic-error/10 border border-semantic-error/30 text-sm text-semantic-error">
@@ -1073,13 +1078,19 @@ export function LibraryHoldings({ orgId, recordId, holdings, canEdit }: Props) {
           focusOnMount
         />
       ) : (
-        <HoldingForm
-          orgId={orgId}
-          heading="Add a holding"
-          initial={emptyHolding}
-          submitText="Add holding"
-          onSave={add}
-        />
+        <AddArea label="Add a holding">
+          {({ close }) => (
+            <HoldingForm
+              orgId={orgId}
+              heading="Add a holding"
+              initial={emptyHolding}
+              submitText="Add holding"
+              onSave={async (input) => { await add(input); close(false); }}
+              onCancel={() => close()}
+              cancelLabel="Cancel adding a holding"
+            />
+          )}
+        </AddArea>
       ))}
 
       {holdings.map((h, index) => (
@@ -1106,6 +1117,6 @@ export function LibraryHoldings({ orgId, recordId, holdings, canEdit }: Props) {
         confirmText="Remove holding"
         confirmStyle="danger"
       />
-    </section>
+    </div>
   );
 }

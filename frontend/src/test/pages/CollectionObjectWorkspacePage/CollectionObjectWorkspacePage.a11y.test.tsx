@@ -206,13 +206,11 @@ describe('CollectionObjectWorkspacePage accessibility', () => {
     const { container } = renderPage(`/organizations/org-1/collections/objects/${object.object_id}`);
     expect((await screen.findAllByRole('navigation', { name: 'Record sections' })).length).toBeGreaterThan(0);
 
-    // Two findings come from shared record-detail components (outside this
-    // page) and are excluded here: SectionNav and RecordDetailSectionNav both
-    // render a nav named "Record sections" (landmark-unique), and
-    // RightRailSummary's "Quick Actions" is an h4 after the page h1
-    // (heading-order).
+    // One finding comes from a shared record-detail component (outside this
+    // page) and is excluded here: RightRailSummary's "Quick Actions" is an h4
+    // after the page h1 (heading-order).
     const results = await checkA11y(container, {
-      rules: { 'landmark-unique': { enabled: false }, 'heading-order': { enabled: false } },
+      rules: { 'heading-order': { enabled: false } },
     });
     expect(results.violations).toEqual([]);
   });

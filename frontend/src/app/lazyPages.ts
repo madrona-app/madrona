@@ -87,7 +87,7 @@ export const UseRequestsPage = React.lazy(() => import('../pages/collections/Use
 export const ResearchVisitsPage = React.lazy(() => import('../pages/collections/ResearchVisitsPage'));
 export const ResearchVisitPage = React.lazy(() => import('../pages/collections/ResearchVisitPage'));
 export const LibraryRecordsPage = React.lazy(() => import('../pages/library/LibraryRecordsPage'));
-export const LibraryRecordPage = React.lazy(() => import('../pages/library/LibraryRecordPage'));
+export const LibraryRecordPage = React.lazy(() => import('../pages/library/LibraryRecordWorkspacePage'));
 export const LibraryNamesPage = React.lazy(() => import('../pages/library/LibraryNamesPage'));
 export const LibrarySubjectsPage = React.lazy(() => import('../pages/library/LibrarySubjectsPage'));
 export const LibraryLocationsPage = React.lazy(() => import('../pages/library/LibraryLocationsPage'));

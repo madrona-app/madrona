@@ -260,7 +260,9 @@ describe('RecordHolds', () => {
     const { container } = renderAt('/record');
     expect(await screen.findByText('Lund, Ben (card P-2)')).toBeInTheDocument();
     expect(lib.getLibraryHolds).toHaveBeenCalledWith('org-1', { status: 'open', bib_record_id: 'r1', limit: 50 });
-    const form = screen.getByRole('form', { name: 'Place a hold on this title' });
+    expect(screen.queryByRole('form', { name: 'Place a hold on this title' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Place a hold on this title' }));
+    let form = screen.getByRole('form', { name: 'Place a hold on this title' });
     const copies = within(form).getByLabelText('Copy');
     // Withdrawn copies are not offered.
     expect(within(copies).getAllByRole('option').map((o) => o.textContent)).toEqual([
@@ -272,8 +274,12 @@ describe('RecordHolds', () => {
     await waitFor(() => expect(lib.placeLibraryHold).toHaveBeenCalledWith('org-1', {
       card_number: 'P-3', bib_record_id: 'r1', expires_on: null,
     }));
+    // Placed: the form closes, and focus is back on its button.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Place a hold on this title' })).toHaveFocus());
+    fireEvent.click(screen.getByRole('button', { name: 'Place a hold on this title' }));
+    form = screen.getByRole('form', { name: 'Place a hold on this title' });
     fireEvent.change(within(form).getByLabelText('Card number'), { target: { value: 'P-3' } });
-    fireEvent.change(copies, { target: { value: 'i2' } });
+    fireEvent.change(within(form).getByLabelText('Copy'), { target: { value: 'i2' } });
     fireEvent.change(within(form).getByLabelText('Not needed after (optional)'), { target: { value: '2027-02-01' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Place hold' }));
     await waitFor(() => expect(lib.placeLibraryHold).toHaveBeenLastCalledWith('org-1', {

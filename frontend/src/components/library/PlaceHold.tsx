@@ -18,11 +18,14 @@ interface Props {
   /** The title it is on, with its copies to choose one of; without one, the desk scans a copy. */
   record?: { bib_record_id: string; title: string; copies: { item_id: string; label: string }[] } | null;
   onPlaced: (hold: LibraryHold) => void;
-  /** The form's heading level and text. */
+  /** The form's heading. */
   title?: string;
+  /** Inside a workspace section: no card of its own, an h3 heading, and a Cancel. */
+  embedded?: boolean;
+  onCancel?: () => void;
 }
 
-export default function PlaceHold({ orgId, patron, record, onPlaced, title = 'Place a hold' }: Props) {
+export default function PlaceHold({ orgId, patron, record, onPlaced, title = 'Place a hold', embedded = false, onCancel }: Props) {
   const uid = useId();
   const [card, setCard] = useState('');
   const [barcode, setBarcode] = useState('');
@@ -69,8 +72,15 @@ export default function PlaceHold({ orgId, patron, record, onPlaced, title = 'Pl
   };
 
   return (
-    <form onSubmit={(e) => void submit(e)} noValidate aria-labelledby={`${uid}-title`} className="bg-parchment border border-lichen rounded-lg px-6 py-4">
-      <h2 id={`${uid}-title`} className="text-lg font-medium text-ink mb-3">{title}</h2>
+    <form
+      onSubmit={(e) => void submit(e)}
+      noValidate
+      aria-labelledby={`${uid}-title`}
+      className={embedded ? 'border-t border-lichen pt-4 mt-4' : 'bg-parchment border border-lichen rounded-lg px-6 py-4'}
+    >
+      {embedded
+        ? <h3 id={`${uid}-title`} className="text-base font-medium text-forest mb-3">{title}</h3>
+        : <h2 id={`${uid}-title`} className="text-lg font-medium text-ink mb-3">{title}</h2>}
       {error && <p role="alert" className="mb-3 p-3 rounded-lg bg-semantic-error/10 border border-semantic-error/30 text-sm text-semantic-error">{error}</p>}
       <div className="grid gap-4 sm:grid-cols-2">
         {!patron && (
@@ -103,7 +113,10 @@ export default function PlaceHold({ orgId, patron, record, onPlaced, title = 'Pl
           <input id={`${uid}-needed`} type="date" value={neededBy} min={today()} onChange={(e) => setNeededBy(e.target.value)} className={fieldClass} />
         </div>
       </div>
-      <button type="submit" disabled={saving} className={`btn btn-primary min-h-[44px] mt-4 ${focusRing}`}>{saving ? 'Placing…' : 'Place hold'}</button>
+      <div className="flex flex-wrap gap-2 mt-4">
+        <button type="submit" disabled={saving} className={`btn btn-primary min-h-[44px] ${focusRing}`}>{saving ? 'Placing…' : 'Place hold'}</button>
+        {onCancel && <button type="button" onClick={onCancel} className={`btn btn-tertiary min-h-[44px] ${focusRing}`}>Cancel</button>}
+      </div>
     </form>
   );
 }

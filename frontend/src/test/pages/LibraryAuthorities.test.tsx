@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import LibraryNamesPage from '../../pages/library/LibraryNamesPage';
 import LibrarySubjectsPage from '../../pages/library/LibrarySubjectsPage';
 import LibraryLocationsPage from '../../pages/library/LibraryLocationsPage';
-import LibraryRecordPage from '../../pages/library/LibraryRecordPage';
+import LibraryRecordPage from '../../pages/library/LibraryRecordWorkspacePage';
 import * as libraryApi from '../../lib/api/library';
 import * as reportsApi from '../../lib/api/reports';
 import * as usePermissionsHook from '../../hooks/usePermissions';
@@ -13,6 +13,19 @@ import { checkA11y } from '../a11y';
 import type { BibRecord, LibraryName, LibrarySubject, ShelvingLocation } from '../../lib/api/library';
 
 vi.mock('../../hooks/usePermissions', () => ({ usePermissions: vi.fn() }));
+// The record page is a workspace: it tells the Guide and the page context what it shows.
+vi.mock('../../contexts/AgentChatContext', () => ({
+  useAgentChatContext: () => ({
+    setEntityContext: vi.fn(), isOpen: false, entityContext: null, openChat: vi.fn(),
+    closeChat: vi.fn(), openChatWithMessage: vi.fn(), registerDispatch: vi.fn(),
+  }),
+}));
+vi.mock('../../contexts/PageContext', () => ({
+  usePageContext: () => ({ setPageContext: vi.fn(), clearEntityContext: vi.fn(), hasProvider: true }),
+}));
+vi.mock('../../contexts/ToastContext', () => ({
+  useToast: () => ({ showToast: vi.fn(), toasts: [], dismissToast: vi.fn() }),
+}));
 vi.mock('../../hooks/useAuth', () => ({ useAuth: () => ({ hasAppAccess: () => true }) }));
 vi.mock('../../lib/api/library', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../lib/api/library')>();
@@ -250,6 +263,8 @@ describe('Record page: new headings and item media', () => {
     lib.addBibName.mockResolvedValue({ link_id: 'l1', name_id: 'n-new', heading: 'Sullivan, Anne, 1866-1936', name_type: 'personal', dates: null, role: 'editor', display_order: 1 });
     renderAt('/organizations/org-1/library/r1');
     await screen.findByRole('heading', { level: 1, name: /The Story of My Life/ });
+    fireEvent.click(within(document.getElementById('section-names')!).getAllByRole('button')[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Add a name' }));
     fireEvent.change(screen.getByRole('combobox', { name: 'Role' }), { target: { value: 'editor' } });
     fireEvent.click(screen.getByText('Not in the list? Add a new name'));
     const form = screen.getByRole('form', { name: 'New name' });

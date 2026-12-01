@@ -25,6 +25,7 @@ import {
   type SubjectVocabulary,
 } from '../../lib/api/library';
 import { RecordSearch } from '../collections/research-visits/RecordSearch';
+import { AddArea } from './AddArea';
 
 const focusRing = 'focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
 const fieldClass =
@@ -35,6 +36,8 @@ interface Props {
   recordId: string;
   subjects: BibSubject[];
   names: BibName[];
+  /** Which list: each is its own workspace section, which gives it its heading. */
+  show: 'names' | 'subjects';
   canEdit: boolean;
   /** May create new names and subjects (library.create). */
   canCreate?: boolean;
@@ -57,11 +60,10 @@ function subjectDetail(s: { vocabulary?: string | null; authority_id?: string | 
  * Search button and a list of results), not a combobox. A heading that is not
  * in the authority file yet can be added and put on the record in one step.
  */
-export function LibraryAuthorityLinks({ orgId, recordId, subjects, names, canEdit, canCreate = false }: Props) {
+export function LibraryAuthorityLinks({ orgId, recordId, subjects, names, show, canEdit, canCreate = false }: Props) {
   const id = useId();
   const queryClient = useQueryClient();
-  const subjectsHeadingRef = useRef<HTMLHeadingElement>(null);
-  const namesHeadingRef = useRef<HTMLHeadingElement>(null);
+  const topRef = useRef<HTMLDivElement>(null);
   const subjectSearchRef = useRef<HTMLInputElement>(null);
   const nameSearchRef = useRef<HTMLInputElement>(null);
   const [announcement, setAnnouncement] = useState('');
@@ -93,7 +95,7 @@ export function LibraryAuthorityLinks({ orgId, recordId, subjects, names, canEdi
       await removeBibSubject(orgId, recordId, s.link_id);
       await refresh();
       setAnnouncement(`Removed subject ${s.heading}.`);
-      subjectsHeadingRef.current?.focus();
+      topRef.current?.focus();
     } catch (err) {
       setError(`Could not remove subject ${s.heading}: ${(err as Error).message}`);
     }
@@ -118,7 +120,7 @@ export function LibraryAuthorityLinks({ orgId, recordId, subjects, names, canEdi
       await removeBibName(orgId, recordId, n.link_id);
       await refresh();
       setAnnouncement(`Removed ${n.heading}, ${nameRoleLabel(n.role).toLowerCase()}.`);
-      namesHeadingRef.current?.focus();
+      topRef.current?.focus();
     } catch (err) {
       setError(`Could not remove ${n.heading}: ${(err as Error).message}`);
     }
@@ -177,18 +179,15 @@ export function LibraryAuthorityLinks({ orgId, recordId, subjects, names, canEdi
   };
 
   return (
-    <div className="grid gap-6 lg:grid-cols-2">
+    <div ref={topRef} tabIndex={-1} role="group" aria-label={show === 'names' ? 'Names' : 'Subjects'} className="focus:outline-none">
       <p role="status" aria-live="polite" className="sr-only">{announcement}</p>
       {error && (
-        <p role="alert" className="lg:col-span-2 p-3 rounded-lg bg-semantic-error/10 border border-semantic-error/30 text-sm text-semantic-error">
+        <p role="alert" className="mb-3 p-3 rounded-lg bg-semantic-error/10 border border-semantic-error/30 text-sm text-semantic-error">
           {error}
         </p>
       )}
 
-      <section aria-labelledby={`${id}-names`} className="bg-parchment border border-lichen rounded-lg p-6">
-        <h2 id={`${id}-names`} ref={namesHeadingRef} tabIndex={-1} className="text-lg font-semibold text-forest mb-3 focus:outline-none">
-          Names
-        </h2>
+      {show === 'names' && (<>
         {names.length === 0 ? (
           <p className="text-sm text-archive mb-4">No names linked yet.</p>
         ) : (
@@ -217,6 +216,7 @@ export function LibraryAuthorityLinks({ orgId, recordId, subjects, names, canEdi
           </ul>
         )}
         {canEdit && (
+          <AddArea label="Add a name" doneLabel="Done adding names">{() => (
           <div className="border-t border-lichen pt-4 space-y-3">
             <h3 className="text-base font-medium text-forest">Add a name</h3>
             <div>
@@ -291,13 +291,11 @@ export function LibraryAuthorityLinks({ orgId, recordId, subjects, names, canEdi
               </details>
             )}
           </div>
+          )}</AddArea>
         )}
-      </section>
+      </>)}
 
-      <section aria-labelledby={`${id}-subjects`} className="bg-parchment border border-lichen rounded-lg p-6">
-        <h2 id={`${id}-subjects`} ref={subjectsHeadingRef} tabIndex={-1} className="text-lg font-semibold text-forest mb-3 focus:outline-none">
-          Subjects
-        </h2>
+      {show === 'subjects' && (<>
         {subjects.length === 0 ? (
           <p className="text-sm text-archive mb-4">No subjects linked yet.</p>
         ) : (
@@ -325,6 +323,7 @@ export function LibraryAuthorityLinks({ orgId, recordId, subjects, names, canEdi
           </ul>
         )}
         {canEdit && (
+          <AddArea label="Add a subject" doneLabel="Done adding subjects">{() => (
           <div className="border-t border-lichen pt-4 space-y-3">
             <h3 className="text-base font-medium text-forest">Add a subject</h3>
             <RecordSearch<LibrarySubject>
@@ -393,8 +392,9 @@ export function LibraryAuthorityLinks({ orgId, recordId, subjects, names, canEdi
               </details>
             )}
           </div>
+          )}</AddArea>
         )}
-      </section>
+      </>)}
     </div>
   );
 }

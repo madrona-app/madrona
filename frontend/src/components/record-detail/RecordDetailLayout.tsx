@@ -126,13 +126,12 @@ interface RecordDetailSectionNavProps {
 }
 
 export function RecordDetailSectionNav({ children, className }: RecordDetailSectionNavProps) {
+  // A box for the section nav, not a nav itself: SectionNav is the
+  // navigation landmark, and two named "Record sections" broke landmark-unique.
   return (
-    <nav
-      className={cn('record-detail-section-nav', className)}
-      aria-label="Record sections"
-    >
+    <div className={cn('record-detail-section-nav', className)}>
       {children}
-    </nav>
+    </div>
   );
 }
 
