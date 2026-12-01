@@ -7,9 +7,10 @@
  * the owner of the record number (001, 003), and as the agency that made or
  * changed a record (040).
  *
- * Requests from the public catalog: whether registered patrons may sign in to
- * it with an emailed link and request copies for the reading room, and what
- * they are told when they do.
+ * Patron accounts in the public catalog: whether registered patrons may sign
+ * in to it with an emailed link and see their loans, holds and requests; with
+ * that, whether they may renew loans, place holds and request copies for the
+ * reading room there, and what they are told when they request.
  *
  * The hold shelf: how many days the library is open that a copy put aside
  * for a hold waits to be collected. Backend: routers/library_settings.py.
@@ -25,6 +26,7 @@ import {
   MARC_ORG_CODE_HINT,
   MARC_ORG_CODE_PATTERN,
   updateLibrarySettings,
+  type LibrarySettings,
 } from '../../lib/api/library';
 import { usePermissions } from '../../hooks/usePermissions';
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
@@ -150,31 +152,63 @@ function CodeForm({ orgId, saved, canManage }: { orgId: string; saved: string; c
 const textareaClass =
   'w-full px-3 py-2 border border-lichen rounded-lg bg-parchment text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2 focus-visible:border-bark';
 
-/** Requests from the public catalog. Mounted once the settings have loaded. */
-function RequestsForm({ orgId, enabled, note, canManage }: {
+type CatalogFlags = Pick<LibrarySettings,
+  'catalog_accounts_enabled' | 'catalog_renewals_enabled' | 'catalog_holds_enabled' | 'catalog_requests_enabled'>;
+
+const DOINGS: { key: Exclude<keyof CatalogFlags, 'catalog_accounts_enabled'>; label: string; description: string }[] = [
+  {
+    key: 'catalog_renewals_enabled',
+    label: 'Renew their loans',
+    description: 'By the circulation rules, as at the desk, and never while another patron’s hold waits for the title.',
+  },
+  {
+    key: 'catalog_holds_enabled',
+    label: 'Place and cancel holds',
+    description: 'On titles the catalog shows. A copy on the shelf joins the list of copies to pull.',
+  },
+  {
+    key: 'catalog_requests_enabled',
+    label: 'Request copies to use in the reading room',
+    description: 'Copies on the shelf that the catalog shows. Requests reach the reading-room desk marked as requested online.',
+  },
+];
+
+function savedText(next: CatalogFlags): string {
+  if (!next.catalog_accounts_enabled) return 'Saved. Patrons cannot sign in to the public catalog.';
+  const doings = [
+    next.catalog_renewals_enabled && 'renew loans',
+    next.catalog_holds_enabled && 'place holds',
+    next.catalog_requests_enabled && 'request items',
+  ].filter(Boolean) as string[];
+  if (doings.length === 0) {
+    return 'Saved. Registered patrons can sign in to the public catalog and see their loans, holds and requests.';
+  }
+  const all = ['sign in to the public catalog', 'see their account', ...doings];
+  return `Saved. Registered patrons can ${all.slice(0, -1).join(', ')} and ${all[all.length - 1]}.`;
+}
+
+/** Patron accounts in the public catalog. Mounted once the settings have loaded. */
+function CatalogAccountsForm({ orgId, saved, note, canManage }: {
   orgId: string;
-  enabled: boolean;
+  saved: CatalogFlags;
   note: string;
   canManage: boolean;
 }) {
   const id = useId();
   const queryClient = useQueryClient();
-  const [on, setOn] = useState(enabled);
+  const [flags, setFlags] = useState<CatalogFlags>(saved);
   const [draft, setDraft] = useState(note);
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
+  const on = flags.catalog_accounts_enabled;
 
   const mutation = useMutation({
-    mutationFn: () => updateLibrarySettings(orgId, {
-      catalog_requests_enabled: on, catalog_requests_note: draft.trim() || null,
-    }),
+    mutationFn: () => updateLibrarySettings(orgId, { ...flags, catalog_requests_note: draft.trim() || null }),
     onSuccess: (next) => {
       queryClient.setQueryData(librarySettingsQueryKey(orgId), next);
       setDraft(next.catalog_requests_note ?? '');
       setError('');
-      setStatus(next.catalog_requests_enabled
-        ? 'Saved. Registered patrons can request items from the public catalog.'
-        : 'Saved. The public catalog does not take requests.');
+      setStatus(savedText(next));
     },
     onError: (err) => {
       setStatus('');
@@ -194,12 +228,12 @@ function RequestsForm({ orgId, enabled, note, canManage }: {
         <div className="text-sm text-archive space-y-2">
           <p>
             Patrons the library has registered sign in to the public catalog with a link emailed to the address on
-            their patron record (there is no password), then request copies to use in the reading room. Their
-            requests reach the reading-room desk like any other, marked as requested online.
+            their patron record (there is no password). There they see what they have on loan and when it is due,
+            their holds and their reading-room requests.
           </p>
           <p>
-            Only patrons whose registration is current and who aren&apos;t blocked can request, and only copies on
-            the shelf that the public catalog shows. The public catalog itself is turned on in the Discover settings.
+            Only patrons whose registration is current and who aren&apos;t blocked can renew, hold or request. The
+            public catalog itself is turned on in the Discover settings.
           </p>
         </div>
         <div className="flex items-start gap-2">
@@ -207,14 +241,35 @@ function RequestsForm({ orgId, enabled, note, canManage }: {
             id={`${id}-on`}
             type="checkbox"
             checked={on}
-            onChange={(e) => setOn(e.target.checked)}
+            onChange={(e) => setFlags((f) => ({ ...f, catalog_accounts_enabled: e.target.checked }))}
             disabled={!canManage}
             className="mt-1"
           />
           <label htmlFor={`${id}-on`} className="text-sm font-medium text-ink">
-            Registered patrons can request items from the public catalog
+            Registered patrons can sign in to the public catalog
           </label>
         </div>
+        <fieldset className="space-y-3 pl-6" aria-describedby={on ? undefined : `${id}-needs`}>
+          <legend className="text-sm font-medium text-ink mb-1">What they can do there</legend>
+          {!on && <p id={`${id}-needs`} className="text-xs text-archive">Turn on signing in first.</p>}
+          {DOINGS.map((d) => (
+            <div key={d.key} className="flex items-start gap-2">
+              <input
+                id={`${id}-${d.key}`}
+                type="checkbox"
+                checked={flags[d.key]}
+                onChange={(e) => setFlags((f) => ({ ...f, [d.key]: e.target.checked }))}
+                disabled={!canManage || !on}
+                aria-describedby={`${id}-${d.key}-hint`}
+                className="mt-1"
+              />
+              <div>
+                <label htmlFor={`${id}-${d.key}`} className="text-sm text-ink">{d.label}</label>
+                <p id={`${id}-${d.key}-hint`} className="text-xs text-archive">{d.description}</p>
+              </div>
+            </div>
+          ))}
+        </fieldset>
         <div>
           <label htmlFor={`${id}-note`} className="block text-sm font-medium text-ink mb-1">
             What patrons are told when they request (optional)
@@ -236,7 +291,7 @@ function RequestsForm({ orgId, enabled, note, canManage }: {
         {error && <p role="alert" className="text-sm text-semantic-error">{error}</p>}
         {canManage ? (
           <button type="submit" className={`btn-primary text-sm min-h-[44px] ${focusRing}`} aria-disabled={mutation.isPending || undefined}>
-            {mutation.isPending ? 'Saving…' : 'Save request settings'}
+            {mutation.isPending ? 'Saving…' : 'Save catalog account settings'}
           </button>
         ) : (
           <p className="text-sm text-accessible-gray">Changing this requires permission to manage organization settings.</p>
@@ -365,13 +420,18 @@ export default function LibrarySettingsPage() {
 
       <section aria-labelledby={`${id}-requests`} className="bg-parchment rounded-lg border border-lichen shadow-sm">
         <div className="px-6 py-4 border-b border-lichen">
-          <h2 id={`${id}-requests`} className="text-lg font-semibold text-ink">Requests from the public catalog</h2>
+          <h2 id={`${id}-requests`} className="text-lg font-semibold text-ink">Patron accounts in the public catalog</h2>
         </div>
         <div className="px-6 py-5 space-y-3">
           {settings.data && (
-            <RequestsForm
+            <CatalogAccountsForm
               orgId={orgId}
-              enabled={settings.data.catalog_requests_enabled}
+              saved={{
+                catalog_accounts_enabled: !!settings.data.catalog_accounts_enabled,
+                catalog_renewals_enabled: !!settings.data.catalog_renewals_enabled,
+                catalog_holds_enabled: !!settings.data.catalog_holds_enabled,
+                catalog_requests_enabled: !!settings.data.catalog_requests_enabled,
+              }}
               note={settings.data.catalog_requests_note ?? ''}
               canManage={hasPermission('org.manage_settings')}
             />

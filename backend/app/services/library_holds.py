@@ -160,14 +160,14 @@ def open_holds_of(db: Session, org_id: UUID, patron_id: UUID) -> int:
     return _open_holds(db, org_id, LibraryHold.patron_id == patron_id).count()
 
 
-def _repeats(db: Session, org_id: UUID, patron_id: UUID, record_id: UUID, item: BibItem | None) -> bool:
-    """The patron has an open hold the new one would repeat: one on the
+def _repeated(db: Session, org_id: UUID, patron_id: UUID, record_id: UUID, item: BibItem | None) -> LibraryHold | None:
+    """The patron's open hold the new one would repeat, if any: one on the
     title, or, for a hold on the title, any on it; for a hold on one copy,
     one on that copy."""
     mine = _open_holds(db, org_id, LibraryHold.patron_id == patron_id, LibraryHold.bib_record_id == record_id)
     if item is None:
-        return mine.first() is not None
-    return mine.filter(or_(LibraryHold.item_level.is_(False), LibraryHold.item_id == item.item_id)).first() is not None
+        return mine.first()
+    return mine.filter(or_(LibraryHold.item_level.is_(False), LibraryHold.item_id == item.item_id)).first()
 
 
 def _borrowing(db: Session, org_id: UUID, patron_id: UUID, record_id: UUID, item: BibItem | None) -> bool:
@@ -209,7 +209,9 @@ def place(
     notes: str | None = None,
 ) -> LibraryHold:
     """A hold for ``patron`` on ``record``, or on ``item`` only when given,
-    or raise ``HoldRefused`` saying why not. The caller adds and commits."""
+    or raise ``HoldRefused`` saying why not. The caller adds and commits.
+    ``online``: the patron is placing it in the public catalog, and is told
+    why not in their own terms, never a policy's name."""
     problem = (
         library_patrons.registration_problem(patron, today, "placing holds")
         or library_patrons.blocked_problem(patron, today, "place holds")
@@ -221,22 +223,41 @@ def place(
     if item is not None and item.withdrawn:
         raise HoldRefused("This copy has been withdrawn, so it can't be held.")
     check_dates(suspended_until, expires_on, today)
-    name = library_patrons.display_name(patron)
-    if _repeats(db, org_id, patron.patron_id, record.bib_record_id, item):
-        raise HoldRefused(f"{name} has a hold on this {'copy' if item is not None else 'title'} already.")
+    name, has = ("You", "have") if online else (library_patrons.display_name(patron), "has")
+    repeat = _repeated(db, org_id, patron.patron_id, record.bib_record_id, item)
+    if repeat is not None:
+        # Say what they hold, not what was asked for.
+        held = (
+            "this title" if not repeat.item_level
+            else "this copy" if item is not None and repeat.item_id == item.item_id
+            else "a copy of this title"
+        )
+        raise HoldRefused(f"{name} {has} a hold on {held} already.")
     if _borrowing(db, org_id, patron.patron_id, record.bib_record_id, item):
         raise HoldRefused(
-            f"{name} has {'this copy' if item is not None else 'a copy of this title'} on loan already."
+            f"{name} {has} {'this copy' if item is not None else 'a copy of this title'} on loan already."
         )
     limit = patron.category.max_holds if patron.category is not None else None
     if limit is not None and open_holds_of(db, org_id, patron.patron_id) >= limit:
-        raise HoldRefused(f"{name} has {limit} hold{'s' if limit != 1 else ''} already, the most their category allows.")
+        holds = f"{limit} hold{'s' if limit != 1 else ''}"
+        raise HoldRefused(
+            f"You have {holds} already, as many as the library allows you. Cancel one to place another."
+            if online else f"{name} has {holds} already, the most their category allows."
+        )
     candidates = [item] if item is not None else copies_of(db, org_id, record.bib_record_id)
+    if online:
+        # Only what the public catalog shows the patron.
+        candidates = [copy for copy in candidates if not copy.holding.suppressed]
     if not candidates:
         raise HoldRefused("This title has no copies to hold.")
     problems = [hold_problem(db, org_id, copy, patron) for copy in candidates]
     if all(problems):
         first = problems[0]
+        if online:
+            raise HoldRefused(
+                ("This copy can't" if item is not None else "No copy of this title can")
+                + " be held for you. Ask the library if you need it."
+            )
         raise HoldRefused(first if item is not None else f"No copy of this title can be held for {name}: {first}")
     return LibraryHold(
         organization_id=org_id,

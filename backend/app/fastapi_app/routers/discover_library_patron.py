@@ -1,15 +1,21 @@
 """Patrons in the public library catalog (FastAPI): sign in by emailed link,
-request copies to use in the reading room, and see and cancel one's own
-requests.
+see what they have on loan, their holds and their reading-room requests;
+renew loans, place and cancel holds, and request copies to use in the
+reading room, as the library allows.
 
 Routes live under ``/api/discover/{org_slug}/library/patron``:
 
-  GET    /session                  {"enabled": true, "note", "closed", "patron" | null}
+  GET    /session                  {"enabled": true, "features", "note", "closed", "patron" | null}
   POST   /sign-in/request          email a sign-in link (same answer whoever asks)
   POST   /sign-in/exchange         spend the link, set the session cookie
   POST   /sign-out
+  GET    /loans                    what I have on loan
+  POST   /loans/{id}/renew         renew one                      (renewals)
+  GET    /holds                    my holds
+  POST   /holds                    hold a title, or one copy      (holds)
+  POST   /holds/{id}/cancel        cancel one                     (holds)
   GET    /requests                 my requests
-  POST   /requests                 request a copy
+  POST   /requests                 request a copy                 (requests)
   POST   /requests/{id}/cancel     cancel one still to be fetched
 
 Access control
@@ -18,19 +24,26 @@ Anonymous and on ``get_admin_db`` (BYPASSRLS) like the rest of the portal,
 so the gates are in the code, in order:
 
   1. The slug resolves to an organization whose public library catalog is
-     on (discovery_service.get_library_catalog_org) and whose library has
-     turned on requests from the catalog (``LibrarySettings
-     .catalog_requests_enabled``). Otherwise 404, as for an unknown catalog.
+     on (discovery_service.get_library_catalog_org) and whose library lets
+     patrons sign in to it (``LibrarySettings.catalog_accounts_enabled``).
+     Otherwise 404, as for an unknown catalog.
   2. Everything but the session check and sign-in needs a valid patron
      session cookie (services/library_patron_sessions.py); staff credentials
-     are never read. Every query is scoped to the organization and, for
-     requests, to the signed-in patron.
+     are never read. Every query is scoped to the organization and to the
+     signed-in patron.
+  3. Renewing, holds, and placing requests each need the library to have
+     turned them on as well (services/library_settings.CatalogAccounts);
+     otherwise 404. What the patron has stays theirs to see, and a request
+     theirs to cancel.
 
 A patron is who the library registered: the sign-in link goes only to the
 email on their patron record, and only when one patron has that address.
-Requests follow the desk's rules (services/library_requests.py): a current
-registration, no block, a copy on the shelf and shown in the public catalog.
-A patron can't ask for a copy on a day the library is closed
+Everything follows the desk's rules: a current registration and no block;
+renewals by the circulation rules, and never while another patron's hold
+waits (services/library_loans.py); holds on titles the public catalog shows,
+filled by copies it shows (services/library_holds.py); requests for a copy
+on the shelf and shown in the catalog (services/library_requests.py). A
+patron can't ask for a copy on a day the library is closed
 (services/library_calendar.py); the session says which days those are.
 
 CSRF: state-changing requests here are checked (middleware/csrf.py), since
@@ -52,16 +65,28 @@ from sqlalchemy.orm import Session, selectinload
 from app.config import get_settings
 from app.database import get_admin_db
 from app.models import (
+    LIBRARY_HOLD_OPEN_STATUSES,
     LIBRARY_REQUEST_OPEN_STATUSES,
     BibHolding,
     BibItem,
     BibRecord,
+    LibraryHold,
+    LibraryLoan,
     LibraryPatron,
     LibraryRequest,
     LibrarySettings,
     Organization,
 )
-from app.services import library_calendar, library_items, library_patrons, library_requests, library_time
+from app.services import (
+    library_calendar,
+    library_holds,
+    library_items,
+    library_loans,
+    library_patrons,
+    library_requests,
+    library_time,
+)
+from app.services.library_settings import CatalogAccounts
 from app.services.library_patron_sessions import (
     PATRON_SESSION_COOKIE,
     SESSION_RENEW_AFTER_SECONDS,
@@ -96,6 +121,9 @@ _exchange_ip_limiter = RateLimiter(max_requests=20, window_seconds=900)
 MAX_OPEN_ONLINE_REQUESTS = 20
 #: Closed requests a patron sees: the most recent.
 SHOWN_CLOSED = 50
+#: Closed holds a patron sees: those closed in these last days, the most
+#: recent first, up to SHOWN_CLOSED.
+CLOSED_HOLDS_DAYS = 30
 
 SIGN_IN_REQUEST_MESSAGE = (
     "If that address is on a library patron's record, a sign-in link is on its way. "
@@ -119,6 +147,16 @@ class SignInRequestBody(BaseModel):
 
 class SignInExchangeBody(BaseModel):
     token: str = Field(..., max_length=200)
+
+
+class PatronHoldBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    bib_record_id: UUID
+    # One copy only (a volume of a set); empty: the next copy of the title.
+    item_id: UUID | None = None
+    # The last day they want it; empty: until it comes.
+    expires_on: date | None = None
 
 
 class PatronRequestBody(BaseModel):
@@ -165,18 +203,19 @@ class Catalog:
     def __init__(self, org: Organization, settings: LibrarySettings):
         self.org = org
         self.settings = settings
+        self.may = CatalogAccounts.of(settings)
 
 
-def requests_catalog(org_slug: str, db: Session = Depends(get_admin_db)) -> Catalog:
-    """The library behind the slug, if its public catalog is on and it takes
-    requests from the catalog."""
+def account_catalog(org_slug: str, db: Session = Depends(get_admin_db)) -> Catalog:
+    """The library behind the slug, if its public catalog is on and it lets
+    patrons sign in to it."""
     from app.services.discovery_service import get_library_catalog_org
 
     org = get_library_catalog_org(db, org_slug)
     if org is None:
         raise _error(404, "not_found", "Not found")
     settings = db.query(LibrarySettings).filter(LibrarySettings.organization_id == org.organization_id).first()
-    if settings is None or not settings.catalog_requests_enabled:
+    if not CatalogAccounts.of(settings).accounts:
         raise _error(404, "not_found", "Not found")
     return Catalog(org, settings)
 
@@ -185,6 +224,7 @@ class PatronContext:
     def __init__(self, catalog: Catalog, patron: LibraryPatron):
         self.org = catalog.org
         self.settings = catalog.settings
+        self.may = catalog.may
         self.patron = patron
 
 
@@ -192,14 +232,14 @@ def current_patron(
     request: Request,
     response: Response,
     org_slug: str,
-    catalog: Catalog = Depends(requests_catalog),
+    catalog: Catalog = Depends(account_catalog),
     db: Session = Depends(get_admin_db),
 ) -> PatronContext:
     """The signed-in patron, from the patron session cookie only; 401
     otherwise. Slides the idle window."""
     resolved = resolve_session(db, catalog.org, request.cookies.get(PATRON_SESSION_COOKIE))
     if not resolved:
-        raise _error(401, "unauthorized", "Sign in to request items")
+        raise _error(401, "unauthorized", "Sign in to see your account")
     patron, payload = resolved
     response.headers["Cache-Control"] = "no-store"
     issued_at = payload.get("iat")
@@ -257,19 +297,29 @@ def _loads():
     return (selectinload(LibraryRequest.item).selectinload(BibItem.holding).selectinload(BibHolding.record),)
 
 
-def _patron_problem(patron: LibraryPatron, today: date) -> str | None:
-    """Why the patron can't request anything today, said to them."""
+def _patron_problem(patron: LibraryPatron, today: date, verb: str = "request items") -> str | None:
+    """Why the patron can't ``verb`` ("renew loans") today, said to them."""
     if library_patrons.is_expired(patron, today):
         return (
             f"Your registration ended on {patron.expires_on.isoformat()}. "
-            "Ask the library to renew it, then you can request items again."
+            f"Ask the library to renew it, then you can {verb} again."
         )
     block = library_patrons.block_in_force(patron, today)
     if block is not None:
         until = f" until {block.ends_on.isoformat()}" if block.ends_on else ""
-        text = f"You can't request items{until}."
+        text = f"You can't {verb}{until}."
         return f"{text} {block.message}" if block.message else f"{text} Please contact the library."
     return None
+
+
+def _offered(on: bool, what: str) -> None:
+    """404 unless the library lets patrons do ``what`` from its catalog."""
+    if not on:
+        raise _error(404, "not_found", f"This library doesn't take {what} from its online catalog.")
+
+
+def _features_out(may: CatalogAccounts) -> dict:
+    return {"renewals": may.renewals, "holds": may.holds, "requests": may.requests}
 
 
 # How far ahead the session lists the library's closures.
@@ -299,19 +349,22 @@ def _closed_out(db: Session, org_id: UUID, today: date) -> dict:
 def get_session(
     request: Request,
     response: Response,
-    catalog: Catalog = Depends(requests_catalog),
+    catalog: Catalog = Depends(account_catalog),
     db: Session = Depends(get_admin_db),
 ):
-    """``{"enabled": true, "note": ..., "closed": {...}, "patron": {...} |
-    null}``; 404 when the library doesn't take requests from the catalog.
-    ``closed`` is when the library is closed: ``weekdays`` (ISO numbers,
-    Monday 1) and the coming ``closures``."""
+    """``{"enabled": true, "features": {...}, "note": ..., "closed": {...},
+    "patron": {...} | null}``; 404 when the library doesn't let patrons sign
+    in to its catalog. ``features`` says what they may do there:
+    ``renewals``, ``holds``, ``requests``. ``closed`` is when the library is
+    closed: ``weekdays`` (ISO numbers, Monday 1) and the coming
+    ``closures``."""
     response.headers["Cache-Control"] = "no-store"
     resolved = resolve_session(db, catalog.org, request.cookies.get(PATRON_SESSION_COOKIE))
     oid = catalog.org.organization_id
     today = library_time.today(db, oid)
     return {
         "enabled": True,
+        "features": _features_out(catalog.may),
         "note": catalog.settings.catalog_requests_note,
         "closed": _closed_out(db, oid, today),
         "patron": _patron_out(resolved[0], today) if resolved else None,
@@ -324,7 +377,7 @@ def request_sign_in_link(
     body: SignInRequestBody,
     request: Request,
     background: BackgroundTasks,
-    catalog: Catalog = Depends(requests_catalog),
+    catalog: Catalog = Depends(account_catalog),
     db: Session = Depends(get_admin_db),
 ):
     """Email a one-time sign-in link to the patron with this address. The
@@ -356,7 +409,7 @@ def exchange_sign_in_link(
     org_slug: str,
     body: SignInExchangeBody,
     request: Request,
-    catalog: Catalog = Depends(requests_catalog),
+    catalog: Catalog = Depends(account_catalog),
     db: Session = Depends(get_admin_db),
 ):
     if not _exchange_ip_limiter.allow(_client_ip(request), "library_patron_exchange"):
@@ -379,7 +432,7 @@ def exchange_sign_in_link(
 def sign_out(
     org_slug: str,
     request: Request,
-    catalog: Catalog = Depends(requests_catalog),
+    catalog: Catalog = Depends(account_catalog),
     db: Session = Depends(get_admin_db),
 ):
     resolved = resolve_session(db, catalog.org, request.cookies.get(PATRON_SESSION_COOKIE))
@@ -389,6 +442,286 @@ def sign_out(
     response = JSONResponse(content={"signed_out": True})
     clear_session_cookie(response, org_slug)
     return response
+
+
+# =============================================================================
+# Loans
+# =============================================================================
+
+
+def _loan_loads():
+    return (selectinload(LibraryLoan.item).selectinload(BibItem.holding).selectinload(BibHolding.record),)
+
+
+def _record_of(item: BibItem | None) -> BibRecord | None:
+    return item.holding.record if item is not None and item.holding is not None else None
+
+
+def _due_out(loan: LibraryLoan, zone) -> dict:
+    """When it is due, in the library's own time: the day, and the time
+    only when it isn't the day's close (loans counted in hours)."""
+    local = loan.due_at.astimezone(zone)
+    at_close = (local.hour, local.minute) == (23, 59)
+    return {"due_on": local.date().isoformat(), "due_time": None if at_close else local.strftime("%H:%M")}
+
+
+def _loan_out(db: Session, ctx: PatronContext, loan: LibraryLoan, *, today: date, now: datetime, zone,
+              stopped: bool) -> dict:
+    record = _record_of(loan.item)
+    problem = None
+    if ctx.may.renewals and not stopped:
+        problem, _ = library_loans.renewal_problem(db, ctx.org.organization_id, loan, today=today, online=True)
+    return {
+        "loan_id": str(loan.loan_id),
+        "title": record.title if record is not None else None,
+        "bib_record_id": str(record.bib_record_id) if record is not None and not record.suppressed else None,
+        "copy": _copy_label(loan.item),
+        "loaned_at": loan.loaned_at.isoformat(),
+        "due_at": loan.due_at.isoformat(),
+        **_due_out(loan, zone),
+        "overdue": library_loans.is_overdue(loan, now),
+        "renewals": loan.renewals,
+        # Renewing here: only where the library lets patrons, and nothing
+        # stops them. ``renew_problem`` says why a loan can't be.
+        "can_renew": ctx.may.renewals and not stopped and problem is None,
+        "renew_problem": problem,
+    }
+
+
+def _my_loans(db: Session, ctx: PatronContext):
+    return db.query(LibraryLoan).filter(
+        LibraryLoan.organization_id == ctx.org.organization_id,
+        LibraryLoan.patron_id == ctx.patron.patron_id,
+    )
+
+
+@router.get(_BASE + "/loans", summary="What I have on loan")
+def list_my_loans(ctx: PatronContext = Depends(current_patron), db: Session = Depends(get_admin_db)):
+    """Open loans, soonest due first. Returned ones are not kept for the
+    patron to see. ``renew_problem`` (renewals on) says, of a loan that
+    can't be renewed, why not; ``cannot_renew`` why none can, when the
+    patron's registration or a block stops them."""
+    oid = ctx.org.organization_id
+    today, now, zone = library_time.today(db, oid), datetime.now(timezone.utc), library_time.zone(db, oid)
+    stopped = _patron_problem(ctx.patron, today, "renew loans") if ctx.may.renewals else None
+    loans = (
+        _my_loans(db, ctx).filter(LibraryLoan.returned_at.is_(None))
+        .options(*_loan_loads()).order_by(LibraryLoan.due_at, LibraryLoan.loan_id).all()
+    )
+    return {
+        "patron": _patron_out(ctx.patron, today),
+        "cannot_renew": stopped,
+        "loans": [_loan_out(db, ctx, loan, today=today, now=now, zone=zone, stopped=bool(stopped)) for loan in loans],
+    }
+
+
+@router.post(_BASE + "/loans/{loan_id}/renew", summary="Renew one of my loans")
+def renew_my_loan(loan_id: UUID, ctx: PatronContext = Depends(current_patron), db: Session = Depends(get_admin_db)):
+    """By the rules as they are now, as at the desk: due again by the
+    policy, never earlier than before."""
+    _offered(ctx.may.renewals, "renewals")
+    oid = ctx.org.organization_id
+    loan = (
+        _my_loans(db, ctx).filter(LibraryLoan.loan_id == loan_id)
+        .with_for_update(of=LibraryLoan).options(*_loan_loads()).first()
+    )
+    if loan is None:
+        raise _error(404, "not_found", "Loan not found")
+    today, now, zone = library_time.today(db, oid), datetime.now(timezone.utc), library_time.zone(db, oid)
+    stopped = _patron_problem(ctx.patron, today, "renew loans")
+    if stopped:
+        raise _error(409, "cannot_renew", stopped)
+    try:
+        library_loans.renew(
+            db, oid, loan, now=now, today=today, zone=zone, calendar=library_calendar.load(db, oid), online=True,
+        )
+    except library_loans.LoanRefused as exc:
+        raise _error(409, "cannot_renew", str(exc)) from None
+    db.commit()
+    db.expire_all()
+    renewed = _my_loans(db, ctx).filter(LibraryLoan.loan_id == loan_id).options(*_loan_loads()).one()
+    return _loan_out(db, ctx, renewed, today=today, now=now, zone=zone, stopped=False)
+
+
+# =============================================================================
+# Holds
+# =============================================================================
+
+
+def _hold_loads():
+    return (
+        selectinload(LibraryHold.record),
+        selectinload(LibraryHold.item).selectinload(BibItem.holding),
+    )
+
+
+def _hold_status_label(hold: LibraryHold, today: date) -> str:
+    if hold.status == "waiting":
+        return "Suspended" if library_holds.is_suspended(hold, today) else "Waiting"
+    if hold.status == "ready":
+        return "Ready to collect"
+    if hold.status == "fulfilled":
+        return "Checked out to you"
+    if hold.status == "expired":
+        # Put aside and not collected, or still waiting on its last day.
+        return "Not collected in time" if hold.ready_at is not None else "No longer needed"
+    return "Cancelled"
+
+
+def _hold_out(ctx: PatronContext, hold: LibraryHold, *, today: date, positions: dict) -> dict:
+    record = hold.record
+    shown = record is not None and not record.suppressed
+    # Which copy: the one a hold on one copy is for, or the one put aside.
+    copy = _copy_label(hold.item) if hold.item_level or hold.status == "ready" else None
+    is_open = library_holds.is_open(hold)
+    return {
+        "hold_id": str(hold.hold_id),
+        "status": hold.status,
+        "status_label": _hold_status_label(hold, today),
+        "title": record.title if record is not None else None,
+        "bib_record_id": str(record.bib_record_id) if shown else None,
+        "item_level": hold.item_level,
+        "copy": copy,
+        # Its place among the title's waiting holds, first 1.
+        "queue_position": positions.get(hold.hold_id) if hold.status == "waiting" else None,
+        # Not put aside for them until this day has passed.
+        "suspended": hold.status == "waiting" and library_holds.is_suspended(hold, today),
+        "suspended_until": hold.suspended_until.isoformat() if hold.suspended_until else None,
+        "expires_on": hold.expires_on.isoformat() if hold.expires_on else None,
+        "placed_at": hold.placed_at.isoformat(),
+        "pickup_by": hold.pickup_by.isoformat() if hold.status == "ready" and hold.pickup_by else None,
+        "closed_at": hold.closed_at.isoformat() if hold.closed_at else None,
+        "can_cancel": is_open and ctx.may.holds,
+    }
+
+
+def _my_holds(db: Session, ctx: PatronContext):
+    return db.query(LibraryHold).filter(
+        LibraryHold.organization_id == ctx.org.organization_id,
+        LibraryHold.patron_id == ctx.patron.patron_id,
+    )
+
+
+def _holds_out(db: Session, ctx: PatronContext, holds: list[LibraryHold], today: date) -> list[dict]:
+    positions = library_holds.queue_positions(
+        db, ctx.org.organization_id, [h.bib_record_id for h in holds if h.status == "waiting"],
+    )
+    return [_hold_out(ctx, h, today=today, positions=positions) for h in holds]
+
+
+@router.get(_BASE + "/holds", summary="My holds")
+def list_my_holds(ctx: PatronContext = Depends(current_patron), db: Session = Depends(get_admin_db)):
+    """Open holds, ready ones first, then as placed; then those closed in the
+    last 30 days, the most recent first. ``cannot_hold`` (holds on) says
+    why the patron can't place holds now, if they can't."""
+    oid = ctx.org.organization_id
+    today = library_time.today(db, oid)
+    open_ = (
+        _my_holds(db, ctx).filter(LibraryHold.status.in_(LIBRARY_HOLD_OPEN_STATUSES)).options(*_hold_loads())
+        .order_by((LibraryHold.status == "ready").desc(), LibraryHold.placed_at, LibraryHold.hold_id).all()
+    )
+    since = datetime.now(timezone.utc) - timedelta(days=CLOSED_HOLDS_DAYS)
+    closed = (
+        _my_holds(db, ctx)
+        .filter(LibraryHold.status.notin_(LIBRARY_HOLD_OPEN_STATUSES), LibraryHold.closed_at >= since)
+        .options(*_hold_loads()).order_by(LibraryHold.closed_at.desc(), LibraryHold.hold_id)
+        .limit(SHOWN_CLOSED).all()
+    )
+    return {
+        "patron": _patron_out(ctx.patron, today),
+        "cannot_hold": _patron_problem(ctx.patron, today, "place holds") if ctx.may.holds else None,
+        "pickup_days": library_holds.pickup_days(db, oid),
+        "open": _holds_out(db, ctx, open_, today),
+        "closed": _holds_out(db, ctx, closed, today),
+    }
+
+
+def _one_hold(db: Session, ctx: PatronContext, hold_id: UUID, today: date) -> dict:
+    db.expire_all()
+    hold = _my_holds(db, ctx).filter(LibraryHold.hold_id == hold_id).options(*_hold_loads()).one()
+    return _holds_out(db, ctx, [hold], today)[0]
+
+
+@router.post(_BASE + "/holds", status_code=201, summary="Place a hold on a title, or one copy")
+def place_my_hold(body: PatronHoldBody, ctx: PatronContext = Depends(current_patron), db: Session = Depends(get_admin_db)):
+    """A hold on a title the public catalog shows, filled by the next of its
+    shown copies the rules lend the patron; or, with ``item_id``, on that
+    copy only. A copy on the shelf is put aside when staff pull it."""
+    _offered(ctx.may.holds, "holds")
+    oid = ctx.org.organization_id
+    today = library_time.today(db, oid)
+    record = db.query(BibRecord).filter(
+        BibRecord.bib_record_id == body.bib_record_id,
+        BibRecord.organization_id == oid,
+        BibRecord.suppressed == False,  # noqa: E712
+    ).first()
+    if record is None:
+        raise _error(404, "not_found", "That title isn't in the catalog")
+    item = None
+    if body.item_id is not None:
+        item = (
+            db.query(BibItem)
+            .join(BibHolding, BibHolding.holding_id == BibItem.holding_id)
+            .filter(
+                BibItem.item_id == body.item_id,
+                BibItem.organization_id == oid,
+                BibItem.withdrawn == False,  # noqa: E712
+                BibHolding.bib_record_id == record.bib_record_id,
+                BibHolding.suppressed == False,  # noqa: E712
+            )
+            .options(selectinload(BibItem.holding))
+            .first()
+        )
+        if item is None:
+            raise _error(404, "not_found", "That copy isn't in the catalog")
+    stopped = _patron_problem(ctx.patron, today, "place holds")
+    if stopped:
+        raise _error(409, "cannot_hold", stopped)
+    # Limits and repeats count this patron's holds: one at a time per patron,
+    # here and at the desk.
+    db.query(LibraryPatron.patron_id).filter(LibraryPatron.patron_id == ctx.patron.patron_id).with_for_update().one()
+    try:
+        hold = library_holds.place(
+            db, oid, ctx.patron, record, item, user_id=None, now=datetime.now(timezone.utc), today=today,
+            online=True, expires_on=body.expires_on,
+        )
+    except library_holds.HoldRefused as exc:
+        raise _error(exc.status_code, "cannot_hold" if exc.status_code == 409 else "validation_error", str(exc)) from None
+    db.add(hold)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise _error(409, "cannot_hold", "You have a hold on this title already.") from None
+    return _one_hold(db, ctx, hold.hold_id, today)
+
+
+@router.post(_BASE + "/holds/{hold_id}/cancel", summary="Cancel one of my holds")
+def cancel_my_hold(hold_id: UUID, ctx: PatronContext = Depends(current_patron), db: Session = Depends(get_admin_db)):
+    """Cancel an open hold, waiting or ready. A copy put aside for it goes
+    to the next hold, or back to the shelf."""
+    _offered(ctx.may.holds, "holds")
+    oid = ctx.org.organization_id
+    hold = (
+        _my_holds(db, ctx).filter(LibraryHold.hold_id == hold_id)
+        .with_for_update(of=LibraryHold).options(*_hold_loads()).first()
+    )
+    if hold is None:
+        raise _error(404, "not_found", "Hold not found")
+    if hold.status == "ready" and hold.item_id is not None:
+        db.query(BibItem.item_id).filter(BibItem.item_id == hold.item_id).with_for_update().one()
+    now, today = datetime.now(timezone.utc), library_time.today(db, oid)
+    try:
+        shelving = library_holds.cancel(
+            db, oid, hold, reason="Cancelled by the patron", user_id=None, now=now, today=today,
+            calendar=library_calendar.load(db, oid), days=library_holds.pickup_days(db, oid),
+        )
+    except library_holds.HoldRefused as exc:
+        raise _error(409, "cannot_cancel", str(exc)) from None
+    if shelving is not None:
+        shelving.item.updated_at = now
+    db.commit()
+    return _one_hold(db, ctx, hold_id, today)
 
 
 # =============================================================================
@@ -425,6 +758,7 @@ def place_my_request(
     ctx: PatronContext = Depends(current_patron),
     db: Session = Depends(get_admin_db),
 ):
+    _offered(ctx.may.requests, "requests")
     oid = ctx.org.organization_id
     today = library_time.today(db, oid)
     item = (

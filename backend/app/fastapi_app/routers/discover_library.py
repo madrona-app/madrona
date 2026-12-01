@@ -297,15 +297,14 @@ def get_public_record(
             "usage_type": link.usage_type,
         }
 
-    from app.models import LibrarySettings
+    from app.services.library_settings import catalog_accounts
 
-    # Copies can be requested from the catalog only where the library takes
-    # requests there (routers/discover_library_patron.py); then each shown
-    # copy carries its id, and whether it is on the shelf to request.
-    requests_on = bool(
-        db.query(LibrarySettings.catalog_requests_enabled)
-        .filter(LibrarySettings.organization_id == org.organization_id).scalar()
-    )
+    # Copies can be requested, and titles held, from the catalog only where
+    # the library lets patrons do so there (routers/discover_library_patron.py);
+    # then each shown copy carries its id, and, for requests, whether it is
+    # on the shelf to request.
+    patrons_may = catalog_accounts(db, org.organization_id)
+    requests_on, holds_on = patrons_may.requests, patrons_may.holds
     paths = location_paths(db, org.organization_id)
     shown_items = [
         i.item_id for h in record.holdings if not h.suppressed for i in h.items if not i.withdrawn
@@ -350,7 +349,8 @@ def get_public_record(
                 "material_type": i.material_type.name if i.material_type is not None else None,
                 **public_status(i),
                 "images": item_images.get(i.item_id, []),
-                **({"item_id": str(i.item_id), "requestable": i.status == "available"} if requests_on else {}),
+                **({"item_id": str(i.item_id)} if requests_on or holds_on else {}),
+                **({"requestable": i.status == "available"} if requests_on else {}),
             }
             for i in sorted(h.items, key=lambda x: (x.enumeration or "", x.copy_number or "", x.created_at))
             if not i.withdrawn
@@ -392,6 +392,7 @@ def get_public_record(
         "copy_notes": public_payload(record, paths),
         "images": images,
         "requests_enabled": requests_on,
+        "holds_enabled": holds_on,
     }
 
 

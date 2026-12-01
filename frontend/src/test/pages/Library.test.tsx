@@ -282,7 +282,9 @@ describe('LibraryRecordPage — create', () => {
   });
 });
 
-describe('LibraryRecordPage — existing record', () => {
+// The whole record workspace renders in each test, and axe checks it: about
+// a second alone, but up to 5 under CI's coverage run, the default limit.
+describe('LibraryRecordPage — existing record', { timeout: 15_000 }, () => {
   it('shows the record history, including holding and item changes, as readable text', async () => {
     lib.getBibRecord.mockResolvedValue(RECORD);
     reports.getRecordAuditHistory.mockResolvedValue({
@@ -313,7 +315,7 @@ describe('LibraryRecordPage — existing record', () => {
     expect((await checkA11y(container)).violations).toEqual([]);
   });
 
-  it('shows names, subjects, holdings and items in accessible tables with row-named controls', async () => {
+  it('shows holdings and items in accessible tables with row-named controls', async () => {
     lib.getBibRecord.mockResolvedValue(RECORD);
     const { container } = renderAt('/organizations/org-1/library/r1');
     expect(await screen.findByRole('heading', { level: 1, name: /Walking Alone and Marching Together\s*Braille/ })).toBeInTheDocument();
@@ -342,9 +344,16 @@ describe('LibraryRecordPage — existing record', () => {
     expect(await openAdd('Add a holding')).toBeInTheDocument();
     expect(await openAdd('Add an item to Holding 1: Stacks, TB HV1593')).toBeInTheDocument();
     expect((await checkA11y(container)).violations).toEqual([]);
+  });
 
-    // Names and subjects come from the library's own authority files, a
-    // section each; opening one closes the others, as in every workspace.
+  // Names and subjects come from the library's own authority files, a
+  // section each; opening one closes the others, as in every workspace.
+  it('shows names, subjects and media in sections of their own', async () => {
+    lib.getBibRecord.mockResolvedValue(RECORD);
+    const { container } = renderAt('/organizations/org-1/library/r1');
+    expect(await screen.findByRole('heading', { level: 1, name: /Walking Alone and Marching Together\s*Braille/ })).toBeInTheDocument();
+    expect(screen.getByRole('table', { name: '1 holding' })).toBeInTheDocument();
+
     openSection('names');
     expect(screen.getByRole('button', { name: 'Remove Matson, Floyd W., author' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Matson, Floyd W.' })).toHaveAttribute(

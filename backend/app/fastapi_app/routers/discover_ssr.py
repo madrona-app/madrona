@@ -841,16 +841,17 @@ def discover_library_patron_page(
     db: Session = Depends(get_admin_db),
 ):
     """The patron's pages in the public library catalog (sign in, the link
-    from the email, their requests): the app, kept out of search engines,
-    while the library takes requests from the catalog; otherwise 404."""
-    from app.models import LibrarySettings
+    from the email, their account): the app, kept out of search engines,
+    while the library lets patrons sign in to the catalog; otherwise 404."""
     from app.services.discovery_service import get_library_catalog_org
+    from app.services.library_settings import catalog_accounts
 
     html = _read_index_html()
     org = get_library_catalog_org(db, org_slug)
-    enabled = org is not None and page in ("sign-in", "welcome", "requests") and bool(
-        db.query(LibrarySettings.catalog_requests_enabled)
-        .filter(LibrarySettings.organization_id == org.organization_id).scalar()
+    enabled = (
+        org is not None
+        and page in ("sign-in", "welcome", "account", "requests")
+        and catalog_accounts(db, org.organization_id).accounts
     )
     if not html or not enabled:
         return _serve_404(html)

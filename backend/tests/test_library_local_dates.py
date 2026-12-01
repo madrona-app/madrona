@@ -139,7 +139,7 @@ def test_the_public_catalog_goes_by_the_librarys_day(ny, db_session, client):
 
     enable_app(db_session, ny.oid, "discover")
     db_session.add(DiscoverConfig(organization_id=ny.oid, library_catalog_enabled=True))
-    db_session.add(LibrarySettings(organization_id=ny.oid, catalog_requests_enabled=True))
+    db_session.add(LibrarySettings(organization_id=ny.oid, catalog_accounts_enabled=True, catalog_requests_enabled=True))
     db_session.commit()
     slug = db_session.query(Organization.slug).filter(Organization.organization_id == ny.oid).scalar()
     token = sessions.issue_login_token(db_session, ny.last_day)

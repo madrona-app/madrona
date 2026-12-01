@@ -1,0 +1,333 @@
+/**
+ * LibraryPatronAccountPage — a signed-in patron's account in the public
+ * catalog.
+ *
+ * Route: /c/:orgSlug/library/patron/account
+ *
+ * What they have on loan and when it is due, with Renew where the library
+ * lets patrons renew here; their holds (their place in the queue, a copy
+ * ready to collect and by when), with Cancel where they may place holds
+ * here; their reading-room requests, with Cancel on one the library hasn't
+ * fetched yet; and Sign out. It also says if they can't do those now: a
+ * registration that has ended, or a block, with what the library tells them.
+ * Every action is checked again by the server (routers/discover_library_patron.py).
+ */
+import { useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  cancelMyLibraryHold,
+  getMyLibraryHolds,
+  getMyLibraryLoans,
+  getMyLibraryRequests,
+  libraryPatronSignOut,
+  renewMyLibraryLoan,
+  type LibraryPatronFeatures,
+  type MyLibraryHold,
+  type MyLibraryLoan,
+} from '../../../lib/api/discoverLibraryPatron';
+import { ApiError } from '../../../lib/apiClient';
+import { formatDayShort } from '@/lib/formatters';
+import { MadronaLoader } from '../../../components/ui/MadronaLoader';
+import { PatronPageLayout } from './PatronPageLayout';
+import { MyRequests } from './MyRequests';
+import { myHoldsKey, myLoansKey, myRequestsKey, patronSessionKey } from './useLibraryPatronSession';
+import { cannotRequest, dueText, PATRON_LINK_CLASS, patronDoings, patronPath } from './patronText';
+
+const focusRing = 'focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
+const sectionHeading = 'text-lg font-semibold text-forest mb-2';
+
+/** Tells the page what happened: said in the live region, or shown as an alert. */
+type Report = { said: (text: string) => void; failed: (text: string) => void };
+
+function Title({ orgSlug, title, recordId, copy }: {
+  orgSlug: string; title: string | null; recordId: string | null; copy: string | null;
+}) {
+  const name = title ?? 'An item no longer in the catalog';
+  return (
+    <>
+      {recordId ? (
+        <Link to={`/c/${orgSlug}/library/${recordId}`} className={PATRON_LINK_CLASS}>{name}</Link>
+      ) : <span className="text-ink">{name}</span>}
+      {copy && <span className="text-archive">{`, ${copy}`}</span>}
+    </>
+  );
+}
+
+function Loans({ orgSlug, features, loans, cannotRenew, report }: {
+  orgSlug: string;
+  features: LibraryPatronFeatures;
+  loans: MyLibraryLoan[];
+  cannotRenew: string | null;
+  report: Report;
+}) {
+  const queryClient = useQueryClient();
+  const [renewing, setRenewing] = useState<string | null>(null);
+
+  const renew = async (loan: MyLibraryLoan) => {
+    if (renewing) return;
+    const title = loan.title ?? 'the item';
+    setRenewing(loan.loan_id);
+    try {
+      const renewed = await renewMyLibraryLoan(orgSlug, loan.loan_id);
+      report.said(`Renewed: ${title}. Now due ${dueText(renewed.due_on, renewed.due_time)}.`);
+      void queryClient.invalidateQueries({ queryKey: myLoansKey(orgSlug) });
+    } catch (err) {
+      report.failed(`Not renewed: ${title}. ${err instanceof Error ? err.message : ''}`.trim());
+    } finally {
+      setRenewing(null);
+    }
+  };
+
+  return (
+    <section aria-labelledby="patron-loans" className="mb-8">
+      <h2 id="patron-loans" className={sectionHeading}>On loan</h2>
+      {loans.length === 0 ? (
+        <p className="text-archive">Nothing on loan.</p>
+      ) : (
+        <ul className="divide-y divide-lichen">
+          {loans.map((loan) => (
+            <li key={loan.loan_id} className="py-3 flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0">
+                <Title orgSlug={orgSlug} title={loan.title} recordId={loan.bib_record_id} copy={loan.copy} />
+                <p className={`text-sm ${loan.overdue ? 'text-semantic-error font-medium' : 'text-archive'}`}>
+                  {[
+                    `${loan.overdue ? 'Overdue: was due' : 'Due'} ${dueText(loan.due_on, loan.due_time)}`,
+                    loan.renewals > 0 && `renewed ${loan.renewals} time${loan.renewals === 1 ? '' : 's'}`,
+                  ].filter(Boolean).join(' · ')}
+                </p>
+                {loan.renew_problem && <p className="text-sm text-archive">{loan.renew_problem}</p>}
+              </div>
+              {loan.can_renew && (
+                <button
+                  type="button"
+                  onClick={() => void renew(loan)}
+                  aria-label={`Renew: ${loan.title ?? 'this item'}`}
+                  aria-disabled={renewing === loan.loan_id || undefined}
+                  className={`btn btn-secondary min-h-[44px] ${focusRing}`}
+                >
+                  {renewing === loan.loan_id ? 'Renewing…' : 'Renew'}
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {loans.length > 0 && !features.renewals && (
+        <p className="text-sm text-archive mt-2">To renew a loan, ask at the library.</p>
+      )}
+      {loans.length > 0 && features.renewals && cannotRenew && (
+        <p className="text-sm text-archive mt-2">Renewing is not possible until that is resolved.</p>
+      )}
+    </section>
+  );
+}
+
+function holdLine(hold: MyLibraryHold): string {
+  const label = hold.status === 'ready' && hold.pickup_by ? `${hold.status_label} by ${formatDayShort(hold.pickup_by)}`
+    : hold.suspended && hold.suspended_until ? `${hold.status_label} until ${formatDayShort(hold.suspended_until)}`
+      : hold.status_label;
+  return [
+    label,
+    hold.queue_position != null && `number ${hold.queue_position} in the queue`,
+    hold.status === 'waiting' && hold.expires_on && `not needed after ${formatDayShort(hold.expires_on)}`,
+    hold.status !== 'ready' && hold.status !== 'waiting' && hold.closed_at && formatDayShort(hold.closed_at.slice(0, 10)),
+  ].filter(Boolean).join(' · ');
+}
+
+function HoldRow({ orgSlug, hold, confirming, onAsk, onCancel, onKeep }: {
+  orgSlug: string;
+  hold: MyLibraryHold;
+  confirming: boolean;
+  onAsk?: () => void;
+  onCancel?: () => void;
+  onKeep?: () => void;
+}) {
+  const title = hold.title ?? 'this title';
+  return (
+    <li className="py-3 flex flex-wrap items-start justify-between gap-3">
+      <div className="min-w-0">
+        <Title orgSlug={orgSlug} title={hold.title} recordId={hold.bib_record_id} copy={hold.copy} />
+        <p className={`text-sm ${hold.status === 'ready' ? 'text-forest font-medium' : 'text-archive'}`}>{holdLine(hold)}</p>
+      </div>
+      {onAsk && hold.can_cancel && !confirming && (
+        <button type="button" onClick={onAsk} aria-label={`Cancel hold: ${title}`} className={`btn btn-tertiary min-h-[44px] ${focusRing}`}>
+          Cancel
+        </button>
+      )}
+      {confirming && (
+        <div role="group" aria-label={`Cancel your hold on ${title}?`} className="w-full sm:w-auto space-y-2">
+          <p className="text-sm text-ink">
+            {hold.status === 'ready'
+              ? 'Cancel this hold? The copy put aside for you goes to the next person waiting.'
+              : 'Cancel this hold? You lose your place in the queue.'}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={onCancel} className={`btn btn-primary min-h-[44px] ${focusRing}`}>Cancel the hold</button>
+            <button type="button" onClick={onKeep} className={`btn btn-tertiary min-h-[44px] ${focusRing}`}>Keep it</button>
+          </div>
+        </div>
+      )}
+    </li>
+  );
+}
+
+function Holds({ orgSlug, features, report }: { orgSlug: string; features: LibraryPatronFeatures; report: Report }) {
+  const queryClient = useQueryClient();
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const { data, isLoading, error } = useQuery({
+    queryKey: myHoldsKey(orgSlug),
+    queryFn: () => getMyLibraryHolds(orgSlug),
+    retry: false,
+  });
+  if (isLoading) return <div className="flex justify-center py-6"><MadronaLoader label="Loading your holds…" /></div>;
+  if (error || !data) {
+    return <p role="alert" className="text-semantic-error mb-8">Your holds could not be loaded. Try again in a moment.</p>;
+  }
+  if (!features.holds && data.open.length === 0 && data.closed.length === 0) return null;
+
+  const cancel = async (hold: MyLibraryHold) => {
+    setConfirming(null);
+    try {
+      await cancelMyLibraryHold(orgSlug, hold.hold_id);
+      report.said(`Hold cancelled: ${hold.title ?? 'the title'}.`);
+      void queryClient.invalidateQueries({ queryKey: myHoldsKey(orgSlug) });
+    } catch (err) {
+      report.failed(err instanceof Error ? err.message : 'The hold could not be cancelled.');
+    }
+  };
+
+  return (
+    <section aria-labelledby="patron-holds" className="mb-8">
+      <h2 id="patron-holds" className={sectionHeading}>Holds</h2>
+      {data.open.length === 0 ? (
+        <p className="text-archive">
+          {features.holds ? (
+            <>No holds. Find a title in the <Link to={`/c/${orgSlug}/library`} className={PATRON_LINK_CLASS}>library catalog</Link> and place a hold.</>
+          ) : 'No holds.'}
+        </p>
+      ) : (
+        <ul className="divide-y divide-lichen">
+          {data.open.map((hold) => (
+            <HoldRow
+              key={hold.hold_id}
+              orgSlug={orgSlug}
+              hold={hold}
+              confirming={confirming === hold.hold_id}
+              onAsk={() => setConfirming(hold.hold_id)}
+              onCancel={() => void cancel(hold)}
+              onKeep={() => setConfirming(null)}
+            />
+          ))}
+        </ul>
+      )}
+      {data.open.some((h) => h.status === 'ready') && (
+        <p className="text-sm text-archive mt-2">
+          Collect a copy that is ready at the desk. It is kept for you for {data.pickup_days} day{data.pickup_days === 1 ? '' : 's'} the library is open.
+        </p>
+      )}
+      {data.closed.length > 0 && (
+        <section aria-labelledby="patron-holds-closed" className="mt-4">
+          <h3 id="patron-holds-closed" className="text-base font-semibold text-ink mb-1">Closed in the last 30 days</h3>
+          <ul className="divide-y divide-lichen">
+            {data.closed.map((hold) => <HoldRow key={hold.hold_id} orgSlug={orgSlug} hold={hold} confirming={false} />)}
+          </ul>
+        </section>
+      )}
+    </section>
+  );
+}
+
+function Requests({ orgSlug, features, note, report }: {
+  orgSlug: string; features: LibraryPatronFeatures; note: string | null; report: Report;
+}) {
+  const { data, isLoading, error } = useQuery({
+    queryKey: myRequestsKey(orgSlug),
+    queryFn: () => getMyLibraryRequests(orgSlug),
+    retry: false,
+  });
+  if (isLoading) return <div className="flex justify-center py-6"><MadronaLoader label="Loading your requests…" /></div>;
+  if (error || !data) {
+    return <p role="alert" className="text-semantic-error">Your requests could not be loaded. Try again in a moment.</p>;
+  }
+  if (!features.requests && data.open.length === 0 && data.closed.length === 0) return null;
+  return <MyRequests orgSlug={orgSlug} data={data} note={features.requests ? note : null} canRequest={features.requests} report={report} />;
+}
+
+function Account({ orgSlug, features, note }: { orgSlug: string; features: LibraryPatronFeatures; note: string | null }) {
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const [said, setSaid] = useState('');
+  const [failure, setFailure] = useState('');
+  const { data, isLoading, error } = useQuery({
+    queryKey: myLoansKey(orgSlug),
+    queryFn: () => getMyLibraryLoans(orgSlug),
+    retry: false,
+  });
+
+  if (isLoading) return <div className="flex justify-center py-16"><MadronaLoader label="Loading your account…" /></div>;
+  if (error instanceof ApiError && error.status === 401) {
+    return (
+      <>
+        <h1 className="font-serif text-3xl font-light text-ink mb-4">My account</h1>
+        <p className="text-ink mb-4">Sign in to see what you have on loan, your holds and your requests.</p>
+        <Link to={patronPath(orgSlug, 'sign-in')} className={PATRON_LINK_CLASS}>Sign in</Link>
+      </>
+    );
+  }
+  if (error || !data) {
+    return <p role="alert" className="text-semantic-error">Your account could not be loaded. Try again in a moment.</p>;
+  }
+
+  const report: Report = {
+    said: (text) => { setFailure(''); setSaid(text); },
+    failed: (text) => { setSaid(''); setFailure(text); },
+  };
+  const signOut = async () => {
+    try {
+      await libraryPatronSignOut(orgSlug);
+    } finally {
+      for (const key of [myLoansKey(orgSlug), myHoldsKey(orgSlug), myRequestsKey(orgSlug)]) {
+        queryClient.removeQueries({ queryKey: key });
+      }
+      void queryClient.invalidateQueries({ queryKey: patronSessionKey(orgSlug) });
+      navigate(`/c/${orgSlug}/library`);
+    }
+  };
+  const { patron } = data;
+  const doings = patronDoings(features);
+  const stopped = doings ? cannotRequest(patron, doings) : null;
+
+  return (
+    <>
+      <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
+        <div>
+          <h1 className="font-serif text-3xl font-light text-ink">My account</h1>
+          <p className="text-archive mt-1">
+            {patron.display_name}{patron.card_number ? ` · Card ${patron.card_number}` : ''}
+            {patron.registration_current && patron.registration_ends
+              ? ` · Registered until ${formatDayShort(patron.registration_ends)}` : ''}
+          </p>
+        </div>
+        <button type="button" onClick={() => void signOut()} className={`btn btn-secondary min-h-[44px] ${focusRing}`}>
+          Sign out
+        </button>
+      </div>
+      {stopped && <p className="mb-4 p-3 rounded border border-semantic-error/30 bg-semantic-error/10 text-semantic-error">{stopped}</p>}
+      <p role="status" aria-live="polite" className="sr-only">{said}</p>
+      {failure && <p role="alert" className="mb-4 text-sm text-semantic-error">{failure}</p>}
+      <Loans orgSlug={orgSlug} features={features} loans={data.loans} cannotRenew={data.cannot_renew} report={report} />
+      <Holds orgSlug={orgSlug} features={features} report={report} />
+      <Requests orgSlug={orgSlug} features={features} note={note} report={report} />
+    </>
+  );
+}
+
+export default function LibraryPatronAccountPage() {
+  const { orgSlug = '' } = useParams<{ orgSlug: string }>();
+  return (
+    <PatronPageLayout orgSlug={orgSlug} title="My account">
+      {(session) => <Account orgSlug={orgSlug} features={session.features} note={session.note} />}
+    </PatronPageLayout>
+  );
+}

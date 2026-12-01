@@ -1017,7 +1017,13 @@ export function moveLoansOffClosedDays(orgId: string): Promise<{ moved: number }
 export interface LibrarySettings {
   /** The library's MARC organization code or ISIL, or null. */
   marc_org_code: string | null;
-  /** Registered patrons may sign in to the public catalog and request copies. */
+  /** Registered patrons may sign in to the public catalog and see their loans, holds and requests. */
+  catalog_accounts_enabled: boolean;
+  /** With accounts on: they may renew loans there. */
+  catalog_renewals_enabled: boolean;
+  /** With accounts on: they may place and cancel holds there. */
+  catalog_holds_enabled: boolean;
+  /** With accounts on: they may request copies for the reading room there. */
   catalog_requests_enabled: boolean;
   /** What patrons are told when they request. */
   catalog_requests_note: string | null;

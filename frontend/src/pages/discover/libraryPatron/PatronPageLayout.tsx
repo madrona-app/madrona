@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Helmet } from 'react-helmet-async';
@@ -9,8 +9,10 @@ import { useLibraryPatronSession } from './useLibraryPatronSession';
 import { PATRON_LINK_CLASS } from './patronText';
 
 /**
- * Portal chrome for the library patron pages. While the library doesn't take
- * requests from its catalog, the page says so instead.
+ * Portal chrome for the library patron pages. While the library doesn't let
+ * patrons sign in to its catalog, the page says so instead. The page the
+ * emailed link opens is loaded on its own, so this takes the page's first
+ * loader away, as every portal page does.
  */
 export function PatronPageLayout({ orgSlug, title, children }: {
   orgSlug: string;
@@ -25,6 +27,14 @@ export function PatronPageLayout({ orgSlug, title, children }: {
   });
   const session = useLibraryPatronSession(orgSlug);
 
+  useEffect(() => {
+    const loader = document.getElementById('initial-loader');
+    if (loader) {
+      loader.classList.add('fade-out');
+      setTimeout(() => loader.remove(), 300);
+    }
+  }, []);
+
   return (
     <CollectionSiteShell info={info} orgSlug={orgSlug}>
       <Helmet>
@@ -36,8 +46,11 @@ export function PatronPageLayout({ orgSlug, title, children }: {
           <div className="flex items-center justify-center py-20"><MadronaLoader /></div>
         ) : !session.enabled ? (
           <>
-            <h1 className="font-serif text-3xl font-light text-ink mb-4">Requests are not available</h1>
-            <p className="text-ink mb-4">This library doesn&apos;t take requests from its online catalog. Ask at the library.</p>
+            <h1 className="font-serif text-3xl font-light text-ink mb-4">Library accounts are not available</h1>
+            <p className="text-ink mb-4">
+              This library doesn&apos;t offer accounts in its online catalog. Ask at the library about your loans,
+              holds and requests.
+            </p>
             <Link to={`/c/${orgSlug}/library`} className={PATRON_LINK_CLASS}>Back to the library catalog</Link>
           </>
         ) : (

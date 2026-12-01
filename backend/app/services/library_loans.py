@@ -37,7 +37,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import exists
 from sqlalchemy.orm import Session
 
-from app.models import BibHolding, BibItem, LibraryLoan, LibraryPatron
+from app.models import BibHolding, BibItem, LibraryLoan, LibraryLoanPolicy, LibraryPatron
 from app.services import library_circulation_rules as rules
 from app.services import library_holds, library_items, library_patrons
 from app.services.library_calendar import Calendar
@@ -122,30 +122,52 @@ def check_out(
     return loan
 
 
-def renew(
-    db: Session, org_id: UUID, loan: LibraryLoan, *, now: datetime, today: date, zone: ZoneInfo, calendar: Calendar,
-) -> None:
-    """Renew an open loan, or raise ``LoanRefused`` saying why not."""
+def renewal_problem(
+    db: Session, org_id: UUID, loan: LibraryLoan, *, today: date, online: bool = False,
+) -> tuple[str | None, LibraryLoanPolicy | None]:
+    """Why ``loan`` can't be renewed today, if it can't, and the policy a
+    renewal would be under. ``online``: said to the patron, renewing in the
+    public catalog, who is told what they can do and never a policy's name;
+    their registration and blocks are the caller's to tell them about."""
     if not is_open(loan):
-        raise LoanRefused("This loan is closed: the copy was checked in.")
+        return ("This copy has been returned already." if online
+                else "This loan is closed: the copy was checked in."), None
     patron, item = loan.patron, loan.item
     if patron is None or item is None:
-        raise LoanRefused("This loan's patron or copy has been deleted, so it can't be renewed.")
+        return ("This loan can't be renewed online. Ask the library." if online
+                else "This loan's patron or copy has been deleted, so it can't be renewed."), None
     problem = _patron_problem(patron, today, "renewing", "renew loans")
     if problem:
-        raise LoanRefused(problem)
+        return problem, None
     resolution = rules.resolve(db, org_id, item, patron)
     if not resolution.loanable:
-        raise LoanRefused(f"This loan can't be renewed: {resolution.reason}")
+        return ("The library doesn't lend this copy any more, so it can't be renewed." if online
+                else f"This loan can't be renewed: {resolution.reason}"), None
     policy = resolution.policy
     if library_holds.wanted_by_others(db, org_id, item, patron.patron_id, today):
-        raise LoanRefused("Another patron has a hold on this title, so this loan can't be renewed.")
+        return ("Someone else is waiting for this title, so it can't be renewed." if online
+                else "Another patron has a hold on this title, so this loan can't be renewed."), None
     if loan.renewals >= policy.max_renewals:
-        raise LoanRefused(
+        times = f"{loan.renewals} time{'s' if loan.renewals != 1 else ''}"
+        if online:
+            return ("Loans like this can't be renewed." if policy.max_renewals == 0
+                    else f"You've renewed this loan {times}, as often as the library allows."), None
+        return (
             f"Loans under “{policy.name}” can't be renewed." if policy.max_renewals == 0
-            else f"This loan has been renewed {loan.renewals} time{'s' if loan.renewals != 1 else ''}, "
-                 f"the most “{policy.name}” allows."
-        )
+            else f"This loan has been renewed {times}, the most “{policy.name}” allows."
+        ), None
+    return None, policy
+
+
+def renew(
+    db: Session, org_id: UUID, loan: LibraryLoan, *, now: datetime, today: date, zone: ZoneInfo, calendar: Calendar,
+    online: bool = False,
+) -> None:
+    """Renew an open loan, or raise ``LoanRefused`` saying why not
+    (``online``: to the patron, see ``renewal_problem``)."""
+    problem, policy = renewal_problem(db, org_id, loan, today=today, online=online)
+    if problem:
+        raise LoanRefused(problem)
     loan.due_at = max(rules.due_at(policy, now, zone, calendar), loan.due_at)
     loan.renewals += 1
     loan.last_renewed_at = now

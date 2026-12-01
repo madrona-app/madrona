@@ -10,32 +10,33 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ApiError } from '../../../lib/apiClient';
-import { requestLibraryPatronSignInLink } from '../../../lib/api/discoverLibraryPatron';
+import { requestLibraryPatronSignInLink, type LibraryPatronFeatures } from '../../../lib/api/discoverLibraryPatron';
 import { PatronPageLayout } from './PatronPageLayout';
-import { PATRON_LINK_CLASS, patronPath } from './patronText';
+import { PATRON_LINK_CLASS, patronDoings, patronPath } from './patronText';
 
 export default function LibraryPatronSignInPage() {
   const { orgSlug = '' } = useParams<{ orgSlug: string }>();
   return (
-    <PatronPageLayout orgSlug={orgSlug} title="Sign in to request">
-      {({ patron }) => patron ? (
+    <PatronPageLayout orgSlug={orgSlug} title="Sign in">
+      {({ patron, features }) => patron ? (
         <>
           <h1 className="font-serif text-3xl font-light text-ink mb-4">You are signed in</h1>
           <p className="text-ink mb-4">Signed in as {patron.display_name}.</p>
-          <Link to={patronPath(orgSlug, 'requests')} className={PATRON_LINK_CLASS}>Go to my requests</Link>
+          <Link to={patronPath(orgSlug, 'account')} className={PATRON_LINK_CLASS}>Go to my account</Link>
         </>
-      ) : <SignInForm orgSlug={orgSlug} />}
+      ) : <SignInForm orgSlug={orgSlug} features={features} />}
     </PatronPageLayout>
   );
 }
 
-function SignInForm({ orgSlug }: { orgSlug: string }) {
+function SignInForm({ orgSlug, features }: { orgSlug: string; features: LibraryPatronFeatures }) {
   const [email, setEmail] = useState('');
   const [fieldError, setFieldError] = useState('');
   const [status, setStatus] = useState('');
   const [failure, setFailure] = useState('');
   const [sending, setSending] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const doings = patronDoings(features);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -65,11 +66,12 @@ function SignInForm({ orgSlug }: { orgSlug: string }) {
 
   return (
     <>
-      <h1 className="font-serif text-3xl font-light text-ink mb-4">Sign in to request items</h1>
+      <h1 className="font-serif text-3xl font-light text-ink mb-4">Sign in to your library account</h1>
       <p className="text-ink mb-6 max-w-prose">
-        If the library has registered you as a reader, you can request items to use in the reading room. Enter the
-        email address the library has for you and we will email you a link that signs you in. The link works once and
-        expires after 15 minutes. There is no password. Not registered yet? Ask the library.
+        If the library has registered you, you can see what you have on loan, your holds and your requests
+        {doings ? `, and ${doings}` : ''}. Enter the email address the library has for you and we will email you a
+        link that signs you in. The link works once and expires after 15 minutes. There is no password. Not registered
+        yet? Ask the library.
       </p>
       <form onSubmit={(e) => void submit(e)} noValidate className="max-w-md flex flex-col gap-4">
         <div className="flex flex-col gap-1">
