@@ -4,13 +4,27 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import LibraryRequestsPage from '../../pages/library/LibraryRequestsPage';
 import LibraryPagingListPage from '../../pages/library/LibraryPagingListPage';
-import LibraryPatronPage from '../../pages/library/LibraryPatronPage';
+import LibraryPatronPage from '../../pages/library/LibraryPatronWorkspacePage';
 import * as libraryApi from '../../lib/api/library';
 import * as usePermissionsHook from '../../hooks/usePermissions';
 import { checkA11y } from '../a11y';
 import type { LibraryPatron, LibraryRequest, LibraryRequestItem } from '../../lib/api/library';
 
 vi.mock('../../hooks/usePermissions', () => ({ usePermissions: vi.fn() }));
+vi.mock('../../hooks/useAuth', () => ({ useAuth: () => ({ hasAppAccess: () => true, user: null }) }));
+// The patron page is a workspace: it tells the Guide and the page context what it shows.
+vi.mock('../../contexts/AgentChatContext', () => ({
+  useAgentChatContext: () => ({
+    setEntityContext: vi.fn(), isOpen: false, entityContext: null, openChat: vi.fn(),
+    closeChat: vi.fn(), openChatWithMessage: vi.fn(), registerDispatch: vi.fn(),
+  }),
+}));
+vi.mock('../../contexts/PageContext', () => ({
+  usePageContext: () => ({ setPageContext: vi.fn(), clearEntityContext: vi.fn(), hasProvider: true }),
+}));
+vi.mock('../../contexts/ToastContext', () => ({
+  useToast: () => ({ showToast: vi.fn(), toasts: [], dismissToast: vi.fn() }),
+}));
 vi.mock('../../lib/api/library', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../lib/api/library')>();
   return {
@@ -305,7 +319,9 @@ describe('a patron’s requests on their page', () => {
   it('lists them and links to place one', async () => {
     lib.getLibraryRequests.mockResolvedValue({ items: [PENDING, { ...IN_USE }], total: 12, limit: 10, offset: 0 });
     renderAt('/organizations/org-1/library/patrons/p1');
-    const section = await screen.findByRole('region', { name: 'Reading-room requests' });
+    await screen.findByRole('heading', { level: 1, name: /Smith, Jane/ });
+    fireEvent.click(within(document.getElementById('section-requests')!).getAllByRole('button')[0]);
+    const section = document.getElementById('section-requests')!;
     await waitFor(() => expect(lib.getLibraryRequests).toHaveBeenCalledWith('org-1', { patron_id: 'p1', limit: 10 }));
     expect(await within(section).findByRole('link', { name: 'Herbal, v.2' })).toHaveAttribute('href', '/organizations/org-1/library/r-Herbal');
     expect(section).toHaveTextContent(/To fetch · requested/);
@@ -318,8 +334,8 @@ describe('a patron’s requests on their page', () => {
   it('is not shown without permission to see requests', async () => {
     grant(['library.patrons.view']);
     renderAt('/organizations/org-1/library/patrons/p1');
-    await screen.findByRole('heading', { level: 1, name: 'Smith, Jane' });
-    expect(screen.queryByRole('region', { name: 'Reading-room requests' })).not.toBeInTheDocument();
+    await screen.findByRole('heading', { level: 1, name: /Smith, Jane/ });
+    expect(document.getElementById('section-requests')).toBeNull();
     expect(lib.getLibraryRequests).not.toHaveBeenCalled();
   });
 });

@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import LibraryPatronPage from '../../pages/library/LibraryPatronPage';
+import LibraryPatronPage from '../../pages/library/LibraryPatronWorkspacePage';
 import LibraryPatronsPage from '../../pages/library/LibraryPatronsPage';
 import * as libraryApi from '../../lib/api/library';
 import * as usePermissionsHook from '../../hooks/usePermissions';
@@ -11,6 +11,20 @@ import { today } from '../../lib/libraryDates';
 import type { LibraryPatron, LibraryPatronBlock } from '../../lib/api/library';
 
 vi.mock('../../hooks/usePermissions', () => ({ usePermissions: vi.fn() }));
+vi.mock('../../hooks/useAuth', () => ({ useAuth: () => ({ hasAppAccess: () => true, user: null }) }));
+// The patron page is a workspace: it tells the Guide and the page context what it shows.
+vi.mock('../../contexts/AgentChatContext', () => ({
+  useAgentChatContext: () => ({
+    setEntityContext: vi.fn(), isOpen: false, entityContext: null, openChat: vi.fn(),
+    closeChat: vi.fn(), openChatWithMessage: vi.fn(), registerDispatch: vi.fn(),
+  }),
+}));
+vi.mock('../../contexts/PageContext', () => ({
+  usePageContext: () => ({ setPageContext: vi.fn(), clearEntityContext: vi.fn(), hasProvider: true }),
+}));
+vi.mock('../../contexts/ToastContext', () => ({
+  useToast: () => ({ showToast: vi.fn(), toasts: [], dismissToast: vi.fn() }),
+}));
 vi.mock('../../lib/api/library', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../lib/api/library')>();
   return {
@@ -73,9 +87,14 @@ function renderAt(path: string) {
   );
 }
 
+/** Open the patron workspace's Blocks section, and return what is in it (not its header). */
 async function blocksSection() {
-  const heading = await screen.findByRole('heading', { name: 'Blocks' });
-  return heading.closest('section')!;
+  await screen.findByRole('heading', { level: 1, name: /Smith, Jane/ });
+  const header = () => within(document.getElementById('section-blocks')!).getAllByRole('button')[0];
+  if (header().getAttribute('aria-expanded') !== 'true') fireEvent.click(header());
+  // Open, the header is another button, which names what it controls.
+  await waitFor(() => expect(header()).toHaveAttribute('aria-controls'));
+  return document.getElementById(header().getAttribute('aria-controls')!)!;
 }
 
 beforeEach(() => {

@@ -3,7 +3,6 @@
  * page, with a way to place one for them. Shown to those who may see requests
  * (library.circulation.view).
  */
-import { useId } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { getLibraryRequests } from '../../lib/api/library';
@@ -14,7 +13,6 @@ const SHOWN = 10;
 const focusRing = 'focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
 
 export default function PatronRequests({ orgId, patronId, canPlace }: { orgId: string; patronId: string; canPlace: boolean }) {
-  const uid = useId();
   const { data, isLoading, error } = useQuery({
     queryKey: ['library-requests', orgId, 'patron', patronId],
     queryFn: () => getLibraryRequests(orgId, { patron_id: patronId, limit: SHOWN }),
@@ -23,9 +21,8 @@ export default function PatronRequests({ orgId, patronId, canPlace }: { orgId: s
   const requests = data?.items ?? [];
 
   return (
-    <section aria-labelledby={`${uid}-title`} className="bg-parchment border border-lichen rounded-lg px-6 py-4 mt-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
-        <h2 id={`${uid}-title`} className="text-lg font-medium text-ink">Reading-room requests</h2>
+    <div>
+      <div className="flex flex-wrap items-center justify-end gap-3 mb-3">
         {canPlace && (
           <Link to={`${base}/requests?patron=${patronId}`} className={`btn btn-secondary min-h-[44px] flex items-center ${focusRing}`}>
             Place a request
@@ -61,6 +58,6 @@ export default function PatronRequests({ orgId, patronId, canPlace }: { orgId: s
           )}
         </>
       )}
-    </section>
+    </div>
   );
 }
