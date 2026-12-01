@@ -3,7 +3,6 @@
  * page, with a way to lend them more. Shown to those who may see loans
  * (library.circulation.view).
  */
-import { useId } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { getLibraryLoans } from '../../lib/api/library';
@@ -14,7 +13,6 @@ const SHOWN = 20;
 const focusRing = 'focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
 
 export default function PatronLoans({ orgId, patronId, canLend }: { orgId: string; patronId: string; canLend: boolean }) {
-  const uid = useId();
   const { data, isLoading, error } = useQuery({
     queryKey: ['library-loans', orgId, 'patron', patronId],
     queryFn: () => getLibraryLoans(orgId, { status: 'open', patron_id: patronId, limit: SHOWN }),
@@ -24,9 +22,8 @@ export default function PatronLoans({ orgId, patronId, canLend }: { orgId: strin
   const overdue = loans.filter((l) => l.overdue).length;
 
   return (
-    <section aria-labelledby={`${uid}-title`} className="bg-parchment border border-lichen rounded-lg px-6 py-4 mt-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
-        <h2 id={`${uid}-title`} className="text-lg font-medium text-ink">On loan</h2>
+    <div>
+      <div className="flex flex-wrap items-center justify-end gap-3 mb-3">
         {canLend && (
           <Link to={`${base}/loans?patron=${patronId}`} className={`btn btn-secondary min-h-[44px] flex items-center ${focusRing}`}>
             Check out to this patron
@@ -62,6 +59,6 @@ export default function PatronLoans({ orgId, patronId, canLend }: { orgId: strin
           )}
         </>
       )}
-    </section>
+    </div>
   );
 }

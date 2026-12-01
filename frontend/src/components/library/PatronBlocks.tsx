@@ -265,7 +265,6 @@ export default function PatronBlocks({ orgId, patronId, patronName, canEdit }: {
   patronName: string;
   canEdit: boolean;
 }) {
-  const uid = useId();
   const queryClient = useQueryClient();
   const key = ['library-patron-blocks', orgId, patronId];
   const { data, isLoading, error } = useQuery({ queryKey: key, queryFn: () => getLibraryPatronBlocks(orgId, patronId) });
@@ -319,9 +318,8 @@ export default function PatronBlocks({ orgId, patronId, patronName, canEdit }: {
 
   const blocks = data?.items ?? [];
   return (
-    <section aria-labelledby={`${uid}-title`} className="bg-parchment border border-lichen rounded-lg px-6 py-4 mt-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
-        <h2 id={`${uid}-title`} className="text-lg font-medium text-ink">Blocks</h2>
+    <div>
+      <div className="flex flex-wrap items-center justify-end gap-3 mb-3">
         {canEdit && editing === null && (
           <button type="button" onClick={() => setEditing('new')} className={`btn btn-secondary min-h-[44px] flex items-center gap-2 ${focusRing}`}>
             <Ban size={18} aria-hidden="true" />
@@ -373,6 +371,6 @@ export default function PatronBlocks({ orgId, patronId, patronName, canEdit }: {
         confirmText="Delete block"
         confirmStyle="danger"
       />
-    </section>
+    </div>
   );
 }

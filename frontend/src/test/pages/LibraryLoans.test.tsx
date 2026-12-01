@@ -187,8 +187,10 @@ describe('LibraryLoansPage', () => {
 
 describe('PatronLoans', () => {
   it('lists what the patron has out, overdue marked, and links to lend more', async () => {
-    renderAt('/organizations/org-1/library/patrons/p1');
-    const section = (await screen.findByRole('heading', { name: 'On loan' })).closest('section')!;
+    // Shown inside the patron workspace's "On loan" section, which gives it its heading.
+    const { container } = renderAt('/organizations/org-1/library/patrons/p1');
+    expect(screen.queryByRole('heading')).not.toBeInTheDocument();
+    const section = container;
     expect(await within(section).findByText('1 overdue')).toBeInTheDocument();
     const items = within(section).getAllByRole('listitem');
     expect(items[0]).toHaveTextContent(/Herbal, v\.2Overdue: was due/);

@@ -3,7 +3,7 @@ import { render, screen, waitFor, fireEvent, within } from '@testing-library/rea
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import LibraryPatronsPage from '../../pages/library/LibraryPatronsPage';
-import LibraryPatronPage from '../../pages/library/LibraryPatronPage';
+import LibraryPatronPage from '../../pages/library/LibraryPatronWorkspacePage';
 import { addMonths } from '../../lib/libraryDates';
 import LibraryPatronCategoriesPage from '../../pages/library/LibraryPatronCategoriesPage';
 import * as libraryApi from '../../lib/api/library';
@@ -12,6 +12,20 @@ import { checkA11y } from '../a11y';
 import type { LibraryPatron, LibraryPatronSummary, LibraryType } from '../../lib/api/library';
 
 vi.mock('../../hooks/usePermissions', () => ({ usePermissions: vi.fn() }));
+vi.mock('../../hooks/useAuth', () => ({ useAuth: () => ({ hasAppAccess: () => true, user: null }) }));
+// The patron page is a workspace: it tells the Guide and the page context what it shows.
+vi.mock('../../contexts/AgentChatContext', () => ({
+  useAgentChatContext: () => ({
+    setEntityContext: vi.fn(), isOpen: false, entityContext: null, openChat: vi.fn(),
+    closeChat: vi.fn(), openChatWithMessage: vi.fn(), registerDispatch: vi.fn(),
+  }),
+}));
+vi.mock('../../contexts/PageContext', () => ({
+  usePageContext: () => ({ setPageContext: vi.fn(), clearEntityContext: vi.fn(), hasProvider: true }),
+}));
+vi.mock('../../contexts/ToastContext', () => ({
+  useToast: () => ({ showToast: vi.fn(), toasts: [], dismissToast: vi.fn() }),
+}));
 vi.mock('../../lib/api/library', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../lib/api/library')>();
   return {
@@ -148,68 +162,94 @@ describe('LibraryPatronsPage', () => {
   });
 });
 
+/** Open a workspace section, by its id, from its own header (not the section rail). */
+function openSection(id: string) {
+  const section = document.getElementById(`section-${id}`)!;
+  const header = within(section).getAllByRole('button')[0];
+  if (header.getAttribute('aria-expanded') !== 'true') fireEvent.click(header);
+}
+
 describe('LibraryPatronPage', () => {
   it('registers a patron, filling the end date from the category', async () => {
     lib.createLibraryPatron.mockResolvedValue({ ...JANE, patron_id: 'p9' });
     const { container } = renderAt('/organizations/org-1/library/patrons/new');
-    const form = await screen.findByRole('form', { name: 'Register patron' });
-    expect(screen.getByRole('heading', { level: 1, name: 'Register patron' })).toBeInTheDocument();
-    const select = within(form).getByLabelText('Category');
+    expect(await screen.findByRole('heading', { level: 1, name: /Register patron/ })).toBeInTheDocument();
+    const select = screen.getByRole('combobox', { name: 'Category' });
     await waitFor(() => expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual([
       'None', 'Visiting researcher', 'Staff',
     ]));
+    // Registering: every part of the patron is open.
+    for (const id of ['identity', 'contact', 'research', 'registration', 'notes']) {
+      expect(within(document.getElementById(`section-${id}`)!).getAllByRole('button')[0]).toHaveAttribute('aria-expanded', 'true');
+    }
     expect((await checkA11y(container)).violations).toEqual([]);
 
-    fireEvent.click(within(form).getByRole('button', { name: 'Register patron' }));
-    expect(await within(form).findByRole('alert')).toHaveTextContent('Enter a family name.');
-    expect(within(form).getByLabelText('Family name')).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: 'Register patron' }));
+    expect((await screen.findAllByRole('alert'))[0]).toHaveTextContent('Enter a family name.');
+    await waitFor(() => expect(screen.getByLabelText(/^Family name/)).toHaveFocus());
 
-    fireEvent.change(within(form).getByLabelText('Family name'), { target: { value: ' Smith ' } });
-    fireEvent.change(within(form).getByLabelText('Given names'), { target: { value: 'Jane' } });
-    fireEvent.change(within(form).getByLabelText('Registered on'), { target: { value: '2026-01-31' } });
+    fireEvent.change(screen.getByLabelText(/^Family name/), { target: { value: ' Smith ' } });
+    fireEvent.change(screen.getByLabelText('Given names'), { target: { value: 'Jane' } });
+    fireEvent.change(screen.getByLabelText('Registered on'), { target: { value: '2026-01-31' } });
     fireEvent.change(select, { target: { value: 'c1' } });
-    await waitFor(() => expect(within(form).getByLabelText('Registration ends')).toHaveValue('2027-01-31'));
-    expect(within(form).getByText(/Visiting researcher registrations last 1 year/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText('Registration ends')).toHaveValue('2027-01-31'));
+    expect(screen.getByText(/Visiting researcher registrations last 1 year/)).toBeInTheDocument();
     // Another start moves it, until someone sets the end date themselves.
-    fireEvent.change(within(form).getByLabelText('Registered on'), { target: { value: '2026-02-01' } });
-    await waitFor(() => expect(within(form).getByLabelText('Registration ends')).toHaveValue('2027-02-01'));
-    fireEvent.change(within(form).getByLabelText('Registration ends'), { target: { value: '' } });
-    fireEvent.change(within(form).getByLabelText('Registered on'), { target: { value: '2026-02-02' } });
-    expect(within(form).getByLabelText('Registration ends')).toHaveValue('');
+    fireEvent.change(screen.getByLabelText('Registered on'), { target: { value: '2026-02-01' } });
+    await waitFor(() => expect(screen.getByLabelText('Registration ends')).toHaveValue('2027-02-01'));
+    fireEvent.change(screen.getByLabelText('Registration ends'), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText('Registered on'), { target: { value: '2026-02-02' } });
+    expect(screen.getByLabelText('Registration ends')).toHaveValue('');
+    expect(lib.updateLibraryPatron).not.toHaveBeenCalled();
 
-    fireEvent.click(within(form).getByRole('button', { name: 'Register patron' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Register patron' }));
     await waitFor(() => expect(lib.createLibraryPatron).toHaveBeenCalledWith('org-1', expect.objectContaining({
       family_name: 'Smith', given_names: 'Jane', category_id: 'c1', registered_on: '2026-02-02',
       expires_on: null, card_number: null, notes: null,
     })));
     // Opens the new patron's own page.
     await waitFor(() => expect(lib.getLibraryPatron).not.toHaveBeenCalled());
-    expect(await screen.findByRole('heading', { level: 1, name: 'Smith, Jane' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: /Smith, Jane/ })).toBeInTheDocument();
   });
 
-  it('shows and changes a patron, renews them, and asks before deleting', async () => {
-    lib.updateLibraryPatron.mockResolvedValue({ ...JANE, notes: 'Afternoons now' });
+  it('shows a patron, saves changes as they are made, renews them, and asks before deleting', async () => {
+    lib.updateLibraryPatron.mockImplementation(async (_o, _p, body) => ({ ...JANE, ...body }) as never);
     lib.renewLibraryPatron.mockResolvedValue({ ...JANE, expires_on: '2028-01-05' });
     lib.deleteLibraryPatron.mockResolvedValue({ message: 'Patron deleted' });
     const { container } = renderAt('/organizations/org-1/library/patrons/p1');
-    const form = await screen.findByRole('form', { name: 'Edit Smith, Jane' });
+    expect(await screen.findByRole('heading', { level: 1, name: /Smith, Jane/ })).toBeInTheDocument();
     expect(screen.getByText(/Visiting researcher · Card R-100 · Registered until/)).toBeInTheDocument();
-    expect(within(form).getByLabelText('Address')).toHaveValue('1 High Street');
-    expect(within(form).getByLabelText('Registration ends')).toHaveValue('2027-01-05');
+    expect(screen.getByLabelText('Registration ends')).toHaveValue('2027-01-05');
+    expect(screen.queryByRole('button', { name: /Save patron/ })).not.toBeInTheDocument();
     expect((await checkA11y(container)).violations).toEqual([]);
 
-    fireEvent.change(within(form).getByLabelText('Notes'), { target: { value: 'Afternoons now' } });
-    fireEvent.click(within(form).getByRole('button', { name: 'Save patron' }));
+    openSection('contact');
+    expect(screen.getByLabelText('Address')).toHaveValue('1 High Street');
+    openSection('notes');
+    const notes = screen.getByLabelText('Notes');
+    fireEvent.change(notes, { target: { value: 'Afternoons now' } });
+    fireEvent.blur(notes);
     await waitFor(() => expect(lib.updateLibraryPatron).toHaveBeenCalledWith('org-1', 'p1', expect.objectContaining({
       notes: 'Afternoons now', address: '1 High Street', expires_on: '2027-01-05',
     })));
-    expect(await screen.findByText('Saved Smith, Jane.')).toBeInTheDocument();
 
-    fireEvent.click(within(form).getByRole('button', { name: 'Renew for 1 year' }));
-    await waitFor(() => expect(within(form).getByLabelText('Registration ends')).toHaveValue('2028-01-05'));
+    // A change that would be wrong is marked, and not sent.
+    openSection('identity');
+    const family = screen.getByLabelText(/^Family name/);
+    fireEvent.change(family, { target: { value: ' ' } });
+    fireEvent.blur(family);
+    expect((await screen.findAllByRole('alert'))[0]).toHaveTextContent('Enter a family name.');
+    expect(lib.updateLibraryPatron).toHaveBeenCalledTimes(1);
+    fireEvent.change(family, { target: { value: 'Smith' } });
+    fireEvent.blur(family);
+
+    openSection('registration');
+    fireEvent.click(screen.getByRole('button', { name: 'Renew for 1 year' }));
+    await waitFor(() => expect(screen.getByLabelText('Registration ends')).toHaveValue('2028-01-05'));
     expect(lib.renewLibraryPatron).toHaveBeenCalledWith('org-1', 'p1');
+    expect(await screen.findByText(/Renewed until/)).toBeInTheDocument();
 
-    fireEvent.click(within(form).getByRole('button', { name: 'Delete patron' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete record' }));
     const confirm = await screen.findByRole('dialog', { name: 'Delete Smith, Jane?' });
     expect(confirm).toHaveTextContent('Their history keeps only that they were registered and changed');
     fireEvent.click(within(confirm).getByRole('button', { name: 'Delete patron' }));
@@ -221,20 +261,29 @@ describe('LibraryPatronPage', () => {
   it('offers no renewal when the registration does not end or has no period', async () => {
     lib.getLibraryPatron.mockResolvedValue({ ...JANE, expires_on: null });
     renderAt('/organizations/org-1/library/patrons/p1');
-    const form = await screen.findByRole('form', { name: 'Edit Smith, Jane' });
-    expect(within(form).queryByRole('button', { name: /Renew/ })).not.toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: /Smith, Jane/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Renew/ })).not.toBeInTheDocument();
     expect(screen.getByText(/Registration does not end/)).toBeInTheDocument();
   });
 
-  it('shows someone who may only look the details, without a form', async () => {
+  it('shows someone who may only look the details, without fields to change', async () => {
     grant(['library.patrons.view']);
     lib.getLibraryPatron.mockResolvedValue({ ...JANE, status: 'expired', expires_on: '2025-01-05' });
-    renderAt('/organizations/org-1/library/patrons/p1');
-    const address = await screen.findByText('Address');
+    const { container } = renderAt('/organizations/org-1/library/patrons/p1');
+    expect(await screen.findByRole('heading', { level: 1, name: /Smith, Jane/ })).toBeInTheDocument();
+    openSection('contact');
+    const address = screen.getByText('Address', { selector: 'dt' });
     expect(address.nextElementSibling).toHaveTextContent('1 High Street');
     expect(screen.getByText(/Registration ended/)).toBeInTheDocument();
-    expect(screen.queryByRole('form')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Delete patron' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Delete record' })).not.toBeInTheDocument();
+    expect((await checkA11y(container)).violations).toEqual([]);
+  });
+
+  it('says plainly when the patron is blocked', async () => {
+    lib.getLibraryPatron.mockResolvedValue({ ...JANE, blocked: true });
+    renderAt('/organizations/org-1/library/patrons/p1');
+    expect(await screen.findByText(/Blocked: Smith, Jane can.t place requests, be handed anything or borrow/)).toBeInTheDocument();
   });
 
   it('says why a patron could not be loaded', async () => {
