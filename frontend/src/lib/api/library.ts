@@ -830,6 +830,8 @@ export interface LibraryLoanPolicy {
   closed_day_due: ClosedDayDue;
   /** Patrons may place holds on copies lent under it. */
   holds_allowed: boolean;
+  /** What loans under it are fined while overdue; null: never fined. */
+  fine_policy: LibraryNamedRef | null;
   /** Rules that choose it. */
   rule_count: number;
   created_at: string | null;
@@ -846,6 +848,7 @@ export type LibraryLoanPolicyInput = Partial<{
   max_loans: number | null;
   closed_day_due: ClosedDayDue;
   holds_allowed: boolean;
+  fine_policy_id: string | null;
 }>;
 
 export interface LibraryNamedRef {
@@ -906,6 +909,60 @@ export function updateLoanPolicy(orgId: string, policyId: string, body: LibraryL
 
 export function deleteLoanPolicy(orgId: string, policyId: string): Promise<{ message: string }> {
   return apiFetch(`${lib(orgId)}/loan-policies/${policyId}`, { method: 'DELETE' });
+}
+
+// ---------------------------------------------------------------------------
+// Fine policies (backend: routers/library_circulation.py)
+// ---------------------------------------------------------------------------
+
+export type FineUnit = 'day' | 'hour';
+
+/** Money is sent and received as text, to the cent: "0.25". */
+export interface LibraryFinePolicy {
+  fine_policy_id: string;
+  name: string;
+  description: string | null;
+  /** Fined this much for each day, or hour, overdue. */
+  overdue_fine: string;
+  overdue_fine_unit: FineUnit;
+  /** Back within this many days or hours: not fined at all. */
+  grace_period: number;
+  /** A loan's overdue fines come to no more than this; null: no limit. */
+  max_overdue_fine: string | null;
+  /** Closed days, and their hours, count too. */
+  count_closed_days: boolean;
+  /** Loan policies that name it. */
+  loan_policy_count: number;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export type LibraryFinePolicyInput = Partial<{
+  name: string;
+  description: string | null;
+  overdue_fine: string;
+  overdue_fine_unit: FineUnit;
+  grace_period: number;
+  max_overdue_fine: string | null;
+  count_closed_days: boolean;
+}>;
+
+export const libraryFinePoliciesQueryKey = (orgId: string | undefined) => ['library-fine-policies', orgId];
+
+export function getFinePolicies(orgId: string): Promise<{ items: LibraryFinePolicy[]; currency: string }> {
+  return apiFetch(`${lib(orgId)}/fine-policies`);
+}
+
+export function createFinePolicy(orgId: string, body: LibraryFinePolicyInput): Promise<LibraryFinePolicy> {
+  return apiFetch(`${lib(orgId)}/fine-policies`, json('POST', body));
+}
+
+export function updateFinePolicy(orgId: string, policyId: string, body: LibraryFinePolicyInput): Promise<LibraryFinePolicy> {
+  return apiFetch(`${lib(orgId)}/fine-policies/${policyId}`, json('PATCH', body));
+}
+
+export function deleteFinePolicy(orgId: string, policyId: string): Promise<{ message: string }> {
+  return apiFetch(`${lib(orgId)}/fine-policies/${policyId}`, { method: 'DELETE' });
 }
 
 /** Strongest first: the order rules are weighed in. */
@@ -1037,6 +1094,10 @@ export interface LibrarySettings {
   notices_overdue_days: number[];
   /** What every notice ends with: hours, address, telephone. */
   notices_footer: string | null;
+  /** What fines and charges are in (ISO 4217). */
+  currency: string;
+  /** A patron who owes this much or more can't borrow, renew or place holds; null: no limit. */
+  fines_limit: string | null;
 }
 
 /** models.library.MARC_ORG_CODE_PATTERN: a MARC organization code ("DLC",
@@ -1275,6 +1336,18 @@ export interface LibraryLoan {
   /** Checking out only: the patron's hold had another copy put aside; where
    * that copy goes now. */
   other_copy_now?: LibraryHoldShelving | null;
+  /** Open and overdue under a policy that fines: what it would be fined if it came back now. */
+  fine_so_far?: LibraryLoanFine | null;
+  /** Checking in or renewing only: the overdue fine just charged. */
+  charged?: LibraryLoanFine | null;
+}
+
+export interface LibraryLoanFine {
+  amount: string;
+  units: number;
+  unit: FineUnit;
+  currency: string;
+  charge_id: string | null;
 }
 
 export type LoanStatusFilter = 'open' | 'overdue' | 'returned' | 'all';
@@ -1467,6 +1540,182 @@ export function sendLibraryNotices(orgId: string): Promise<{
   sent: number; failed: number; no_address: number; more: boolean; skipped: 'email_off' | 'off' | 'busy' | null;
 }> {
   return apiFetch(`${lib(orgId)}/notices/send`, { method: 'POST' });
+}
+
+// ---------------------------------------------------------------------------
+// Fines and charges (backend: routers/library_fines.py)
+// ---------------------------------------------------------------------------
+
+export type LibraryChargeKind = 'overdue' | 'manual';
+export type LibraryChargeActionKind = 'payment' | 'waiver' | 'cancellation';
+export type LibraryPaymentMethod = 'cash' | 'card' | 'cheque' | 'other';
+
+export const PAYMENT_METHODS: { value: LibraryPaymentMethod; label: string }[] = [
+  { value: 'cash', label: 'Cash' },
+  { value: 'card', label: 'Card' },
+  { value: 'cheque', label: 'Cheque' },
+  { value: 'other', label: 'Other' },
+];
+
+export interface LibraryChargeAction {
+  action_id: string;
+  kind: LibraryChargeActionKind;
+  kind_label: string;
+  amount: string;
+  method: LibraryPaymentMethod | null;
+  method_label: string | null;
+  /** A receipt or transaction number. */
+  reference: string | null;
+  /** Why it was waived or cancelled; a payment's note. */
+  note: string | null;
+  /** One payment or waiver over several charges shares this. */
+  batch_id: string;
+  created_at: string;
+  created_by: string | null;
+}
+
+export interface LibraryCharge {
+  charge_id: string;
+  kind: LibraryChargeKind;
+  kind_label: string;
+  /** Staff's words, or "5 days overdue". */
+  description: string | null;
+  /** Null once the patron has been deleted. */
+  patron: LibraryRequestPatron | null;
+  loan_id: string | null;
+  item_id: string | null;
+  /** The copy's barcode now, while it exists. */
+  barcode: string | null;
+  bib_record_id: string | null;
+  /** As they were when charged. */
+  title: string | null;
+  item_label: string | null;
+  amount: string;
+  outstanding: string;
+  paid: string;
+  waived: string;
+  cancelled: string;
+  status: 'owed' | 'settled';
+  due_at: string | null;
+  overdue_until: string | null;
+  overdue_units: number | null;
+  overdue_unit: FineUnit | null;
+  created_at: string;
+  created_by: string | null;
+  actions: LibraryChargeAction[];
+}
+
+export interface LibraryChargeList {
+  items: LibraryCharge[];
+  total: number;
+  limit: number;
+  offset: number;
+  currency: string;
+  /** Still owed on every charge the filters find. */
+  outstanding_total: string;
+  /** Listing one patron's charges: what they owe. */
+  balance?: string | null;
+  fines_limit: string | null;
+}
+
+/** A payment or waiver over one or more charges. */
+export interface LibraryChargeBatch {
+  batch_id: string;
+  kind: LibraryChargeActionKind;
+  amount: string;
+  currency: string;
+  charges: LibraryCharge[];
+  /** What the patron owes now. */
+  balance: string;
+}
+
+export interface LibraryTransaction extends LibraryChargeAction {
+  charge_id: string;
+  charge_kind: LibraryChargeKind;
+  charge_label: string;
+  charge_description: string | null;
+  title: string | null;
+  patron: LibraryRequestPatron | null;
+}
+
+export interface LibraryTransactionList {
+  items: LibraryTransaction[];
+  total: number;
+  limit: number;
+  offset: number;
+  currency: string;
+  start: string;
+  end: string;
+  totals: {
+    payments: string;
+    waivers: string;
+    cancellations: string;
+    /** Payments by method. */
+    by_method: Record<LibraryPaymentMethod, string>;
+    /** Charged in the period. */
+    charged: string;
+  };
+}
+
+export const libraryChargesQueryKey = (orgId: string | undefined) => ['library-charges', orgId];
+
+export function getLibraryCharges(
+  orgId: string,
+  params?: {
+    status?: 'owed' | 'settled' | 'all';
+    kind?: LibraryChargeKind;
+    patron_id?: string;
+    q?: string;
+    limit?: number;
+    offset?: number;
+  },
+): Promise<LibraryChargeList> {
+  return apiFetch(`${lib(orgId)}/fines/charges${buildQueryString(params || {})}`);
+}
+
+/** Charge a patron for something other than an overdue fine. */
+export function addLibraryCharge(
+  orgId: string,
+  body: ({ patron_id: string } | { card_number: string }) & {
+    amount: string; description: string; item_id?: string; barcode?: string;
+  },
+): Promise<LibraryCharge> {
+  return apiFetch(`${lib(orgId)}/fines/charges`, json('POST', body));
+}
+
+/** A payment towards a patron's charges (those chosen, or all), oldest first. */
+export function payLibraryCharges(
+  orgId: string,
+  body: {
+    patron_id: string; charge_ids?: string[]; amount: string; method: LibraryPaymentMethod;
+    reference?: string | null; note?: string | null;
+  },
+): Promise<LibraryChargeBatch> {
+  return apiFetch(`${lib(orgId)}/fines/pay`, json('POST', body));
+}
+
+/** Waive some (``amount``) or all of a patron's charges, oldest first. */
+export function waiveLibraryCharges(
+  orgId: string,
+  body: { patron_id: string; charge_ids?: string[]; amount?: string | null; reason: string },
+): Promise<LibraryChargeBatch> {
+  return apiFetch(`${lib(orgId)}/fines/waive`, json('POST', body));
+}
+
+/** Cancel what is still owed on a charge made in error. */
+export function cancelLibraryCharge(orgId: string, chargeId: string, reason: string): Promise<LibraryCharge> {
+  return apiFetch(`${lib(orgId)}/fines/charges/${chargeId}/cancel`, json('POST', { reason }));
+}
+
+/** Payments, waivers and cancellations between two days (the library's), newest first. */
+export function getLibraryTransactions(
+  orgId: string,
+  params?: {
+    start?: string; end?: string; kind?: LibraryChargeActionKind; method?: LibraryPaymentMethod;
+    limit?: number; offset?: number;
+  },
+): Promise<LibraryTransactionList> {
+  return apiFetch(`${lib(orgId)}/fines/transactions${buildQueryString(params || {})}`);
 }
 
 // ---------------------------------------------------------------------------

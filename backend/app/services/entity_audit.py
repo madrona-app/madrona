@@ -72,6 +72,7 @@ TRACKED_ENTITIES: dict[str, dict[str, str]] = {
     "LibraryPatronCategory": {"display_key": "name", "entity_type": "library_patron_category"},
     # How the library lends: who changed a loan period or a rule, and when.
     "LibraryLoanPolicy": {"display_key": "name", "entity_type": "library_loan_policy"},
+    "LibraryFinePolicy": {"display_key": "name", "entity_type": "library_fine_policy"},
     "LibraryCirculationRule": {
         "display_key": "notes", "display_label": "Circulation rule", "entity_type": "library_circulation_rule",
     },
@@ -1370,6 +1371,9 @@ _ENTITY_FK_COLUMNS: dict[str, dict[str, tuple[str, str]]] = {
     },
     "LibraryPatron": {
         "category_id": ("LibraryPatronCategory", "name"),
+    },
+    "LibraryLoanPolicy": {
+        "fine_policy_id": ("LibraryFinePolicy", "name"),
     },
     "LibraryCirculationRule": {
         "location_id": ("ShelvingLocation", "name"),

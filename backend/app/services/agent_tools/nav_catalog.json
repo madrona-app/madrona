@@ -1239,6 +1239,31 @@
       "appKey": "library"
     },
     {
+      "id": "library:library-fines",
+      "product": "library",
+      "label": "Fines",
+      "pathPattern": "/organizations/:orgId/library/fines",
+      "breadcrumb": [
+        "Fines"
+      ],
+      "keywords": [
+        "balance",
+        "cash up",
+        "charges",
+        "fees",
+        "fines",
+        "library",
+        "money owed",
+        "overdue fines",
+        "payments",
+        "take a payment",
+        "takings",
+        "waive"
+      ],
+      "permission": "library.circulation.view",
+      "appKey": "library"
+    },
+    {
       "id": "library:library-holds",
       "product": "library",
       "label": "Holds",

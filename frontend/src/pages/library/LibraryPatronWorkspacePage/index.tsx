@@ -9,15 +9,15 @@
  *
  * Seeing a patron takes library.patrons.view, registering or changing one
  * library.patrons.edit, deleting one library.patrons.delete; without edit the
- * patron reads as text. Loans, holds and requests follow the circulation
- * permissions. A new registration in a category with a registration period
+ * patron reads as text. Loans, holds, requests, fines and notices follow the
+ * circulation permissions. A new registration in a category with a registration period
  * ends that many months after it starts (filled in until set by hand);
  * renewing adds the period again.
  */
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeftRight, Ban, BookOpenCheck, Bookmark, Contact, GraduationCap, History, IdCard, Mail, RefreshCw, StickyNote, UserRound } from 'lucide-react';
+import { ArrowLeftRight, Ban, BookOpenCheck, Bookmark, Coins, Contact, GraduationCap, History, IdCard, Mail, RefreshCw, StickyNote, UserRound } from 'lucide-react';
 import {
   EditableField,
   EditableSelect,
@@ -34,6 +34,7 @@ import { MadronaLoader } from '../../../components/ui/MadronaLoader';
 import PatronBlocks from '../../../components/library/PatronBlocks';
 import PatronHolds from '../../../components/library/PatronHolds';
 import PatronNotices from '../../../components/library/PatronNotices';
+import PatronCharges from '../../../components/library/PatronCharges';
 import PatronLoans from '../../../components/library/PatronLoans';
 import PatronRequests from '../../../components/library/PatronRequests';
 import { formatPeriod } from '../../../components/library/libraryListKinds';
@@ -317,6 +318,14 @@ function LibraryPatronWorkspace() {
             {seesCirculation && section('requests', 'Reading-room requests', <BookOpenCheck size={18} />, (
               <PatronRequests orgId={orgId} patronId={patron.patron_id} canPlace={actsOnCirculation} />
             ))}
+            {seesCirculation && section('charges', 'Fines and charges', <Coins size={18} />, (
+              <PatronCharges
+                orgId={orgId}
+                patronId={patron.patron_id}
+                canEdit={actsOnCirculation}
+                canManage={hasPermission('library.circulation.manage')}
+              />
+            ))}
             {seesCirculation && section('notices', 'Notices', <Mail size={18} />, (
               <PatronNotices orgId={orgId} patronId={patron.patron_id} hasEmail={!!patron.email} />
             ))}
@@ -359,7 +368,7 @@ function LibraryPatronWorkspace() {
         <RecordDetailPageWrapper
           object={null}
           media={[]}
-          sectionIds={ALL_SECTION_IDS.filter((id) => seesCirculation || !['loans', 'holds', 'requests', 'notices'].includes(id))}
+          sectionIds={ALL_SECTION_IDS.filter((id) => seesCirculation || !['loans', 'holds', 'requests', 'charges', 'notices'].includes(id))}
           sectionGroups={SECTION_GROUP_DEFS}
           sectionData={{
             identity: { family_name: formData.family_name, card_number: formData.card_number },

@@ -1,11 +1,13 @@
-"""Loan policies and circulation rules (FastAPI): how the library lends.
+"""Loan policies, fine policies and circulation rules (FastAPI): how the
+library lends.
 
 A loan policy says how a copy may be lent: for how long, how often it can
 be renewed, how many a patron may have at once, or that copies under it are
 for use in the library only. Circulation rules choose a policy by shelving
 location, patron category, loan type and material type, the most specific
 rule winning (services/library_circulation_rules.py). With no rule, nothing
-is lent.
+is lent. A loan policy may name a fine policy: what loans under it are fined
+while overdue (services/library_fines.py).
 
 Every route requires the Library app:
 
@@ -15,6 +17,8 @@ Every route requires the Library app:
 Routes (all under /api/organizations/{org_id}/library):
   GET/POST          /loan-policies
   GET/PATCH/DELETE  /loan-policies/{loan_policy_id}
+  GET/POST          /fine-policies
+  GET/PATCH/DELETE  /fine-policies/{fine_policy_id}
   GET/POST          /circulation-rules
   GET               /circulation-rules/match   which rule applies to a copy for a patron
   PATCH/DELETE      /circulation-rules/{rule_id}
@@ -41,6 +45,10 @@ from app.fastapi_app.schemas.library import (
     LibraryCirculationRuleListResponse,
     LibraryCirculationRuleOut,
     LibraryCirculationRuleUpdate,
+    LibraryFinePolicyCreate,
+    LibraryFinePolicyListResponse,
+    LibraryFinePolicyOut,
+    LibraryFinePolicyUpdate,
     LibraryLoanPolicyCreate,
     LibraryLoanPolicyListResponse,
     LibraryLoanPolicyOut,
@@ -50,6 +58,7 @@ from app.models import (
     BibHolding,
     BibItem,
     LibraryCirculationRule,
+    LibraryFinePolicy,
     LibraryLoanPolicy,
     LibraryLoanType,
     LibraryMaterialType,
@@ -59,7 +68,7 @@ from app.models import (
 )
 from app.permissions import Permission
 from app.services import library_circulation_rules as rules_service
-from app.services import library_calendar, library_holdings, library_items, library_patrons, library_time
+from app.services import library_calendar, library_fines, library_holdings, library_items, library_patrons, library_time
 from app.services.library_locations import location_paths
 from app.services.validation_utils import parse_uuid_or_raise
 
@@ -68,6 +77,7 @@ router = APIRouter(tags=["library"])
 _BASE = "/api/organizations/{org_id}/library"
 _APP = "library"
 _POLICY_TAKEN = "Another loan policy in this library already has that name"
+_FINE_TAKEN = "Another fine policy in this library already has that name"
 _RULE_TAKEN = "A rule for exactly that location, patron category, loan type and material type exists already"
 
 _VIEW = require_app_permission(_APP, Permission.LIBRARY_CIRCULATION_VIEW)
@@ -115,6 +125,8 @@ def _policy_out(p: LibraryLoanPolicy, counts: dict) -> dict:
         "max_loans": p.max_loans,
         "closed_day_due": p.closed_day_due,
         "holds_allowed": p.holds_allowed,
+        "fine_policy": {"id": str(p.fine_policy.fine_policy_id), "name": p.fine_policy.name}
+        if p.fine_policy is not None else None,
         "rule_count": counts.get(p.loan_policy_id, 0),
         "created_at": _iso(p.created_at),
         "updated_at": _iso(p.updated_at),
@@ -140,6 +152,18 @@ def _check_policy_name(db: Session, org_id: UUID, name: str, own_id: UUID | None
         raise HTTPException(status_code=409, detail=_POLICY_TAKEN)
 
 
+def _check_fine_policy(db: Session, org_id: UUID, fine_policy_id: str | None) -> UUID | None:
+    if fine_policy_id is None:
+        return None
+    found = db.query(LibraryFinePolicy.fine_policy_id).filter(
+        LibraryFinePolicy.fine_policy_id == parse_uuid_or_raise(fine_policy_id, "fine_policy_id"),
+        LibraryFinePolicy.organization_id == org_id,
+    ).scalar()
+    if found is None:
+        raise HTTPException(status_code=422, detail="Fine policy not found")
+    return found
+
+
 def _settle_period(p: LibraryLoanPolicy) -> None:
     """A loanable policy says how long; one that is not, says nothing of loans."""
     if p.loanable:
@@ -156,6 +180,7 @@ def _settle_period(p: LibraryLoanPolicy) -> None:
 def list_loan_policies(org_id: UUID, auth: AuthContext = Depends(_VIEW), db: Session = Depends(get_db)):
     policies = (
         db.query(LibraryLoanPolicy).filter(LibraryLoanPolicy.organization_id == org_id)
+        .options(selectinload(LibraryLoanPolicy.fine_policy))
         .order_by(func.lower(LibraryLoanPolicy.name), LibraryLoanPolicy.loan_policy_id).all()
     )
     counts = _rule_counts(db, org_id)
@@ -167,12 +192,13 @@ def create_loan_policy(
     org_id: UUID, body: LibraryLoanPolicyCreate, auth: AuthContext = Depends(_MANAGE), db: Session = Depends(get_db),
 ):
     _check_policy_name(db, org_id, body.name)
-    p = LibraryLoanPolicy(
-        organization_id=org_id, created_by_id=auth.user_id, updated_by_id=auth.user_id, **body.model_dump(),
-    )
+    fields = body.model_dump()
+    fields["fine_policy_id"] = _check_fine_policy(db, org_id, fields.get("fine_policy_id"))
+    p = LibraryLoanPolicy(organization_id=org_id, created_by_id=auth.user_id, updated_by_id=auth.user_id, **fields)
     _settle_period(p)
     db.add(p)
     _commit(db, _POLICY_TAKEN)
+    db.refresh(p)
     return _policy_out(p, {})
 
 
@@ -198,12 +224,15 @@ def update_loan_policy(
             raise HTTPException(status_code=422, detail=f"{required.replace('_', ' ').capitalize()} is required")
     if "name" in changes:
         _check_policy_name(db, org_id, changes["name"], own_id=loan_policy_id)
+    if "fine_policy_id" in changes:
+        changes["fine_policy_id"] = _check_fine_policy(db, org_id, changes["fine_policy_id"])
     for key, value in changes.items():
         setattr(p, key, value)
     _settle_period(p)
     p.updated_by_id = auth.user_id
     p.updated_at = _now()
     _commit(db, _POLICY_TAKEN)
+    db.refresh(p)
     return _policy_out(p, _rule_counts(db, org_id))
 
 
@@ -218,6 +247,122 @@ def delete_loan_policy(org_id: UUID, loan_policy_id: UUID, auth: AuthContext = D
     db.delete(p)
     _commit(db, f"{p.name} is in use; it cannot be deleted")
     return {"message": "Loan policy deleted"}
+
+
+# =============================================================================
+# Fine policies
+# =============================================================================
+
+
+def _naming_counts(db: Session, org_id: UUID) -> dict:
+    """How many loan policies name each fine policy."""
+    return dict(
+        db.query(LibraryLoanPolicy.fine_policy_id, func.count())
+        .filter(LibraryLoanPolicy.organization_id == org_id, LibraryLoanPolicy.fine_policy_id.isnot(None))
+        .group_by(LibraryLoanPolicy.fine_policy_id).all()
+    )
+
+
+def _fine_out(f: LibraryFinePolicy, counts: dict) -> dict:
+    return {
+        "fine_policy_id": str(f.fine_policy_id),
+        "name": f.name,
+        "description": f.description,
+        "overdue_fine": str(library_fines.money(f.overdue_fine)),
+        "overdue_fine_unit": f.overdue_fine_unit,
+        "grace_period": f.grace_period,
+        "max_overdue_fine": str(library_fines.money(f.max_overdue_fine)) if f.max_overdue_fine is not None else None,
+        "count_closed_days": f.count_closed_days,
+        "loan_policy_count": counts.get(f.fine_policy_id, 0),
+        "created_at": _iso(f.created_at),
+        "updated_at": _iso(f.updated_at),
+    }
+
+
+def _get_fine_policy(db: Session, org_id: UUID, fine_policy_id: UUID) -> LibraryFinePolicy:
+    f = db.query(LibraryFinePolicy).filter(
+        LibraryFinePolicy.fine_policy_id == fine_policy_id, LibraryFinePolicy.organization_id == org_id,
+    ).first()
+    if f is None:
+        raise HTTPException(status_code=404, detail="Fine policy not found")
+    return f
+
+
+def _check_fine_name(db: Session, org_id: UUID, name: str, own_id: UUID | None = None) -> None:
+    query = db.query(LibraryFinePolicy.fine_policy_id).filter(
+        LibraryFinePolicy.organization_id == org_id, func.lower(LibraryFinePolicy.name) == name.lower(),
+    )
+    if own_id is not None:
+        query = query.filter(LibraryFinePolicy.fine_policy_id != own_id)
+    if query.first() is not None:
+        raise HTTPException(status_code=409, detail=_FINE_TAKEN)
+
+
+@router.get(_BASE + "/fine-policies", response_model=LibraryFinePolicyListResponse, summary="List fine policies")
+def list_fine_policies(org_id: UUID, auth: AuthContext = Depends(_VIEW), db: Session = Depends(get_db)):
+    policies = (
+        db.query(LibraryFinePolicy).filter(LibraryFinePolicy.organization_id == org_id)
+        .order_by(func.lower(LibraryFinePolicy.name), LibraryFinePolicy.fine_policy_id).all()
+    )
+    counts = _naming_counts(db, org_id)
+    return {"items": [_fine_out(f, counts) for f in policies], "currency": library_fines.terms(db, org_id).currency}
+
+
+@router.post(_BASE + "/fine-policies", status_code=201, response_model=LibraryFinePolicyOut, summary="Add a fine policy")
+def create_fine_policy(
+    org_id: UUID, body: LibraryFinePolicyCreate, auth: AuthContext = Depends(_MANAGE), db: Session = Depends(get_db),
+):
+    _check_fine_name(db, org_id, body.name)
+    f = LibraryFinePolicy(
+        organization_id=org_id, created_by_id=auth.user_id, updated_by_id=auth.user_id, **body.model_dump(),
+    )
+    db.add(f)
+    _commit(db, _FINE_TAKEN)
+    return _fine_out(f, {})
+
+
+@router.get(_BASE + "/fine-policies/{fine_policy_id}", response_model=LibraryFinePolicyOut, summary="Get a fine policy")
+def get_fine_policy(org_id: UUID, fine_policy_id: UUID, auth: AuthContext = Depends(_VIEW), db: Session = Depends(get_db)):
+    return _fine_out(_get_fine_policy(db, org_id, fine_policy_id), _naming_counts(db, org_id))
+
+
+@router.patch(_BASE + "/fine-policies/{fine_policy_id}", response_model=LibraryFinePolicyOut, summary="Change a fine policy")
+def update_fine_policy(
+    org_id: UUID,
+    fine_policy_id: UUID,
+    body: LibraryFinePolicyUpdate,
+    auth: AuthContext = Depends(_MANAGE),
+    db: Session = Depends(get_db),
+):
+    """Change a policy: only the fields sent; an empty maximum means no
+    limit. Fines already charged keep their amounts; later ones follow the
+    new terms."""
+    f = _get_fine_policy(db, org_id, fine_policy_id)
+    changes = body.model_dump(exclude_unset=True)
+    for required in ("name", "overdue_fine", "overdue_fine_unit", "grace_period", "count_closed_days"):
+        if required in changes and changes[required] is None:
+            raise HTTPException(status_code=422, detail=f"{required.replace('_', ' ').capitalize()} is required")
+    if "name" in changes:
+        _check_fine_name(db, org_id, changes["name"], own_id=fine_policy_id)
+    for key, value in changes.items():
+        setattr(f, key, value)
+    f.updated_by_id = auth.user_id
+    f.updated_at = _now()
+    _commit(db, _FINE_TAKEN)
+    return _fine_out(f, _naming_counts(db, org_id))
+
+
+@router.delete(_BASE + "/fine-policies/{fine_policy_id}", response_model=MessageResponse, summary="Delete a fine policy")
+def delete_fine_policy(org_id: UUID, fine_policy_id: UUID, auth: AuthContext = Depends(_MANAGE), db: Session = Depends(get_db)):
+    """Refused while a loan policy names it. Fines it charged stay."""
+    f = _get_fine_policy(db, org_id, fine_policy_id)
+    used = _naming_counts(db, org_id).get(f.fine_policy_id, 0)
+    if used:
+        named = f"{used} loan polic{'ies name' if used != 1 else 'y names'}"
+        raise HTTPException(status_code=409, detail=f"{f.name} cannot be deleted: {named} it. Change them first.")
+    db.delete(f)
+    _commit(db, f"{f.name} is in use; it cannot be deleted")
+    return {"message": "Fine policy deleted"}
 
 
 # =============================================================================

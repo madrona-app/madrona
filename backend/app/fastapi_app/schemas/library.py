@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import re
 from datetime import date, datetime
+from decimal import Decimal, InvalidOperation
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -32,6 +33,32 @@ RecordMediaUsage = Literal["cover", "title_page", "page", "spine", "other"]
 ItemMediaUsage = Literal["binding", "bookplate", "inscription", "condition", "spine", "other"]
 
 _YEAR = dict(ge=-9999, le=9999)
+
+
+_CENT = Decimal("0.01")
+_MONEY_MAX = Decimal("100000000")
+
+
+def _money_in(value, what: str = "an amount"):
+    """Money as sent: a number or a string of one, more than 0, to the cent
+    at most. Empty: None."""
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return None
+    if isinstance(value, bool):
+        raise ValueError(f"Enter {what} as a number, such as 2.50")
+    try:
+        amount = Decimal(str(value).strip())
+    except InvalidOperation:
+        raise ValueError(f"Enter {what} as a number, such as 2.50") from None
+    if not amount.is_finite():
+        raise ValueError(f"Enter {what} as a number, such as 2.50")
+    if amount <= 0:
+        raise ValueError(f"Enter {what} more than 0")
+    if amount != amount.quantize(_CENT):
+        raise ValueError(f"Enter {what} to the cent at most, such as 2.50")
+    if amount >= _MONEY_MAX:
+        raise ValueError(f"{what[0].upper()}{what[1:]} that large can't be recorded")
+    return amount.quantize(_CENT)
 
 
 def _blank_to_none(value):
@@ -756,8 +783,10 @@ class _LoanPolicyFields(BaseModel):
     closed_day_due: ClosedDayDue | None = None
     # Patrons may place holds on copies lent under it.
     holds_allowed: bool | None = None
+    # What loans under it are fined while overdue; empty: never fined.
+    fine_policy_id: str | None = None
 
-    @field_validator("name", "description", mode="before")
+    @field_validator("name", "description", "fine_policy_id", mode="before")
     @classmethod
     def _strip(cls, value):
         return _blank_to_none(value)
@@ -794,6 +823,7 @@ class LibraryLoanPolicyOut(BaseModel):
     max_loans: int | None = None
     closed_day_due: ClosedDayDue = "next_open_day"
     holds_allowed: bool = True
+    fine_policy: "LibraryFinePolicyRef | None" = None
     # Rules that choose it.
     rule_count: int = 0
     created_at: str | None = None
@@ -802,6 +832,102 @@ class LibraryLoanPolicyOut(BaseModel):
 
 class LibraryLoanPolicyListResponse(BaseModel):
     items: list[LibraryLoanPolicyOut]
+
+
+# ============================================================================
+# Fine policies
+# ============================================================================
+
+FineUnit = Literal["day", "hour"]
+
+
+class _FinePolicyFields(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, max_length=200)
+    description: str | None = Field(default=None, max_length=2000)
+    # Fined this much for each day, or hour, overdue.
+    overdue_fine: Decimal | None = None
+    overdue_fine_unit: FineUnit | None = None
+    # Back within this many days or hours: not fined at all.
+    grace_period: int | None = Field(default=None, ge=0, le=1000)
+    # A loan's overdue fines come to no more than this; empty: no limit.
+    max_overdue_fine: Decimal | None = None
+    # Closed days (and their hours) count too.
+    count_closed_days: bool | None = None
+
+    @field_validator("name", "description", mode="before")
+    @classmethod
+    def _strip(cls, value):
+        return _blank_to_none(value)
+
+    @field_validator("overdue_fine", mode="before")
+    @classmethod
+    def _fine(cls, value):
+        return _money_in(value, "the fine")
+
+    @field_validator("max_overdue_fine", mode="before")
+    @classmethod
+    def _max(cls, value):
+        return _money_in(value, "the most a loan is fined")
+
+
+class LibraryFinePolicyCreate(_FinePolicyFields):
+    name: str = Field(min_length=1, max_length=200)
+    overdue_fine: Decimal
+    overdue_fine_unit: FineUnit = "day"
+    grace_period: int = Field(default=0, ge=0, le=1000)
+    count_closed_days: bool = False
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def _name_required(cls, value):
+        value = _blank_to_none(value)
+        if value is None:
+            raise ValueError("Give the policy a name")
+        return value
+
+    @field_validator("overdue_fine", mode="before")
+    @classmethod
+    def _fine_required(cls, value):
+        value = _money_in(value, "the fine")
+        if value is None:
+            raise ValueError("Say how much a loan is fined for each day or hour overdue")
+        return value
+
+
+class LibraryFinePolicyUpdate(_FinePolicyFields):
+    """Partial update: only the fields sent are changed."""
+
+
+class LibraryFinePolicyRef(BaseModel):
+    id: str
+    name: str
+
+
+class LibraryFinePolicyOut(BaseModel):
+    fine_policy_id: str
+    name: str
+    description: str | None = None
+    # Money as text, to the cent: "0.25".
+    overdue_fine: str
+    overdue_fine_unit: FineUnit = "day"
+    grace_period: int = 0
+    max_overdue_fine: str | None = None
+    count_closed_days: bool = False
+    # Loan policies that name it.
+    loan_policy_count: int = 0
+    created_at: str | None = None
+    updated_at: str | None = None
+
+
+class LibraryFinePolicyListResponse(BaseModel):
+    items: list[LibraryFinePolicyOut]
+    # The library's currency (ISO 4217).
+    currency: str = "USD"
+
+
+LibraryLoanPolicyOut.model_rebuild()
 
 
 class _RuleFields(BaseModel):
@@ -1214,6 +1340,19 @@ class LibraryLoanOut(BaseModel):
     # Checking out only: the patron's hold had another copy put aside; where
     # that copy goes now.
     other_copy_now: "LibraryHoldShelvingOut | None" = None
+    # Open and overdue under a policy that fines: what it would be fined if
+    # it came back now.
+    fine_so_far: "LibraryLoanFineOut | None" = None
+    # Checking in or renewing only: the overdue fine just charged.
+    charged: "LibraryLoanFineOut | None" = None
+
+
+class LibraryLoanFineOut(BaseModel):
+    amount: str
+    units: int
+    unit: FineUnit
+    currency: str = "USD"
+    charge_id: str | None = None
 
 
 class LibraryLoanListResponse(BaseModel):
@@ -1625,6 +1764,24 @@ class LibrarySettingsUpdate(BaseModel):
     notices_due_soon_days: int | None = Field(default=None, ge=1, le=14)
     notices_overdue_days: list[int] | None = Field(default=None, max_length=3)
     notices_footer: str | None = Field(default=None, max_length=2000)
+    # What fines and charges are in (ISO 4217), and what a patron may owe
+    # before they can't borrow, renew or place holds (empty: no limit).
+    currency: str | None = None
+    fines_limit: Decimal | None = None
+
+    @field_validator("currency", mode="before")
+    @classmethod
+    def _currency(cls, value):
+        if value is None:
+            return None
+        if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z]{3}", value.strip()):
+            raise ValueError("Enter the currency's three-letter code, such as USD, GBP or EUR")
+        return value.strip().upper()
+
+    @field_validator("fines_limit", mode="before")
+    @classmethod
+    def _limit(cls, value):
+        return _money_in(value, "the limit")
 
     @field_validator("catalog_requests_note", "notices_footer", mode="before")
     @classmethod
@@ -1676,6 +1833,8 @@ class LibrarySettingsOut(BaseModel):
     notices_due_soon_days: int | None = None
     notices_overdue_days: list[int] = Field(default_factory=list)
     notices_footer: str | None = None
+    currency: str = "USD"
+    fines_limit: str | None = None
 
 
 # ============================================================================
@@ -1726,6 +1885,220 @@ class LibraryNoticeSendOut(BaseModel):
     more: bool = False
     # Why nothing was looked for: email_off, off, busy.
     skipped: str | None = None
+
+
+# ============================================================================
+# Fines and charges
+# ============================================================================
+
+ChargeKind = Literal["overdue", "manual"]
+ChargeActionKind = Literal["payment", "waiver", "cancellation"]
+PaymentMethod = Literal["cash", "card", "cheque", "other"]
+ChargeStatus = Literal["owed", "settled"]
+
+
+class LibraryChargeCreate(BaseModel):
+    """A charge staff add: the patron by id or card number, what it is
+    for, and, if it is about one, the copy by id or barcode."""
+    model_config = ConfigDict(extra="forbid")
+
+    patron_id: str | None = None
+    card_number: str | None = Field(default=None, max_length=100)
+    amount: Decimal
+    description: str = Field(max_length=500)
+    item_id: str | None = None
+    barcode: str | None = Field(default=None, max_length=100)
+
+    @field_validator("patron_id", "card_number", "item_id", "barcode", mode="before")
+    @classmethod
+    def _strip(cls, value):
+        return _blank_to_none(value)
+
+    @field_validator("amount", mode="before")
+    @classmethod
+    def _amount(cls, value):
+        value = _money_in(value, "the amount")
+        if value is None:
+            raise ValueError("Say how much to charge")
+        return value
+
+    @field_validator("description", mode="before")
+    @classmethod
+    def _description(cls, value):
+        value = _blank_to_none(value)
+        if value is None:
+            raise ValueError("Say what the charge is for")
+        return value
+
+    @model_validator(mode="after")
+    def _patron(self):
+        if (self.patron_id is None) == (self.card_number is None):
+            raise ValueError("Give the patron's id or card number")
+        if self.item_id is not None and self.barcode is not None:
+            raise ValueError("Give the copy's id or its barcode, not both")
+        return self
+
+
+class _ChargesChosen(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    patron_id: str
+    # These charges only, oldest first; empty: everything the patron owes.
+    charge_ids: list[str] | None = Field(default=None, max_length=500)
+
+
+class LibraryChargePay(_ChargesChosen):
+    amount: Decimal
+    method: PaymentMethod
+    # A receipt or transaction number.
+    reference: str | None = Field(default=None, max_length=200)
+    note: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("amount", mode="before")
+    @classmethod
+    def _amount(cls, value):
+        value = _money_in(value, "the amount paid")
+        if value is None:
+            raise ValueError("Say how much was paid")
+        return value
+
+    @field_validator("reference", "note", mode="before")
+    @classmethod
+    def _strip(cls, value):
+        return _blank_to_none(value)
+
+
+class LibraryChargeWaive(_ChargesChosen):
+    # Empty: all that is owed on them.
+    amount: Decimal | None = None
+    reason: str = Field(max_length=2000)
+
+    @field_validator("amount", mode="before")
+    @classmethod
+    def _amount(cls, value):
+        return _money_in(value, "the amount waived")
+
+    @field_validator("reason", mode="before")
+    @classmethod
+    def _reason(cls, value):
+        value = _blank_to_none(value)
+        if value is None:
+            raise ValueError("Say why it is waived")
+        return value
+
+
+class LibraryChargeCancel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str = Field(max_length=2000)
+
+    @field_validator("reason", mode="before")
+    @classmethod
+    def _reason(cls, value):
+        value = _blank_to_none(value)
+        if value is None:
+            raise ValueError("Say why the charge was made in error")
+        return value
+
+
+class LibraryChargeActionOut(BaseModel):
+    action_id: str
+    kind: ChargeActionKind
+    kind_label: str
+    amount: str
+    method: PaymentMethod | None = None
+    method_label: str | None = None
+    reference: str | None = None
+    note: str | None = None
+    batch_id: str
+    created_at: str
+    created_by: str | None = None
+
+
+class LibraryChargeOut(BaseModel):
+    charge_id: str
+    kind: ChargeKind
+    kind_label: str
+    # What it is for: staff's words, or "5 days overdue".
+    description: str | None = None
+    # Cleared once the patron is deleted.
+    patron: LibraryRequestPatronOut | None = None
+    loan_id: str | None = None
+    item_id: str | None = None
+    # The copy's barcode now, while it exists.
+    barcode: str | None = None
+    bib_record_id: str | None = None
+    # As they were when charged.
+    title: str | None = None
+    item_label: str | None = None
+    amount: str
+    outstanding: str
+    paid: str = "0.00"
+    waived: str = "0.00"
+    cancelled: str = "0.00"
+    status: ChargeStatus
+    # Overdue fines: the due date missed, until when, and how much time counted.
+    due_at: str | None = None
+    overdue_until: str | None = None
+    overdue_units: int | None = None
+    overdue_unit: FineUnit | None = None
+    created_at: str
+    created_by: str | None = None
+    actions: list[LibraryChargeActionOut] = Field(default_factory=list)
+
+
+class LibraryChargeListResponse(BaseModel):
+    items: list[LibraryChargeOut]
+    total: int
+    limit: int
+    offset: int
+    currency: str = "USD"
+    # Still owed on every charge the filters find.
+    outstanding_total: str = "0.00"
+    # Listing one patron's charges: what they owe, and the library's limit.
+    balance: str | None = None
+    fines_limit: str | None = None
+
+
+class LibraryChargeBatchOut(BaseModel):
+    """A payment or waiver over one or more charges."""
+    batch_id: str
+    kind: ChargeActionKind
+    amount: str
+    currency: str = "USD"
+    charges: list[LibraryChargeOut]
+    # What the patron owes now.
+    balance: str
+
+
+class LibraryTransactionOut(LibraryChargeActionOut):
+    charge_id: str
+    charge_kind: ChargeKind
+    charge_label: str
+    charge_description: str | None = None
+    title: str | None = None
+    patron: LibraryRequestPatronOut | None = None
+
+
+class LibraryTransactionTotals(BaseModel):
+    payments: str = "0.00"
+    waivers: str = "0.00"
+    cancellations: str = "0.00"
+    # Payments by method: cash, card, cheque, other.
+    by_method: dict[str, str] = Field(default_factory=dict)
+    # Charged in the period, overdue fines and others.
+    charged: str = "0.00"
+
+
+class LibraryTransactionListResponse(BaseModel):
+    items: list[LibraryTransactionOut]
+    total: int
+    limit: int
+    offset: int
+    currency: str = "USD"
+    start: str
+    end: str
+    totals: LibraryTransactionTotals
 
 
 # ============================================================================

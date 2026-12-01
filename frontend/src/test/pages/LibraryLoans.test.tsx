@@ -143,7 +143,7 @@ describe('LibraryLoansPage', () => {
 
   it('checks a copy in by barcode, and says when it was overdue', async () => {
     lib.checkInLibraryCopy.mockRejectedValueOnce(new Error('This copy isn\'t on loan'));
-    lib.checkInLibraryCopy.mockResolvedValueOnce({ ...LATE, returned_at: '2026-12-01T12:00:00Z' });
+    lib.checkInLibraryCopy.mockResolvedValueOnce({ ...LATE, overdue: false, returned_at: '2026-12-01T12:00:00Z' });
     renderAt('/organizations/org-1/library/loans');
     const form = await screen.findByRole('form', { name: 'Check in' });
     fireEvent.change(within(form).getByLabelText('Barcode'), { target: { value: ' B-Herbal ' } });
@@ -152,6 +152,30 @@ describe('LibraryLoansPage', () => {
     fireEvent.click(within(form).getByRole('button', { name: 'Check in' }));
     await waitFor(() => expect(lib.checkInLibraryCopy).toHaveBeenLastCalledWith('org-1', { barcode: 'B-Herbal' }));
     expect(await screen.findByText('Checked in: Herbal, v.2 (it was overdue).')).toBeInTheDocument();
+  });
+
+  it('says what an overdue loan would be fined, and what was fined at check-in and renewal', async () => {
+    lib.getLibraryLoans.mockResolvedValue({
+      items: [{ ...LATE, fine_so_far: { amount: '0.75', units: 3, unit: 'day', currency: 'GBP', charge_id: null } }, OUT],
+      total: 2, limit: 25, offset: 0,
+    });
+    lib.checkInLibraryCopy.mockResolvedValueOnce({
+      ...LATE, overdue: false, returned_at: '2026-12-01T12:00:00Z',
+      charged: { amount: '1.25', units: 5, unit: 'day', currency: 'GBP', charge_id: 'c1' },
+    });
+    lib.renewLibraryLoan.mockResolvedValueOnce({
+      ...LATE, overdue: false, due_at: '2026-12-22T04:59:00Z',
+      charged: { amount: '0.50', units: 2, unit: 'day', currency: 'GBP', charge_id: 'c2' },
+    });
+    renderAt('/organizations/org-1/library/loans');
+    const table = await screen.findByRole('table');
+    expect(within(table).getByText('£0.75 if back now (3 days)')).toBeInTheDocument();
+    const form = screen.getByRole('form', { name: 'Check in' });
+    fireEvent.change(within(form).getByLabelText('Barcode'), { target: { value: 'B-Herbal' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Check in' }));
+    expect(await screen.findByText('Fined £1.25 for 5 days overdue.')).toBeInTheDocument();
+    fireEvent.click(within(table).getByRole('button', { name: 'Renew Herbal, v.2' }));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/Renewed: Herbal, v\.2, due .*\. Fined £0\.50 for 2 days overdue\./));
   });
 
   it('renews and checks in from the list, and says why a renewal was refused', async () => {

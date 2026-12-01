@@ -106,6 +106,31 @@ const MyLoansSchema = z.object({
 });
 export type MyLibraryLoans = z.infer<typeof MyLoansSchema>;
 
+const ChargeSchema = z.object({
+  charge_id: z.string(),
+  kind: z.enum(['overdue', 'manual']),
+  /** "Overdue fine", "Charge". */
+  label: z.string(),
+  /** "5 days overdue", or what the library charged for. */
+  description: z.string().nullable(),
+  title: z.string().nullable(),
+  copy: z.string().nullable(),
+  charged_on: z.string(),
+  /** Money as text, to the cent. */
+  amount: z.string(),
+  outstanding: z.string(),
+});
+export type MyLibraryCharge = z.infer<typeof ChargeSchema>;
+
+const MyChargesSchema = z.object({
+  currency: z.string(),
+  balance: z.string(),
+  /** Owing this or more stops renewing and holds; null: no limit. */
+  limit: z.string().nullable(),
+  charges: z.array(ChargeSchema),
+});
+export type MyLibraryCharges = z.infer<typeof MyChargesSchema>;
+
 const HoldSchema = z.object({
   hold_id: z.string(),
   status: z.enum(['waiting', 'ready', 'fulfilled', 'cancelled', 'expired']),
@@ -196,6 +221,11 @@ export async function cancelMyLibraryRequest(orgSlug: string, requestId: string)
 
 export async function getMyLibraryLoans(orgSlug: string): Promise<MyLibraryLoans> {
   return validate(MyLoansSchema, await apiFetch(`${base(orgSlug)}/loans`, { skipAuth: true }));
+}
+
+/** What I owe the library: charges with something still owed. Paid at the library. */
+export async function getMyLibraryCharges(orgSlug: string): Promise<MyLibraryCharges> {
+  return validate(MyChargesSchema, await apiFetch(`${base(orgSlug)}/charges`, { skipAuth: true }));
 }
 
 export async function renewMyLibraryLoan(orgSlug: string, loanId: string): Promise<MyLibraryLoan> {

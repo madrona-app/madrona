@@ -8,7 +8,8 @@
  * Circulation rules choose a policy by shelving location (covering the
  * locations below it), patron category, loan type and material type; the
  * rule naming the most wins, and with no rule nothing is lent. A tester says
- * which rule applies to a copy for a patron. Seeing all this takes
+ * which rule applies to a copy for a patron. A loan policy may name a fine
+ * policy: what loans under it are fined while overdue. Seeing all this takes
  * library.circulation.view; changing it library.circulation.manage.
  * Backend: routers/library_circulation.py.
  */
@@ -18,19 +19,26 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Scale } from 'lucide-react';
 import {
   createCirculationRule,
+  createFinePolicy,
   createLoanPolicy,
   deleteCirculationRule,
+  deleteFinePolicy,
   deleteLoanPolicy,
   getCirculationRules,
+  getFinePolicies,
   getLibraryTypes,
   getLoanPolicies,
   getShelvingLocations,
   matchCirculationRule,
   updateCirculationRule,
+  updateFinePolicy,
   updateLoanPolicy,
+  libraryFinePoliciesQueryKey,
+  type FineUnit,
   type LibraryCirculationMatch,
   type LibraryCirculationRule,
   type ClosedDayDue,
+  type LibraryFinePolicy,
   type LibraryLoanPolicy,
   type LoanPeriodUnit,
 } from '../../lib/api/library';
@@ -41,6 +49,7 @@ import ConfirmDialog from '../../components/ConfirmDialog';
 import {
   CLOSED_DAY_OPTIONS, hasFallback, lendsFor, policyTerms, ruleLabel, UNIT_OPTIONS,
 } from '../../components/library/circulationText';
+import { finePolicySummary, parseMoney } from '../../components/library/fineText';
 
 const focusRing = 'focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
 const fieldClass =
@@ -76,6 +85,7 @@ interface PolicyDraft {
   max_loans: string;
   closed_day_due: ClosedDayDue;
   holds_allowed: boolean;
+  fine_policy_id: string;
 }
 
 const toPolicyDraft = (p: LibraryLoanPolicy | null): PolicyDraft => ({
@@ -88,10 +98,12 @@ const toPolicyDraft = (p: LibraryLoanPolicy | null): PolicyDraft => ({
   max_loans: p?.max_loans != null ? String(p.max_loans) : '',
   closed_day_due: p?.closed_day_due ?? 'next_open_day',
   holds_allowed: p?.holds_allowed ?? true,
+  fine_policy_id: p?.fine_policy?.id ?? '',
 });
 
-function PolicyForm({ policy, onSave, onCancel }: {
+function PolicyForm({ policy, finePolicies, onSave, onCancel }: {
   policy: LibraryLoanPolicy | null;
+  finePolicies: { id: string; name: string }[];
   onSave: (draft: PolicyDraft) => Promise<void>;
   onCancel: () => void;
 }) {
@@ -178,11 +190,18 @@ function PolicyForm({ policy, onSave, onCancel }: {
               <p id={`${id}-holds-hint`} className="text-xs text-archive">On copies lent under this policy, to borrow the next one back.</p>
             </div>
           </div>
+          <div className="sm:col-span-4">
+            <label htmlFor={`${id}-fines`} className="block text-sm font-medium text-ink mb-1">Fines while overdue</label>
+            <select id={`${id}-fines`} value={draft.fine_policy_id} onChange={(e) => set('fine_policy_id')(e.target.value)} aria-describedby={`${id}-fines-hint`} className={`${fieldClass} sm:max-w-md`}>
+              <option value="">None: loans under it are never fined</option>
+              {finePolicies.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+            </select>
+            <p id={`${id}-fines-hint`} className="text-xs text-archive mt-1">Fine policies are listed below this one.</p>
+          </div>
         </div>
       )}
       <p className="text-xs text-archive">
         Loans by the day, week or month are due at 23:59 on their last day; loans by the hour, that many hours later.
-        No policy charges fines.
       </p>
       <div className="flex flex-wrap gap-3">
         <button type="submit" disabled={saving} className={`btn btn-primary min-h-[44px] ${focusRing}`}>{saving ? 'Saving…' : 'Save policy'}</button>
@@ -204,9 +223,132 @@ const policyInput = (d: PolicyDraft) => ({
       max_loans: d.max_loans ? Number(d.max_loans) : null,
       closed_day_due: d.closed_day_due,
       holds_allowed: d.holds_allowed,
+      fine_policy_id: d.fine_policy_id || null,
     }
-    : { loan_period: null, loan_period_unit: null, max_renewals: 0, max_loans: null }),
+    : { loan_period: null, loan_period_unit: null, max_renewals: 0, max_loans: null, fine_policy_id: null }),
 });
+
+// ---------------------------------------------------------------------------
+// Fine policies
+// ---------------------------------------------------------------------------
+
+interface FineDraft {
+  name: string;
+  description: string;
+  overdue_fine: string;
+  overdue_fine_unit: FineUnit;
+  grace_period: string;
+  max_overdue_fine: string;
+  count_closed_days: boolean;
+}
+
+const toFineDraft = (f: LibraryFinePolicy | null): FineDraft => ({
+  name: f?.name ?? '',
+  description: f?.description ?? '',
+  overdue_fine: f?.overdue_fine ?? '',
+  overdue_fine_unit: f?.overdue_fine_unit ?? 'day',
+  grace_period: String(f?.grace_period ?? 0),
+  max_overdue_fine: f?.max_overdue_fine ?? '',
+  count_closed_days: f?.count_closed_days ?? false,
+});
+
+function FinePolicyForm({ policy, currency, onSave, onCancel }: {
+  policy: LibraryFinePolicy | null;
+  currency: string;
+  onSave: (input: ReturnType<typeof fineInput>) => Promise<void>;
+  onCancel: () => void;
+}) {
+  const id = useId();
+  const [draft, setDraft] = useState(() => toFineDraft(policy));
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const set = <K extends keyof FineDraft>(key: K) => (value: FineDraft[K]) => setDraft((d) => ({ ...d, [key]: value }));
+  const unit = draft.overdue_fine_unit === 'hour' ? 'hours' : 'days';
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setError('');
+    if (!draft.name.trim()) return setError('Give the policy a name.');
+    const fine = parseMoney(draft.overdue_fine);
+    if (!fine) return setError(`Enter the fine as an amount in ${currency}, such as 0.25.`);
+    const grace = Number(draft.grace_period || '0');
+    if (!Number.isInteger(grace) || grace < 0 || grace > 1000) return setError(`The grace period is a whole number of ${unit}, 0 to 1000.`);
+    const max = draft.max_overdue_fine.trim() ? parseMoney(draft.max_overdue_fine) : null;
+    if (draft.max_overdue_fine.trim() && !max) return setError('Enter the most a loan is fined as an amount, or leave it empty for no limit.');
+    setSaving(true);
+    try {
+      await onSave(fineInput(draft, fine, grace, max));
+    } catch (err) {
+      setError((err as Error).message);
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form onSubmit={(e) => void submit(e)} noValidate aria-label={policy ? `Change ${policy.name}` : 'Add a fine policy'} className="border border-lichen rounded-lg p-4 mb-4 space-y-4">
+      {error && <p role="alert" className="p-3 rounded-lg bg-semantic-error/10 border border-semantic-error/30 text-sm text-semantic-error">{error}</p>}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <label htmlFor={`${id}-name`} className="block text-sm font-medium text-ink mb-1">Name</label>
+          <input id={`${id}-name`} value={draft.name} maxLength={200} onChange={(e) => set('name')(e.target.value)} className={fieldClass} />
+        </div>
+        <div>
+          <label htmlFor={`${id}-description`} className="block text-sm font-medium text-ink mb-1">Description (optional)</label>
+          <input id={`${id}-description`} value={draft.description} maxLength={2000} onChange={(e) => set('description')(e.target.value)} className={fieldClass} />
+        </div>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-4">
+        <div>
+          <label htmlFor={`${id}-fine`} className="block text-sm font-medium text-ink mb-1">Fine ({currency})</label>
+          <input id={`${id}-fine`} inputMode="decimal" value={draft.overdue_fine} onChange={(e) => set('overdue_fine')(e.target.value)} className={fieldClass} />
+        </div>
+        <div>
+          <label htmlFor={`${id}-unit`} className="block text-sm font-medium text-ink mb-1">For each</label>
+          <select id={`${id}-unit`} value={draft.overdue_fine_unit} onChange={(e) => set('overdue_fine_unit')(e.target.value as FineUnit)} className={fieldClass}>
+            <option value="day">Day overdue</option>
+            <option value="hour">Hour overdue</option>
+          </select>
+        </div>
+        <div>
+          <label htmlFor={`${id}-grace`} className="block text-sm font-medium text-ink mb-1">Grace ({unit})</label>
+          <input id={`${id}-grace`} type="number" min={0} max={1000} value={draft.grace_period} onChange={(e) => set('grace_period')(e.target.value)} aria-describedby={`${id}-grace-hint`} className={fieldClass} />
+          <p id={`${id}-grace-hint`} className="text-xs text-archive mt-1">Back within it: no fine. Later: fined for all of it.</p>
+        </div>
+        <div>
+          <label htmlFor={`${id}-max`} className="block text-sm font-medium text-ink mb-1">At most a loan ({currency})</label>
+          <input id={`${id}-max`} inputMode="decimal" value={draft.max_overdue_fine} onChange={(e) => set('max_overdue_fine')(e.target.value)} aria-describedby={`${id}-max-hint`} className={fieldClass} />
+          <p id={`${id}-max-hint`} className="text-xs text-archive mt-1">Empty: no limit.</p>
+        </div>
+      </div>
+      <div className="flex items-start gap-2">
+        <input id={`${id}-closed`} type="checkbox" checked={draft.count_closed_days} onChange={(e) => set('count_closed_days')(e.target.checked)} className="mt-1" />
+        <label htmlFor={`${id}-closed`} className="text-sm text-ink">
+          Count days the library is closed
+          <span className="block text-xs text-archive">Unticked: closed days, and their hours, are not fined.</span>
+        </label>
+      </div>
+      <p className="text-xs text-archive">
+        A fine is charged when a late copy is checked in or its loan renewed. Changing a policy changes only fines charged after.
+      </p>
+      <div className="flex flex-wrap gap-3">
+        <button type="submit" disabled={saving} className={`btn btn-primary min-h-[44px] ${focusRing}`}>{saving ? 'Saving…' : 'Save fine policy'}</button>
+        <button type="button" onClick={onCancel} className={`btn btn-tertiary min-h-[44px] ${focusRing}`}>Cancel</button>
+      </div>
+    </form>
+  );
+}
+
+function fineInput(d: FineDraft, fine: string, grace: number, max: string | null) {
+  return {
+    name: d.name.trim(),
+    description: d.description.trim() || null,
+    overdue_fine: fine,
+    overdue_fine_unit: d.overdue_fine_unit,
+    grace_period: grace,
+    max_overdue_fine: max,
+    count_closed_days: d.count_closed_days,
+  };
+}
 
 // ---------------------------------------------------------------------------
 // Rules
@@ -386,13 +528,20 @@ export default function LibraryCirculationRulesPage() {
   const canManage = hasPermission('library.circulation.manage');
   const queryClient = useQueryClient();
   const [editingPolicy, setEditingPolicy] = useState<LibraryLoanPolicy | 'new' | null>(null);
+  const [editingFine, setEditingFine] = useState<LibraryFinePolicy | 'new' | null>(null);
   const [editingRule, setEditingRule] = useState<LibraryCirculationRule | 'new' | null>(null);
-  const [deleting, setDeleting] = useState<{ kind: 'policy'; item: LibraryLoanPolicy } | { kind: 'rule'; item: LibraryCirculationRule } | null>(null);
+  const [deleting, setDeleting] = useState<
+    | { kind: 'policy'; item: LibraryLoanPolicy }
+    | { kind: 'fine'; item: LibraryFinePolicy }
+    | { kind: 'rule'; item: LibraryCirculationRule }
+    | null
+  >(null);
   const [said, setSaid] = useState('');
   const [failure, setFailure] = useState('');
 
   const policies = useQuery({ queryKey: ['library-loan-policies', orgId], queryFn: () => getLoanPolicies(orgId), enabled: !!orgId });
   const rules = useQuery({ queryKey: ['library-circulation-rules', orgId], queryFn: () => getCirculationRules(orgId), enabled: !!orgId });
+  const fines = useQuery({ queryKey: libraryFinePoliciesQueryKey(orgId), queryFn: () => getFinePolicies(orgId), enabled: !!orgId });
   const choices = useQuery({
     queryKey: ['library-circulation-choices', orgId],
     queryFn: async () => {
@@ -415,6 +564,7 @@ export default function LibraryCirculationRulesPage() {
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ['library-loan-policies', orgId] });
     void queryClient.invalidateQueries({ queryKey: ['library-circulation-rules', orgId] });
+    void queryClient.invalidateQueries({ queryKey: libraryFinePoliciesQueryKey(orgId) });
   };
 
   const savePolicy = async (draft: PolicyDraft) => {
@@ -422,6 +572,13 @@ export default function LibraryCirculationRulesPage() {
     const saved = existing ? await updateLoanPolicy(orgId, existing.loan_policy_id, policyInput(draft)) : await createLoanPolicy(orgId, policyInput(draft));
     setEditingPolicy(null);
     setSaid(`Saved the policy ${saved.name}.`);
+    refresh();
+  };
+  const saveFine = async (input: ReturnType<typeof fineInput>) => {
+    const existing = editingFine === 'new' || editingFine === null ? null : editingFine;
+    const saved = existing ? await updateFinePolicy(orgId, existing.fine_policy_id, input) : await createFinePolicy(orgId, input);
+    setEditingFine(null);
+    setSaid(`Saved the fine policy ${saved.name}.`);
     refresh();
   };
   const saveRule = async (draft: RuleDraft) => {
@@ -438,8 +595,9 @@ export default function LibraryCirculationRulesPage() {
     setFailure('');
     try {
       if (target.kind === 'policy') await deleteLoanPolicy(orgId, target.item.loan_policy_id);
+      else if (target.kind === 'fine') await deleteFinePolicy(orgId, target.item.fine_policy_id);
       else await deleteCirculationRule(orgId, target.item.rule_id);
-      setSaid(target.kind === 'policy' ? `Deleted the policy ${target.item.name}.` : 'Deleted the rule.');
+      setSaid(target.kind === 'rule' ? 'Deleted the rule.' : `Deleted the ${target.kind === 'fine' ? 'fine ' : ''}policy ${target.item.name}.`);
       refresh();
     } catch (err) {
       setFailure((err as Error).message);
@@ -447,6 +605,9 @@ export default function LibraryCirculationRulesPage() {
   };
 
   const policyList = policies.data?.items ?? [];
+  const fineList = fines.data?.items ?? [];
+  const currency = fines.data?.currency ?? 'USD';
+  const fineChoices = fineList.map((f) => ({ id: f.fine_policy_id, name: f.name }));
   const ruleList = rules.data?.items ?? [];
   const ruleChoices: Choices | null = choices.data
     ? { ...choices.data, policies: policyList.map((p) => ({ id: p.loan_policy_id, name: p.name })) }
@@ -475,7 +636,7 @@ export default function LibraryCirculationRulesPage() {
         )}
       >
         {editingPolicy !== null && (
-          <PolicyForm key={editingPolicy === 'new' ? 'new' : editingPolicy.loan_policy_id} policy={editingPolicy === 'new' ? null : editingPolicy} onSave={savePolicy} onCancel={() => setEditingPolicy(null)} />
+          <PolicyForm key={editingPolicy === 'new' ? 'new' : editingPolicy.loan_policy_id} policy={editingPolicy === 'new' ? null : editingPolicy} finePolicies={fineChoices} onSave={savePolicy} onCancel={() => setEditingPolicy(null)} />
         )}
         {policies.isLoading ? <MadronaLoader label="Loading policies…" /> : policies.error ? (
           <p role="alert" className="text-sm text-semantic-error">Could not load the policies: {(policies.error as Error).message}</p>
@@ -502,13 +663,67 @@ export default function LibraryCirculationRulesPage() {
                       {p.description && <span className="block text-sm font-normal text-archive">{p.description}</span>}
                     </th>
                     <td className={td}>{lendsFor(p)}</td>
-                    <td className={`${td} text-sm`}>{policyTerms(p)}</td>
+                    <td className={`${td} text-sm`}>
+                      {policyTerms(p)}
+                      {p.loanable && <span className="block text-archive">{p.fine_policy ? `Fines: ${p.fine_policy.name}` : 'Not fined'}</span>}
+                    </td>
                     <td className={td}>{p.rule_count}</td>
                     {canManage && (
                       <td className={td}>
                         <div className="flex flex-wrap gap-2">
                           <button type="button" onClick={() => setEditingPolicy(p)} aria-label={`Change ${p.name}`} className={`btn btn-tertiary min-h-[44px] ${focusRing}`}>Change</button>
                           <button type="button" onClick={() => setDeleting({ kind: 'policy', item: p })} aria-label={`Delete ${p.name}`} className={`btn btn-tertiary min-h-[44px] text-semantic-error ${focusRing}`}>Delete</button>
+                        </div>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Section>
+
+      <Section
+        title="Fine policies"
+        intro={<p>What a loan is fined while overdue, for each day or hour, in {currency}. A loan policy names the fine policy its loans are fined by; with none, they are never fined.</p>}
+        action={canManage && editingFine === null && (
+          <button type="button" onClick={() => setEditingFine('new')} className={`btn btn-secondary min-h-[44px] ${focusRing}`}>Add a fine policy</button>
+        )}
+      >
+        {editingFine !== null && (
+          <FinePolicyForm key={editingFine === 'new' ? 'new' : editingFine.fine_policy_id} policy={editingFine === 'new' ? null : editingFine} currency={currency} onSave={saveFine} onCancel={() => setEditingFine(null)} />
+        )}
+        {fines.isLoading ? <MadronaLoader label="Loading fine policies…" /> : fines.error ? (
+          <p role="alert" className="text-sm text-semantic-error">Could not load the fine policies: {(fines.error as Error).message}</p>
+        ) : fineList.length === 0 ? (
+          <p className="text-sm text-archive">No fine policies: nothing is fined.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <caption className="sr-only">Fine policies</caption>
+              <thead className="bg-stone/50">
+                <tr>
+                  <th scope="col" className={th}>Fine policy</th>
+                  <th scope="col" className={th}>Fines</th>
+                  <th scope="col" className={th}>Loan policies</th>
+                  {canManage && <th scope="col" className={th}><span className="sr-only">Actions</span></th>}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-lichen">
+                {fineList.map((f) => (
+                  <tr key={f.fine_policy_id}>
+                    <th scope="row" className={`${td} text-left font-medium`}>
+                      {f.name}
+                      {f.description && <span className="block text-sm font-normal text-archive">{f.description}</span>}
+                    </th>
+                    <td className={`${td} text-sm`}>{finePolicySummary(f, currency)}</td>
+                    <td className={td}>{f.loan_policy_count}</td>
+                    {canManage && (
+                      <td className={td}>
+                        <div className="flex flex-wrap gap-2">
+                          <button type="button" onClick={() => setEditingFine(f)} aria-label={`Change ${f.name}`} className={`btn btn-tertiary min-h-[44px] ${focusRing}`}>Change</button>
+                          <button type="button" onClick={() => setDeleting({ kind: 'fine', item: f })} aria-label={`Delete ${f.name}`} className={`btn btn-tertiary min-h-[44px] text-semantic-error ${focusRing}`}>Delete</button>
                         </div>
                       </td>
                     )}
@@ -591,10 +806,12 @@ export default function LibraryCirculationRulesPage() {
         isOpen={deleting !== null}
         onClose={() => setDeleting(null)}
         onConfirm={() => void remove()}
-        title={deleting?.kind === 'policy' ? `Delete ${deleting.item.name}?` : 'Delete this rule?'}
+        title={deleting && deleting.kind !== 'rule' ? `Delete ${deleting.item.name}?` : 'Delete this rule?'}
         message={deleting?.kind === 'policy'
           ? 'A policy a rule chooses cannot be deleted; change those rules first.'
-          : 'Copies it covered fall to the next strongest rule, or to library use only.'}
+          : deleting?.kind === 'fine'
+            ? 'A fine policy a loan policy names cannot be deleted; change those loan policies first. Fines it charged stay.'
+            : 'Copies it covered fall to the next strongest rule, or to library use only.'}
         confirmText="Delete"
         confirmStyle="danger"
       />

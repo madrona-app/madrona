@@ -11,6 +11,7 @@ Routes live under ``/api/discover/{org_slug}/library/patron``:
   POST   /sign-out
   GET    /loans                    what I have on loan
   POST   /loans/{id}/renew         renew one                      (renewals)
+  GET    /charges                  what I owe the library
   GET    /holds                    my holds
   POST   /holds                    hold a title, or one copy      (holds)
   POST   /holds/{id}/cancel        cancel one                     (holds)
@@ -38,8 +39,9 @@ so the gates are in the code, in order:
 
 A patron is who the library registered: the sign-in link goes only to the
 email on their patron record, and only when one patron has that address.
-Everything follows the desk's rules: a current registration and no block;
-renewals by the circulation rules, and never while another patron's hold
+Everything follows the desk's rules: a current registration and no block,
+and, to renew or place holds, not owing the library its limit or more
+(services/library_fines.py); renewals by the circulation rules, and never while another patron's hold
 waits (services/library_loans.py); holds on titles the public catalog shows,
 filled by copies it shows (services/library_holds.py); requests for a copy
 on the shelf and shown in the catalog (services/library_requests.py). A
@@ -70,6 +72,7 @@ from app.models import (
     BibHolding,
     BibItem,
     BibRecord,
+    LibraryCharge,
     LibraryHold,
     LibraryLoan,
     LibraryPatron,
@@ -79,6 +82,7 @@ from app.models import (
 )
 from app.services import (
     library_calendar,
+    library_fines,
     library_holds,
     library_items,
     library_loans,
@@ -312,6 +316,15 @@ def _patron_problem(patron: LibraryPatron, today: date, verb: str = "request ite
     return None
 
 
+def _stopped(db: Session, ctx: PatronContext, today: date, verb: str) -> str | None:
+    """Why the patron can't ``verb`` ("renew loans", "place holds") today,
+    said to them: their registration, a block, or owing the library its
+    limit or more (services/library_fines.py)."""
+    return _patron_problem(ctx.patron, today, verb) or library_fines.owing_problem(
+        db, ctx.org.organization_id, ctx.patron, verb, online=True,
+    )
+
+
 def _offered(on: bool, what: str) -> None:
     """404 unless the library lets patrons do ``what`` from its catalog."""
     if not on:
@@ -503,7 +516,7 @@ def list_my_loans(ctx: PatronContext = Depends(current_patron), db: Session = De
     patron's registration or a block stops them."""
     oid = ctx.org.organization_id
     today, now, zone = library_time.today(db, oid), datetime.now(timezone.utc), library_time.zone(db, oid)
-    stopped = _patron_problem(ctx.patron, today, "renew loans") if ctx.may.renewals else None
+    stopped = _stopped(db, ctx, today, "renew loans") if ctx.may.renewals else None
     loans = (
         _my_loans(db, ctx).filter(LibraryLoan.returned_at.is_(None))
         .options(*_loan_loads()).order_by(LibraryLoan.due_at, LibraryLoan.loan_id).all()
@@ -528,7 +541,7 @@ def renew_my_loan(loan_id: UUID, ctx: PatronContext = Depends(current_patron), d
     if loan is None:
         raise _error(404, "not_found", "Loan not found")
     today, now, zone = library_time.today(db, oid), datetime.now(timezone.utc), library_time.zone(db, oid)
-    stopped = _patron_problem(ctx.patron, today, "renew loans")
+    stopped = _stopped(db, ctx, today, "renew loans")
     if stopped:
         raise _error(409, "cannot_renew", stopped)
     try:
@@ -541,6 +554,50 @@ def renew_my_loan(loan_id: UUID, ctx: PatronContext = Depends(current_patron), d
     db.expire_all()
     renewed = _my_loans(db, ctx).filter(LibraryLoan.loan_id == loan_id).options(*_loan_loads()).one()
     return _loan_out(db, ctx, renewed, today=today, now=now, zone=zone, stopped=False)
+
+
+# =============================================================================
+# Charges
+# =============================================================================
+
+
+@router.get(_BASE + "/charges", summary="What I owe the library")
+def list_my_charges(ctx: PatronContext = Depends(current_patron), db: Session = Depends(get_admin_db)):
+    """Charges with something still owed, oldest first, and the total. They
+    are paid at the library, not here."""
+    oid = ctx.org.organization_id
+    zone, t = library_time.zone(db, oid), library_fines.terms(db, oid)
+    charges = (
+        db.query(LibraryCharge)
+        .filter(
+            LibraryCharge.organization_id == oid,
+            LibraryCharge.patron_id == ctx.patron.patron_id,
+            LibraryCharge.outstanding > 0,
+        )
+        .order_by(LibraryCharge.created_at, LibraryCharge.charge_id).all()
+    )
+    return {
+        "currency": t.currency,
+        "balance": str(library_fines.money(sum((c.outstanding for c in charges), library_fines.ZERO))),
+        "limit": str(t.limit) if t.limit is not None else None,
+        "charges": [
+            {
+                "charge_id": str(c.charge_id),
+                "kind": c.kind,
+                "label": library_fines.KIND_LABELS.get(c.kind, c.kind),
+                "description": (
+                    library_fines.describe_overdue(c.overdue_units, c.overdue_unit) if c.kind == "overdue"
+                    else c.description
+                ),
+                "title": c.title,
+                "copy": c.item_label,
+                "charged_on": c.created_at.astimezone(zone).date().isoformat(),
+                "amount": str(c.amount),
+                "outstanding": str(c.outstanding),
+            }
+            for c in charges
+        ],
+    }
 
 
 # =============================================================================
@@ -629,7 +686,7 @@ def list_my_holds(ctx: PatronContext = Depends(current_patron), db: Session = De
     )
     return {
         "patron": _patron_out(ctx.patron, today),
-        "cannot_hold": _patron_problem(ctx.patron, today, "place holds") if ctx.may.holds else None,
+        "cannot_hold": _stopped(db, ctx, today, "place holds") if ctx.may.holds else None,
         "pickup_days": library_holds.pickup_days(db, oid),
         "open": _holds_out(db, ctx, open_, today),
         "closed": _holds_out(db, ctx, closed, today),
@@ -674,7 +731,7 @@ def place_my_hold(body: PatronHoldBody, ctx: PatronContext = Depends(current_pat
         )
         if item is None:
             raise _error(404, "not_found", "That copy isn't in the catalog")
-    stopped = _patron_problem(ctx.patron, today, "place holds")
+    stopped = _stopped(db, ctx, today, "place holds")
     if stopped:
         raise _error(409, "cannot_hold", stopped)
     # Limits and repeats count this patron's holds: one at a time per patron,

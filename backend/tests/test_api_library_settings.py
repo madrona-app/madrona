@@ -33,6 +33,7 @@ class TestTheCode:
         assert r.status_code == 200 and r.get_json() == {
             "marc_org_code": None, "catalog_accounts_enabled": False, "catalog_renewals_enabled": False, "catalog_holds_enabled": False, "catalog_requests_enabled": False, "catalog_requests_note": None, "hold_pickup_days": 7,
             "notices_hold_ready": False, "notices_due_soon_days": None, "notices_overdue_days": [], "notices_footer": None,
+            "currency": "USD", "fines_limit": None,
         }
 
     def test_set_trimmed_then_cleared(self, auth_setup):

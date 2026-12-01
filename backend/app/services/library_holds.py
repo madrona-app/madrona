@@ -4,7 +4,8 @@ A patron places a hold on a title, to borrow the next copy that comes back,
 or on one copy only (a volume of a set, a particular edition's copy). A hold
 is placed when:
 
-- the patron's registration is current and no block stops them;
+- the patron's registration is current, no block stops them, and they
+  don't owe the library its limit or more (services/library_fines.py);
 - they have no open hold the new one would repeat (the same title, or the
   same copy), nor the copy, or a copy of the title, out on loan already;
 - they have fewer open holds than their category allows;
@@ -55,7 +56,7 @@ from app.models import (
     LibrarySettings,
 )
 from app.services import library_circulation_rules as rules
-from app.services import library_patrons
+from app.services import library_fines, library_patrons
 from app.services.library_calendar import SEARCH_DAYS, Calendar
 
 DEFAULT_PICKUP_DAYS = 7
@@ -215,6 +216,7 @@ def place(
     problem = (
         library_patrons.registration_problem(patron, today, "placing holds")
         or library_patrons.blocked_problem(patron, today, "place holds")
+        or library_fines.owing_problem(db, org_id, patron, "place holds", online=online)
     )
     if problem:
         raise HoldRefused(problem)

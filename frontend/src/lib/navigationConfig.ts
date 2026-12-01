@@ -2,6 +2,7 @@ import {
   CalendarDays,
   Bookmark,
   Mail,
+  Coins,
   ArrowLeftRight,
   Workflow,
   History,
@@ -617,6 +618,14 @@ export const products: Product[] = [
         label: 'Holds',
         path: '/organizations/:orgId/library/holds',
         icon: Bookmark,
+        requiresPermission: 'library.circulation.view',
+      },
+      // What patrons owe: fines, charges, payments.
+      {
+        id: 'library-fines',
+        label: 'Fines',
+        path: '/organizations/:orgId/library/fines',
+        icon: Coins,
         requiresPermission: 'library.circulation.view',
       },
       // Emails to patrons about their loans and holds.

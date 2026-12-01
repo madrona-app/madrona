@@ -1,0 +1,304 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
+import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import LibraryFinesPage from '../../pages/library/LibraryFinesPage';
+import LibrarySettingsPage from '../../pages/library/LibrarySettingsPage';
+import PatronCharges from '../../components/library/PatronCharges';
+import * as libraryApi from '../../lib/api/library';
+import * as usePermissionsHook from '../../hooks/usePermissions';
+import { checkA11y } from '../a11y';
+import {
+  batchSummary, chargeName, fineSoFarText, finedText, formatMoney, overdueText, parseMoney,
+} from '../../components/library/fineText';
+import type {
+  LibraryCharge, LibraryChargeList, LibrarySettings, LibraryTransactionList,
+} from '../../lib/api/library';
+
+vi.mock('../../hooks/usePermissions', () => ({ usePermissions: vi.fn() }));
+vi.mock('../../lib/api/library', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../lib/api/library')>();
+  return {
+    ...actual,
+    getLibraryCharges: vi.fn(),
+    addLibraryCharge: vi.fn(),
+    payLibraryCharges: vi.fn(),
+    waiveLibraryCharges: vi.fn(),
+    cancelLibraryCharge: vi.fn(),
+    getLibraryTransactions: vi.fn(),
+    getLibraryPatron: vi.fn(),
+    getLibrarySettings: vi.fn(),
+    updateLibrarySettings: vi.fn(),
+  };
+});
+
+const lib = vi.mocked(libraryApi);
+const perms = vi.mocked(usePermissionsHook.usePermissions);
+
+function grant(keys: string[] | 'all') {
+  perms.mockReturnValue({
+    hasPermission: vi.fn((k: string) => keys === 'all' || keys.includes(k)),
+    hasAnyPermission: vi.fn().mockReturnValue(true),
+    hasAllPermissions: vi.fn().mockReturnValue(true),
+  } as never);
+}
+
+const ADA = { patron_id: 'p1', display_name: 'Okafor, Ada', card_number: 'P-1', expires_on: null, status: 'current' as const, blocked: false };
+
+const charge = (id: string, extra: Partial<LibraryCharge> = {}): LibraryCharge => ({
+  charge_id: id, kind: 'overdue', kind_label: 'Overdue fine', description: '5 days overdue', patron: ADA,
+  loan_id: 'l1', item_id: 'i1', barcode: 'G-1', bib_record_id: 'r1', title: 'Field guide', item_label: 'copy 1',
+  amount: '1.25', outstanding: '1.25', paid: '0.00', waived: '0.00', cancelled: '0.00', status: 'owed',
+  due_at: '2026-11-26T04:59:00Z', overdue_until: '2026-12-01T15:00:00Z', overdue_units: 5, overdue_unit: 'day',
+  created_at: '2026-12-01T15:00:00Z', created_by: 'Desk', actions: [], ...extra,
+});
+const FINE = charge('c1');
+const CARD = charge('c2', {
+  kind: 'manual', kind_label: 'Charge', description: 'Replacement card', loan_id: null, item_id: null, barcode: null,
+  bib_record_id: null, title: null, item_label: null, amount: '3.00', outstanding: '2.25', paid: '0.75',
+  due_at: null, overdue_until: null, overdue_units: null, overdue_unit: null, created_at: '2026-12-01T16:00:00Z',
+  actions: [{
+    action_id: 'a1', kind: 'payment', kind_label: 'Paid', amount: '0.75', method: 'cash', method_label: 'Cash',
+    reference: 'R-17', note: null, batch_id: 'b1', created_at: '2026-12-01T16:05:00Z', created_by: 'Desk',
+  }],
+});
+
+const LIST: LibraryChargeList = {
+  items: [FINE, CARD], total: 2, limit: 50, offset: 0, currency: 'GBP', outstanding_total: '3.50', balance: '3.50',
+  fines_limit: '3.00',
+};
+
+const TAKINGS: LibraryTransactionList = {
+  items: [{
+    action_id: 'a1', kind: 'payment', kind_label: 'Paid', amount: '0.75', method: 'cash', method_label: 'Cash',
+    reference: 'R-17', note: null, batch_id: 'b1', created_at: '2026-12-01T16:05:00Z', created_by: 'Desk',
+    charge_id: 'c2', charge_kind: 'manual', charge_label: 'Charge', charge_description: 'Replacement card', title: null,
+    patron: ADA,
+  }],
+  total: 1, limit: 25, offset: 0, currency: 'GBP', start: '2026-12-01', end: '2026-12-01',
+  totals: {
+    payments: '0.75', waivers: '0.50', cancellations: '0.00', charged: '4.25',
+    by_method: { cash: '0.75', card: '0.00', cheque: '0.00', other: '0.00' },
+  },
+};
+
+const SETTINGS: LibrarySettings = {
+  marc_org_code: null, catalog_accounts_enabled: false, catalog_renewals_enabled: false, catalog_holds_enabled: false,
+  catalog_requests_enabled: false, catalog_requests_note: null, hold_pickup_days: 7,
+  notices_hold_ready: false, notices_due_soon_days: null, notices_overdue_days: [], notices_footer: null,
+  currency: 'USD', fines_limit: null,
+};
+
+function renderAt(path: string) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  return render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/organizations/:orgId/library/fines" element={<LibraryFinesPage />} />
+          <Route path="/organizations/:orgId/library/settings" element={<LibrarySettingsPage />} />
+          <Route path="/patron" element={<PatronCharges orgId="org-1" patronId="p1" canEdit canManage />} />
+          <Route path="/patron-desk" element={<PatronCharges orgId="org-1" patronId="p1" canEdit canManage={false} />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  grant('all');
+  lib.getLibraryCharges.mockResolvedValue(LIST);
+  lib.getLibraryTransactions.mockResolvedValue(TAKINGS);
+  lib.getLibrarySettings.mockResolvedValue(SETTINGS);
+});
+
+describe('fine text', () => {
+  it('writes money and overdue time', () => {
+    expect(formatMoney('1234.5', 'USD')).toBe('$1,234.50');
+    expect(formatMoney('0.25', 'GBP')).toBe('£0.25');
+    expect(formatMoney(null, 'GBP')).toBe('—');
+    expect(overdueText(1, 'hour')).toBe('1 hour overdue');
+    expect(overdueText(5, 'day')).toBe('5 days overdue');
+    expect(finedText({ amount: '1.25', units: 5, unit: 'day', currency: 'GBP', charge_id: 'c1' })).toBe('Fined £1.25 for 5 days overdue.');
+    expect(fineSoFarText({ amount: '0.00', units: 1, unit: 'day', currency: 'GBP', charge_id: null })).toMatch(/^No fine if back now/);
+    expect(chargeName(CARD)).toBe('Charge: Replacement card');
+    expect(batchSummary('payment', '2.00', '1.25', 'GBP')).toBe('Paid £2.00. They owe £1.25.');
+    expect(batchSummary('waiver', '1.25', '0.00', 'GBP')).toBe('Waived £1.25. They owe nothing now.');
+  });
+
+  it('reads money typed by staff', () => {
+    expect(parseMoney('2.5')).toBe('2.50');
+    expect(parseMoney(' £1,234.5 ')).toBe('1234.50');
+    expect(parseMoney('.75')).toBe('0.75');
+    for (const bad of ['', '0', '-1', '1.005', 'abc', '1.2.3']) expect(parseMoney(bad)).toBeNull();
+  });
+});
+
+describe('LibraryFinesPage', () => {
+  it('lists charges with what is owed, and the takings for the day', async () => {
+    const { container } = renderAt('/organizations/org-1/library/fines');
+    const ledger = await within(screen.getByRole('region', { name: 'Charges' })).findByRole('table');
+    const rows = within(ledger).getAllByRole('row').slice(1);
+    expect(within(rows[0]).getByRole('rowheader')).toHaveTextContent('Overdue fine: 5 days overdue');
+    expect(within(rows[0]).getByRole('link', { name: 'Field guide, copy 1' })).toHaveAttribute('href', '/organizations/org-1/library/r1');
+    expect(within(rows[0]).getByRole('link', { name: 'Okafor, Ada' })).toHaveAttribute('href', '/organizations/org-1/library/patrons/p1');
+    expect(rows[0]).toHaveTextContent(/£1\.25.*£1\.25/);
+    expect(rows[1]).toHaveTextContent(/Charge: Replacement card.*£3\.00.*£2\.25.*Paid £0\.75/);
+    expect(screen.getByText('£3.50 owed on the 2 shown')).toBeInTheDocument();
+    const takings = screen.getByRole('region', { name: 'Payments and waivers' });
+    const paid = await within(takings).findByRole('table');
+    expect(within(takings).getByText('Cash').nextSibling).toHaveTextContent('£0.75');
+    expect(within(takings).getByText('Waived').nextSibling).toHaveTextContent('£0.50');
+    expect(takings).toHaveTextContent('£0.75 paid in all; £4.25 charged.');
+    expect(within(paid).getAllByRole('row')[1]).toHaveTextContent(/Okafor, Ada.*Paid by cash.*R-17.*Charge: Replacement card.*£0\.75/);
+    expect((await checkA11y(container)).violations).toEqual([]);
+  });
+
+  it('shows the charges asked for, and the payments between two days', async () => {
+    renderAt('/organizations/org-1/library/fines?patron=p1');
+    await within(screen.getByRole('region', { name: 'Charges' })).findByRole('table');
+    expect(lib.getLibraryCharges).toHaveBeenLastCalledWith('org-1', {
+      patron_id: 'p1', status: 'owed', kind: undefined, q: undefined, limit: 25, offset: 0,
+    });
+    fireEvent.change(screen.getByLabelText('Show'), { target: { value: 'settled' } });
+    fireEvent.change(screen.getByLabelText('Charge'), { target: { value: 'manual' } });
+    await waitFor(() => expect(lib.getLibraryCharges).toHaveBeenLastCalledWith('org-1', expect.objectContaining({ status: 'settled', kind: 'manual' })));
+    expect(screen.getByRole('link', { name: 'Take a payment on their page' })).toHaveAttribute('href', '/organizations/org-1/library/patrons/p1');
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-11-01' } });
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-11-30' } });
+    await waitFor(() => expect(lib.getLibraryTransactions).toHaveBeenLastCalledWith('org-1', {
+      start: '2026-11-01', end: '2026-11-30', limit: 25, offset: 0,
+    }));
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-10-01' } });
+    expect(await screen.findByText('The last day is before the first.')).toBeInTheDocument();
+  });
+
+  it('says when nothing is owed', async () => {
+    lib.getLibraryCharges.mockResolvedValue({ ...LIST, items: [], total: 0, outstanding_total: '0.00' });
+    renderAt('/organizations/org-1/library/fines');
+    expect(await screen.findByRole('heading', { name: 'Nothing owed' })).toBeInTheDocument();
+  });
+});
+
+describe('PatronCharges', () => {
+  it('shows what they owe, the limit, and each charge with what was done to it', async () => {
+    const { container } = renderAt('/patron');
+    expect(await screen.findByText('£3.50')).toBeInTheDocument();
+    expect(screen.getByText(/At or over the library's limit of £3\.00/)).toBeInTheDocument();
+    const items = screen.getAllByRole('listitem').filter((li) => li.querySelector('input[type="checkbox"]'));
+    expect(items[0]).toHaveTextContent(/Overdue fine: 5 days overdue.*Field guide, copy 1.*£1\.25.*£1\.25 owed/);
+    expect(items[1]).toHaveTextContent(/Charge: Replacement card.*Paid £0\.75 by cash \(R-17\)/);
+    // Part paid: no cancelling; unpaid: may be cancelled.
+    expect(screen.getByRole('button', { name: 'Cancel Overdue fine: 5 days overdue' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cancel Charge: Replacement card' })).not.toBeInTheDocument();
+    expect((await checkA11y(container)).violations).toEqual([]);
+  });
+
+  it('takes a payment towards everything, or the charges ticked', async () => {
+    lib.payLibraryCharges.mockResolvedValue({ batch_id: 'b2', kind: 'payment', amount: '3.50', currency: 'GBP', charges: [], balance: '0.00' });
+    renderAt('/patron');
+    fireEvent.click(await screen.findByRole('button', { name: 'Take a payment' }));
+    const form = screen.getByRole('form', { name: 'Take a payment' });
+    expect(form).toHaveTextContent('Towards all they owe (£3.50), oldest first.');
+    expect(within(form).getByLabelText('Amount paid (GBP)')).toHaveValue('3.50');
+    fireEvent.change(within(form).getByLabelText('Paid by'), { target: { value: 'card' } });
+    fireEvent.change(within(form).getByLabelText('Receipt or transaction number (optional)'), { target: { value: ' T-9 ' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Record payment' }));
+    await waitFor(() => expect(lib.payLibraryCharges).toHaveBeenCalledWith('org-1', {
+      patron_id: 'p1', charge_ids: undefined, amount: '3.50', method: 'card', reference: 'T-9', note: null,
+    }));
+    expect(await screen.findByText('Paid £3.50. They owe nothing now.')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('checkbox', { name: /Choose Charge: Replacement card/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Take a payment' }));
+    const again = screen.getByRole('form', { name: 'Take a payment' });
+    expect(again).toHaveTextContent('Towards the 1 charge ticked (£2.25)');
+    expect(within(again).getByLabelText('Amount paid (GBP)')).toHaveValue('2.25');
+    fireEvent.change(within(again).getByLabelText('Amount paid (GBP)'), { target: { value: 'two' } });
+    fireEvent.click(within(again).getByRole('button', { name: 'Record payment' }));
+    expect(await within(again).findByRole('alert')).toHaveTextContent('Enter the amount paid in GBP');
+    lib.payLibraryCharges.mockRejectedValueOnce(new Error("That's more than is owed on that charge (£2.25)."));
+    fireEvent.change(within(again).getByLabelText('Amount paid (GBP)'), { target: { value: '3' } });
+    fireEvent.click(within(again).getByRole('button', { name: 'Record payment' }));
+    expect(await within(again).findByRole('alert')).toHaveTextContent('more than is owed');
+    expect(lib.payLibraryCharges).toHaveBeenLastCalledWith('org-1', expect.objectContaining({ charge_ids: ['c2'], amount: '3.00', method: 'cash' }));
+  });
+
+  it('waives, saying why, and cancels a charge made in error', async () => {
+    lib.waiveLibraryCharges.mockResolvedValue({ batch_id: 'b3', kind: 'waiver', amount: '1.00', currency: 'GBP', charges: [], balance: '2.50' });
+    lib.cancelLibraryCharge.mockResolvedValue({ ...FINE, outstanding: '0.00', cancelled: '1.25', status: 'settled' });
+    renderAt('/patron');
+    fireEvent.click(await screen.findByRole('button', { name: 'Waive' }));
+    const form = screen.getByRole('form', { name: 'Waive charges' });
+    expect(within(form).getByLabelText('Amount (GBP, optional)')).toHaveAccessibleDescription('Empty: all of it.');
+    fireEvent.change(within(form).getByLabelText('Amount (GBP, optional)'), { target: { value: '1' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Waive' }));
+    expect(await within(form).findByRole('alert')).toHaveTextContent('Say why it is waived.');
+    fireEvent.change(within(form).getByLabelText('Why'), { target: { value: 'First time' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Waive' }));
+    await waitFor(() => expect(lib.waiveLibraryCharges).toHaveBeenCalledWith('org-1', {
+      patron_id: 'p1', charge_ids: undefined, amount: '1.00', reason: 'First time',
+    }));
+    expect(await screen.findByText('Waived £1.00. They owe £2.50.')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel Overdue fine: 5 days overdue' }));
+    const cancel = screen.getByRole('form', { name: 'Cancel Overdue fine: 5 days overdue' });
+    fireEvent.change(within(cancel).getByLabelText('Why it was made in error'), { target: { value: 'Returned on time' } });
+    fireEvent.click(within(cancel).getByRole('button', { name: 'Cancel the charge' }));
+    await waitFor(() => expect(lib.cancelLibraryCharge).toHaveBeenCalledWith('org-1', 'c1', 'Returned on time'));
+    expect(await screen.findByText('Cancelled £1.25 of Overdue fine: 5 days overdue.')).toBeInTheDocument();
+  });
+
+  it('adds a charge, about a copy if given', async () => {
+    lib.addLibraryCharge.mockResolvedValue(charge('c3', { kind: 'manual', kind_label: 'Charge', description: 'Damaged cover', amount: '4.50' }));
+    renderAt('/patron-desk');
+    expect(await screen.findByRole('button', { name: 'Take a payment' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Waive' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Cancel / })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Add a charge' }));
+    const form = screen.getByRole('form', { name: 'Add a charge' });
+    fireEvent.change(within(form).getByLabelText('Amount (GBP)'), { target: { value: '4.5' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Charge' }));
+    expect(await within(form).findByRole('alert')).toHaveTextContent('Say what the charge is for.');
+    fireEvent.change(within(form).getByLabelText('For'), { target: { value: 'Damaged cover' } });
+    fireEvent.change(within(form).getByLabelText("Copy's barcode (optional)"), { target: { value: 'A-1' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Charge' }));
+    await waitFor(() => expect(lib.addLibraryCharge).toHaveBeenCalledWith('org-1', {
+      patron_id: 'p1', amount: '4.50', description: 'Damaged cover', barcode: 'A-1',
+    }));
+    expect(await screen.findByText('Charged £4.50 for Damaged cover.')).toBeInTheDocument();
+  });
+
+  it('says when they owe nothing', async () => {
+    lib.getLibraryCharges.mockResolvedValue({ ...LIST, items: [], total: 0, balance: '0.00', outstanding_total: '0.00' });
+    renderAt('/patron');
+    expect(await screen.findByText('Owes nothing.')).toBeInTheDocument();
+    expect(await screen.findByText('Nothing owed.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Take a payment' })).not.toBeInTheDocument();
+  });
+});
+
+describe('fine settings', () => {
+  it('saves the currency and the limit, checking both', async () => {
+    lib.updateLibrarySettings.mockResolvedValue({ ...SETTINGS, currency: 'GBP', fines_limit: '10.00' });
+    renderAt('/organizations/org-1/library/settings');
+    const section = await screen.findByRole('region', { name: 'Fines' });
+    const currency = await within(section).findByLabelText('Currency');
+    expect(currency).toHaveValue('USD');
+    fireEvent.change(currency, { target: { value: 'pounds' } });
+    fireEvent.click(within(section).getByRole('button', { name: 'Save fine settings' }));
+    expect(await within(section).findByText(/three-letter code, such as USD/, { selector: 'p.text-semantic-error' })).toBeInTheDocument();
+    expect(currency).toHaveFocus();
+    fireEvent.change(currency, { target: { value: 'gbp' } });
+    const limit = within(section).getByLabelText('Most a patron may owe (optional)');
+    fireEvent.change(limit, { target: { value: '0' } });
+    fireEvent.click(within(section).getByRole('button', { name: 'Save fine settings' }));
+    expect(await within(section).findByText(/Enter an amount more than 0/)).toBeInTheDocument();
+    expect(limit).toHaveFocus();
+    fireEvent.change(limit, { target: { value: '10' } });
+    fireEvent.click(within(section).getByRole('button', { name: 'Save fine settings' }));
+    await waitFor(() => expect(lib.updateLibrarySettings).toHaveBeenCalledWith('org-1', { currency: 'GBP', fines_limit: '10.00' }));
+    expect(await within(section).findByText("Saved. Patrons who owe £10.00 or more can't borrow, renew or place holds.")).toBeInTheDocument();
+  });
+});

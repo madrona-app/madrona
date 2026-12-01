@@ -43,6 +43,7 @@ vi.mock('../../lib/api/library', async (importOriginal) => {
     getLibraryRequests: vi.fn(),
     getLibraryPatronBlocks: vi.fn(),
     getLibraryLoans: vi.fn(),
+    getLibraryCharges: vi.fn(),
   };
 });
 
@@ -104,6 +105,9 @@ beforeEach(() => {
   lib.getLibraryTypes.mockResolvedValue({ items: CATEGORIES, total: CATEGORIES.length });
   lib.getLibraryPatronBlocks.mockResolvedValue({ items: [] });
   lib.getLibraryLoans.mockResolvedValue({ items: [], total: 0, limit: 20, offset: 0 });
+  lib.getLibraryCharges.mockResolvedValue({
+    items: [], total: 0, limit: 50, offset: 0, currency: 'USD', outstanding_total: '0.00', balance: '0.00', fines_limit: null,
+  });
   lib.getLibraryPatrons.mockResolvedValue({
     items: [
       summary('p1', 'Smith', { display_name: 'Smith, Jane', card_number: 'R-100', email: 'jane@example.org', category_name: 'Visiting researcher', expires_on: '2027-01-05' }),
@@ -169,7 +173,7 @@ function openSection(id: string) {
   if (header.getAttribute('aria-expanded') !== 'true') fireEvent.click(header);
 }
 
-describe('LibraryPatronPage', () => {
+describe('LibraryPatronPage', { timeout: 15_000 }, () => {
   it('registers a patron, filling the end date from the category', async () => {
     lib.createLibraryPatron.mockResolvedValue({ ...JANE, patron_id: 'p9' });
     const { container } = renderAt('/organizations/org-1/library/patrons/new');

@@ -11,6 +11,11 @@ desk can scan both; checking in needs only the copy. What may be lent, for
 how long and how often renewed comes from the circulation rules
 (services/library_loans.py, services/library_circulation_rules.py).
 
+Fines (services/library_fines.py): a loan checked in or renewed after it
+was due is fined if its policy says so, and the response names the charge
+(``charged``). An open overdue loan says what it would be fined if it came
+back now (``fine_so_far``).
+
 Holds (services/library_holds.py): lending a copy fills the patron's hold it
 could fill, and a copy checked in is put aside for the next hold it can
 fill, which the response names (``put_aside_for``): it goes to the hold
@@ -50,9 +55,9 @@ from app.fastapi_app.schemas.library import (
     LibraryLoanListResponse,
     LibraryLoanOut,
 )
-from app.models import BibHolding, BibItem, BibRecord, LibraryLoan, LibraryPatron, User
+from app.models import BibHolding, BibItem, BibRecord, LibraryCharge, LibraryLoan, LibraryLoanPolicy, LibraryPatron, User
 from app.permissions import Permission
-from app.services import library_calendar, library_holds, library_loans, library_time
+from app.services import library_calendar, library_fines, library_holds, library_loans, library_time
 from app.services.api_security import escape_ilike
 from app.services.library_locations import location_paths
 from app.services.validation_utils import parse_uuid_or_raise
@@ -81,7 +86,7 @@ def _loads():
     return (
         selectinload(LibraryLoan.patron).selectinload(LibraryPatron.blocks),
         selectinload(LibraryLoan.item).selectinload(BibItem.holding).selectinload(BibHolding.record),
-        selectinload(LibraryLoan.loan_policy),
+        selectinload(LibraryLoan.loan_policy).selectinload(LibraryLoanPolicy.fine_policy),
     )
 
 
@@ -96,7 +101,40 @@ def _names(db: Session, loans: list[LibraryLoan]) -> dict:
     }
 
 
-def _serialize(loan: LibraryLoan, paths: dict, names: dict, now: datetime, today: date) -> dict:
+class _Fines:
+    """What open overdue loans would be fined now, for one response."""
+
+    def __init__(self, db: Session, org_id: UUID, loans: list[LibraryLoan], now: datetime):
+        self.now = now
+        self.zone = library_time.zone(db, org_id)
+        self.calendar = library_calendar.load(db, org_id)
+        self.currency = library_fines.terms(db, org_id).currency
+        fined = [l.loan_id for l in loans if library_fines.fine_policy_of(l) is not None and l.returned_at is None]
+        self.already = library_fines.charged_overdue(db, org_id, fined)
+
+    def so_far(self, loan: LibraryLoan) -> dict | None:
+        fine = library_fines.fine_so_far(
+            loan, self.now, self.zone, self.calendar, self.already.get(loan.loan_id, library_fines.ZERO),
+        )
+        if fine is None:
+            return None
+        return {"amount": str(fine.amount), "units": fine.units, "unit": fine.unit, "currency": self.currency}
+
+
+def charge_out(charge: LibraryCharge | None, currency: str) -> dict | None:
+    """A fine just charged, as a loan response names it."""
+    if charge is None:
+        return None
+    return {
+        "charge_id": str(charge.charge_id),
+        "amount": str(charge.amount),
+        "units": charge.overdue_units,
+        "unit": charge.overdue_unit,
+        "currency": currency,
+    }
+
+
+def _serialize(loan: LibraryLoan, paths: dict, names: dict, now: datetime, today: date, fines: _Fines) -> dict:
     policy = loan.loan_policy
     return {
         "loan_id": str(loan.loan_id),
@@ -112,13 +150,15 @@ def _serialize(loan: LibraryLoan, paths: dict, names: dict, now: datetime, today
         "last_renewed_at": _iso(loan.last_renewed_at),
         "returned_at": _iso(loan.returned_at),
         "returned_by": names.get(loan.returned_by_id),
+        "fine_so_far": fines.so_far(loan),
     }
 
 
 def _many(db: Session, org_id: UUID, loans: list[LibraryLoan]) -> list[dict]:
     paths, names, now = location_paths(db, org_id), _names(db, loans), _now()
     today = library_time.today(db, org_id)
-    return [_serialize(loan, paths, names, now, today) for loan in loans]
+    fines = _Fines(db, org_id, loans, now)
+    return [_serialize(loan, paths, names, now, today, fines) for loan in loans]
 
 
 def _get(db: Session, org_id: UUID, loan_id: UUID, *, lock: bool = False) -> LibraryLoan:
@@ -274,16 +314,22 @@ def _close(db: Session, org_id: UUID, loan_id: UUID, auth: AuthContext) -> dict:
         db.query(BibItem.item_id).filter(BibItem.item_id == loan.item_id).with_for_update().one()
     now = _now()
     try:
-        library_loans.check_in(loan, user_id=auth.user_id, now=now)
+        charge = library_loans.check_in(
+            db, org_id, loan, user_id=auth.user_id, now=now,
+            zone=library_time.zone(db, org_id), calendar=library_calendar.load(db, org_id),
+        )
     except library_loans.LoanRefused as exc:
         raise _refused(exc) from None
+    charged = charge_out(charge, library_fines.terms(db, org_id).currency)
     hold = None
     if loan.item is not None:
         loan.item.updated_by_id = auth.user_id
         loan.item.updated_at = now
         hold = library_holds.put_aside(db, org_id, loan.item, user_id=auth.user_id, now=now, **_shelf_terms(db, org_id))
     db.commit()
-    return _one(db, org_id, loan_id, put_aside_for=hold_out(db, org_id, hold.hold_id) if hold else None)
+    return _one(
+        db, org_id, loan_id, put_aside_for=hold_out(db, org_id, hold.hold_id) if hold else None, charged=charged,
+    )
 
 
 @router.get(_BASE + "/{loan_id}", response_model=LibraryLoanOut, summary="Get a loan")
@@ -294,17 +340,19 @@ def get_loan(org_id: UUID, loan_id: UUID, auth: AuthContext = Depends(_VIEW), db
 @router.post(_BASE + "/{loan_id}/renew", response_model=LibraryLoanOut, summary="Renew a loan")
 def renew_loan(org_id: UUID, loan_id: UUID, auth: AuthContext = Depends(_EDIT), db: Session = Depends(get_db)):
     """Renew by the rules as they are now: due again by the policy, never
-    earlier than before."""
+    earlier than before. An overdue loan is fined first, if its policy says
+    so (``charged``)."""
     loan = _get(db, org_id, loan_id, lock=True)
     try:
-        library_loans.renew(
+        charge = library_loans.renew(
             db, org_id, loan, now=_now(), today=library_time.today(db, org_id), zone=library_time.zone(db, org_id),
-            calendar=library_calendar.load(db, org_id),
+            calendar=library_calendar.load(db, org_id), user_id=auth.user_id,
         )
     except library_loans.LoanRefused as exc:
         raise _refused(exc) from None
+    charged = charge_out(charge, library_fines.terms(db, org_id).currency)
     db.commit()
-    return _one(db, org_id, loan_id)
+    return _one(db, org_id, loan_id, charged=charged)
 
 
 @router.post(_BASE + "/{loan_id}/check-in", response_model=LibraryLoanOut, summary="Check a loan in")

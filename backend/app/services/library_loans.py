@@ -2,7 +2,8 @@
 
 A copy is lent when:
 
-- the patron's registration is current and no block stops them;
+- the patron's registration is current, no block stops them, and they
+  don't owe the library its limit or more (services/library_fines.py);
 - the copy is on the shelf (available): not requested in the reading room,
   not out already, not missing; or it is on the hold shelf, put aside for
   this patron's hold (services/library_holds.py);
@@ -18,11 +19,15 @@ back.
 
 Renewing asks the rules again, as they are now, for the same copy and
 patron: the policy must still lend it and allow another renewal, the
-patron must still be registered and not blocked, and no other patron's hold
-may be waiting that the copy could fill. The new due date runs from
+patron must still be registered, not blocked and not owing the limit, and
+no other patron's hold may be waiting that the copy could fill. The new due date runs from
 the renewal by the policy, and is never earlier than the one it replaces.
 
 Checking in is always allowed, whatever the patron's state.
+
+A loan that comes back, or is renewed, after it was due is fined for the
+time it was overdue if its policy names a fine policy
+(services/library_fines.py): the fine is charged before the due date moves.
 
 Registrations and blocks are judged by the library's own date, and due
 dates counted in its time zone (services/library_time.py).
@@ -37,9 +42,9 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import exists
 from sqlalchemy.orm import Session
 
-from app.models import BibHolding, BibItem, LibraryLoan, LibraryLoanPolicy, LibraryPatron
+from app.models import BibHolding, BibItem, LibraryCharge, LibraryLoan, LibraryLoanPolicy, LibraryPatron
 from app.services import library_circulation_rules as rules
-from app.services import library_holds, library_items, library_patrons
+from app.services import library_fines, library_holds, library_items, library_patrons
 from app.services.library_calendar import Calendar
 
 
@@ -87,7 +92,9 @@ def check_out(
     calendar: Calendar,
 ) -> LibraryLoan:
     """Lend ``item`` to ``patron``, or raise ``LoanRefused`` saying why not."""
-    problem = _patron_problem(patron, today, "borrowing", "borrow")
+    problem = _patron_problem(patron, today, "borrowing", "borrow") or library_fines.owing_problem(
+        db, org_id, patron, "borrow",
+    )
     if problem:
         raise LoanRefused(problem)
     held = library_holds.ready_hold_on(db, org_id, item.item_id)
@@ -136,7 +143,9 @@ def renewal_problem(
     if patron is None or item is None:
         return ("This loan can't be renewed online. Ask the library." if online
                 else "This loan's patron or copy has been deleted, so it can't be renewed."), None
-    problem = _patron_problem(patron, today, "renewing", "renew loans")
+    problem = _patron_problem(patron, today, "renewing", "renew loans") or library_fines.owing_problem(
+        db, org_id, patron, "renew loans", online=online,
+    )
     if problem:
         return problem, None
     resolution = rules.resolve(db, org_id, item, patron)
@@ -161,28 +170,44 @@ def renewal_problem(
 
 def renew(
     db: Session, org_id: UUID, loan: LibraryLoan, *, now: datetime, today: date, zone: ZoneInfo, calendar: Calendar,
-    online: bool = False,
-) -> None:
+    online: bool = False, user_id: UUID | None = None,
+) -> LibraryCharge | None:
     """Renew an open loan, or raise ``LoanRefused`` saying why not
-    (``online``: to the patron, see ``renewal_problem``)."""
+    (``online``: to the patron, see ``renewal_problem``). An overdue loan is
+    fined first, under the policy it was lent under; the fine, if any, is
+    returned."""
     problem, policy = renewal_problem(db, org_id, loan, today=today, online=online)
     if problem:
         raise LoanRefused(problem)
+    charge = library_fines.charge_overdue(db, org_id, loan, until=now, user_id=user_id, zone=zone, calendar=calendar)
     loan.due_at = max(rules.due_at(policy, now, zone, calendar), loan.due_at)
     loan.renewals += 1
     loan.last_renewed_at = now
     loan.loan_policy_id = policy.loan_policy_id
     loan.loan_policy = policy
+    return charge
 
 
-def check_in(loan: LibraryLoan, *, user_id: UUID | None, now: datetime) -> None:
-    """The copy is back: the loan closes and the copy is on the shelf again."""
+def check_in(
+    db: Session,
+    org_id: UUID,
+    loan: LibraryLoan,
+    *,
+    user_id: UUID | None,
+    now: datetime,
+    zone: ZoneInfo,
+    calendar: Calendar,
+) -> LibraryCharge | None:
+    """The copy is back: the loan closes and the copy is on the shelf again.
+    A loan back late is fined; the fine, if any, is returned."""
     if not is_open(loan):
         raise LoanRefused("This copy was checked in already.")
+    charge = library_fines.charge_overdue(db, org_id, loan, until=now, user_id=user_id, zone=zone, calendar=calendar)
     loan.returned_at = now
     loan.returned_by_id = user_id
     if loan.item is not None:
         loan.item.status = "available"
+    return charge
 
 
 # ---------------------------------------------------------------------------

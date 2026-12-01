@@ -8,8 +8,9 @@
  * lets patrons renew here; their holds (their place in the queue, a copy
  * ready to collect and by when), with Cancel where they may place holds
  * here; their reading-room requests, with Cancel on one the library hasn't
- * fetched yet; and Sign out. It also says if they can't do those now: a
- * registration that has ended, or a block, with what the library tells them.
+ * fetched yet; what they owe the library, paid there; and Sign out. It also
+ * says if they can't do those now: a registration that has ended, a block,
+ * with what the library tells them, or owing the library its limit.
  * Every action is checked again by the server (routers/discover_library_patron.py).
  */
 import { useState } from 'react';
@@ -17,6 +18,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   cancelMyLibraryHold,
+  getMyLibraryCharges,
   getMyLibraryHolds,
   getMyLibraryLoans,
   getMyLibraryRequests,
@@ -31,7 +33,8 @@ import { formatDayShort } from '@/lib/formatters';
 import { MadronaLoader } from '../../../components/ui/MadronaLoader';
 import { PatronPageLayout } from './PatronPageLayout';
 import { MyRequests } from './MyRequests';
-import { myHoldsKey, myLoansKey, myRequestsKey, patronSessionKey } from './useLibraryPatronSession';
+import { myChargesKey, myHoldsKey, myLoansKey, myRequestsKey, patronSessionKey } from './useLibraryPatronSession';
+import { formatMoney } from '../../../components/library/fineText';
 import { cannotRequest, dueText, PATRON_LINK_CLASS, patronDoings, patronPath } from './patronText';
 
 const focusRing = 'focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
@@ -54,11 +57,13 @@ function Title({ orgSlug, title, recordId, copy }: {
   );
 }
 
-function Loans({ orgSlug, features, loans, cannotRenew, report }: {
+function Loans({ orgSlug, features, loans, cannotRenew, explained, report }: {
   orgSlug: string;
   features: LibraryPatronFeatures;
   loans: MyLibraryLoan[];
   cannotRenew: string | null;
+  /** The page says why already (their registration, a block). */
+  explained: boolean;
   report: Report;
 }) {
   const queryClient = useQueryClient();
@@ -72,6 +77,8 @@ function Loans({ orgSlug, features, loans, cannotRenew, report }: {
       const renewed = await renewMyLibraryLoan(orgSlug, loan.loan_id);
       report.said(`Renewed: ${title}. Now due ${dueText(renewed.due_on, renewed.due_time)}.`);
       void queryClient.invalidateQueries({ queryKey: myLoansKey(orgSlug) });
+      // Renewing a late loan charges its fine.
+      void queryClient.invalidateQueries({ queryKey: myChargesKey(orgSlug) });
     } catch (err) {
       report.failed(`Not renewed: ${title}. ${err instanceof Error ? err.message : ''}`.trim());
     } finally {
@@ -117,7 +124,9 @@ function Loans({ orgSlug, features, loans, cannotRenew, report }: {
         <p className="text-sm text-archive mt-2">To renew a loan, ask at the library.</p>
       )}
       {loans.length > 0 && features.renewals && cannotRenew && (
-        <p className="text-sm text-archive mt-2">Renewing is not possible until that is resolved.</p>
+        <p className="text-sm text-archive mt-2">
+          {explained ? 'Renewing is not possible until that is resolved.' : cannotRenew}
+        </p>
       )}
     </section>
   );
@@ -254,6 +263,46 @@ function Requests({ orgSlug, features, note, report }: {
   return <MyRequests orgSlug={orgSlug} data={data} note={features.requests ? note : null} canRequest={features.requests} report={report} />;
 }
 
+/** What they owe: shown only when they owe something. */
+function Charges({ orgSlug }: { orgSlug: string }) {
+  const { data, error } = useQuery({
+    queryKey: myChargesKey(orgSlug),
+    queryFn: () => getMyLibraryCharges(orgSlug),
+    retry: false,
+  });
+  if (error) {
+    return <p role="alert" className="text-semantic-error mb-8">What you owe could not be loaded. Try again in a moment.</p>;
+  }
+  if (!data || data.charges.length === 0) return null;
+  return (
+    <section aria-labelledby="patron-charges" className="mb-8">
+      <h2 id="patron-charges" className={sectionHeading}>What you owe</h2>
+      <p className="text-ink mb-2">
+        You owe the library <strong>{formatMoney(data.balance, data.currency)}</strong>. Please pay at the library.
+      </p>
+      <ul className="divide-y divide-lichen">
+        {data.charges.map((c) => (
+          <li key={c.charge_id} className="py-3 flex flex-wrap justify-between gap-2">
+            <span>
+              <span className="text-ink">{c.description ? `${c.label}: ${c.description}` : c.label}</span>
+              {(c.title || c.copy) && (
+                <span className="block text-sm text-archive">{[c.title, c.copy].filter(Boolean).join(', ')}</span>
+              )}
+              <span className="block text-sm text-archive">Charged {formatDayShort(c.charged_on)}</span>
+            </span>
+            <span className="text-ink">
+              {formatMoney(c.outstanding, data.currency)}
+              {c.outstanding !== c.amount && (
+                <span className="block text-sm text-archive">of {formatMoney(c.amount, data.currency)}</span>
+              )}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function Account({ orgSlug, features, note }: { orgSlug: string; features: LibraryPatronFeatures; note: string | null }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -287,7 +336,7 @@ function Account({ orgSlug, features, note }: { orgSlug: string; features: Libra
     try {
       await libraryPatronSignOut(orgSlug);
     } finally {
-      for (const key of [myLoansKey(orgSlug), myHoldsKey(orgSlug), myRequestsKey(orgSlug)]) {
+      for (const key of [myLoansKey(orgSlug), myHoldsKey(orgSlug), myRequestsKey(orgSlug), myChargesKey(orgSlug)]) {
         queryClient.removeQueries({ queryKey: key });
       }
       void queryClient.invalidateQueries({ queryKey: patronSessionKey(orgSlug) });
@@ -316,9 +365,17 @@ function Account({ orgSlug, features, note }: { orgSlug: string; features: Libra
       {stopped && <p className="mb-4 p-3 rounded border border-semantic-error/30 bg-semantic-error/10 text-semantic-error">{stopped}</p>}
       <p role="status" aria-live="polite" className="sr-only">{said}</p>
       {failure && <p role="alert" className="mb-4 text-sm text-semantic-error">{failure}</p>}
-      <Loans orgSlug={orgSlug} features={features} loans={data.loans} cannotRenew={data.cannot_renew} report={report} />
+      <Loans
+        orgSlug={orgSlug}
+        features={features}
+        loans={data.loans}
+        cannotRenew={data.cannot_renew}
+        explained={!!stopped}
+        report={report}
+      />
       <Holds orgSlug={orgSlug} features={features} report={report} />
       <Requests orgSlug={orgSlug} features={features} note={note} report={report} />
+      <Charges orgSlug={orgSlug} />
     </>
   );
 }

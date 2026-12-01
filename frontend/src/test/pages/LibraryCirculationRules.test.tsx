@@ -7,7 +7,8 @@ import * as libraryApi from '../../lib/api/library';
 import * as usePermissionsHook from '../../hooks/usePermissions';
 import { checkA11y } from '../a11y';
 import { lendsFor, policyTerms, ruleLabel } from '../../components/library/circulationText';
-import type { LibraryCirculationRule, LibraryLoanPolicy } from '../../lib/api/library';
+import { finePolicySummary } from '../../components/library/fineText';
+import type { LibraryCirculationRule, LibraryFinePolicy, LibraryLoanPolicy } from '../../lib/api/library';
 
 vi.mock('../../hooks/usePermissions', () => ({ usePermissions: vi.fn() }));
 vi.mock('../../lib/api/library', async (importOriginal) => {
@@ -25,6 +26,10 @@ vi.mock('../../lib/api/library', async (importOriginal) => {
     matchCirculationRule: vi.fn(),
     getShelvingLocations: vi.fn(),
     getLibraryTypes: vi.fn(),
+    getFinePolicies: vi.fn(),
+    createFinePolicy: vi.fn(),
+    updateFinePolicy: vi.fn(),
+    deleteFinePolicy: vi.fn(),
   };
 });
 
@@ -41,9 +46,14 @@ function grant(keys: string[] | 'all') {
 
 const policy = (id: string, name: string, extra: Partial<LibraryLoanPolicy> = {}): LibraryLoanPolicy => ({
   loan_policy_id: id, name, description: null, loanable: true, loan_period: 3, loan_period_unit: 'weeks',
-  max_renewals: 2, max_loans: null, closed_day_due: 'next_open_day', rule_count: 1, created_at: null, updated_at: null, ...extra,
+  max_renewals: 2, max_loans: null, closed_day_due: 'next_open_day', holds_allowed: true, fine_policy: null, rule_count: 1,
+  created_at: null, updated_at: null, ...extra,
 });
-const STANDARD = policy('p1', 'Standard', { description: 'Most books' });
+const STANDARD = policy('p1', 'Standard', { description: 'Most books', fine_policy: { id: 'f1', name: 'Daily' } });
+const DAILY: LibraryFinePolicy = {
+  fine_policy_id: 'f1', name: 'Daily', description: 'Adult books', overdue_fine: '0.25', overdue_fine_unit: 'day',
+  grace_period: 2, max_overdue_fine: '5.00', count_closed_days: false, loan_policy_count: 1, created_at: null, updated_at: null,
+};
 const READING = policy('p2', 'Reading room only', { loanable: false, loan_period: null, loan_period_unit: null, max_renewals: 0, rule_count: 0 });
 
 const rule = (id: string, extra: Partial<LibraryCirculationRule> = {}): LibraryCirculationRule => ({
@@ -73,6 +83,7 @@ beforeEach(() => {
   grant('all');
   lib.getLoanPolicies.mockResolvedValue({ items: [READING, STANDARD] });
   lib.getCirculationRules.mockResolvedValue({ items: [STAFF_MAIN, SHORT] });
+  lib.getFinePolicies.mockResolvedValue({ items: [DAILY], currency: 'GBP' });
   lib.getShelvingLocations.mockResolvedValue({ items: [{ location_id: 'l1', path: 'Main' }, { location_id: 'l2', path: 'Main, Stacks' }] as never, total: 2 });
   lib.getLibraryTypes.mockImplementation(async (_org, kind) => ({
     items: kind === 'patron-categories' ? [type('c1', 'Staff')] : kind === 'loan-types' ? [type('t1', 'Standard'), type('t2', 'Short loan')] : [type('m1', 'Book')],
@@ -103,7 +114,7 @@ describe('LibraryCirculationRulesPage', () => {
     const { container } = renderPage();
     const policies = await within(await screen.findByRole('region', { name: 'Loan policies' })).findByRole('table');
     const standard = within(policies).getByRole('rowheader', { name: /Standard/ }).closest('tr')!;
-    expect(standard).toHaveTextContent('StandardMost books3 weeksRenewable 2 times; no limit on how many1');
+    expect(standard).toHaveTextContent('StandardMost books3 weeksRenewable 2 times; no limit on how manyFines: Daily1');
     expect(within(policies).getByRole('rowheader', { name: /Reading room only/ }).closest('tr')).toHaveTextContent('Library use only');
     const rules = await within(screen.getByRole('region', { name: 'Rules' })).findByRole('table');
     const rows = within(rules).getAllByRole('row').slice(1);
@@ -137,7 +148,7 @@ describe('LibraryCirculationRulesPage', () => {
     fireEvent.click(within(form).getByRole('button', { name: 'Save policy' }));
     await waitFor(() => expect(lib.createLoanPolicy).toHaveBeenCalledWith('org-1', {
       name: 'Short loan', description: null, loanable: true, loan_period: 4, loan_period_unit: 'hours', max_renewals: 0, max_loans: 2,
-      closed_day_due: 'previous_open_day', holds_allowed: false,
+      closed_day_due: 'previous_open_day', holds_allowed: false, fine_policy_id: null,
     }));
     expect(await screen.findByText('Saved the policy Short loan.')).toBeInTheDocument();
 
@@ -149,7 +160,51 @@ describe('LibraryCirculationRulesPage', () => {
     fireEvent.click(within(again).getByRole('button', { name: 'Save policy' }));
     await waitFor(() => expect(lib.createLoanPolicy).toHaveBeenLastCalledWith('org-1', {
       name: 'Closed stacks', description: null, loanable: false, loan_period: null, loan_period_unit: null, max_renewals: 0, max_loans: null,
+      fine_policy_id: null,
     }));
+  });
+
+  it('lists fine policies and says what each fines', async () => {
+    expect(finePolicySummary(DAILY, 'GBP')).toBe('£0.25 a day; none if back within 2 days; at most £5.00 a loan; closed days not counted');
+    expect(finePolicySummary({ ...DAILY, overdue_fine_unit: 'hour', grace_period: 0, max_overdue_fine: null, count_closed_days: true }, 'USD'))
+      .toBe('$0.25 an hour; closed days counted');
+    renderPage();
+    const fines = await within(await screen.findByRole('region', { name: 'Fine policies' })).findByRole('table');
+    const daily = within(fines).getByRole('rowheader', { name: /Daily/ }).closest('tr')!;
+    expect(daily).toHaveTextContent('DailyAdult books£0.25 a day; none if back within 2 days; at most £5.00 a loan; closed days not counted1');
+    expect(screen.getByRole('region', { name: 'Fine policies' })).toHaveTextContent('in GBP');
+  });
+
+  it('adds a fine policy, checking the money, and names it on a loan policy', async () => {
+    lib.createFinePolicy.mockResolvedValue({ ...DAILY, fine_policy_id: 'f2', name: 'Hourly' });
+    lib.updateLoanPolicy.mockResolvedValue(STANDARD);
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a fine policy' }));
+    const form = screen.getByRole('form', { name: 'Add a fine policy' });
+    fireEvent.change(within(form).getByLabelText('Name'), { target: { value: 'Hourly' } });
+    fireEvent.change(within(form).getByLabelText('Fine (GBP)'), { target: { value: '0.255' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Save fine policy' }));
+    expect(await within(form).findByRole('alert')).toHaveTextContent('Enter the fine as an amount in GBP');
+    fireEvent.change(within(form).getByLabelText('Fine (GBP)'), { target: { value: '£0.5' } });
+    fireEvent.change(within(form).getByLabelText('For each'), { target: { value: 'hour' } });
+    expect(within(form).getByLabelText('Grace (hours)')).toHaveAccessibleDescription(/Back within it: no fine/);
+    fireEvent.change(within(form).getByLabelText('Grace (hours)'), { target: { value: '1' } });
+    fireEvent.change(within(form).getByLabelText('At most a loan (GBP)'), { target: { value: '10' } });
+    fireEvent.click(within(form).getByLabelText(/Count days the library is closed/));
+    fireEvent.click(within(form).getByRole('button', { name: 'Save fine policy' }));
+    await waitFor(() => expect(lib.createFinePolicy).toHaveBeenCalledWith('org-1', {
+      name: 'Hourly', description: null, overdue_fine: '0.50', overdue_fine_unit: 'hour', grace_period: 1,
+      max_overdue_fine: '10.00', count_closed_days: true,
+    }));
+    expect(await screen.findByText('Saved the fine policy Hourly.')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Change Standard' }));
+    const loanForm = screen.getByRole('form', { name: 'Change Standard' });
+    const fines = within(loanForm).getByLabelText('Fines while overdue');
+    expect(fines).toHaveValue('f1');
+    fireEvent.change(fines, { target: { value: '' } });
+    fireEvent.click(within(loanForm).getByRole('button', { name: 'Save policy' }));
+    await waitFor(() => expect(lib.updateLoanPolicy).toHaveBeenCalledWith('org-1', 'p1', expect.objectContaining({ fine_policy_id: null })));
   });
 
   it('changes a policy and says why one could not be deleted', async () => {
