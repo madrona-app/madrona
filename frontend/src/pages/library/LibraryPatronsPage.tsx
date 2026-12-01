@@ -108,7 +108,7 @@ export default function LibraryPatronsPage() {
         </div>
         <p className="text-sm text-archive leading-relaxed">
           The people registered to use the library: researchers in the reading room now, borrowers once lending
-          comes. What they have asked for and read is not kept here.
+          comes. What they ask for in the reading room is kept with their requests, which take their own permission.
         </p>
       </div>
 

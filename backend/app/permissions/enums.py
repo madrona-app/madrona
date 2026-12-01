@@ -194,6 +194,12 @@ class Permission(str, Enum):
     LIBRARY_PATRONS_DELETE = "library.patrons.delete"
     """Delete library patrons"""
 
+    LIBRARY_CIRCULATION_VIEW = "library.circulation.view"
+    """See reading-room requests: which patron asked for which copy"""
+
+    LIBRARY_CIRCULATION_EDIT = "library.circulation.edit"
+    """Place reading-room requests, fetch, hand out and take back copies, and close requests"""
+
     DISCOVER_PUBLISH = "discover.publish"
     """Bulk publish, schedule, and manage public discovery of collection objects"""
 

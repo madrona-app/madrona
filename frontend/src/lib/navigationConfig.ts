@@ -14,6 +14,7 @@ import {
   Building2,
   LayoutGrid,
   BookOpen,
+  BookOpenCheck,
   ArrowRightLeft,
   Calendar,
   Scale,
@@ -589,6 +590,14 @@ export const products: Product[] = [
         path: '/organizations/:orgId/library/patrons',
         icon: IdCard,
         requiresPermission: 'library.patrons.view',
+      },
+      // Who read which copy: its own permission too.
+      {
+        id: 'library-requests',
+        label: 'Reading room',
+        path: '/organizations/:orgId/library/requests',
+        icon: BookOpenCheck,
+        requiresPermission: 'library.circulation.view',
       },
       // The library's own authority files and shelving locations: not
       // Collections' people, subjects or storage locations.

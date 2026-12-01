@@ -31,6 +31,9 @@ Routes (all under /api/organizations/{org_id}/library/records):
   PATCH  /{record_id}/holdings/{holding_id}/items/{item_id}   (status and flags: services/library_items.py;
                                                               locations: services/library_holdings.py)
   DELETE /{record_id}/holdings/{holding_id}/items/{item_id}
+  (a copy an open reading-room request holds keeps the status the request gives
+  it, and it, its holding and its record cannot be deleted or the copy withdrawn
+  until the request is closed: services/library_requests.py)
   POST   /{record_id}/subjects
   DELETE /{record_id}/subjects/{link_id}
   POST   /{record_id}/names
@@ -97,7 +100,7 @@ from app.models import (
     ShelvingLocation,
 )
 from app.permissions import Permission
-from app.services import library_items
+from app.services import library_items, library_requests
 from app.services.api_security import escape_ilike
 from app.services.field_access_service import apply_field_access, get_write_restricted_fields
 from app.services.validation_utils import parse_uuid_or_raise
@@ -695,6 +698,8 @@ def delete_bib_record(
 ):
     """Delete a record with its holdings, items, links and media links (not the names, subjects or media files)."""
     record = _get_record(db, org_id, record_id)
+    if library_requests.record_is_held(db, org_id, record_id):
+        raise HTTPException(status_code=409, detail=_HELD_BELOW.format(what="record"))
     db.delete(record)
     db.commit()
     return {"message": "Library record deleted"}
@@ -765,6 +770,8 @@ def delete_bib_holding(
 ):
     """Remove a holding and its items."""
     holding = _get_holding(db, org_id, record_id, holding_id)
+    if library_requests.holding_is_held(db, org_id, holding_id):
+        raise HTTPException(status_code=409, detail=_HELD_BELOW.format(what="holding"))
     db.delete(holding)
     db.commit()
     return {"message": "Holding removed"}
@@ -773,6 +780,27 @@ def delete_bib_holding(
 # ============================================================================
 # Items
 # ============================================================================
+
+_HELD = (
+    "This copy is requested in the reading room, so its status follows the request; "
+    "finish or cancel the request first"
+)
+_HELD_BELOW = "A copy of this {what} is requested in the reading room; finish or cancel the request first"
+
+
+def _check_not_held(db: Session, org_id: UUID, item: BibItem, changes: dict) -> None:
+    """While an open request holds a copy, its status is the request's, and
+    the copy stays in the collection: no status by hand, no withdrawing."""
+    moves = "status" in changes and changes["status"] != item.status
+    withdraws = changes.get("withdrawn") is True and not item.withdrawn
+    if not (moves or withdraws):
+        return
+    # Wait for a request being placed on this copy at the same moment.
+    db.query(BibItem.item_id).filter(BibItem.item_id == item.item_id).with_for_update().one()
+    db.refresh(item)
+    if library_requests.item_is_held(db, org_id, item.item_id):
+        raise HTTPException(status_code=409, detail=_HELD)
+
 
 def _apply_item_changes(item: BibItem, changes: dict) -> None:
     try:
@@ -837,9 +865,9 @@ def update_bib_item(
 ):
     _get_holding(db, org_id, record_id, holding_id)
     item = _get_item(db, org_id, holding_id, item_id)
-    _apply_item_changes(
-        item, _resolve_types(db, org_id, _resolve_location(db, org_id, body.model_dump(exclude_unset=True))),
-    )
+    changes = body.model_dump(exclude_unset=True)
+    _check_not_held(db, org_id, item, changes)
+    _apply_item_changes(item, _resolve_types(db, org_id, _resolve_location(db, org_id, changes)))
     item.updated_by_id = auth.user_id
     item.updated_at = datetime.now(timezone.utc)
     _commit_or_conflict(db, _BARCODE_CONFLICT)
@@ -860,6 +888,8 @@ def delete_bib_item(
 ):
     _get_holding(db, org_id, record_id, holding_id)
     item = _get_item(db, org_id, holding_id, item_id)
+    if library_requests.item_is_held(db, org_id, item_id):
+        raise HTTPException(status_code=409, detail=_HELD)
     db.delete(item)
     db.commit()
     return {"message": "Item removed"}

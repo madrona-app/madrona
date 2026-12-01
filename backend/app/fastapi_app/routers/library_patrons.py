@@ -46,7 +46,7 @@ from app.fastapi_app.schemas.library import (
 )
 from app.models import LibraryPatron, LibraryPatronCategory
 from app.permissions import Permission
-from app.services import library_patrons
+from app.services import library_patrons, library_requests
 from app.services.api_security import escape_ilike
 from app.services.validation_utils import parse_uuid_or_raise
 
@@ -303,7 +303,16 @@ def delete_patron(
     db: Session = Depends(get_db),
 ):
     """Delete a patron and everything kept about them. Their history keeps
-    only that they were registered and changed, by whom and when."""
-    db.delete(_get(db, org_id, patron_id))
+    only that they were registered and changed, by whom and when, and their
+    past reading-room requests stay, without them, for the statistics. A
+    patron with open requests is not deleted until those are closed."""
+    patron = _get(db, org_id, patron_id)
+    open_requests = library_requests.open_requests_of(db, org_id, patron_id)
+    if open_requests:
+        raise HTTPException(status_code=409, detail=(
+            f"This patron has {open_requests} open request{'s' if open_requests != 1 else ''}; "
+            "finish or cancel them first"
+        ))
+    db.delete(patron)
     db.commit()
     return {"message": "Patron deleted"}

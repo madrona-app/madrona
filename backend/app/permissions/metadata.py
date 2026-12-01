@@ -319,6 +319,20 @@ PERMISSION_REGISTRY: Dict[Permission, PermissionMetadata] = {
         display_name='Delete Library Patrons',
         description='Delete library patrons'
     ),
+    Permission.LIBRARY_CIRCULATION_VIEW: PermissionMetadata(
+        key=Permission.LIBRARY_CIRCULATION_VIEW.value,
+        scope='library',
+        action='circulation_view',
+        display_name='View Library Requests',
+        description='See reading-room requests: which patron asked for which copy'
+    ),
+    Permission.LIBRARY_CIRCULATION_EDIT: PermissionMetadata(
+        key=Permission.LIBRARY_CIRCULATION_EDIT.value,
+        scope='library',
+        action='circulation_edit',
+        display_name='Handle Library Requests',
+        description='Place reading-room requests, fetch, hand out and take back copies, and close requests'
+    ),
     Permission.DISCOVER_PUBLISH: PermissionMetadata(
         key=Permission.DISCOVER_PUBLISH.value,
         scope='discover',

@@ -3,9 +3,11 @@ public sees.
 
 The status says where a copy is and what is happening to it. Staff set four
 by hand (``BIB_ITEM_STAFF_STATUSES``); circulation sets the rest, so a copy
-that is "checked out" or "paged" always stands for a loan or a request. Until
-circulation exists, staff may still move a copy out of a circulation status
-(say, one migrated as on loan that came back), as no transaction holds it.
+that is "checked out" or "paged" stands for a loan or a request. While an open
+reading-room request holds a copy, its status is the request's and no one sets
+it by hand (routers/library.py, services/library_requests.py). With nothing
+holding it, staff may still move a copy out of a circulation status (say, one
+migrated as on loan that came back).
 
 Flags hold whatever the status, each with a date and a reason
 (models.library.BibItem says what each means). Setting a flag dates it today

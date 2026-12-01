@@ -6989,6 +6989,75 @@ export const LibraryNameUpdateSchema = z.object({
 
 export type LibraryNameUpdate = z.infer<typeof LibraryNameUpdateSchema>;
 
+export const LibraryRequestPatronOutSchema = z.object({
+  patron_id: z.string(),
+  display_name: z.string(),
+  card_number: z.string().nullable().optional(),
+  expires_on: z.string().nullable().optional(),
+  status: z.enum(['current', 'expired']).optional(),
+}).passthrough();
+
+export type LibraryRequestPatronOut = z.infer<typeof LibraryRequestPatronOutSchema>;
+
+export const LibraryRequestItemOutSchema = z.object({
+  item_id: z.string(),
+  holding_id: z.string(),
+  bib_record_id: z.string(),
+  title: z.string(),
+  statement_of_responsibility: z.string().nullable().optional(),
+  barcode: z.string().nullable().optional(),
+  copy_number: z.string().nullable().optional(),
+  enumeration: z.string().nullable().optional(),
+  chronology: z.string().nullable().optional(),
+  call_number: z.string().nullable().optional(),
+  location_id: z.string().nullable().optional(),
+  location_path: z.string().nullable().optional(),
+  status: z.enum(['available', 'in_processing', 'missing', 'lost', 'checked_out', 'in_use', 'paged', 'awaiting_pickup', 'in_transit']),
+  restricted: z.boolean().optional(),
+  not_for_loan: z.boolean().optional(),
+}).passthrough();
+
+export type LibraryRequestItemOut = z.infer<typeof LibraryRequestItemOutSchema>;
+
+export const LibraryRequestUseOutSchema = z.object({
+  use_id: z.string(),
+  issued_at: z.string(),
+  issued_by: z.string().nullable().optional(),
+  returned_at: z.string().nullable().optional(),
+  returned_by: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryRequestUseOut = z.infer<typeof LibraryRequestUseOutSchema>;
+
+export const LibraryRequestOutSchema = z.object({
+  request_id: z.string(),
+  status: z.enum(['pending', 'on_hold', 'in_use', 'completed', 'cancelled']),
+  status_label: z.string(),
+  needed_on: z.string().nullable().optional(),
+  notes: z.string().nullable().optional(),
+  cancel_reason: z.string().nullable().optional(),
+  patron: LibraryRequestPatronOutSchema.nullable().optional(),
+  item: LibraryRequestItemOutSchema.nullable().optional(),
+  created_at: z.string(),
+  created_by: z.string().nullable().optional(),
+  delivered_at: z.string().nullable().optional(),
+  closed_at: z.string().nullable().optional(),
+  closed_by: z.string().nullable().optional(),
+  use_count: z.number().optional(),
+  in_use_since: z.string().nullable().optional(),
+  uses: z.array(LibraryRequestUseOutSchema).nullable().optional(),
+}).passthrough();
+
+export type LibraryRequestOut = z.infer<typeof LibraryRequestOutSchema>;
+
+export const LibraryPagingListResponseSchema = z.object({
+  items: z.array(LibraryRequestOutSchema),
+  total: z.number(),
+  through: z.string(),
+}).passthrough();
+
+export type LibraryPagingListResponse = z.infer<typeof LibraryPagingListResponseSchema>;
+
 export const _TypeFieldsSchema = z.object({
   name: z.string().nullable().optional(),
   code: z.string().nullable().optional(),
@@ -7170,6 +7239,40 @@ export const LibraryPatronUpdateSchema = z.object({
 }).passthrough();
 
 export type LibraryPatronUpdate = z.infer<typeof LibraryPatronUpdateSchema>;
+
+export const LibraryRequestCancelSchema = z.object({
+  reason: z.string().nullable().optional(),
+  not_on_shelf: z.boolean().optional(),
+}).passthrough();
+
+export type LibraryRequestCancel = z.infer<typeof LibraryRequestCancelSchema>;
+
+export const LibraryRequestCreateSchema = z.object({
+  patron_id: z.string().nullable().optional(),
+  card_number: z.string().nullable().optional(),
+  item_id: z.string().nullable().optional(),
+  barcode: z.string().nullable().optional(),
+  needed_on: z.string().nullable().optional(),
+  notes: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryRequestCreate = z.infer<typeof LibraryRequestCreateSchema>;
+
+export const LibraryRequestListResponseSchema = z.object({
+  items: z.array(LibraryRequestOutSchema),
+  total: z.number(),
+  limit: z.number(),
+  offset: z.number(),
+}).passthrough();
+
+export type LibraryRequestListResponse = z.infer<typeof LibraryRequestListResponseSchema>;
+
+export const LibraryRequestUpdateSchema = z.object({
+  needed_on: z.string().nullable().optional(),
+  notes: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryRequestUpdate = z.infer<typeof LibraryRequestUpdateSchema>;
 
 export const LibrarySettingsOutSchema = z.object({
   marc_org_code: z.string().nullable().optional(),

@@ -28,6 +28,7 @@ from tests.conftest import (
 _PERMISSIONS = (
     "library.view", "library.create", "library.edit", "library.delete",
     "library.patrons.view", "library.patrons.edit", "library.patrons.delete",
+    "library.circulation.view", "library.circulation.edit",
 )
 
 _TABLES = [
@@ -47,6 +48,8 @@ _TABLES = [
     ("library.loan_types", "loan_type_id", "loan_type_id"),
     ("library.patron_categories", "patron_category_id", "patron_category_id"),
     ("library.patrons", "patron_id", "patron_id"),
+    ("library.requests", "request_id", "request_id"),
+    ("library.request_uses", "use_id", "use_id"),
 ]
 
 
@@ -65,6 +68,8 @@ def _seed(session, *, name, slug):
         LibraryName,
         LibraryPatron,
         LibraryPatronCategory,
+        LibraryRequest,
+        LibraryRequestUse,
         LibrarySettings,
         LibrarySubject,
         Media,
@@ -136,6 +141,15 @@ def _seed(session, *, name, slug):
                        note_type="provenance", text=f"{name} provenance")
     session.add(note)
     session.add(LibrarySettings(organization_id=org.organization_id, marc_org_code=f"Xx{name}"))
+    # A finished request, so the copy is back on the shelf for the API tests.
+    now = datetime.now(timezone.utc)
+    request = LibraryRequest(organization_id=org.organization_id, patron_id=patron.patron_id, item_id=item.item_id,
+                             status="completed", notes=f"{name} request", closed_at=now)
+    session.add(request)
+    session.flush()
+    use = LibraryRequestUse(organization_id=org.organization_id, request_id=request.request_id,
+                            issued_at=now, returned_at=now)
+    session.add(use)
     session.flush()
     return SimpleNamespace(
         org_id=org.organization_id,
@@ -151,6 +165,8 @@ def _seed(session, *, name, slug):
         loan_type_id=loan.loan_type_id,
         patron_category_id=category.patron_category_id,
         patron_id=patron.patron_id,
+        request_id=request.request_id,
+        use_id=use.use_id,
         title=record.title,
         token=generate_access_token(
             user_id=str(user.user_id), email=user.email,
@@ -248,6 +264,30 @@ class TestApiUnderRls:
         assert r.status_code == 200 and r.get_json()["category_name"] == "Visiting researcher"
         categories = as_alpha.get(f"/api/organizations/{alpha.org_id}/library/patron-categories").get_json()
         assert [(c["name"], c["patron_count"]) for c in categories["items"]] == [("Visiting researcher", 1)]
+
+    def test_requests_are_only_own_orgs(self, rls_client, tenants):
+        alpha, beta = tenants
+        as_alpha = AuthenticatedClient(rls_client, alpha.token)
+        requests = f"/api/organizations/{alpha.org_id}/library/requests"
+        listed = as_alpha.get(requests)
+        assert listed.status_code == 200, listed.text[:300]
+        assert [r["notes"] for r in listed.get_json()["items"]] == ["Alpha request"]
+        assert as_alpha.get(f"{requests}/{beta.request_id}").status_code == 404
+        assert as_alpha.post(f"{requests}/{beta.request_id}/cancel", json={}).status_code == 404
+        # The card number and barcode both libraries use find this library's.
+        r = as_alpha.post(requests, json={"card_number": "shared-card", "barcode": "SHARED-BARCODE"})
+        assert r.status_code == 201, r.text[:300]
+        placed = r.get_json()
+        assert (placed["patron"]["display_name"], placed["item"]["title"]) == ("Alpha reader", "Alpha book")
+        assert placed["item"]["location_path"] == "Alpha stacks"
+        # Another library's patron or copy cannot be named.
+        for body in (
+            {"patron_id": str(beta.patron_id), "barcode": "SHARED-BARCODE"},
+            {"card_number": "SHARED-CARD", "item_id": str(beta.item_id)},
+        ):
+            assert as_alpha.post(requests, json=body).status_code == 400, body
+        paging = as_alpha.get(f"{requests}/paging").get_json()
+        assert [r["request_id"] for r in paging["items"]] == [placed["request_id"]]
 
     def test_other_orgs_record_not_reachable(self, rls_client, tenants):
         alpha, beta = tenants

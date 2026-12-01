@@ -1246,6 +1246,31 @@
       "appKey": "library"
     },
     {
+      "id": "library:library-requests",
+      "product": "library",
+      "label": "Reading room",
+      "pathPattern": "/organizations/:orgId/library/requests",
+      "breadcrumb": [
+        "Reading room"
+      ],
+      "keywords": [
+        "call slips",
+        "circulation",
+        "library",
+        "paging list",
+        "pull list",
+        "reading",
+        "reading room",
+        "reading room desk",
+        "requests",
+        "retrieval",
+        "room",
+        "special collections"
+      ],
+      "permission": "library.circulation.view",
+      "appKey": "library"
+    },
+    {
       "id": "library:library-settings",
       "product": "library",
       "label": "Settings",

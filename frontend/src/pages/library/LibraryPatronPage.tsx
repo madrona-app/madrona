@@ -30,6 +30,7 @@ import { formatDayShort } from '@/lib/formatters';
 import { usePermissions } from '../../hooks/usePermissions';
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
 import ConfirmDialog from '../../components/ConfirmDialog';
+import PatronRequests from '../../components/library/PatronRequests';
 import { formatPeriod } from '../../components/library/libraryListKinds';
 import { addMonths, today } from '../../lib/libraryDates';
 
@@ -338,7 +339,7 @@ function PatronForm({
           onClose={() => setConfirmDelete(false)}
           onConfirm={() => void remove()}
           title={`Delete ${patron.display_name}?`}
-          message="Everything kept about them is deleted. Their history keeps only that they were registered and changed, by whom and when."
+          message="Everything kept about them is deleted. Their history keeps only that they were registered and changed, by whom and when, and their past reading-room requests stay, without them, for the statistics. A patron with open requests can't be deleted until those are finished or cancelled."
           confirmText="Delete patron"
           confirmStyle="danger"
         />
@@ -425,6 +426,9 @@ export default function LibraryPatronPage() {
       </div>
       <p role="status" aria-live="polite" className="sr-only">{announcement}</p>
       {body}
+      {patron && hasPermission('library.circulation.view') && (
+        <PatronRequests orgId={orgId} patronId={patron.patron_id} canPlace={hasPermission('library.circulation.edit')} />
+      )}
     </div>
   );
 }

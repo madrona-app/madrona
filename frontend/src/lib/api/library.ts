@@ -362,6 +362,95 @@ export interface LibraryPatronList {
   offset: number;
 }
 
+/** A reading-room request's course: to fetch, at the desk, in use, then finished or cancelled. */
+export type LibraryRequestStatus = 'pending' | 'on_hold' | 'in_use' | 'completed' | 'cancelled';
+
+export interface LibraryRequestPatron {
+  patron_id: string;
+  display_name: string;
+  card_number: string | null;
+  expires_on: string | null;
+  status: PatronStatus;
+}
+
+/** The requested copy, and where to find it. */
+export interface LibraryRequestItem {
+  item_id: string;
+  holding_id: string;
+  bib_record_id: string;
+  title: string;
+  statement_of_responsibility: string | null;
+  barcode: string | null;
+  copy_number: string | null;
+  enumeration: string | null;
+  chronology: string | null;
+  /** Its own call number, else its holding's. */
+  call_number: string | null;
+  /** Where it is now: its temporary location, else where it is shelved. */
+  location_id: string | null;
+  location_path: string | null;
+  status: ItemStatus;
+  restricted: boolean;
+  not_for_loan: boolean;
+}
+
+/** One time the copy was handed to the researcher, until it was taken back. */
+export interface LibraryRequestUse {
+  use_id: string;
+  issued_at: string;
+  issued_by: string | null;
+  returned_at: string | null;
+  returned_by: string | null;
+}
+
+export interface LibraryRequest {
+  request_id: string;
+  status: LibraryRequestStatus;
+  status_label: string;
+  /** The day the researcher wants it; null, as soon as it can be fetched. */
+  needed_on: string | null;
+  notes: string | null;
+  cancel_reason: string | null;
+  /** Null once the patron (or the copy) has been deleted. */
+  patron: LibraryRequestPatron | null;
+  item: LibraryRequestItem | null;
+  created_at: string;
+  created_by: string | null;
+  delivered_at: string | null;
+  closed_at: string | null;
+  closed_by: string | null;
+  use_count: number;
+  in_use_since: string | null;
+  /** Only on a single request. */
+  uses?: LibraryRequestUse[];
+}
+
+export interface LibraryRequestList {
+  items: LibraryRequest[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface LibraryPagingList {
+  items: LibraryRequest[];
+  total: number;
+  /** Requests needed on or before this day, or on no particular day. */
+  through: string;
+}
+
+/** The patron by id or card number, the copy by id or barcode. */
+export interface LibraryRequestInput {
+  patron_id?: string;
+  card_number?: string;
+  item_id?: string;
+  barcode?: string;
+  needed_on?: string | null;
+  notes?: string | null;
+}
+
+export type LibraryRequestStep = 'deliver' | 'issue' | 'return' | 'complete';
+
 export interface ShelvingLocationInput {
   parent_id?: string | null;
   name?: string;
@@ -783,6 +872,54 @@ export function renewLibraryPatron(orgId: string, patronId: string): Promise<Lib
 
 export function deleteLibraryPatron(orgId: string, patronId: string): Promise<{ message: string }> {
   return apiFetch(`${lib(orgId)}/patrons/${patronId}`, { method: 'DELETE' });
+}
+
+// ---------------------------------------------------------------------------
+// Reading-room requests
+// ---------------------------------------------------------------------------
+
+export function getLibraryRequests(
+  orgId: string,
+  params?: {
+    status?: LibraryRequestStatus | 'open' | 'closed'; patron_id?: string; item_id?: string; q?: string;
+    limit?: number; offset?: number;
+  },
+): Promise<LibraryRequestList> {
+  return apiFetch(`${lib(orgId)}/requests${buildQueryString(params || {})}`);
+}
+
+/** Requests waiting to be fetched, in shelf order. */
+export function getLibraryPagingList(
+  orgId: string,
+  params?: { location_id?: string; through?: string },
+): Promise<LibraryPagingList> {
+  return apiFetch(`${lib(orgId)}/requests/paging${buildQueryString(params || {})}`);
+}
+
+export function getLibraryRequest(orgId: string, requestId: string): Promise<LibraryRequest> {
+  return apiFetch(`${lib(orgId)}/requests/${requestId}`);
+}
+
+export function createLibraryRequest(orgId: string, body: LibraryRequestInput): Promise<LibraryRequest> {
+  return apiFetch(`${lib(orgId)}/requests`, json('POST', body));
+}
+
+export function updateLibraryRequest(
+  orgId: string, requestId: string, body: { needed_on?: string | null; notes?: string | null },
+): Promise<LibraryRequest> {
+  return apiFetch(`${lib(orgId)}/requests/${requestId}`, json('PATCH', body));
+}
+
+/** The copy is at the desk, handed out, taken back, or back on the shelf. */
+export function stepLibraryRequest(orgId: string, requestId: string, step: LibraryRequestStep): Promise<LibraryRequest> {
+  return apiFetch(`${lib(orgId)}/requests/${requestId}/${step}`, { method: 'POST' });
+}
+
+/** ``not_on_shelf``: staff went to fetch the copy and it was not there; it is marked missing. */
+export function cancelLibraryRequest(
+  orgId: string, requestId: string, body: { reason?: string | null; not_on_shelf?: boolean } = {},
+): Promise<LibraryRequest> {
+  return apiFetch(`${lib(orgId)}/requests/${requestId}/cancel`, json('POST', body));
 }
 
 // ---------------------------------------------------------------------------
