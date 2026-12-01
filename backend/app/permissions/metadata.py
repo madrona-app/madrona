@@ -333,6 +333,13 @@ PERMISSION_REGISTRY: Dict[Permission, PermissionMetadata] = {
         display_name='Handle Library Requests',
         description='Place reading-room requests, fetch, hand out and take back copies, and close requests'
     ),
+    Permission.LIBRARY_CIRCULATION_MANAGE: PermissionMetadata(
+        key=Permission.LIBRARY_CIRCULATION_MANAGE.value,
+        scope='library',
+        action='circulation_manage',
+        display_name='Manage Library Circulation Rules',
+        description="Set the library's loan policies and the circulation rules that choose them"
+    ),
     Permission.DISCOVER_PUBLISH: PermissionMetadata(
         key=Permission.DISCOVER_PUBLISH.value,
         scope='discover',

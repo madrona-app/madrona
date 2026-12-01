@@ -1192,6 +1192,31 @@
       "appKey": "library"
     },
     {
+      "id": "library:library-circulation-rules",
+      "product": "library",
+      "label": "Circulation rules",
+      "pathPattern": "/organizations/:orgId/library/circulation-rules",
+      "breadcrumb": [
+        "Circulation rules"
+      ],
+      "keywords": [
+        "circulation",
+        "circulation policies",
+        "circulation rules",
+        "issuing rules",
+        "lending rules",
+        "library",
+        "loan period",
+        "loan policies",
+        "loan rules",
+        "policy matrix",
+        "renewals",
+        "rules"
+      ],
+      "permission": "library.circulation.view",
+      "appKey": "library"
+    },
+    {
       "id": "library:library-locations",
       "product": "library",
       "label": "Shelving locations",

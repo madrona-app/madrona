@@ -629,6 +629,14 @@ export const products: Product[] = [
         icon: Shapes,
         requiresPermission: 'library.view',
       },
+      // How the library lends: loan policies and the rules that choose them.
+      {
+        id: 'library-circulation-rules',
+        label: 'Circulation rules',
+        path: '/organizations/:orgId/library/circulation-rules',
+        icon: Scale,
+        requiresPermission: 'library.circulation.view',
+      },
       {
         id: 'library-settings',
         label: 'Settings',

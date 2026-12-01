@@ -200,6 +200,9 @@ class Permission(str, Enum):
     LIBRARY_CIRCULATION_EDIT = "library.circulation.edit"
     """Place reading-room requests, fetch, hand out and take back copies, and close requests"""
 
+    LIBRARY_CIRCULATION_MANAGE = "library.circulation.manage"
+    """Set the library's loan policies and the circulation rules that choose them"""
+
     DISCOVER_PUBLISH = "discover.publish"
     """Bulk publish, schedule, and manage public discovery of collection objects"""
 

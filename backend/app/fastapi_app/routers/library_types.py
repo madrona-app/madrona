@@ -6,8 +6,8 @@ loan types how it lends (standard, short loan, reading room only). A copy may
 have one of each, and a loan type for now (routers/library.py,
 services/library_items.py). Patron categories say what kind of patron
 someone is (a visiting researcher, staff, a reader by post) and how long
-their registration lasts (routers/library_patrons.py). Circulation rules will
-match on all three.
+their registration lasts (routers/library_patrons.py). Circulation rules
+match on all three (routers/library_circulation.py).
 
 Every route requires the Library app. Types take the library permissions
 shelving locations do; categories are kept by whoever registers patrons:
@@ -16,7 +16,7 @@ shelving locations do; categories are kept by whoever registers patrons:
   create -> library.create; categories library.patrons.edit
   edit   -> library.edit; categories library.patrons.edit
   delete -> library.delete; categories library.patrons.edit
-            (refused while a copy, or a patron, has it)
+            (refused while a copy, a patron or a circulation rule has it)
 
 Names are unique in a library whatever their case, and so are codes.
 
@@ -55,7 +55,14 @@ from app.fastapi_app.schemas.library import (
     LibraryTypeCreate,
     LibraryTypeUpdate,
 )
-from app.models import BibItem, LibraryLoanType, LibraryMaterialType, LibraryPatron, LibraryPatronCategory
+from app.models import (
+    BibItem,
+    LibraryCirculationRule,
+    LibraryLoanType,
+    LibraryMaterialType,
+    LibraryPatron,
+    LibraryPatronCategory,
+)
 from app.permissions import Permission
 
 router = APIRouter(tags=["library"])
@@ -73,6 +80,7 @@ class _Kind:
     counted: Any  # those rows' primary key, so each row counts once
     count_field: str  # "item_count"
     in_use: tuple[str, str]  # ("copy has", "copies have")
+    rule_column: Any  # the circulation rule column that can name one
     extra: tuple[str, ...] = ()  # fields this kind has beyond the shared ones
 
     @property
@@ -81,14 +89,18 @@ class _Kind:
 
 
 _COPIES = dict(counted=BibItem.item_id, count_field="item_count", in_use=("copy has", "copies have"))
-_MATERIAL = _Kind(LibraryMaterialType, "material_type_id", "material type", (BibItem.material_type_id,), **_COPIES)
+_MATERIAL = _Kind(
+    LibraryMaterialType, "material_type_id", "material type", (BibItem.material_type_id,),
+    rule_column=LibraryCirculationRule.material_type_id, **_COPIES,
+)
 _LOAN = _Kind(
-    LibraryLoanType, "loan_type_id", "loan type", (BibItem.loan_type_id, BibItem.temporary_loan_type_id), **_COPIES,
+    LibraryLoanType, "loan_type_id", "loan type", (BibItem.loan_type_id, BibItem.temporary_loan_type_id),
+    rule_column=LibraryCirculationRule.loan_type_id, **_COPIES,
 )
 _CATEGORY = _Kind(
     LibraryPatronCategory, "patron_category_id", "patron category", (LibraryPatron.category_id,),
     counted=LibraryPatron.patron_id, count_field="patron_count", in_use=("patron has", "patrons have"),
-    extra=("registration_months", "associated"),
+    rule_column=LibraryCirculationRule.patron_category_id, extra=("registration_months", "associated"),
 )
 
 
@@ -214,6 +226,14 @@ def _delete(db: Session, org_id: UUID, kind: _Kind, type_id: UUID) -> dict:
                 f"{row.name} cannot be deleted: {_plural(in_use, *kind.in_use)} it. "
                 f"Give them another {kind.noun} first, or mark it not in use."
             ),
+        )
+    rules = db.query(LibraryCirculationRule).filter(
+        LibraryCirculationRule.organization_id == org_id, kind.rule_column == type_id,
+    ).count()
+    if rules:
+        raise HTTPException(
+            status_code=409,
+            detail=f"{row.name} cannot be deleted: {_plural(rules, 'circulation rule names', 'circulation rules name')} it. Change them first, or mark it not in use.",
         )
     db.delete(row)
     # A copy (or patron) given the type a moment ago: the foreign key still refuses.

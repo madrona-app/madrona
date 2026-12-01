@@ -6861,6 +6861,144 @@ export const LayoutSuggestRequestSchema = z.object({
 
 export type LayoutSuggestRequest = z.infer<typeof LayoutSuggestRequestSchema>;
 
+export const _NamedSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+}).passthrough();
+
+export type _Named = z.infer<typeof _NamedSchema>;
+
+export const LibraryCirculationRuleOutSchema = z.object({
+  rule_id: z.string(),
+  location: _NamedSchema.nullable().optional(),
+  patron_category: _NamedSchema.nullable().optional(),
+  loan_type: _NamedSchema.nullable().optional(),
+  material_type: _NamedSchema.nullable().optional(),
+  loan_policy: _NamedSchema,
+  notes: z.string().nullable().optional(),
+  created_at: z.string().nullable().optional(),
+  updated_at: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryCirculationRuleOut = z.infer<typeof LibraryCirculationRuleOutSchema>;
+
+export const LibraryLoanPolicyOutSchema = z.object({
+  loan_policy_id: z.string(),
+  name: z.string(),
+  description: z.string().nullable().optional(),
+  loanable: z.boolean(),
+  loan_period: z.number().nullable().optional(),
+  loan_period_unit: z.enum(['hours', 'days', 'weeks', 'months']).nullable().optional(),
+  max_renewals: z.number().optional(),
+  max_loans: z.number().nullable().optional(),
+  rule_count: z.number().optional(),
+  created_at: z.string().nullable().optional(),
+  updated_at: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryLoanPolicyOut = z.infer<typeof LibraryLoanPolicyOutSchema>;
+
+export const LibraryCirculationMatchOutSchema = z.object({
+  item_id: z.string(),
+  barcode: z.string().nullable().optional(),
+  title: z.string(),
+  patron_id: z.string().nullable().optional(),
+  patron_name: z.string().nullable().optional(),
+  location: _NamedSchema.nullable().optional(),
+  patron_category: _NamedSchema.nullable().optional(),
+  loan_type: _NamedSchema.nullable().optional(),
+  material_type: _NamedSchema.nullable().optional(),
+  rule: LibraryCirculationRuleOutSchema.nullable().optional(),
+  loan_policy: LibraryLoanPolicyOutSchema.nullable().optional(),
+  loanable: z.boolean(),
+  reason: z.string().nullable().optional(),
+  due_at: z.string().nullable().optional(),
+  also_matched: z.array(LibraryCirculationRuleOutSchema).optional(),
+}).passthrough();
+
+export type LibraryCirculationMatchOut = z.infer<typeof LibraryCirculationMatchOutSchema>;
+
+export const _RuleFieldsSchema = z.object({
+  location_id: z.string().nullable().optional(),
+  patron_category_id: z.string().nullable().optional(),
+  loan_type_id: z.string().nullable().optional(),
+  material_type_id: z.string().nullable().optional(),
+  loan_policy_id: z.string().nullable().optional(),
+  notes: z.string().nullable().optional(),
+}).passthrough();
+
+export type _RuleFields = z.infer<typeof _RuleFieldsSchema>;
+
+export const LibraryCirculationRuleCreateSchema = z.object({
+  location_id: z.string().nullable().optional(),
+  patron_category_id: z.string().nullable().optional(),
+  loan_type_id: z.string().nullable().optional(),
+  material_type_id: z.string().nullable().optional(),
+  loan_policy_id: z.string(),
+  notes: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryCirculationRuleCreate = z.infer<typeof LibraryCirculationRuleCreateSchema>;
+
+export const LibraryCirculationRuleListResponseSchema = z.object({
+  items: z.array(LibraryCirculationRuleOutSchema),
+}).passthrough();
+
+export type LibraryCirculationRuleListResponse = z.infer<typeof LibraryCirculationRuleListResponseSchema>;
+
+export const LibraryCirculationRuleUpdateSchema = z.object({
+  location_id: z.string().nullable().optional(),
+  patron_category_id: z.string().nullable().optional(),
+  loan_type_id: z.string().nullable().optional(),
+  material_type_id: z.string().nullable().optional(),
+  loan_policy_id: z.string().nullable().optional(),
+  notes: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryCirculationRuleUpdate = z.infer<typeof LibraryCirculationRuleUpdateSchema>;
+
+export const _LoanPolicyFieldsSchema = z.object({
+  name: z.string().nullable().optional(),
+  description: z.string().nullable().optional(),
+  loanable: z.boolean().nullable().optional(),
+  loan_period: z.number().nullable().optional(),
+  loan_period_unit: z.enum(['hours', 'days', 'weeks', 'months']).nullable().optional(),
+  max_renewals: z.number().nullable().optional(),
+  max_loans: z.number().nullable().optional(),
+}).passthrough();
+
+export type _LoanPolicyFields = z.infer<typeof _LoanPolicyFieldsSchema>;
+
+export const LibraryLoanPolicyCreateSchema = z.object({
+  name: z.string(),
+  description: z.string().nullable().optional(),
+  loanable: z.boolean().optional(),
+  loan_period: z.number().nullable().optional(),
+  loan_period_unit: z.enum(['hours', 'days', 'weeks', 'months']).nullable().optional(),
+  max_renewals: z.number().optional(),
+  max_loans: z.number().nullable().optional(),
+}).passthrough();
+
+export type LibraryLoanPolicyCreate = z.infer<typeof LibraryLoanPolicyCreateSchema>;
+
+export const LibraryLoanPolicyListResponseSchema = z.object({
+  items: z.array(LibraryLoanPolicyOutSchema),
+}).passthrough();
+
+export type LibraryLoanPolicyListResponse = z.infer<typeof LibraryLoanPolicyListResponseSchema>;
+
+export const LibraryLoanPolicyUpdateSchema = z.object({
+  name: z.string().nullable().optional(),
+  description: z.string().nullable().optional(),
+  loanable: z.boolean().nullable().optional(),
+  loan_period: z.number().nullable().optional(),
+  loan_period_unit: z.enum(['hours', 'days', 'weeks', 'months']).nullable().optional(),
+  max_renewals: z.number().nullable().optional(),
+  max_loans: z.number().nullable().optional(),
+}).passthrough();
+
+export type LibraryLoanPolicyUpdate = z.infer<typeof LibraryLoanPolicyUpdateSchema>;
+
 export const _ListEntryOutSchema = z.object({
   name: z.string(),
   code: z.string().nullable().optional(),

@@ -1,0 +1,575 @@
+/**
+ * LibraryCirculationRulesPage — how the library lends.
+ *
+ * Route: /organizations/:orgId/library/circulation-rules
+ *
+ * Loan policies say how a copy may be lent (for how long, how often renewed,
+ * how many at once) or that copies under it are for use in the library only.
+ * Circulation rules choose a policy by shelving location (covering the
+ * locations below it), patron category, loan type and material type; the
+ * rule naming the most wins, and with no rule nothing is lent. A tester says
+ * which rule applies to a copy for a patron. Seeing all this takes
+ * library.circulation.view; changing it library.circulation.manage.
+ * Backend: routers/library_circulation.py.
+ */
+import { useId, useState, type FormEvent, type ReactNode } from 'react';
+import { useParams } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Scale } from 'lucide-react';
+import {
+  createCirculationRule,
+  createLoanPolicy,
+  deleteCirculationRule,
+  deleteLoanPolicy,
+  getCirculationRules,
+  getLibraryTypes,
+  getLoanPolicies,
+  getShelvingLocations,
+  matchCirculationRule,
+  updateCirculationRule,
+  updateLoanPolicy,
+  type LibraryCirculationMatch,
+  type LibraryCirculationRule,
+  type LibraryLoanPolicy,
+  type LoanPeriodUnit,
+} from '../../lib/api/library';
+import { formatDateShort, formatTime } from '@/lib/formatters';
+import { usePermissions } from '../../hooks/usePermissions';
+import { MadronaLoader } from '../../components/ui/MadronaLoader';
+import ConfirmDialog from '../../components/ConfirmDialog';
+import { hasFallback, lendsFor, policyTerms, ruleLabel, UNIT_OPTIONS } from '../../components/library/circulationText';
+
+const focusRing = 'focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
+const fieldClass =
+  'w-full px-3 py-2 border border-lichen rounded-lg bg-parchment text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2 focus-visible:border-bark';
+const th = 'px-4 py-3 text-left text-sm font-medium text-ink';
+const td = 'px-4 py-3 text-ink align-top';
+
+function Section({ title, intro, action, children }: { title: string; intro?: ReactNode; action?: ReactNode; children: ReactNode }) {
+  const id = useId();
+  return (
+    <section aria-labelledby={id} className="bg-parchment border border-lichen rounded-lg px-6 py-4 mb-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-2">
+        <h2 id={id} className="text-lg font-medium text-ink">{title}</h2>
+        {action}
+      </div>
+      {intro && <div className="text-sm text-archive mb-4 space-y-2">{intro}</div>}
+      {children}
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Policies
+// ---------------------------------------------------------------------------
+
+interface PolicyDraft {
+  name: string;
+  description: string;
+  loanable: boolean;
+  loan_period: string;
+  loan_period_unit: LoanPeriodUnit;
+  max_renewals: string;
+  max_loans: string;
+}
+
+const toPolicyDraft = (p: LibraryLoanPolicy | null): PolicyDraft => ({
+  name: p?.name ?? '',
+  description: p?.description ?? '',
+  loanable: p?.loanable ?? true,
+  loan_period: p?.loan_period != null ? String(p.loan_period) : '3',
+  loan_period_unit: p?.loan_period_unit ?? 'weeks',
+  max_renewals: String(p?.max_renewals ?? 0),
+  max_loans: p?.max_loans != null ? String(p.max_loans) : '',
+});
+
+function PolicyForm({ policy, onSave, onCancel }: {
+  policy: LibraryLoanPolicy | null;
+  onSave: (draft: PolicyDraft) => Promise<void>;
+  onCancel: () => void;
+}) {
+  const id = useId();
+  const [draft, setDraft] = useState(() => toPolicyDraft(policy));
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const set = <K extends keyof PolicyDraft>(key: K) => (value: PolicyDraft[K]) => setDraft((d) => ({ ...d, [key]: value }));
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setError('');
+    if (!draft.name.trim()) return setError('Give the policy a name.');
+    if (draft.loanable) {
+      const period = Number(draft.loan_period);
+      if (!Number.isInteger(period) || period < 1 || period > 1000) return setError('A loan lasts a whole number from 1 to 1000.');
+      const renewals = Number(draft.max_renewals);
+      if (!Number.isInteger(renewals) || renewals < 0 || renewals > 100) return setError('Renewals are a whole number from 0 to 100.');
+      if (draft.max_loans && (!Number.isInteger(Number(draft.max_loans)) || Number(draft.max_loans) < 1)) {
+        return setError('The limit is a whole number of copies, or empty for no limit.');
+      }
+    }
+    setSaving(true);
+    try {
+      await onSave(draft);
+    } catch (err) {
+      setError((err as Error).message);
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form onSubmit={(e) => void submit(e)} noValidate aria-label={policy ? `Change ${policy.name}` : 'Add a loan policy'} className="border border-lichen rounded-lg p-4 mb-4 space-y-4">
+      {error && <p role="alert" className="p-3 rounded-lg bg-semantic-error/10 border border-semantic-error/30 text-sm text-semantic-error">{error}</p>}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <label htmlFor={`${id}-name`} className="block text-sm font-medium text-ink mb-1">Name</label>
+          <input id={`${id}-name`} value={draft.name} maxLength={200} onChange={(e) => set('name')(e.target.value)} className={fieldClass} />
+        </div>
+        <div>
+          <label htmlFor={`${id}-description`} className="block text-sm font-medium text-ink mb-1">Description (optional)</label>
+          <input id={`${id}-description`} value={draft.description} maxLength={2000} onChange={(e) => set('description')(e.target.value)} className={fieldClass} />
+        </div>
+      </div>
+      <div className="flex items-start gap-2">
+        <input id={`${id}-loanable`} type="checkbox" checked={draft.loanable} onChange={(e) => set('loanable')(e.target.checked)} className="mt-1" />
+        <label htmlFor={`${id}-loanable`} className="text-sm text-ink">
+          Copies can be borrowed
+          <span className="block text-xs text-archive">Unticked: copies are for use in the library only, requested and used in the reading room.</span>
+        </label>
+      </div>
+      {draft.loanable && (
+        <div className="grid gap-4 sm:grid-cols-4">
+          <div>
+            <label htmlFor={`${id}-period`} className="block text-sm font-medium text-ink mb-1">Lends for</label>
+            <input id={`${id}-period`} type="number" min={1} max={1000} value={draft.loan_period} onChange={(e) => set('loan_period')(e.target.value)} className={fieldClass} />
+          </div>
+          <div>
+            <label htmlFor={`${id}-unit`} className="block text-sm font-medium text-ink mb-1">Unit</label>
+            <select id={`${id}-unit`} value={draft.loan_period_unit} onChange={(e) => set('loan_period_unit')(e.target.value as LoanPeriodUnit)} className={fieldClass}>
+              {UNIT_OPTIONS.map((u) => <option key={u.value} value={u.value}>{u.many}</option>)}
+            </select>
+          </div>
+          <div>
+            <label htmlFor={`${id}-renewals`} className="block text-sm font-medium text-ink mb-1">Renewals</label>
+            <input id={`${id}-renewals`} type="number" min={0} max={100} value={draft.max_renewals} onChange={(e) => set('max_renewals')(e.target.value)} className={fieldClass} />
+          </div>
+          <div>
+            <label htmlFor={`${id}-limit`} className="block text-sm font-medium text-ink mb-1">At most at once</label>
+            <input id={`${id}-limit`} type="number" min={1} value={draft.max_loans} onChange={(e) => set('max_loans')(e.target.value)} aria-describedby={`${id}-limit-hint`} className={fieldClass} />
+            <p id={`${id}-limit-hint`} className="text-xs text-archive mt-1">Per patron. Empty: no limit.</p>
+          </div>
+        </div>
+      )}
+      <p className="text-xs text-archive">
+        Loans by the day, week or month are due at 23:59 on their last day; loans by the hour, that many hours later.
+        No policy charges fines.
+      </p>
+      <div className="flex flex-wrap gap-3">
+        <button type="submit" disabled={saving} className={`btn btn-primary min-h-[44px] ${focusRing}`}>{saving ? 'Saving…' : 'Save policy'}</button>
+        <button type="button" onClick={onCancel} className={`btn btn-tertiary min-h-[44px] ${focusRing}`}>Cancel</button>
+      </div>
+    </form>
+  );
+}
+
+const policyInput = (d: PolicyDraft) => ({
+  name: d.name.trim(),
+  description: d.description.trim() || null,
+  loanable: d.loanable,
+  ...(d.loanable
+    ? { loan_period: Number(d.loan_period), loan_period_unit: d.loan_period_unit, max_renewals: Number(d.max_renewals), max_loans: d.max_loans ? Number(d.max_loans) : null }
+    : { loan_period: null, loan_period_unit: null, max_renewals: 0, max_loans: null }),
+});
+
+// ---------------------------------------------------------------------------
+// Rules
+// ---------------------------------------------------------------------------
+
+interface Choice { id: string; name: string }
+interface Choices {
+  locations: Choice[];
+  categories: Choice[];
+  loanTypes: Choice[];
+  materialTypes: Choice[];
+  policies: Choice[];
+}
+
+const MATCHERS = [
+  { key: 'location_id', label: 'Shelving location', field: 'location', list: 'locations', hint: 'Covers copies there and in the locations below it.' },
+  { key: 'patron_category_id', label: 'Patron category', field: 'patron_category', list: 'categories', hint: null },
+  { key: 'loan_type_id', label: 'Loan type', field: 'loan_type', list: 'loanTypes', hint: 'A copy’s loan type for now, else its own.' },
+  { key: 'material_type_id', label: 'Material type', field: 'material_type', list: 'materialTypes', hint: null },
+] as const;
+
+type RuleDraft = Record<(typeof MATCHERS)[number]['key'] | 'loan_policy_id' | 'notes', string>;
+
+const toRuleDraft = (r: LibraryCirculationRule | null): RuleDraft => ({
+  location_id: r?.location?.id ?? '',
+  patron_category_id: r?.patron_category?.id ?? '',
+  loan_type_id: r?.loan_type?.id ?? '',
+  material_type_id: r?.material_type?.id ?? '',
+  loan_policy_id: r?.loan_policy.id ?? '',
+  notes: r?.notes ?? '',
+});
+
+function RuleForm({ rule, choices, onSave, onCancel }: {
+  rule: LibraryCirculationRule | null;
+  choices: Choices;
+  onSave: (draft: RuleDraft) => Promise<void>;
+  onCancel: () => void;
+}) {
+  const id = useId();
+  const [draft, setDraft] = useState(() => toRuleDraft(rule));
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const set = (key: keyof RuleDraft) => (value: string) => setDraft((d) => ({ ...d, [key]: value }));
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setError('');
+    if (!draft.loan_policy_id) return setError('Choose the loan policy the rule applies.');
+    setSaving(true);
+    try {
+      await onSave(draft);
+    } catch (err) {
+      setError((err as Error).message);
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form onSubmit={(e) => void submit(e)} noValidate aria-label={rule ? 'Change rule' : 'Add a rule'} className="border border-lichen rounded-lg p-4 mb-4 space-y-4">
+      {error && <p role="alert" className="p-3 rounded-lg bg-semantic-error/10 border border-semantic-error/30 text-sm text-semantic-error">{error}</p>}
+      <div className="grid gap-4 sm:grid-cols-2">
+        {MATCHERS.map((m) => (
+          <div key={m.key}>
+            <label htmlFor={`${id}-${m.key}`} className="block text-sm font-medium text-ink mb-1">{m.label}</label>
+            <select
+              id={`${id}-${m.key}`}
+              value={draft[m.key]}
+              onChange={(e) => set(m.key)(e.target.value)}
+              aria-describedby={m.hint ? `${id}-${m.key}-hint` : undefined}
+              className={fieldClass}
+            >
+              <option value="">Any</option>
+              {choices[m.list].map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+            {m.hint && <p id={`${id}-${m.key}-hint`} className="text-xs text-archive mt-1">{m.hint}</p>}
+          </div>
+        ))}
+        <div>
+          <label htmlFor={`${id}-policy`} className="block text-sm font-medium text-ink mb-1">Loan policy</label>
+          <select id={`${id}-policy`} value={draft.loan_policy_id} onChange={(e) => set('loan_policy_id')(e.target.value)} className={fieldClass}>
+            <option value="">Choose a policy</option>
+            {choices.policies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+        </div>
+        <div>
+          <label htmlFor={`${id}-notes`} className="block text-sm font-medium text-ink mb-1">Notes (optional)</label>
+          <input id={`${id}-notes`} value={draft.notes} maxLength={2000} onChange={(e) => set('notes')(e.target.value)} className={fieldClass} />
+        </div>
+      </div>
+      <div className="flex flex-wrap gap-3">
+        <button type="submit" disabled={saving} className={`btn btn-primary min-h-[44px] ${focusRing}`}>{saving ? 'Saving…' : 'Save rule'}</button>
+        <button type="button" onClick={onCancel} className={`btn btn-tertiary min-h-[44px] ${focusRing}`}>Cancel</button>
+      </div>
+    </form>
+  );
+}
+
+const ruleInput = (d: RuleDraft) => Object.fromEntries(
+  Object.entries(d).map(([k, v]) => [k, v.trim() || null]),
+);
+
+// ---------------------------------------------------------------------------
+// Which rule applies
+// ---------------------------------------------------------------------------
+
+function Tester({ orgId }: { orgId: string }) {
+  const id = useId();
+  const [barcode, setBarcode] = useState('');
+  const [card, setCard] = useState('');
+  const [result, setResult] = useState<LibraryCirculationMatch | null>(null);
+  const [error, setError] = useState('');
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setResult(null);
+    if (!barcode.trim()) return setError('Enter the copy’s barcode.');
+    try {
+      setResult(await matchCirculationRule(orgId, { barcode: barcode.trim(), ...(card.trim() ? { card_number: card.trim() } : {}) }));
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  };
+
+  return (
+    <>
+      <form onSubmit={(e) => void submit(e)} noValidate aria-label="Which rule applies" className="flex flex-wrap items-end gap-3 mb-4">
+        <div>
+          <label htmlFor={`${id}-barcode`} className="block text-sm font-medium text-ink mb-1">Barcode</label>
+          <input id={`${id}-barcode`} value={barcode} onChange={(e) => setBarcode(e.target.value)} autoComplete="off" className={fieldClass} />
+        </div>
+        <div>
+          <label htmlFor={`${id}-card`} className="block text-sm font-medium text-ink mb-1">Card number (optional)</label>
+          <input id={`${id}-card`} value={card} onChange={(e) => setCard(e.target.value)} autoComplete="off" className={fieldClass} />
+        </div>
+        <button type="submit" className={`btn btn-secondary min-h-[44px] ${focusRing}`}>Check</button>
+      </form>
+      {error && <p role="alert" className="text-sm text-semantic-error">{error}</p>}
+      <div role="status" aria-live="polite">
+        {result && (
+          <div className="border border-lichen rounded-lg p-4 space-y-2 text-sm">
+            <p className="font-medium text-ink">
+              {result.title}{result.barcode ? ` (${result.barcode})` : ''}{result.patron_name ? `, for ${result.patron_name}` : ', for a patron in no category'}
+            </p>
+            <p className="text-archive">
+              {[result.location?.name, result.loan_type?.name, result.material_type?.name, result.patron_category?.name]
+                .filter(Boolean).join(' · ') || 'No location, types or category'}
+            </p>
+            {result.loanable && result.loan_policy ? (
+              <p className="text-ink">
+                Lent under <strong>{result.loan_policy.name}</strong> for {lendsFor(result.loan_policy).toLowerCase()}
+                {result.due_at && `: a loan made now is due ${formatDateShort(result.due_at)} at ${formatTime(result.due_at)}`}.
+              </p>
+            ) : (
+              <p className="text-ink">Not lent. {result.reason}</p>
+            )}
+            {result.rule && <p className="text-archive">By the rule for {ruleLabel(result.rule)}.</p>}
+            {result.also_matched.length > 1 && (
+              <p className="text-archive">
+                Also matched, weaker: {result.also_matched.slice(1).map((r) => `${ruleLabel(r)} (${r.loan_policy.name})`).join('; ')}.
+              </p>
+            )}
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// The page
+// ---------------------------------------------------------------------------
+
+export default function LibraryCirculationRulesPage() {
+  const { orgId = '' } = useParams<{ orgId: string }>();
+  const { hasPermission } = usePermissions();
+  const canManage = hasPermission('library.circulation.manage');
+  const queryClient = useQueryClient();
+  const [editingPolicy, setEditingPolicy] = useState<LibraryLoanPolicy | 'new' | null>(null);
+  const [editingRule, setEditingRule] = useState<LibraryCirculationRule | 'new' | null>(null);
+  const [deleting, setDeleting] = useState<{ kind: 'policy'; item: LibraryLoanPolicy } | { kind: 'rule'; item: LibraryCirculationRule } | null>(null);
+  const [said, setSaid] = useState('');
+  const [failure, setFailure] = useState('');
+
+  const policies = useQuery({ queryKey: ['library-loan-policies', orgId], queryFn: () => getLoanPolicies(orgId), enabled: !!orgId });
+  const rules = useQuery({ queryKey: ['library-circulation-rules', orgId], queryFn: () => getCirculationRules(orgId), enabled: !!orgId });
+  const choices = useQuery({
+    queryKey: ['library-circulation-choices', orgId],
+    queryFn: async () => {
+      const [locations, categories, loanTypes, materialTypes] = await Promise.all([
+        getShelvingLocations(orgId),
+        getLibraryTypes(orgId, 'patron-categories'),
+        getLibraryTypes(orgId, 'loan-types'),
+        getLibraryTypes(orgId, 'material-types'),
+      ]);
+      return {
+        locations: locations.items.map((l) => ({ id: l.location_id, name: l.path })),
+        categories: categories.items.map((c) => ({ id: c.id, name: c.name })),
+        loanTypes: loanTypes.items.map((c) => ({ id: c.id, name: c.name })),
+        materialTypes: materialTypes.items.map((c) => ({ id: c.id, name: c.name })),
+      };
+    },
+    enabled: !!orgId && canManage,
+  });
+
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: ['library-loan-policies', orgId] });
+    void queryClient.invalidateQueries({ queryKey: ['library-circulation-rules', orgId] });
+  };
+
+  const savePolicy = async (draft: PolicyDraft) => {
+    const existing = editingPolicy === 'new' || editingPolicy === null ? null : editingPolicy;
+    const saved = existing ? await updateLoanPolicy(orgId, existing.loan_policy_id, policyInput(draft)) : await createLoanPolicy(orgId, policyInput(draft));
+    setEditingPolicy(null);
+    setSaid(`Saved the policy ${saved.name}.`);
+    refresh();
+  };
+  const saveRule = async (draft: RuleDraft) => {
+    const existing = editingRule === 'new' || editingRule === null ? null : editingRule;
+    const saved = existing ? await updateCirculationRule(orgId, existing.rule_id, ruleInput(draft)) : await createCirculationRule(orgId, ruleInput(draft));
+    setEditingRule(null);
+    setSaid(`Saved the rule for ${ruleLabel(saved).toLowerCase()}.`);
+    refresh();
+  };
+  const remove = async () => {
+    const target = deleting;
+    setDeleting(null);
+    if (!target) return;
+    setFailure('');
+    try {
+      if (target.kind === 'policy') await deleteLoanPolicy(orgId, target.item.loan_policy_id);
+      else await deleteCirculationRule(orgId, target.item.rule_id);
+      setSaid(target.kind === 'policy' ? `Deleted the policy ${target.item.name}.` : 'Deleted the rule.');
+      refresh();
+    } catch (err) {
+      setFailure((err as Error).message);
+    }
+  };
+
+  const policyList = policies.data?.items ?? [];
+  const ruleList = rules.data?.items ?? [];
+  const ruleChoices: Choices | null = choices.data
+    ? { ...choices.data, policies: policyList.map((p) => ({ id: p.loan_policy_id, name: p.name })) }
+    : null;
+
+  return (
+    <div className="max-w-5xl mx-auto">
+      <div className="bg-parchment border border-lichen rounded-lg px-6 py-4 mb-4">
+        <div className="flex items-center gap-4 min-w-0 mb-3">
+          <div className="p-3 bg-bark/10 rounded-lg shrink-0" aria-hidden="true"><Scale size={28} className="text-bark" /></div>
+          <h1 className="text-2xl font-semibold text-ink">Circulation rules</h1>
+        </div>
+        <p className="text-sm text-archive leading-relaxed">
+          Loan policies say how a copy may be lent. Rules choose a policy for each copy and patron. With no rule, copies
+          are for use in the library only.
+        </p>
+      </div>
+
+      <p role="status" aria-live="polite" className="sr-only">{said}</p>
+      {failure && <p role="alert" className="bg-semantic-error/10 border border-semantic-error/30 rounded-lg p-4 mb-4 text-semantic-error">{failure}</p>}
+
+      <Section
+        title="Loan policies"
+        action={canManage && editingPolicy === null && (
+          <button type="button" onClick={() => setEditingPolicy('new')} className={`btn btn-secondary min-h-[44px] ${focusRing}`}>Add a policy</button>
+        )}
+      >
+        {editingPolicy !== null && (
+          <PolicyForm key={editingPolicy === 'new' ? 'new' : editingPolicy.loan_policy_id} policy={editingPolicy === 'new' ? null : editingPolicy} onSave={savePolicy} onCancel={() => setEditingPolicy(null)} />
+        )}
+        {policies.isLoading ? <MadronaLoader label="Loading policies…" /> : policies.error ? (
+          <p role="alert" className="text-sm text-semantic-error">Could not load the policies: {(policies.error as Error).message}</p>
+        ) : policyList.length === 0 ? (
+          <p className="text-sm text-archive">No policies yet.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <caption className="sr-only">Loan policies</caption>
+              <thead className="bg-stone/50">
+                <tr>
+                  <th scope="col" className={th}>Policy</th>
+                  <th scope="col" className={th}>Lends for</th>
+                  <th scope="col" className={th}>Terms</th>
+                  <th scope="col" className={th}>Rules</th>
+                  {canManage && <th scope="col" className={th}><span className="sr-only">Actions</span></th>}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-lichen">
+                {policyList.map((p) => (
+                  <tr key={p.loan_policy_id}>
+                    <th scope="row" className={`${td} text-left font-medium`}>
+                      {p.name}
+                      {p.description && <span className="block text-sm font-normal text-archive">{p.description}</span>}
+                    </th>
+                    <td className={td}>{lendsFor(p)}</td>
+                    <td className={`${td} text-sm`}>{policyTerms(p)}</td>
+                    <td className={td}>{p.rule_count}</td>
+                    {canManage && (
+                      <td className={td}>
+                        <div className="flex flex-wrap gap-2">
+                          <button type="button" onClick={() => setEditingPolicy(p)} aria-label={`Change ${p.name}`} className={`btn btn-tertiary min-h-[44px] ${focusRing}`}>Change</button>
+                          <button type="button" onClick={() => setDeleting({ kind: 'policy', item: p })} aria-label={`Delete ${p.name}`} className={`btn btn-tertiary min-h-[44px] text-semantic-error ${focusRing}`}>Delete</button>
+                        </div>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Section>
+
+      <Section
+        title="Rules"
+        intro={(
+          <>
+            <p>
+              Each rule names a shelving location (covering the locations below it), a patron category, a loan type and a
+              material type, any of which can be &ldquo;any&rdquo;. The rule naming the most wins; between rules naming as
+              many, one naming a loan type, then a location (the closer the stronger), then a patron category, then a
+              material type. Rules are listed strongest first.
+            </p>
+            {!rules.isLoading && !hasFallback(ruleList) && (
+              <p className="text-ink">Anything no rule covers is for use in the library only. Add a rule naming nothing to lend everything else.</p>
+            )}
+          </>
+        )}
+        action={canManage && editingRule === null && policyList.length > 0 && (
+          <button type="button" onClick={() => setEditingRule('new')} className={`btn btn-secondary min-h-[44px] ${focusRing}`}>Add a rule</button>
+        )}
+      >
+        {editingRule !== null && ruleChoices && (
+          <RuleForm key={editingRule === 'new' ? 'new' : editingRule.rule_id} rule={editingRule === 'new' ? null : editingRule} choices={ruleChoices} onSave={saveRule} onCancel={() => setEditingRule(null)} />
+        )}
+        {rules.isLoading ? <MadronaLoader label="Loading rules…" /> : rules.error ? (
+          <p role="alert" className="text-sm text-semantic-error">Could not load the rules: {(rules.error as Error).message}</p>
+        ) : ruleList.length === 0 ? (
+          <p className="text-sm text-archive">{policyList.length === 0 ? 'No rules yet. Add a loan policy first.' : 'No rules yet.'}</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <caption className="sr-only">Circulation rules, strongest first</caption>
+              <thead className="bg-stone/50">
+                <tr>
+                  {MATCHERS.map((m) => <th key={m.key} scope="col" className={th}>{m.label}</th>)}
+                  <th scope="col" className={th}>Loan policy</th>
+                  {canManage && <th scope="col" className={th}><span className="sr-only">Actions</span></th>}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-lichen">
+                {ruleList.map((r) => (
+                  <tr key={r.rule_id}>
+                    {MATCHERS.map((m) => (
+                      <td key={m.key} className={td}>{r[m.field]?.name ?? <span className="text-archive">Any</span>}</td>
+                    ))}
+                    <td className={td}>
+                      {r.loan_policy.name}
+                      {r.notes && <span className="block text-sm text-archive">{r.notes}</span>}
+                    </td>
+                    {canManage && (
+                      <td className={td}>
+                        <div className="flex flex-wrap gap-2">
+                          <button type="button" onClick={() => setEditingRule(r)} aria-label={`Change the rule for ${ruleLabel(r)}`} className={`btn btn-tertiary min-h-[44px] ${focusRing}`}>Change</button>
+                          <button type="button" onClick={() => setDeleting({ kind: 'rule', item: r })} aria-label={`Delete the rule for ${ruleLabel(r)}`} className={`btn btn-tertiary min-h-[44px] text-semantic-error ${focusRing}`}>Delete</button>
+                        </div>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Section>
+
+      <Section title="Which rule applies?" intro={<p>Scan a copy, and a patron&apos;s card if you like, to see which rule and policy lend it.</p>}>
+        <Tester orgId={orgId} />
+      </Section>
+
+      <ConfirmDialog
+        isOpen={deleting !== null}
+        onClose={() => setDeleting(null)}
+        onConfirm={() => void remove()}
+        title={deleting?.kind === 'policy' ? `Delete ${deleting.item.name}?` : 'Delete this rule?'}
+        message={deleting?.kind === 'policy'
+          ? 'A policy a rule chooses cannot be deleted; change those rules first.'
+          : 'Copies it covered fall to the next strongest rule, or to library use only.'}
+        confirmText="Delete"
+        confirmStyle="danger"
+      />
+    </div>
+  );
+}

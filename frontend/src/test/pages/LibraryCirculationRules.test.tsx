@@ -1,0 +1,228 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
+import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import LibraryCirculationRulesPage from '../../pages/library/LibraryCirculationRulesPage';
+import * as libraryApi from '../../lib/api/library';
+import * as usePermissionsHook from '../../hooks/usePermissions';
+import { checkA11y } from '../a11y';
+import { lendsFor, policyTerms, ruleLabel } from '../../components/library/circulationText';
+import type { LibraryCirculationRule, LibraryLoanPolicy } from '../../lib/api/library';
+
+vi.mock('../../hooks/usePermissions', () => ({ usePermissions: vi.fn() }));
+vi.mock('../../lib/api/library', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../lib/api/library')>();
+  return {
+    ...actual,
+    getLoanPolicies: vi.fn(),
+    createLoanPolicy: vi.fn(),
+    updateLoanPolicy: vi.fn(),
+    deleteLoanPolicy: vi.fn(),
+    getCirculationRules: vi.fn(),
+    createCirculationRule: vi.fn(),
+    updateCirculationRule: vi.fn(),
+    deleteCirculationRule: vi.fn(),
+    matchCirculationRule: vi.fn(),
+    getShelvingLocations: vi.fn(),
+    getLibraryTypes: vi.fn(),
+  };
+});
+
+const lib = vi.mocked(libraryApi);
+const perms = vi.mocked(usePermissionsHook.usePermissions);
+
+function grant(keys: string[] | 'all') {
+  perms.mockReturnValue({
+    hasPermission: vi.fn((k: string) => keys === 'all' || keys.includes(k)),
+    hasAnyPermission: vi.fn().mockReturnValue(true),
+    hasAllPermissions: vi.fn().mockReturnValue(true),
+  } as never);
+}
+
+const policy = (id: string, name: string, extra: Partial<LibraryLoanPolicy> = {}): LibraryLoanPolicy => ({
+  loan_policy_id: id, name, description: null, loanable: true, loan_period: 3, loan_period_unit: 'weeks',
+  max_renewals: 2, max_loans: null, rule_count: 1, created_at: null, updated_at: null, ...extra,
+});
+const STANDARD = policy('p1', 'Standard', { description: 'Most books' });
+const READING = policy('p2', 'Reading room only', { loanable: false, loan_period: null, loan_period_unit: null, max_renewals: 0, rule_count: 0 });
+
+const rule = (id: string, extra: Partial<LibraryCirculationRule> = {}): LibraryCirculationRule => ({
+  rule_id: id, location: null, patron_category: null, loan_type: null, material_type: null,
+  loan_policy: { id: 'p1', name: 'Standard' }, notes: null, created_at: null, updated_at: null, ...extra,
+});
+const STAFF_MAIN = rule('r1', { location: { id: 'l1', name: 'Main' }, patron_category: { id: 'c1', name: 'Staff' } });
+const SHORT = rule('r2', { loan_type: { id: 't2', name: 'Short loan' }, loan_policy: { id: 'p2', name: 'Reading room only' }, notes: 'Desk only' });
+
+function renderPage() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter initialEntries={['/organizations/org-1/library/circulation-rules']}>
+        <Routes>
+          <Route path="/organizations/:orgId/library/circulation-rules" element={<LibraryCirculationRulesPage />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+const type = (id: string, name: string) => ({ id, name, code: null, description: null, is_active: true, sort_order: 0 }) as never;
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  grant('all');
+  lib.getLoanPolicies.mockResolvedValue({ items: [READING, STANDARD] });
+  lib.getCirculationRules.mockResolvedValue({ items: [STAFF_MAIN, SHORT] });
+  lib.getShelvingLocations.mockResolvedValue({ items: [{ location_id: 'l1', path: 'Main' }, { location_id: 'l2', path: 'Main, Stacks' }] as never, total: 2 });
+  lib.getLibraryTypes.mockImplementation(async (_org, kind) => ({
+    items: kind === 'patron-categories' ? [type('c1', 'Staff')] : kind === 'loan-types' ? [type('t1', 'Standard'), type('t2', 'Short loan')] : [type('m1', 'Book')],
+    total: 1,
+  }));
+});
+
+describe('circulation words', () => {
+  it('say how a policy lends and what a rule names', () => {
+    expect(lendsFor(STANDARD)).toBe('3 weeks');
+    expect(lendsFor({ ...STANDARD, loan_period: 1, loan_period_unit: 'hours' })).toBe('1 hour');
+    expect(lendsFor(READING)).toBe('Library use only');
+    expect(policyTerms(STANDARD)).toBe('Renewable 2 times; no limit on how many');
+    expect(policyTerms({ ...STANDARD, max_renewals: 1, max_loans: 10 })).toBe('Renewable once; up to 10 at once');
+    expect(policyTerms({ ...STANDARD, max_renewals: 0 })).toBe('Not renewable; no limit on how many');
+    expect(policyTerms(READING)).toMatch(/used in the reading room, not borrowed/);
+    expect(ruleLabel(STAFF_MAIN)).toBe('Main · Staff');
+    expect(ruleLabel(rule('r9'))).toBe('Everything');
+  });
+});
+
+describe('LibraryCirculationRulesPage', () => {
+  it('shows the policies and the rules, strongest first, and what no rule covers', async () => {
+    const { container } = renderPage();
+    const policies = await within(await screen.findByRole('region', { name: 'Loan policies' })).findByRole('table');
+    const standard = within(policies).getByRole('rowheader', { name: /Standard/ }).closest('tr')!;
+    expect(standard).toHaveTextContent('StandardMost books3 weeksRenewable 2 times; no limit on how many1');
+    expect(within(policies).getByRole('rowheader', { name: /Reading room only/ }).closest('tr')).toHaveTextContent('Library use only');
+    const rules = await within(screen.getByRole('region', { name: 'Rules' })).findByRole('table');
+    const rows = within(rules).getAllByRole('row').slice(1);
+    expect(rows[0]).toHaveTextContent('MainStaffAnyAnyStandard');
+    expect(rows[1]).toHaveTextContent('AnyAnyShort loanAnyReading room onlyDesk only');
+    expect(screen.getByText(/Anything no rule covers is for use in the library only/)).toBeInTheDocument();
+    expect((await checkA11y(container)).violations).toEqual([]);
+  });
+
+  it('adds a policy that lends, and one that does not', async () => {
+    lib.createLoanPolicy.mockResolvedValue(policy('p3', 'Short loan'));
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a policy' }));
+    const form = screen.getByRole('form', { name: 'Add a loan policy' });
+    fireEvent.click(within(form).getByRole('button', { name: 'Save policy' }));
+    expect(await within(form).findByRole('alert')).toHaveTextContent('Give the policy a name.');
+    fireEvent.change(within(form).getByLabelText('Name'), { target: { value: ' Short loan ' } });
+    fireEvent.change(within(form).getByLabelText('Lends for'), { target: { value: '0' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Save policy' }));
+    expect(await within(form).findByRole('alert')).toHaveTextContent('from 1 to 1000');
+    fireEvent.change(within(form).getByLabelText('Lends for'), { target: { value: '4' } });
+    fireEvent.change(within(form).getByLabelText('Unit'), { target: { value: 'hours' } });
+    fireEvent.change(within(form).getByLabelText('At most at once'), { target: { value: '2' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Save policy' }));
+    await waitFor(() => expect(lib.createLoanPolicy).toHaveBeenCalledWith('org-1', {
+      name: 'Short loan', description: null, loanable: true, loan_period: 4, loan_period_unit: 'hours', max_renewals: 0, max_loans: 2,
+    }));
+    expect(await screen.findByText('Saved the policy Short loan.')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add a policy' }));
+    const again = screen.getByRole('form', { name: 'Add a loan policy' });
+    fireEvent.change(within(again).getByLabelText('Name'), { target: { value: 'Closed stacks' } });
+    fireEvent.click(within(again).getByLabelText(/Copies can be borrowed/));
+    expect(within(again).queryByLabelText('Lends for')).not.toBeInTheDocument();
+    fireEvent.click(within(again).getByRole('button', { name: 'Save policy' }));
+    await waitFor(() => expect(lib.createLoanPolicy).toHaveBeenLastCalledWith('org-1', {
+      name: 'Closed stacks', description: null, loanable: false, loan_period: null, loan_period_unit: null, max_renewals: 0, max_loans: null,
+    }));
+  });
+
+  it('changes a policy and says why one could not be deleted', async () => {
+    lib.updateLoanPolicy.mockResolvedValue({ ...STANDARD, loan_period: 4 });
+    lib.deleteLoanPolicy.mockRejectedValue(new Error('Standard cannot be deleted: 1 circulation rule chooses it. Change them first.'));
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Change Standard' }));
+    const form = screen.getByRole('form', { name: 'Change Standard' });
+    expect(within(form).getByLabelText('Lends for')).toHaveValue(3);
+    expect(within(form).getByLabelText('Renewals')).toHaveValue(2);
+    fireEvent.change(within(form).getByLabelText('Lends for'), { target: { value: '4' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Save policy' }));
+    await waitFor(() => expect(lib.updateLoanPolicy).toHaveBeenCalledWith('org-1', 'p1', expect.objectContaining({ loan_period: 4, max_renewals: 2 })));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Standard' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Delete Standard?' })).getByRole('button', { name: 'Delete' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('1 circulation rule chooses it');
+  });
+
+  it('adds a rule from the lists, any for what it leaves empty', async () => {
+    lib.createCirculationRule.mockResolvedValue(rule('r3', { location: { id: 'l2', name: 'Main, Stacks' } }));
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a rule' }));
+    const form = await screen.findByRole('form', { name: 'Add a rule' });
+    fireEvent.click(within(form).getByRole('button', { name: 'Save rule' }));
+    expect(await within(form).findByRole('alert')).toHaveTextContent('Choose the loan policy');
+    expect(within(form).getByLabelText('Shelving location')).toHaveAccessibleDescription(/locations below it/);
+    fireEvent.change(within(form).getByLabelText('Shelving location'), { target: { value: 'l2' } });
+    fireEvent.change(within(form).getByLabelText('Loan policy'), { target: { value: 'p1' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Save rule' }));
+    await waitFor(() => expect(lib.createCirculationRule).toHaveBeenCalledWith('org-1', {
+      location_id: 'l2', patron_category_id: null, loan_type_id: null, material_type_id: null, loan_policy_id: 'p1', notes: null,
+    }));
+    expect(await screen.findByText('Saved the rule for main, stacks.')).toBeInTheDocument();
+  });
+
+  it('changes and deletes a rule', async () => {
+    lib.updateCirculationRule.mockResolvedValue(STAFF_MAIN);
+    lib.deleteCirculationRule.mockResolvedValue({ message: 'Circulation rule deleted' });
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Change the rule for Main · Staff' }));
+    const form = await screen.findByRole('form', { name: 'Change rule' });
+    expect(within(form).getByLabelText('Patron category')).toHaveValue('c1');
+    fireEvent.change(within(form).getByLabelText('Patron category'), { target: { value: '' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Save rule' }));
+    await waitFor(() => expect(lib.updateCirculationRule).toHaveBeenCalledWith('org-1', 'r1', expect.objectContaining({ patron_category_id: null, location_id: 'l1' })));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete the rule for Short loan' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Delete this rule?' })).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(lib.deleteCirculationRule).toHaveBeenCalledWith('org-1', 'r2'));
+  });
+
+  it('says which rule applies to a copy for a patron', async () => {
+    lib.matchCirculationRule.mockResolvedValueOnce({
+      item_id: 'i1', barcode: 'C-1', title: 'Field guide', patron_id: 'pa', patron_name: 'Okafor, Ada',
+      location: { id: 'l1', name: 'Main' }, patron_category: { id: 'c1', name: 'Staff' }, loan_type: { id: 't1', name: 'Standard' },
+      material_type: null, rule: STAFF_MAIN, loan_policy: STANDARD, loanable: true, reason: null,
+      due_at: '2026-12-21T23:59:00-05:00', also_matched: [STAFF_MAIN, rule('r9')],
+    });
+    lib.matchCirculationRule.mockResolvedValueOnce({
+      item_id: 'i2', barcode: 'C-2', title: 'Field guide', patron_id: null, patron_name: null, location: null,
+      patron_category: null, loan_type: null, material_type: null, rule: null, loan_policy: null, loanable: false,
+      reason: 'No circulation rule covers this copy, so it is for use in the library only.', due_at: null, also_matched: [],
+    });
+    renderPage();
+    const form = await screen.findByRole('form', { name: 'Which rule applies' });
+    fireEvent.change(within(form).getByLabelText('Barcode'), { target: { value: ' C-1 ' } });
+    fireEvent.change(within(form).getByLabelText('Card number (optional)'), { target: { value: 'P-1' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Check' }));
+    await waitFor(() => expect(lib.matchCirculationRule).toHaveBeenCalledWith('org-1', { barcode: 'C-1', card_number: 'P-1' }));
+    expect(await screen.findByText(/Lent under/)).toHaveTextContent('Lent under Standard for 3 weeks: a loan made now is due');
+    expect(screen.getByText('By the rule for Main · Staff.')).toBeInTheDocument();
+    expect(screen.getByText(/Also matched, weaker: Everything \(Standard\)/)).toBeInTheDocument();
+    fireEvent.change(within(form).getByLabelText('Card number (optional)'), { target: { value: '' } });
+    fireEvent.change(within(form).getByLabelText('Barcode'), { target: { value: 'C-2' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Check' }));
+    expect(await screen.findByText(/Not lent\. No circulation rule covers this copy/)).toBeInTheDocument();
+    expect(screen.getByText(/for a patron in no category/)).toBeInTheDocument();
+  });
+
+  it('shows the rules, without changing them, to someone who may only look', async () => {
+    grant(['library.circulation.view']);
+    renderPage();
+    await screen.findByRole('region', { name: 'Rules' });
+    await within(screen.getByRole('region', { name: 'Rules' })).findByRole('table');
+    expect(screen.queryByRole('button', { name: /Add|Change|Delete/ })).not.toBeInTheDocument();
+    expect(lib.getShelvingLocations).not.toHaveBeenCalled();
+  });
+});

@@ -728,6 +728,152 @@ class LibraryPatronBlockListResponse(BaseModel):
 
 
 # ============================================================================
+# Loan policies and circulation rules
+# ============================================================================
+
+LoanPeriodUnit = Literal["hours", "days", "weeks", "months"]
+
+
+class _LoanPolicyFields(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, max_length=200)
+    description: str | None = Field(default=None, max_length=2000)
+    # False: copies under it are for use in the library only.
+    loanable: bool | None = None
+    loan_period: int | None = Field(default=None, ge=1, le=1000)
+    loan_period_unit: LoanPeriodUnit | None = None
+    max_renewals: int | None = Field(default=None, ge=0, le=100)
+    # At most this many copies under the policy at once, per patron; empty: no limit.
+    max_loans: int | None = Field(default=None, ge=1, le=10000)
+
+    @field_validator("name", "description", mode="before")
+    @classmethod
+    def _strip(cls, value):
+        return _blank_to_none(value)
+
+
+class LibraryLoanPolicyCreate(_LoanPolicyFields):
+    name: str = Field(min_length=1, max_length=200)
+    loanable: bool = True
+    max_renewals: int = Field(default=0, ge=0, le=100)
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def _name_required(cls, value):
+        value = _blank_to_none(value)
+        if value is None:
+            raise ValueError("Give the policy a name")
+        return value
+
+
+class LibraryLoanPolicyUpdate(_LoanPolicyFields):
+    """Partial update: only the fields sent are changed."""
+
+
+class LibraryLoanPolicyOut(BaseModel):
+    loan_policy_id: str
+    name: str
+    description: str | None = None
+    loanable: bool
+    loan_period: int | None = None
+    loan_period_unit: LoanPeriodUnit | None = None
+    max_renewals: int = 0
+    max_loans: int | None = None
+    # Rules that choose it.
+    rule_count: int = 0
+    created_at: str | None = None
+    updated_at: str | None = None
+
+
+class LibraryLoanPolicyListResponse(BaseModel):
+    items: list[LibraryLoanPolicyOut]
+
+
+class _RuleFields(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # Each empty for "any".
+    location_id: str | None = None
+    patron_category_id: str | None = None
+    loan_type_id: str | None = None
+    material_type_id: str | None = None
+    loan_policy_id: str | None = None
+    notes: str | None = Field(default=None, max_length=2000)
+
+    @field_validator(
+        "location_id", "patron_category_id", "loan_type_id", "material_type_id", "loan_policy_id", "notes",
+        mode="before",
+    )
+    @classmethod
+    def _strip(cls, value):
+        return _blank_to_none(value)
+
+
+class LibraryCirculationRuleCreate(_RuleFields):
+    loan_policy_id: str
+
+    @field_validator("loan_policy_id", mode="before")
+    @classmethod
+    def _policy_required(cls, value):
+        value = _blank_to_none(value)
+        if value is None:
+            raise ValueError("Choose the loan policy the rule applies")
+        return value
+
+
+class LibraryCirculationRuleUpdate(_RuleFields):
+    """Partial update: only the fields sent are changed; an empty matcher
+    means "any"."""
+
+
+class _Named(BaseModel):
+    id: str
+    name: str
+
+
+class LibraryCirculationRuleOut(BaseModel):
+    rule_id: str
+    location: _Named | None = None
+    patron_category: _Named | None = None
+    loan_type: _Named | None = None
+    material_type: _Named | None = None
+    loan_policy: _Named
+    notes: str | None = None
+    created_at: str | None = None
+    updated_at: str | None = None
+
+
+class LibraryCirculationRuleListResponse(BaseModel):
+    # Strongest first: the order rules are weighed in.
+    items: list[LibraryCirculationRuleOut]
+
+
+class LibraryCirculationMatchOut(BaseModel):
+    """Which rule and policy apply to a copy for a patron, and whether it
+    can be lent."""
+
+    item_id: str
+    barcode: str | None = None
+    title: str
+    patron_id: str | None = None
+    patron_name: str | None = None
+    # What the rules matched on.
+    location: _Named | None = None
+    patron_category: _Named | None = None
+    loan_type: _Named | None = None
+    material_type: _Named | None = None
+    rule: LibraryCirculationRuleOut | None = None
+    loan_policy: LibraryLoanPolicyOut | None = None
+    loanable: bool
+    reason: str | None = None
+    # For a loan made now.
+    due_at: str | None = None
+    # Every rule that matched, strongest first.
+    also_matched: list[LibraryCirculationRuleOut] = []
+
+
+# ============================================================================
 # Reading-room requests
 # ============================================================================
 
