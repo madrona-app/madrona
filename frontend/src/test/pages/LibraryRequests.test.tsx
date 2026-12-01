@@ -49,7 +49,7 @@ const request = (id: string, status: LibraryRequest['status'], extra: Partial<Li
   status_label: { pending: 'To fetch', on_hold: 'At the desk', in_use: 'In use', completed: 'Finished', cancelled: 'Cancelled' }[status],
   needed_on: null, notes: null, cancel_reason: null,
   patron: { patron_id: 'p1', display_name: 'Smith, Jane', card_number: 'R-100', expires_on: null, status: 'current', blocked: false },
-  item: item('Herbal'), created_at: '2026-12-01T10:00:00Z', created_by: 'Desk', delivered_at: null, closed_at: null,
+  item: item('Herbal'), placed_online: false, created_at: '2026-12-01T10:00:00Z', created_by: 'Desk', delivered_at: null, closed_at: null,
   closed_by: null, use_count: 0, in_use_since: null, ...extra,
 });
 
@@ -61,7 +61,9 @@ const ON_HOLD = request('q2', 'on_hold', {
   patron: { patron_id: 'p2', display_name: 'Lund, Ben', card_number: null, expires_on: '2021-01-01', status: 'expired', blocked: true },
   use_count: 1,
 });
-const IN_USE = request('q3', 'in_use', { item: item('Psalter', { status: 'in_use' }), use_count: 1, in_use_since: '2026-12-01T14:30:00Z' });
+const IN_USE = request('q3', 'in_use', {
+  item: item('Psalter', { status: 'in_use' }), use_count: 1, in_use_since: '2026-12-01T14:30:00Z', placed_online: true, created_by: null,
+});
 
 const JANE: LibraryPatron = {
   patron_id: 'p1', card_number: 'R-100', family_name: 'Smith', given_names: 'Jane', display_name: 'Smith, Jane',
@@ -125,6 +127,8 @@ describe('LibraryRequestsPage', () => {
     expect(within(bestiary).getAllByRole('button').map((b) => b.textContent)).toEqual(['Hand out', 'Back to the shelf', 'Cancel']);
     const psalter = within(table).getByRole('rowheader', { name: /Psalter/ }).closest('tr')!;
     expect(psalter).toHaveTextContent(/In useSince/);
+    expect(psalter).toHaveTextContent('Requested online');
+    expect(row).not.toHaveTextContent('Requested online');
     expect(within(psalter).getAllByRole('button').map((b) => b.textContent)).toEqual(['Take back', 'Back to the shelf']);
     expect(screen.getByRole('link', { name: 'Paging list' })).toHaveAttribute('href', '/organizations/org-1/library/requests/paging');
     expect((await checkA11y(container)).violations).toEqual([]);

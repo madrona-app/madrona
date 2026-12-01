@@ -837,6 +837,8 @@ class LibraryRequestOut(BaseModel):
     # for the statistics.
     patron: LibraryRequestPatronOut | None = None
     item: LibraryRequestItemOut | None = None
+    # The patron asked for it in the public catalog; no staff member placed it.
+    placed_online: bool = False
     created_at: str
     created_by: str | None = None
     delivered_at: str | None = None
@@ -1208,9 +1210,19 @@ class BibRecordListResponse(BaseModel):
 # ============================================================================
 
 class LibrarySettingsUpdate(BaseModel):
-    """Every setting, sent whole. An empty code clears it."""
+    """Only the settings sent are changed. An empty code or note clears it."""
     model_config = ConfigDict(extra="forbid")
-    marc_org_code: str | None
+    marc_org_code: str | None = None
+    # Registered patrons may sign in to the public catalog and request copies.
+    catalog_requests_enabled: bool | None = None
+    # What patrons are told when they request (when copies are fetched, how
+    # long they are kept at the desk).
+    catalog_requests_note: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("catalog_requests_note", mode="before")
+    @classmethod
+    def _note(cls, value):
+        return _blank_to_none(value)
 
     @field_validator("marc_org_code", mode="before")
     @classmethod
@@ -1236,3 +1248,5 @@ class LibrarySettingsUpdate(BaseModel):
 
 class LibrarySettingsOut(BaseModel):
     marc_org_code: str | None
+    catalog_requests_enabled: bool = False
+    catalog_requests_note: str | None = None

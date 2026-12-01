@@ -445,6 +445,8 @@ export interface LibraryRequest {
   /** Null once the patron (or the copy) has been deleted. */
   patron: LibraryRequestPatron | null;
   item: LibraryRequestItem | null;
+  /** The patron asked for it in the public catalog; no staff member placed it. */
+  placed_online: boolean;
   created_at: string;
   created_by: string | null;
   delivered_at: string | null;
@@ -807,6 +809,10 @@ export function deleteBibCopyNote(orgId: string, recordId: string, noteId: strin
 export interface LibrarySettings {
   /** The library's MARC organization code or ISIL, or null. */
   marc_org_code: string | null;
+  /** Registered patrons may sign in to the public catalog and request copies. */
+  catalog_requests_enabled: boolean;
+  /** What patrons are told when they request. */
+  catalog_requests_note: string | null;
 }
 
 /** models.library.MARC_ORG_CODE_PATTERN: a MARC organization code ("DLC",
@@ -822,7 +828,8 @@ export function getLibrarySettings(orgId: string): Promise<LibrarySettings> {
   return apiFetch(`${lib(orgId)}/settings`);
 }
 
-export function updateLibrarySettings(orgId: string, body: LibrarySettings): Promise<LibrarySettings> {
+/** Only the settings sent are changed. */
+export function updateLibrarySettings(orgId: string, body: Partial<LibrarySettings>): Promise<LibrarySettings> {
   return apiFetch(`${lib(orgId)}/settings`, json('PUT', body));
 }
 

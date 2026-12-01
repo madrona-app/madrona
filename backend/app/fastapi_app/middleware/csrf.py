@@ -52,12 +52,14 @@ CSRF_EXEMPT_PATTERNS = (
 )
 
 
-# The portal member API (routers/discover_members.py) sits under the otherwise
-# exempt /api/discover/ prefix but authenticates with an ambient session
-# cookie, so its state-changing requests are checked like any staff request.
+# The portal member API (routers/discover_members.py) and the library patron
+# API (routers/discover_library_patron.py) sit under the otherwise exempt
+# /api/discover/ prefix but authenticate with an ambient session cookie, so
+# their state-changing requests are checked like any staff request.
 # Matching more than strictly needed only adds a check, never removes one.
 CSRF_REQUIRED_PATTERNS = (
     re.compile(r"^/api/discover/[^/]+/member(/|$)"),
+    re.compile(r"^/api/discover/[^/]+/library/patron(/|$)"),
 )
 
 
@@ -82,8 +84,8 @@ class CSRFMiddleware(BaseHTTPMiddleware):
         if not path.startswith("/api/"):
             return await call_next(request)
 
-        # The member API takes no API keys, so the machine-to-machine skip
-        # below must not apply to it either.
+        # The member and patron APIs take no API keys, so the
+        # machine-to-machine skip below must not apply to them either.
         csrf_required = any(pattern.match(path) for pattern in CSRF_REQUIRED_PATTERNS)
 
         # Skip if API key auth is present (machine-to-machine)

@@ -199,6 +199,9 @@ export const ExhibitionListPublicPage = React.lazy(() => import('../pages/discov
 export const NotFoundPublicPage = React.lazy(() => import('../pages/discover/NotFoundPublicPage'));
 export const LibraryCatalogPage = React.lazy(() => import('../pages/discover/LibraryCatalogPage'));
 export const LibraryRecordPublicPage = React.lazy(() => import('../pages/discover/LibraryRecordPublicPage'));
+export const LibraryPatronSignInPage = React.lazy(() => import('../pages/discover/libraryPatron/LibraryPatronSignInPage'));
+export const LibraryPatronWelcomePage = React.lazy(() => import('../pages/discover/libraryPatron/LibraryPatronWelcomePage'));
+export const LibraryPatronRequestsPage = React.lazy(() => import('../pages/discover/libraryPatron/LibraryPatronRequestsPage'));
 export const PublicCollectionPage = React.lazy(() => import('../pages/discover/PublicCollectionPage'));
 export const VenueDetailPage = React.lazy(() => import('../pages/discover/VenueDetailPage'));
 export const VenueListPage = React.lazy(() => import('../pages/discover/VenueListPage'));

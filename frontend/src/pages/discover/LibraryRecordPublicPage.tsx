@@ -9,10 +9,14 @@
  * binding), and its published images. Hidden records answer 404; hidden
  * holdings and staff-only notes are not sent at all
  * (routers/discover_library.py).
+ *
+ * Where the library takes requests from its catalog, each copy on the shelf
+ * can be requested for the reading room: signed-in patrons get a short form,
+ * others a link to sign in (libraryPatron/RequestCopy).
  */
 import { useEffect, useId } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { Link, useLocation, useParams } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Helmet } from 'react-helmet-async';
 import { getDiscoverInfo } from '../../lib/api/discover';
 import { getPublicLibraryRecord, type PublicLibraryItem, type PublicLibraryRecord } from '../../lib/api/discoverLibrary';
@@ -20,6 +24,9 @@ import { itemMediaUsageLabel, nameRoleLabel, PROVENANCE_ROLES, recordTypeLabel }
 import { ApiError } from '../../lib/apiClient';
 import { CollectionSiteShell } from './components/CollectionSiteShell';
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
+import RequestCopy from './libraryPatron/RequestCopy';
+import { useLibraryPatronSession } from './libraryPatron/useLibraryPatronSession';
+import { cannotRequest, PATRON_LINK_CLASS, patronPath, rememberReturn } from './libraryPatron/patronText';
 
 const focusRing = 'focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
 const linkClass = `text-bark hover:text-copper-dark underline underline-offset-2 rounded ${focusRing}`;
@@ -102,6 +109,14 @@ export default function LibraryRecordPublicPage() {
     enabled: !!orgSlug && !!recordId,
     retry: false,
   });
+  const queryClient = useQueryClient();
+  const location = useLocation();
+  const patronSession = useLibraryPatronSession(orgSlug);
+  // Copies can be requested here when the library takes requests from its
+  // catalog and the patron isn't stopped from requesting.
+  const offer = !!record?.requests_enabled && patronSession.enabled;
+  const stopped = patronSession.patron ? cannotRequest(patronSession.patron) : null;
+  const refreshRecord = () => queryClient.invalidateQueries({ queryKey: ['public-library-record', orgSlug, recordId] });
   const catalog = `/c/${orgSlug}/library`;
   const search = (key: string, value: string) => `${catalog}?${new URLSearchParams({ [key]: value }).toString()}`;
   const missing = error instanceof ApiError && error.status === 404;
@@ -178,6 +193,31 @@ export default function LibraryRecordPublicPage() {
 
               <section aria-labelledby={`${uid}-copies`}>
                 <h2 id={`${uid}-copies`} className="text-lg font-semibold text-forest mb-2">Where to find it</h2>
+                {offer && (
+                  <div className="text-sm text-ink mb-3 space-y-1">
+                    {patronSession.patron ? (
+                      <p>
+                        Signed in as {patronSession.patron.display_name}.{' '}
+                        <Link to={patronPath(orgSlug!, 'requests')} className={PATRON_LINK_CLASS}>My requests</Link>
+                      </p>
+                    ) : (
+                      <p>
+                        Registered readers can request copies to use in the reading room.{' '}
+                        <Link
+                          to={patronPath(orgSlug!, 'sign-in')}
+                          onClick={() => rememberReturn(orgSlug!, location.pathname)}
+                          className={PATRON_LINK_CLASS}
+                        >
+                          Sign in
+                        </Link>
+                      </p>
+                    )}
+                    {stopped && <p className="text-semantic-error">{stopped}</p>}
+                    {patronSession.patron && !stopped && patronSession.note && (
+                      <p className="text-archive whitespace-pre-line">{patronSession.note}</p>
+                    )}
+                  </div>
+                )}
                 {record.holdings.length === 0 ? (
                   <p className="text-sm text-archive">No copies are listed. Ask the library.</p>
                 ) : record.holdings.map((h, i) => {
@@ -223,6 +263,16 @@ export default function LibraryRecordPublicPage() {
                                 )}
                                 <td className="px-3 py-2 text-ink">
                                   {[item.status_label, ...(item.restrictions ?? [])].join(' · ')}
+                                  {offer && !stopped && item.item_id && (
+                                    <RequestCopy
+                                      orgSlug={orgSlug!}
+                                      itemId={item.item_id}
+                                      requestable={!!item.requestable}
+                                      copy={copyLabel(item)}
+                                      signedIn={!!patronSession.patron}
+                                      onRequested={() => void refreshRecord()}
+                                    />
+                                  )}
                                 </td>
                               </tr>
                             ))}

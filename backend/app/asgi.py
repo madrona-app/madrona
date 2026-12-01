@@ -216,6 +216,7 @@ def create_app() -> FastAPI:
     from app.fastapi_app.routers.user_settings import router as user_settings_router
     from app.fastapi_app.routers.discover_public import router as discover_public_router
     from app.fastapi_app.routers.discover_library import router as discover_library_router
+    from app.fastapi_app.routers.discover_library_patron import router as discover_library_patron_router
     from app.fastapi_app.routers.discover_members import router as discover_members_router
     from app.fastapi_app.routers.collections_discover_members import router as discover_members_admin_router
     from app.fastapi_app.routers.collections_discover_public_fields import router as discover_public_fields_router
@@ -357,6 +358,7 @@ def create_app() -> FastAPI:
     app.include_router(discover_public_fields_router)
     app.include_router(collections_search_settings_router)
     app.include_router(discover_library_router)
+    app.include_router(discover_library_patron_router)
     app.include_router(discover_public_router)
     app.include_router(guide_documents_router)
     app.include_router(guide_insights_router)

@@ -5,7 +5,11 @@
  * MARC harvesters collect from the public catalog, use it to name the
  * library: as the holder of each copy (852 $a, $5 on notes about copies), as
  * the owner of the record number (001, 003), and as the agency that made or
- * changed a record (040). Backend: routers/library_settings.py.
+ * changed a record (040).
+ *
+ * Requests from the public catalog: whether registered patrons may sign in to
+ * it with an emailed link and request copies for the reading room, and what
+ * they are told when they do. Backend: routers/library_settings.py.
  */
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { useParams } from 'react-router-dom';
@@ -140,6 +144,108 @@ function CodeForm({ orgId, saved, canManage }: { orgId: string; saved: string; c
   );
 }
 
+const textareaClass =
+  'w-full px-3 py-2 border border-lichen rounded-lg bg-parchment text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2 focus-visible:border-bark';
+
+/** Requests from the public catalog. Mounted once the settings have loaded. */
+function RequestsForm({ orgId, enabled, note, canManage }: {
+  orgId: string;
+  enabled: boolean;
+  note: string;
+  canManage: boolean;
+}) {
+  const id = useId();
+  const queryClient = useQueryClient();
+  const [on, setOn] = useState(enabled);
+  const [draft, setDraft] = useState(note);
+  const [error, setError] = useState('');
+  const [status, setStatus] = useState('');
+
+  const mutation = useMutation({
+    mutationFn: () => updateLibrarySettings(orgId, {
+      catalog_requests_enabled: on, catalog_requests_note: draft.trim() || null,
+    }),
+    onSuccess: (next) => {
+      queryClient.setQueryData(librarySettingsQueryKey(orgId), next);
+      setDraft(next.catalog_requests_note ?? '');
+      setError('');
+      setStatus(next.catalog_requests_enabled
+        ? 'Saved. Registered patrons can request items from the public catalog.'
+        : 'Saved. The public catalog does not take requests.');
+    },
+    onError: (err) => {
+      setStatus('');
+      setError(`The settings could not be saved: ${getFriendlyErrorMessage(err)}`);
+    },
+  });
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (mutation.isPending) return;
+    mutation.mutate();
+  };
+
+  return (
+    <>
+      <form onSubmit={submit} noValidate className="space-y-4">
+        <div className="text-sm text-archive space-y-2">
+          <p>
+            Patrons the library has registered sign in to the public catalog with a link emailed to the address on
+            their patron record (there is no password), then request copies to use in the reading room. Their
+            requests reach the reading-room desk like any other, marked as requested online.
+          </p>
+          <p>
+            Only patrons whose registration is current and who aren&apos;t blocked can request, and only copies on
+            the shelf that the public catalog shows. The public catalog itself is turned on in the Discover settings.
+          </p>
+        </div>
+        <div className="flex items-start gap-2">
+          <input
+            id={`${id}-on`}
+            type="checkbox"
+            checked={on}
+            onChange={(e) => setOn(e.target.checked)}
+            disabled={!canManage}
+            className="mt-1"
+          />
+          <label htmlFor={`${id}-on`} className="text-sm font-medium text-ink">
+            Registered patrons can request items from the public catalog
+          </label>
+        </div>
+        <div>
+          <label htmlFor={`${id}-note`} className="block text-sm font-medium text-ink mb-1">
+            What patrons are told when they request (optional)
+          </label>
+          <textarea
+            id={`${id}-note`}
+            rows={3}
+            maxLength={2000}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            readOnly={!canManage}
+            aria-describedby={`${id}-note-hint`}
+            className={textareaClass}
+          />
+          <p id={`${id}-note-hint`} className="text-xs text-archive mt-1">
+            For example, when requested items are fetched and how long they are kept at the desk.
+          </p>
+        </div>
+        {error && <p role="alert" className="text-sm text-semantic-error">{error}</p>}
+        {canManage ? (
+          <button type="submit" className={`btn-primary text-sm min-h-[44px] ${focusRing}`} aria-disabled={mutation.isPending || undefined}>
+            {mutation.isPending ? 'Saving…' : 'Save request settings'}
+          </button>
+        ) : (
+          <p className="text-sm text-accessible-gray">Changing this requires permission to manage organization settings.</p>
+        )}
+      </form>
+      <div role="status" aria-live="polite" className="text-sm text-semantic-success min-h-[1.25rem]">
+        {status}
+      </div>
+    </>
+  );
+}
+
 export default function LibrarySettingsPage() {
   const { orgId = '' } = useParams<{ orgId: string }>();
   const id = useId();
@@ -172,6 +278,22 @@ export default function LibrarySettingsPage() {
             <CodeForm
               orgId={orgId}
               saved={settings.data?.marc_org_code ?? ''}
+              canManage={hasPermission('org.manage_settings')}
+            />
+          )}
+        </div>
+      </section>
+
+      <section aria-labelledby={`${id}-requests`} className="bg-parchment rounded-lg border border-lichen shadow-sm">
+        <div className="px-6 py-4 border-b border-lichen">
+          <h2 id={`${id}-requests`} className="text-lg font-semibold text-ink">Requests from the public catalog</h2>
+        </div>
+        <div className="px-6 py-5 space-y-3">
+          {settings.data && (
+            <RequestsForm
+              orgId={orgId}
+              enabled={settings.data.catalog_requests_enabled}
+              note={settings.data.catalog_requests_note ?? ''}
               canManage={hasPermission('org.manage_settings')}
             />
           )}

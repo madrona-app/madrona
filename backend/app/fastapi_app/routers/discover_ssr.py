@@ -833,6 +833,31 @@ def discover_library_catalog_page(
     }))
 
 
+@router.get("/c/{org_slug}/library/patron/{page}", summary="Discover library patron page")
+def discover_library_patron_page(
+    org_slug: str,
+    page: str,
+    request: Request,
+    db: Session = Depends(get_admin_db),
+):
+    """The patron's pages in the public library catalog (sign in, the link
+    from the email, their requests): the app, kept out of search engines,
+    while the library takes requests from the catalog; otherwise 404."""
+    from app.models import LibrarySettings
+    from app.services.discovery_service import get_library_catalog_org
+
+    html = _read_index_html()
+    org = get_library_catalog_org(db, org_slug)
+    enabled = org is not None and page in ("sign-in", "welcome", "requests") and bool(
+        db.query(LibrarySettings.catalog_requests_enabled)
+        .filter(LibrarySettings.organization_id == org.organization_id).scalar()
+    )
+    if not html or not enabled:
+        return _serve_404(html)
+    noindex = '<meta name="robots" content="noindex">'
+    return HTMLResponse(html.replace("</head>", f"    {noindex}\n  </head>", 1))
+
+
 @router.get("/c/{org_slug}/library/{record_id}", summary="Discover library record")
 def discover_library_record_page(
     org_slug: str,

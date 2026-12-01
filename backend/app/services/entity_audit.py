@@ -72,10 +72,12 @@ TRACKED_ENTITIES: dict[str, dict[str, str]] = {
     "LibraryPatronCategory": {"display_key": "name", "entity_type": "library_patron_category"},
     # A patron's history says that a personal field changed, and who changed
     # it, but not what it said: deleting a patron leaves no copy of their
-    # details here. A patron is shown by card number.
+    # details here. A patron is shown by card number. Signing in to the
+    # public catalog is not a change to the patron.
     "LibraryPatron": {
         "display_key": "card_number", "display_label": "Patron", "entity_type": "library_patron",
         "mask_fields": "family_name,given_names,email,phone,address,affiliation,research_topic,notes",
+        "exclude_fields": "session_version,last_signed_in_at",
     },
     # Insurance and indemnity ("insurance" matches the staff workspace route)
     "InsurancePolicy": {"display_key": "policy_number", "entity_type": "insurance"},

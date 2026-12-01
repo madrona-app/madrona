@@ -373,6 +373,60 @@ def decode_portal_member_session(token: str) -> dict[str, Any] | None:
     return payload
 
 
+# ============================================================================
+# Library patron sessions (the public library catalog)
+# ============================================================================
+#
+# A library patron signed in to the public catalog is a third identity, apart
+# from staff users and portal members: same secret and algorithm, its own
+# ``type`` and audience, so none of the three tokens can stand in for another.
+# Sign-in links use the same random token and keyed hash as portal members'.
+
+LIBRARY_PATRON_TOKEN_TYPE = 'library_patron'
+LIBRARY_PATRON_AUDIENCE = 'madrona-library-patron'
+
+
+def generate_library_patron_session(
+    patron_id: str,
+    organization_id: str,
+    session_version: int,
+    auth_time: int,
+    expires_minutes: int,
+) -> str:
+    """Signed session token for a library patron. ``auth_time`` is the epoch
+    second they signed in with a link, kept through renewals for the
+    absolute limit."""
+    now = datetime.now(timezone.utc)
+    payload = {
+        'sub': patron_id,
+        'org': organization_id,
+        'sv': session_version,
+        'auth_time': auth_time,
+        'iat': now,
+        'exp': now + timedelta(minutes=expires_minutes),
+        'type': LIBRARY_PATRON_TOKEN_TYPE,
+        'aud': LIBRARY_PATRON_AUDIENCE,
+    }
+    return jwt.encode(payload, settings.secret_key, algorithm='HS256')
+
+
+def decode_library_patron_session(token: str) -> dict[str, Any] | None:
+    """Payload of a valid, unexpired library patron session token, else None."""
+    try:
+        payload = jwt.decode(
+            token,
+            settings.secret_key,
+            algorithms=['HS256'],
+            audience=LIBRARY_PATRON_AUDIENCE,
+            options={'require': ['exp', 'iat', 'sub', 'aud']},
+        )
+    except jwt.InvalidTokenError:
+        return None
+    if payload.get('type') != LIBRARY_PATRON_TOKEN_TYPE:
+        return None
+    return payload
+
+
 def generate_portal_member_login_token() -> str:
     """Random one-time sign-in token (32 bytes, URL-safe)."""
     return secrets.token_urlsafe(32)

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import LibrarySettingsPage from '../../pages/library/LibrarySettingsPage';
@@ -15,6 +15,12 @@ vi.mock('../../lib/api/library', async (importOriginal) => {
   return { ...actual, getLibrarySettings: vi.fn(), updateLibrarySettings: vi.fn() };
 });
 const lib = vi.mocked(libraryApi);
+
+const settings = (code: string | null, extra: Partial<libraryApi.LibrarySettings> = {}): libraryApi.LibrarySettings => ({
+  marc_org_code: code, catalog_requests_enabled: false, catalog_requests_note: null, ...extra,
+});
+const codeSection = () => screen.getByRole('region', { name: 'MARC organization code' });
+const requestsSection = () => screen.getByRole('region', { name: 'Requests from the public catalog' });
 
 function renderPage() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -32,12 +38,12 @@ function renderPage() {
 beforeEach(() => {
   vi.clearAllMocks();
   permissions.manage = true;
-  lib.getLibrarySettings.mockResolvedValue({ marc_org_code: null });
+  lib.getLibrarySettings.mockResolvedValue(settings(null));
 });
 
 describe('LibrarySettingsPage', () => {
   it('saves a trimmed code and says what it does', async () => {
-    lib.updateLibrarySettings.mockResolvedValue({ marc_org_code: 'XxMadT' });
+    lib.updateLibrarySettings.mockResolvedValue(settings('XxMadT'));
     const { container } = renderPage();
     const input = await screen.findByRole('textbox', { name: 'MARC organization code' });
     expect(input).toHaveAccessibleDescription(/such as DLC, or its ISIL, such as DE-101/);
@@ -47,7 +53,7 @@ describe('LibrarySettingsPage', () => {
     fireEvent.change(input, { target: { value: '  XxMadT ' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(lib.updateLibrarySettings).toHaveBeenCalledWith('org-1', { marc_org_code: 'XxMadT' }));
-    expect(await screen.findByRole('status')).toHaveTextContent('now name it as XxMadT');
+    expect(await within(codeSection()).findByRole('status')).toHaveTextContent('now name it as XxMadT');
     expect(input).toHaveValue('XxMadT');
   });
 
@@ -63,23 +69,23 @@ describe('LibrarySettingsPage', () => {
   });
 
   it('clears the code', async () => {
-    lib.getLibrarySettings.mockResolvedValue({ marc_org_code: 'XxMadT' });
-    lib.updateLibrarySettings.mockResolvedValue({ marc_org_code: null });
+    lib.getLibrarySettings.mockResolvedValue(settings('XxMadT'));
+    lib.updateLibrarySettings.mockResolvedValue(settings(null));
     renderPage();
     const input = await screen.findByDisplayValue('XxMadT');
     fireEvent.change(input, { target: { value: '' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(lib.updateLibrarySettings).toHaveBeenCalledWith('org-1', { marc_org_code: null }));
-    expect(await screen.findByRole('status')).toHaveTextContent('no longer carry a MARC organization code');
+    expect(await within(codeSection()).findByRole('status')).toHaveTextContent('no longer carry a MARC organization code');
   });
 
   it('does not save the same code again', async () => {
-    lib.getLibrarySettings.mockResolvedValue({ marc_org_code: 'XxMadT' });
+    lib.getLibrarySettings.mockResolvedValue(settings('XxMadT'));
     renderPage();
     const input = await screen.findByDisplayValue('XxMadT');
     fireEvent.change(input, { target: { value: ' XxMadT' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    expect(await screen.findByRole('status')).toHaveTextContent('No change to save.');
+    expect(await within(codeSection()).findByRole('status')).toHaveTextContent('No change to save.');
     expect(lib.updateLibrarySettings).not.toHaveBeenCalled();
   });
 
@@ -95,12 +101,51 @@ describe('LibrarySettingsPage', () => {
 
   it('is read-only without permission to manage settings', async () => {
     permissions.manage = false;
-    lib.getLibrarySettings.mockResolvedValue({ marc_org_code: 'XxMadT' });
+    lib.getLibrarySettings.mockResolvedValue(settings('XxMadT'));
     renderPage();
     const input = await screen.findByDisplayValue('XxMadT');
     expect(input).toHaveAttribute('readonly');
     expect(input).toHaveAccessibleDescription(/requires permission to manage organization settings/);
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+  });
+
+  it('turns on requests from the public catalog, with what patrons are told', async () => {
+    lib.getLibrarySettings.mockResolvedValue(settings('DLC'));
+    lib.updateLibrarySettings.mockResolvedValue(settings('DLC', { catalog_requests_enabled: true, catalog_requests_note: 'Ready next day.' }));
+    renderPage();
+    const box = await within(await screen.findByRole('region', { name: 'Requests from the public catalog' }))
+      .findByRole('checkbox', { name: 'Registered patrons can request items from the public catalog' });
+    expect(box).not.toBeChecked();
+    fireEvent.click(box);
+    fireEvent.change(within(requestsSection()).getByLabelText('What patrons are told when they request (optional)'), {
+      target: { value: '  Ready next day. ' },
+    });
+    fireEvent.click(within(requestsSection()).getByRole('button', { name: 'Save request settings' }));
+    await waitFor(() => expect(lib.updateLibrarySettings).toHaveBeenCalledWith('org-1', {
+      catalog_requests_enabled: true, catalog_requests_note: 'Ready next day.',
+    }));
+    expect(await within(requestsSection()).findByRole('status')).toHaveTextContent('can request items from the public catalog');
+    // The code form is untouched.
+    expect(within(codeSection()).getByRole('textbox')).toHaveValue('DLC');
+  });
+
+  it('says why the request settings could not be saved', async () => {
+    lib.updateLibrarySettings.mockRejectedValue(new Error('Server said no'));
+    renderPage();
+    fireEvent.click(await within(await screen.findByRole('region', { name: 'Requests from the public catalog' }))
+      .findByRole('button', { name: 'Save request settings' }));
+    expect(await within(requestsSection()).findByRole('alert')).toHaveTextContent('could not be saved: Server said no');
+  });
+
+  it('shows the request settings read-only without permission', async () => {
+    permissions.manage = false;
+    lib.getLibrarySettings.mockResolvedValue(settings(null, { catalog_requests_enabled: true, catalog_requests_note: 'Ready' }));
+    renderPage();
+    const box = await within(await screen.findByRole('region', { name: 'Requests from the public catalog' })).findByRole('checkbox');
+    expect(box).toBeChecked();
+    expect(box).toBeDisabled();
+    expect(within(requestsSection()).getByRole('textbox')).toHaveAttribute('readonly');
+    expect(within(requestsSection()).queryByRole('button')).not.toBeInTheDocument();
   });
 
   it('says when the settings cannot be loaded', async () => {
