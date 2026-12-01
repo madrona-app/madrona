@@ -19,8 +19,10 @@ time zone, midnight to midnight, as the standard counts days:
   ``associated`` with the library, and by category (1.2 User Affiliation).
   The category is the patron's current one.
 - **Registered users** (1.3): patrons whose registration covers any of the
-  period; **new registrations**, those that started in it; **returning
-  users**, users in the period who registered before it began.
+  period, leaving out those blocked for all of it, as the standard leaves
+  out suspended or blocked users; **new registrations**, those that started
+  in it; **returning users**, users in the period who registered before it
+  began.
 
 A patron who has been deleted is no longer known: each of their past
 requests counts as its own user.
@@ -39,6 +41,7 @@ from app.models import (
     BibItem,
     BibRecord,
     LibraryPatron,
+    LibraryPatronBlock,
     LibraryPatronCategory,
     LibraryRequest,
     LibraryRequestUse,
@@ -196,9 +199,19 @@ def statistics(db: Session, org_id: UUID, start: date, end: date, tz: str) -> di
         )
     ]
 
+    # Blocked from the first day to the last. A block lifted during a day
+    # stopped them for only part of it.
+    PB = LibraryPatronBlock
+    blocked_throughout = select(PB.block_id).where(
+        PB.patron_id == P.patron_id,
+        PB.starts_on <= start,
+        or_(PB.ends_on.is_(None), PB.ends_on >= end),
+        or_(PB.lifted_at.is_(None), _local_day(PB.lifted_at, tz) > end),
+    ).exists()
     registered = db.execute(select(
         func.count().filter(and_(
             P.registered_on <= end, or_(P.expires_on.is_(None), P.expires_on >= start),
+            ~blocked_throughout,
         )).label("registered"),
         func.count().filter(P.registered_on.between(start, end)).label("new"),
     ).where(P.organization_id == org_id)).one()

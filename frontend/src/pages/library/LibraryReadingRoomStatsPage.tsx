@@ -309,8 +309,9 @@ export default function LibraryReadingRoomStatsPage() {
 
       <p className="text-sm text-archive leading-relaxed">
         Visits are known from hand-outs: a researcher who came and was handed nothing is not counted. A copy still out
-        counts as a checkout but not in the hours. Users are counted in their patron category as it is now; a deleted
-        patron’s requests each count as one user.
+        counts as a checkout but not in the hours. Registered users leave out patrons blocked for the whole period, as
+        the standard does. Users are counted in their patron category as it is now; a deleted patron’s requests each
+        count as one user.
       </p>
     </div>
   );

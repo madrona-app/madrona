@@ -11,6 +11,10 @@
  * after it starts (filled in, and can be changed or cleared); renewing adds
  * the period again. Seeing a patron takes library.patrons.view, changing one
  * library.patrons.edit, deleting one library.patrons.delete.
+ *
+ * Below the registration are the patron's blocks (PatronBlocks), which stop
+ * them placing requests or being handed anything while one is in force, and
+ * their reading-room requests.
  */
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -30,6 +34,7 @@ import { formatDayShort } from '@/lib/formatters';
 import { usePermissions } from '../../hooks/usePermissions';
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
 import ConfirmDialog from '../../components/ConfirmDialog';
+import PatronBlocks from '../../components/library/PatronBlocks';
 import PatronRequests from '../../components/library/PatronRequests';
 import { formatPeriod } from '../../components/library/libraryListKinds';
 import { addMonths, today } from '../../lib/libraryDates';
@@ -419,6 +424,12 @@ export default function LibraryPatronPage() {
                 {patron.status === 'expired'
                   ? <span className="text-semantic-error">Registration ended {formatDayShort(patron.expires_on)}</span>
                   : patron.expires_on ? `Registered until ${formatDayShort(patron.expires_on)}` : 'Registration does not end'}
+                {patron.blocked && (
+                  <>
+                    {' · '}
+                    <span className="text-semantic-error font-medium">Blocked</span>
+                  </>
+                )}
               </p>
             )}
           </div>
@@ -426,6 +437,9 @@ export default function LibraryPatronPage() {
       </div>
       <p role="status" aria-live="polite" className="sr-only">{announcement}</p>
       {body}
+      {patron && (
+        <PatronBlocks orgId={orgId} patronId={patron.patron_id} patronName={patron.display_name} canEdit={canEdit} />
+      )}
       {patron && hasPermission('library.circulation.view') && (
         <PatronRequests orgId={orgId} patronId={patron.patron_id} canPlace={hasPermission('library.circulation.edit')} />
       )}

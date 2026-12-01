@@ -102,7 +102,7 @@ class TestCourse:
         assert (placed["status"], placed["status_label"], placed["notes"]) == ("pending", "To fetch", "Box 3, folder 2")
         assert placed["patron"] == {
             "patron_id": patron["patron_id"], "display_name": "Okafor, Ada", "card_number": "R-100",
-            "expires_on": None, "status": "current",
+            "expires_on": None, "status": "current", "blocked": False,
         }
         assert (placed["item"]["title"], placed["item"]["barcode"], placed["item"]["status"]) == (
             "Letters home", "B-1", "paged",

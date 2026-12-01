@@ -626,6 +626,9 @@ class LibraryPatronSummaryOut(BaseModel):
     expires_on: str | None = None
     # Expired: the registration ended before today.
     status: PatronStatus = "current"
+    # A block is in force today, so they cannot place requests or be handed
+    # anything.
+    blocked: bool = False
 
 
 class LibraryPatronOut(LibraryPatronSummaryOut):
@@ -647,6 +650,81 @@ class LibraryPatronListResponse(BaseModel):
     total: int
     limit: int
     offset: int
+
+
+class _BlockFields(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # Why, for staff only.
+    reason: str | None = Field(default=None, max_length=2000)
+    # What the patron is told: read out at the desk, and shown to them in the
+    # public catalog once patrons sign in there.
+    message: str | None = Field(default=None, max_length=1000)
+    starts_on: date | None = None
+    # Empty: until it is lifted.
+    ends_on: date | None = None
+
+    @field_validator("reason", "message", mode="before")
+    @classmethod
+    def _strip(cls, value):
+        return _blank_to_none(value)
+
+    @model_validator(mode="after")
+    def _ends_after_starts(self):
+        if self.starts_on and self.ends_on and self.ends_on < self.starts_on:
+            raise ValueError("The block cannot end before it starts")
+        return self
+
+
+class LibraryPatronBlockCreate(_BlockFields):
+    reason: str = Field(min_length=1, max_length=2000)
+
+    @field_validator("reason", mode="before")
+    @classmethod
+    def _reason_required(cls, value):
+        value = _blank_to_none(value)
+        if value is None:
+            raise ValueError("Say why the patron is blocked")
+        return value
+
+
+class LibraryPatronBlockUpdate(_BlockFields):
+    """Partial update: only the fields sent are changed."""
+
+
+class LibraryPatronBlockLift(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str | None = Field(default=None, max_length=500)
+
+    @field_validator("reason", mode="before")
+    @classmethod
+    def _strip(cls, value):
+        return _blank_to_none(value)
+
+
+BlockState = Literal["in_force", "upcoming", "ended", "lifted"]
+
+
+class LibraryPatronBlockOut(BaseModel):
+    block_id: str
+    patron_id: str
+    reason: str
+    message: str | None = None
+    starts_on: str
+    ends_on: str | None = None
+    # Today: in force, not started yet, past its last day, or lifted.
+    state: BlockState
+    lifted_at: str | None = None
+    lifted_by: str | None = None
+    lift_reason: str | None = None
+    created_at: str | None = None
+    created_by: str | None = None
+    updated_at: str | None = None
+
+
+class LibraryPatronBlockListResponse(BaseModel):
+    items: list[LibraryPatronBlockOut]
 
 
 # ============================================================================
@@ -716,6 +794,8 @@ class LibraryRequestPatronOut(BaseModel):
     card_number: str | None = None
     expires_on: str | None = None
     status: PatronStatus = "current"
+    # A block is in force today: they cannot be handed anything.
+    blocked: bool = False
 
 
 class LibraryRequestItemOut(BaseModel):

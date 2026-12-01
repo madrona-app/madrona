@@ -6995,6 +6995,7 @@ export const LibraryRequestPatronOutSchema = z.object({
   card_number: z.string().nullable().optional(),
   expires_on: z.string().nullable().optional(),
   status: z.enum(['current', 'expired']).optional(),
+  blocked: z.boolean().optional(),
 }).passthrough();
 
 export type LibraryRequestPatronOut = z.infer<typeof LibraryRequestPatronOutSchema>;
@@ -7057,6 +7058,63 @@ export const LibraryPagingListResponseSchema = z.object({
 }).passthrough();
 
 export type LibraryPagingListResponse = z.infer<typeof LibraryPagingListResponseSchema>;
+
+export const _BlockFieldsSchema = z.object({
+  reason: z.string().nullable().optional(),
+  message: z.string().nullable().optional(),
+  starts_on: z.string().nullable().optional(),
+  ends_on: z.string().nullable().optional(),
+}).passthrough();
+
+export type _BlockFields = z.infer<typeof _BlockFieldsSchema>;
+
+export const LibraryPatronBlockCreateSchema = z.object({
+  reason: z.string(),
+  message: z.string().nullable().optional(),
+  starts_on: z.string().nullable().optional(),
+  ends_on: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryPatronBlockCreate = z.infer<typeof LibraryPatronBlockCreateSchema>;
+
+export const LibraryPatronBlockLiftSchema = z.object({
+  reason: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryPatronBlockLift = z.infer<typeof LibraryPatronBlockLiftSchema>;
+
+export const LibraryPatronBlockOutSchema = z.object({
+  block_id: z.string(),
+  patron_id: z.string(),
+  reason: z.string(),
+  message: z.string().nullable().optional(),
+  starts_on: z.string(),
+  ends_on: z.string().nullable().optional(),
+  state: z.enum(['in_force', 'upcoming', 'ended', 'lifted']),
+  lifted_at: z.string().nullable().optional(),
+  lifted_by: z.string().nullable().optional(),
+  lift_reason: z.string().nullable().optional(),
+  created_at: z.string().nullable().optional(),
+  created_by: z.string().nullable().optional(),
+  updated_at: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryPatronBlockOut = z.infer<typeof LibraryPatronBlockOutSchema>;
+
+export const LibraryPatronBlockListResponseSchema = z.object({
+  items: z.array(LibraryPatronBlockOutSchema),
+}).passthrough();
+
+export type LibraryPatronBlockListResponse = z.infer<typeof LibraryPatronBlockListResponseSchema>;
+
+export const LibraryPatronBlockUpdateSchema = z.object({
+  reason: z.string().nullable().optional(),
+  message: z.string().nullable().optional(),
+  starts_on: z.string().nullable().optional(),
+  ends_on: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryPatronBlockUpdate = z.infer<typeof LibraryPatronBlockUpdateSchema>;
 
 export const _TypeFieldsSchema = z.object({
   name: z.string().nullable().optional(),
@@ -7185,6 +7243,7 @@ export const LibraryPatronSummaryOutSchema = z.object({
   registered_on: z.string().nullable().optional(),
   expires_on: z.string().nullable().optional(),
   status: z.enum(['current', 'expired']).optional(),
+  blocked: z.boolean().optional(),
 }).passthrough();
 
 export type LibraryPatronSummaryOut = z.infer<typeof LibraryPatronSummaryOutSchema>;
@@ -7210,6 +7269,7 @@ export const LibraryPatronOutSchema = z.object({
   registered_on: z.string().nullable().optional(),
   expires_on: z.string().nullable().optional(),
   status: z.enum(['current', 'expired']).optional(),
+  blocked: z.boolean().optional(),
   phone: z.string().nullable().optional(),
   address: z.string().nullable().optional(),
   affiliation: z.string().nullable().optional(),
