@@ -3,10 +3,11 @@
  *
  * Route: /organizations/:orgId/library/requests/statistics
  *
- * The SAA/ACRL-RBMS standard measures, counted from hand-outs: user days,
- * checkouts, usage hours, unique users (internal and external, by patron
- * category), registered and new users, by month and location, with the most
- * used records. Takes library.circulation.view.
+ * The SAA/ACRL-RBMS standard measures, counted from the sign-in register and
+ * the hand-outs: user days, user hours, checkouts, usage hours, unique users
+ * (internal and external, by patron category), registered and new users, by
+ * month and location, with the most used records. Takes
+ * library.circulation.view.
  */
 import { useId, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
@@ -71,7 +72,23 @@ function Report({ orgId, stats }: { orgId: string; stats: ReadingRoomStatistics 
   return (
     <>
       <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 mb-6">
-        <Measure label="User days" value={formatNumber(t.user_days)} note={`On ${formatNumber(t.days_open)} ${t.days_open === 1 ? 'day' : 'days'}`} />
+        <Measure
+          label="User days"
+          value={formatNumber(t.user_days)}
+          note={[
+            `On ${formatNumber(t.days_open)} ${t.days_open === 1 ? 'day' : 'days'}`,
+            t.user_days_per_user !== null && `${formatNumber(t.user_days_per_user)} per user`,
+          ].filter(Boolean).join('; ')}
+        />
+        <Measure
+          label="User hours"
+          value={hours(t.user_hours)}
+          note={[
+            `From ${formatNumber(t.sign_ins)} ${t.sign_ins === 1 ? 'sign-in' : 'sign-ins'}`,
+            t.average_visit_minutes !== null && `${formatNumber(t.average_visit_minutes)} minutes a visit on average`,
+            t.still_signed_in > 0 && `${formatNumber(t.still_signed_in)} still signed in, not counted`,
+          ].filter(Boolean).join('; ')}
+        />
         <Measure
           label="Checkouts"
           value={formatNumber(t.checkouts)}
@@ -106,9 +123,9 @@ function Report({ orgId, stats }: { orgId: string; stats: ReadingRoomStatistics 
         />
       </dl>
 
-      {t.checkouts === 0 ? (
+      {t.user_days === 0 ? (
         <div className="bg-parchment border border-lichen rounded-lg p-8 text-center mb-6">
-          <h2 className="text-lg font-medium text-forest">Nothing was handed out in this period</h2>
+          <h2 className="text-lg font-medium text-forest">No one signed in or was handed anything in this period</h2>
         </div>
       ) : (
         <>
@@ -119,6 +136,7 @@ function Report({ orgId, stats }: { orgId: string; stats: ReadingRoomStatistics 
                   <tr>
                     <th scope="col" className={th}>Month</th>
                     <th scope="col" className={thNum}>User days</th>
+                    <th scope="col" className={thNum}>User hours</th>
                     <th scope="col" className={thNum}>Checkouts</th>
                     <th scope="col" className={thNum}>Usage hours</th>
                     <th scope="col" className={thNum}>Unique users</th>
@@ -129,6 +147,7 @@ function Report({ orgId, stats }: { orgId: string; stats: ReadingRoomStatistics 
                     <tr key={m.month}>
                       <th scope="row" className={`${td} font-normal text-left`}>{formatMonth(m.month)}</th>
                       <td className={tdNum}>{formatNumber(m.user_days)}</td>
+                      <td className={tdNum}>{hours(m.user_hours)}</td>
                       <td className={tdNum}>{formatNumber(m.checkouts)}</td>
                       <td className={tdNum}>{hours(m.usage_hours)}</td>
                       <td className={tdNum}>{formatNumber(m.unique_users)}</td>
@@ -148,6 +167,7 @@ function Report({ orgId, stats }: { orgId: string; stats: ReadingRoomStatistics 
                     <th scope="col" className={th}>Counted as</th>
                     <th scope="col" className={thNum}>Unique users</th>
                     <th scope="col" className={thNum}>User days</th>
+                    <th scope="col" className={thNum}>User hours</th>
                     <th scope="col" className={thNum}>Checkouts</th>
                     <th scope="col" className={thNum}>Usage hours</th>
                   </tr>
@@ -161,6 +181,7 @@ function Report({ orgId, stats }: { orgId: string; stats: ReadingRoomStatistics 
                       <td className={td}>{userKind(c.associated)}</td>
                       <td className={tdNum}>{formatNumber(c.unique_users)}</td>
                       <td className={tdNum}>{formatNumber(c.user_days)}</td>
+                      <td className={tdNum}>{hours(c.user_hours)}</td>
                       <td className={tdNum}>{formatNumber(c.checkouts)}</td>
                       <td className={tdNum}>{hours(c.usage_hours)}</td>
                     </tr>
@@ -172,6 +193,7 @@ function Report({ orgId, stats }: { orgId: string; stats: ReadingRoomStatistics 
 
           <div className="grid gap-6 lg:grid-cols-2">
             <Section title="Checkouts by location">
+              {stats.by_location.length === 0 ? <p className="text-sm text-archive">Nothing was handed out.</p> : (
               <div className="bg-parchment border border-lichen rounded-lg overflow-x-auto">
                 <table className="w-full">
                   <thead className="bg-stone/50">
@@ -192,9 +214,11 @@ function Report({ orgId, stats }: { orgId: string; stats: ReadingRoomStatistics 
                   </tbody>
                 </table>
               </div>
+              )}
             </Section>
 
             <Section title="Most used">
+              {stats.most_used.length === 0 ? <p className="text-sm text-archive">Nothing was handed out.</p> : (
               <div className="bg-parchment border border-lichen rounded-lg overflow-x-auto">
                 <table className="w-full">
                   <thead className="bg-stone/50">
@@ -219,6 +243,7 @@ function Report({ orgId, stats }: { orgId: string; stats: ReadingRoomStatistics 
                   </tbody>
                 </table>
               </div>
+              )}
             </Section>
           </div>
         </>
@@ -266,8 +291,11 @@ export default function LibraryReadingRoomStatsPage() {
           </div>
         </div>
         <p className="text-sm text-archive leading-relaxed">
-          Counted as the SAA/ACRL-RBMS standard measures for archives and special collections count them, from each time a
-          copy was handed to a researcher. A checkout is one hand-out; a user day is one patron on one day.
+          Counted as the SAA/ACRL-RBMS standard measures for archives and special collections count them, from the{' '}
+          <Link to={`/organizations/${orgId}/library/visits`} className={`text-bark hover:text-copper-dark underline rounded ${focusRing}`}>
+            sign-in register
+          </Link>{' '}
+          and each time a copy was handed to a researcher. A user day is one patron on one day; a checkout is one hand-out.
           {data && ` Days run midnight to midnight, ${data.timezone} time.`}
         </p>
       </div>
@@ -308,10 +336,10 @@ export default function LibraryReadingRoomStatsPage() {
       ) : null}
 
       <p className="text-sm text-archive leading-relaxed">
-        Visits are known from hand-outs: a researcher who came and was handed nothing is not counted. A copy still out
-        counts as a checkout but not in the hours. Registered users leave out patrons blocked for the whole period, as
-        the standard does. Users are counted in their patron category as it is now; a deleted patron’s requests each
-        count as one user.
+        A patron is counted for a day if they signed in or were handed something. User hours run from signing in to
+        signing out, within the day the visit began; someone still signed in is not in them, nor a copy still out in the
+        usage hours. Registered users leave out patrons blocked for the whole period, as the standard does. Users are
+        counted in their patron category as it is now; a deleted patron’s requests and visits each count as one user.
       </p>
     </div>
   );

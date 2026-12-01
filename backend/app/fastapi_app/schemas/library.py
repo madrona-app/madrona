@@ -5,7 +5,7 @@ and subject authorities and shelving locations."""
 from __future__ import annotations
 
 import re
-from datetime import date
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -858,15 +858,23 @@ class LibraryRequestListResponse(BaseModel):
 
 class _UseMeasures(BaseModel):
     checkouts: int
+    # Each patron once on each day they signed in or were handed something.
     user_days: int
     unique_users: int
     usage_hours: float
+    # From signing in to signing out, within each day (3.2 User Hours).
+    user_hours: float = 0.0
 
 
 class LibraryReadingRoomTotals(_UseMeasures):
     days_open: int
     # Handed out and not yet back: counted as checkouts, not in the hours.
     still_out: int
+    sign_ins: int = 0
+    # Signed in and not yet out: their visit is a user day, not in the hours.
+    still_signed_in: int = 0
+    average_visit_minutes: int | None = None
+    user_days_per_user: float | None = None
     internal_users: int
     external_users: int
     registered_users: int
@@ -918,6 +926,57 @@ class LibraryReadingRoomStatistics(BaseModel):
     by_category: list[LibraryReadingRoomCategory]
     by_location: list[LibraryReadingRoomLocation]
     most_used: list[LibraryReadingRoomRecord]
+
+
+class LibraryVisitCreate(BaseModel):
+    """Sign a patron in, given by id or by card number as a desk scans it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    patron_id: str | None = None
+    card_number: str | None = Field(default=None, max_length=64)
+
+    @field_validator("patron_id", "card_number", mode="before")
+    @classmethod
+    def _strip(cls, value):
+        return _blank_to_none(value)
+
+    @model_validator(mode="after")
+    def _one(self):
+        if (self.patron_id is None) == (self.card_number is None):
+            raise ValueError("Give the patron or their card number, not both")
+        return self
+
+
+class LibraryVisitSignOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # When they left; empty: now.
+    at: datetime | None = None
+
+
+class LibraryVisitOut(BaseModel):
+    visit_id: str
+    patron: LibraryRequestPatronOut | None = None
+    signed_in_at: str
+    signed_in_by: str | None = None
+    signed_out_at: str | None = None
+    signed_out_by: str | None = None
+    # Signed in on an earlier day than today and not signed out.
+    left_open: bool = False
+
+
+class LibraryVisitListResponse(BaseModel):
+    items: list[LibraryVisitOut]
+    total: int
+    limit: int
+    offset: int
+    # Everyone signed in and not yet out, whatever the filters.
+    signed_in_now: int
+
+
+class LibraryVisitSignOutAll(BaseModel):
+    signed_out: int
 
 
 class LibraryPagingListResponse(BaseModel):

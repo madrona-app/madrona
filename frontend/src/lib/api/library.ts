@@ -485,9 +485,12 @@ export type LibraryRequestStep = 'deliver' | 'issue' | 'return' | 'complete';
 /** Checkouts (hand-outs), user days, unique users and usage hours. */
 export interface ReadingRoomMeasures {
   checkouts: number;
+  /** Each patron once on each day they signed in or were handed something. */
   user_days: number;
   unique_users: number;
   usage_hours: number;
+  /** From signing in to signing out, within each day. */
+  user_hours: number;
 }
 
 export interface ReadingRoomStatistics {
@@ -499,6 +502,9 @@ export interface ReadingRoomStatistics {
     days_open: number;
     /** Handed out and not yet back: checkouts, not in the hours. */
     still_out: number;
+    sign_ins: number;
+    /** Signed in and not yet out: a user day, not in the hours. */
+    still_signed_in: number;
     internal_users: number;
     external_users: number;
     registered_users: number;
@@ -509,7 +515,10 @@ export interface ReadingRoomStatistics {
     requests_cancelled: number;
     checkouts_per_user_day: number | null;
     user_days_per_day_open: number | null;
+    user_days_per_user: number | null;
     average_use_minutes: number | null;
+    /** A patron's time on a day, over the days timed. */
+    average_visit_minutes: number | null;
   };
   by_month: (ReadingRoomMeasures & { month: string })[];
   by_category: (ReadingRoomMeasures & {
@@ -517,6 +526,28 @@ export interface ReadingRoomStatistics {
   })[];
   by_location: { location_id: string | null; location_path: string | null; copy_deleted: boolean; checkouts: number }[];
   most_used: { bib_record_id: string; title: string; checkouts: number; unique_users: number }[];
+}
+
+/** A patron's time in the reading room, from signing in to signing out. */
+export interface LibraryVisit {
+  visit_id: string;
+  /** Null: the patron has since been deleted. */
+  patron: LibraryRequestPatron | null;
+  signed_in_at: string;
+  signed_in_by: string | null;
+  signed_out_at: string | null;
+  signed_out_by: string | null;
+  /** Signed in on an earlier day and never signed out. */
+  left_open: boolean;
+}
+
+export interface LibraryVisitList {
+  items: LibraryVisit[];
+  total: number;
+  limit: number;
+  offset: number;
+  /** Everyone signed in and not yet out, whatever the filters. */
+  signed_in_now: number;
 }
 
 export interface ShelvingLocationInput {
@@ -988,6 +1019,38 @@ export function getLibraryRequests(
 }
 
 /** Reading-room statistics for a period (both days included), by the SAA/ACRL-RBMS measures. */
+// ---------------------------------------------------------------------------
+// The reading-room sign-in register
+// ---------------------------------------------------------------------------
+
+/** Newest first. ``day`` is in the library's time zone. */
+export function getLibraryVisits(
+  orgId: string,
+  params?: { day?: string; signed_in?: boolean; patron_id?: string; limit?: number; offset?: number },
+): Promise<LibraryVisitList> {
+  return apiFetch(`${lib(orgId)}/visits${buildQueryString(params || {})}`);
+}
+
+export function signInLibraryVisit(
+  orgId: string, body: { card_number: string } | { patron_id: string },
+): Promise<LibraryVisit> {
+  return apiFetch(`${lib(orgId)}/visits`, json('POST', body));
+}
+
+/** Now, or ``at`` (an ISO time with its offset) for a reader who left earlier. */
+export function signOutLibraryVisit(orgId: string, visitId: string, at?: string | null): Promise<LibraryVisit> {
+  return apiFetch(`${lib(orgId)}/visits/${visitId}/sign-out`, json('POST', { at: at ?? null }));
+}
+
+export function signOutAllLibraryVisits(orgId: string): Promise<{ signed_out: number }> {
+  return apiFetch(`${lib(orgId)}/visits/sign-out-all`, { method: 'POST' });
+}
+
+/** A sign-in made by mistake. */
+export function deleteLibraryVisit(orgId: string, visitId: string): Promise<{ message: string }> {
+  return apiFetch(`${lib(orgId)}/visits/${visitId}`, { method: 'DELETE' });
+}
+
 export function getReadingRoomStatistics(orgId: string, start: string, end: string): Promise<ReadingRoomStatistics> {
   return apiFetch(`${lib(orgId)}/requests/statistics${buildQueryString({ start, end })}`);
 }

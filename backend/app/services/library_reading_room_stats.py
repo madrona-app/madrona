@@ -2,16 +2,19 @@
 Measures and Metrics for Public Services in Archival Repositories and Special
 Collections Libraries" (2018).
 
-Everything is counted from the hand-outs of requested copies
-(``LibraryRequestUse``), by the day each was handed out in the library's own
-time zone, midnight to midnight, as the standard counts days:
+Everything is counted from the sign-in register (``LibraryVisit``) and the
+hand-outs of requested copies (``LibraryRequestUse``), by the day each
+happened in the library's own time zone, midnight to midnight, as the
+standard counts days:
 
+- **User days** (3.1): each patron once on each day they signed in or were
+  handed something, however often they came and went.
+- **User hours** (3.2): the time from signing in to signing out, counted
+  within the day the visit began. A patron still signed in is a user day but
+  not in the hours.
 - **Checkouts** (4.1 All Checkouts, 4.2 Reading Room Use): every hand-out.
   A copy handed out again after lunch counts twice; a copy kept on hold at
   the desk counts nothing.
-- **User days** (3.1): each patron once on each day they were handed
-  something. A researcher who came and was handed nothing is not counted:
-  visits are not recorded apart from hand-outs.
 - **Usage hours** (4.3): the time from each hand-out to its return. A copy
   still out is counted as a checkout but not in the hours.
 - **Unique users** (1.4): each patron once in the period; split into internal
@@ -25,12 +28,12 @@ time zone, midnight to midnight, as the standard counts days:
   began.
 
 A patron who has been deleted is no longer known: each of their past
-requests counts as its own user.
+requests and visits counts as its own user.
 """
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from uuid import UUID
 
 from sqlalchemy import Date, String, and_, case, cast, distinct, func, or_, select
@@ -45,6 +48,7 @@ from app.models import (
     LibraryPatronCategory,
     LibraryRequest,
     LibraryRequestUse,
+    LibraryVisit,
 )
 from app.services.library_locations import location_paths
 
@@ -65,7 +69,7 @@ def _ratio(a, b) -> float | None:
 
 
 def statistics(db: Session, org_id: UUID, start: date, end: date, tz: str) -> dict:
-    U, R = LibraryRequestUse, LibraryRequest
+    U, R, V = LibraryRequestUse, LibraryRequest, LibraryVisit
     day = _local_day(U.issued_at, tz)
     # A deleted patron is cleared from their requests: each such request
     # stands for its own user.
@@ -88,69 +92,122 @@ def statistics(db: Session, org_id: UUID, start: date, end: date, tz: str) -> di
         .where(U.organization_id == org_id, day >= start, day <= end)
         .cte("uses")
     )
-    user_day = func.concat(uses.c.user_key, "|", cast(uses.c.day, String))
 
-    def measures(*extra):
-        return (
-            *extra,
-            func.count().label("checkouts"),
-            func.count(distinct(user_day)).label("user_days"),
-            func.count(distinct(uses.c.user_key)).label("unique_users"),
-            func.sum(uses.c.minutes).label("minutes"),
+    # Visits, each counted within the day it began: one left open past
+    # midnight stops there.
+    visit_day = _local_day(V.signed_in_at, tz)
+    midnight = func.timezone(tz, func.date_trunc("day", func.timezone(tz, V.signed_in_at)) + timedelta(days=1))
+    visit_minutes = case(
+        (V.signed_out_at.isnot(None), func.extract("epoch", func.least(V.signed_out_at, midnight) - V.signed_in_at) / 60),
+        else_=None,
+    )
+    visits = (
+        select(
+            visit_day.label("day"),
+            func.to_char(visit_day, "YYYY-MM").label("month"),
+            func.coalesce(cast(V.patron_id, String), func.concat("visit:", cast(V.visit_id, String))).label("user_key"),
+            V.patron_id.label("patron_id"),
+            visit_minutes.label("minutes"),
         )
-
-    def row_measures(row) -> dict:
-        return {
-            "checkouts": row.checkouts,
-            "user_days": row.user_days,
-            "unique_users": row.unique_users,
-            "usage_hours": _hours(row.minutes),
-        }
-
-    totals = db.execute(select(
-        *measures(
-            func.count(distinct(uses.c.day)).label("days_open"),
-            func.count().filter(uses.c.returned_at.is_(None)).label("still_out"),
-            func.count().filter(uses.c.returned_at.isnot(None)).label("returned"),
-        )
-    ).select_from(uses)).one()
-
-    by_month = [
-        {"month": r.month, **row_measures(r)}
-        for r in db.execute(
-            select(*measures(uses.c.month)).select_from(uses).group_by(uses.c.month).order_by(uses.c.month)
-        )
-    ]
+        .where(V.organization_id == org_id, visit_day >= start, visit_day <= end)
+        .cte("visits")
+    )
+    # Who was there each day: signed in, handed something, or both.
+    presence = select(uses.c.day, uses.c.month, uses.c.user_key, uses.c.patron_id).union_all(
+        select(visits.c.day, visits.c.month, visits.c.user_key, visits.c.patron_id)
+    ).cte("presence")
+    user_day = func.concat(presence.c.user_key, "|", cast(presence.c.day, String))
+    visit_user_day = func.concat(visits.c.user_key, "|", cast(visits.c.day, String))
 
     P, C = LibraryPatron, LibraryPatronCategory
-    category_rows = db.execute(
-        select(*measures(
+
+    def grouped(key_columns, joins=None):
+        """Checkouts and usage minutes from hand-outs, user days and users
+        from presence, user minutes from visits, each grouped by
+        ``key_columns(cte)`` and merged by key."""
+        rows: dict = {}
+
+        def run(cte, measures):
+            keys = key_columns(cte)
+            query = select(*keys, *measures).select_from(cte)
+            if joins:
+                query = joins(query, cte)
+            for r in db.execute(query.group_by(*keys)):
+                key = tuple(r[: len(keys)])
+                rows.setdefault(key, {}).update(r._mapping)
+
+        run(uses, [func.count().label("checkouts"), func.sum(uses.c.minutes).label("use_minutes")])
+        run(presence, [
+            func.count(distinct(user_day)).label("user_days"),
+            func.count(distinct(presence.c.user_key)).label("unique_users"),
+        ])
+        run(visits, [func.sum(visits.c.minutes).label("visit_minutes")])
+        return rows
+
+    def measures(r: dict) -> dict:
+        return {
+            "checkouts": r.get("checkouts") or 0,
+            "user_days": r.get("user_days") or 0,
+            "unique_users": r.get("unique_users") or 0,
+            "usage_hours": _hours(r.get("use_minutes")),
+            "user_hours": _hours(r.get("visit_minutes")),
+        }
+
+    use_totals = db.execute(select(
+        func.count().label("checkouts"),
+        func.sum(uses.c.minutes).label("minutes"),
+        func.count().filter(uses.c.returned_at.is_(None)).label("still_out"),
+        func.count().filter(uses.c.returned_at.isnot(None)).label("returned"),
+    ).select_from(uses)).one()
+    presence_totals = db.execute(select(
+        func.count(distinct(user_day)).label("user_days"),
+        func.count(distinct(presence.c.user_key)).label("unique_users"),
+        func.count(distinct(presence.c.day)).label("days_open"),
+    ).select_from(presence)).one()
+    visit_totals = db.execute(select(
+        func.count().label("sign_ins"),
+        func.sum(visits.c.minutes).label("minutes"),
+        func.count().filter(visits.c.minutes.is_(None)).label("still_in"),
+        # Days a patron's visits are counted in the hours.
+        func.count(distinct(visit_user_day)).filter(visits.c.minutes.isnot(None)).label("timed_days"),
+    ).select_from(visits)).one()
+
+    by_month = [
+        {"month": key[0], **measures(r)}
+        for key, r in sorted(grouped(lambda cte: [cte.c.month]).items())
+    ]
+
+    def category_joins(query, cte):
+        return (
+            query.outerjoin(P, P.patron_id == cte.c.patron_id)
+            .outerjoin(C, C.patron_category_id == P.category_id)
+        )
+
+    category_rows = grouped(
+        lambda cte: [
             C.patron_category_id, C.name, func.coalesce(C.associated, False).label("associated"),
-            (uses.c.patron_id.is_(None)).label("patron_deleted"),
-        ))
-        .select_from(uses)
-        .outerjoin(P, P.patron_id == uses.c.patron_id)
-        .outerjoin(C, C.patron_category_id == P.category_id)
-        .group_by(C.patron_category_id, C.name, C.associated, uses.c.patron_id.is_(None))
-    ).all()
+            (cte.c.patron_id.is_(None)).label("patron_deleted"),
+        ],
+        category_joins,
+    )
     by_category = sorted(
         (
             {
-                "category_id": str(r.patron_category_id) if r.patron_category_id else None,
-                "category_name": r.name,
-                "associated": bool(r.associated),
-                "patron_deleted": bool(r.patron_deleted),
-                **row_measures(r),
+                "category_id": str(key[0]) if key[0] else None,
+                "category_name": key[1],
+                "associated": bool(key[2]),
+                "patron_deleted": bool(key[3]),
+                **measures(r),
             }
-            for r in category_rows
+            for key, r in category_rows.items()
         ),
         # Named categories by name, then patrons with none, then deleted ones.
         key=lambda c: (c["patron_deleted"], c["category_name"] is None, (c["category_name"] or "").lower()),
     )
     internal = db.execute(
-        select(func.count(distinct(uses.c.user_key)))
-        .select_from(uses)
-        .join(P, P.patron_id == uses.c.patron_id)
+        select(func.count(distinct(presence.c.user_key)))
+        .select_from(presence)
+        .join(P, P.patron_id == presence.c.patron_id)
         .join(C, C.patron_category_id == P.category_id)
         .where(C.associated.is_(True))
     ).scalar() or 0
@@ -216,9 +273,9 @@ def statistics(db: Session, org_id: UUID, start: date, end: date, tz: str) -> di
         func.count().filter(P.registered_on.between(start, end)).label("new"),
     ).where(P.organization_id == org_id)).one()
     returning = db.execute(
-        select(func.count(distinct(uses.c.patron_id)))
-        .select_from(uses)
-        .join(P, P.patron_id == uses.c.patron_id)
+        select(func.count(distinct(presence.c.patron_id)))
+        .select_from(presence)
+        .join(P, P.patron_id == presence.c.patron_id)
         .where(P.registered_on < start)
     ).scalar() or 0
 
@@ -235,20 +292,34 @@ def statistics(db: Session, org_id: UUID, start: date, end: date, tz: str) -> di
         "end": end.isoformat(),
         "timezone": tz,
         "totals": {
-            **row_measures(totals),
-            "days_open": totals.days_open,
-            "still_out": totals.still_out,
+            "checkouts": use_totals.checkouts,
+            "user_days": presence_totals.user_days,
+            "unique_users": presence_totals.unique_users,
+            "usage_hours": _hours(use_totals.minutes),
+            "user_hours": _hours(visit_totals.minutes),
+            "days_open": presence_totals.days_open,
+            "still_out": use_totals.still_out,
+            "sign_ins": visit_totals.sign_ins,
+            "still_signed_in": visit_totals.still_in,
             "internal_users": internal,
-            "external_users": totals.unique_users - internal,
+            "external_users": presence_totals.unique_users - internal,
             "registered_users": registered.registered,
             "new_registrations": registered.new,
             "returning_users": returning,
             "requests_placed": requests.placed,
             "requests_finished": requests.finished,
             "requests_cancelled": requests.cancelled,
-            "checkouts_per_user_day": _ratio(totals.checkouts, totals.user_days),
-            "user_days_per_day_open": _ratio(totals.user_days, totals.days_open),
-            "average_use_minutes": round(float(totals.minutes) / totals.returned) if totals.returned else None,
+            "checkouts_per_user_day": _ratio(use_totals.checkouts, presence_totals.user_days),
+            "user_days_per_day_open": _ratio(presence_totals.user_days, presence_totals.days_open),
+            "user_days_per_user": _ratio(presence_totals.user_days, presence_totals.unique_users),
+            "average_use_minutes": (
+                round(float(use_totals.minutes) / use_totals.returned) if use_totals.returned else None
+            ),
+            # The standard's average Reading Room Visit length: a patron's
+            # time on a day, over the days timed.
+            "average_visit_minutes": (
+                round(float(visit_totals.minutes) / visit_totals.timed_days) if visit_totals.timed_days else None
+            ),
         },
         "by_month": by_month,
         "by_category": by_category,

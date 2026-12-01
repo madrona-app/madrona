@@ -13,7 +13,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BarChart3, BookOpen, ListChecks } from 'lucide-react';
+import { BarChart3, BookOpen, DoorOpen, ListChecks } from 'lucide-react';
 import {
   createLibraryRequest,
   getLibraryPatron,
@@ -252,6 +252,10 @@ export default function LibraryRequestsPage() {
             </div>
           </div>
           <div className="flex flex-wrap gap-3">
+            <Link to={`${base}/visits`} className={`btn btn-tertiary flex items-center gap-2 min-h-[44px] ${focusRing}`}>
+              <DoorOpen size={18} aria-hidden="true" />
+              Sign-in register
+            </Link>
             <Link to={`${base}/requests/statistics`} className={`btn btn-tertiary flex items-center gap-2 min-h-[44px] ${focusRing}`}>
               <BarChart3 size={18} aria-hidden="true" />
               Statistics
