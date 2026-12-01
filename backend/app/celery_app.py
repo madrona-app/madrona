@@ -83,6 +83,7 @@ celery_app = Celery(
         # (scan_awaiting_workflow_transitions, recover_stalled_plans_task) —
         # MUST be imported here or the worker rejects them as unregistered.
         'app.tasks.agent_plans',
+        'app.tasks.library',
     ]
 )
 
@@ -136,6 +137,7 @@ celery_app.conf.task_routes = {
     'app.tasks.discover.*': {'queue': 'default'},
     'app.tasks.content.*': {'queue': 'default'},
     'app.tasks.visitor.*': {'queue': 'default'},
+    'app.tasks.library.*': {'queue': 'default'},
     # Guide RAG ingestion embeds via remote Voyage too — same reasoning as
     # semantic_search above. Keep it on a queue the deployed worker consumes.
     'app.tasks.guide_documents.*': {'queue': 'search'},
@@ -189,6 +191,13 @@ celery_app.conf.beat_schedule = {
     'check-due-publish-schedules': {
         'task': 'app.tasks.discover.check_due_publish_schedules',
         'schedule': 60.0,  # Run every minute
+        'options': {'queue': 'default'},
+    },
+    # Library notices to patrons — copies ready to collect, loans due soon or
+    # overdue; each library's own sending hours apply.
+    'send-library-notices': {
+        'task': 'app.tasks.library.send_library_notices',
+        'schedule': crontab(minute='*/15'),
         'options': {'queue': 'default'},
     },
     # SLA deadline checking — evaluate policies and send escalation notifications

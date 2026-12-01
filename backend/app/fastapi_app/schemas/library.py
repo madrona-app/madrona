@@ -1618,11 +1618,29 @@ class LibrarySettingsUpdate(BaseModel):
     catalog_requests_note: str | None = Field(default=None, max_length=2000)
     # Open days a copy put aside for a hold waits on the hold shelf.
     hold_pickup_days: int | None = Field(default=None, ge=1, le=60)
+    # Notices to patrons by email: when a copy is put aside for them; this
+    # many days before a loan is due (empty: none); on each of these days
+    # after it was due (up to three; empty: none); and what each ends with.
+    notices_hold_ready: bool | None = None
+    notices_due_soon_days: int | None = Field(default=None, ge=1, le=14)
+    notices_overdue_days: list[int] | None = Field(default=None, max_length=3)
+    notices_footer: str | None = Field(default=None, max_length=2000)
 
-    @field_validator("catalog_requests_note", mode="before")
+    @field_validator("catalog_requests_note", "notices_footer", mode="before")
     @classmethod
     def _note(cls, value):
         return _blank_to_none(value)
+
+    @field_validator("notices_overdue_days")
+    @classmethod
+    def _overdue_days(cls, value):
+        if value is None:
+            return []
+        if any(day < 1 or day > 365 for day in value):
+            raise ValueError("Overdue notices go 1 to 365 days after the due day")
+        if len(set(value)) != len(value):
+            raise ValueError("Choose a different day for each overdue notice")
+        return sorted(value)
 
     @field_validator("marc_org_code", mode="before")
     @classmethod
@@ -1654,6 +1672,60 @@ class LibrarySettingsOut(BaseModel):
     catalog_requests_enabled: bool = False
     catalog_requests_note: str | None = None
     hold_pickup_days: int = 7
+    notices_hold_ready: bool = False
+    notices_due_soon_days: int | None = None
+    notices_overdue_days: list[int] = Field(default_factory=list)
+    notices_footer: str | None = None
+
+
+# ============================================================================
+# Notices
+# ============================================================================
+
+NoticeKind = Literal["hold_ready", "due_soon", "overdue"]
+NoticeStatus = Literal["queued", "sent", "failed", "no_address"]
+
+
+class LibraryNoticeOut(BaseModel):
+    notice_id: str
+    patron: LibraryRequestPatronOut | None = None
+    kind: NoticeKind
+    kind_label: str
+    # Overdue: which of the library's notices, 1 to 3; otherwise 0.
+    stage: int = 0
+    # What it was about, as it was when made.
+    title: str | None = None
+    item_label: str | None = None
+    # The due day, or the last day to collect.
+    about_on: str
+    status: NoticeStatus
+    status_label: str
+    attempts: int = 0
+    last_error: str | None = None
+    created_at: str
+    sent_at: str | None = None
+    loan_id: str | None = None
+    hold_id: str | None = None
+
+
+class LibraryNoticeListResponse(BaseModel):
+    items: list[LibraryNoticeOut]
+    total: int
+    limit: int
+    offset: int
+    # Whether the server sends email at all, and the library sends notices.
+    email_enabled: bool
+    notices_on: bool
+
+
+class LibraryNoticeSendOut(BaseModel):
+    sent: int
+    failed: int
+    no_address: int
+    # Emails left for the next run.
+    more: bool = False
+    # Why nothing was looked for: email_off, off, busy.
+    skipped: str | None = None
 
 
 # ============================================================================

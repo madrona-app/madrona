@@ -1159,6 +1159,76 @@ class LibraryHold(Base):
     )
 
 
+LIBRARY_NOTICE_KINDS = ("hold_ready", "due_soon", "overdue")
+LIBRARY_NOTICE_STATUSES = ("queued", "sent", "failed", "no_address")
+#: Overdue notices a library may send for one loan, at the days it chooses.
+LIBRARY_OVERDUE_NOTICE_STAGES = 3
+
+
+class LibraryNotice(Base):
+    """A notice to a patron about one loan or hold: a copy put aside for
+    them (``hold_ready``), a loan due soon (``due_soon``), or overdue
+    (``overdue``, at ``stage`` 1 to 3) (services/library_notices.py).
+
+    Each is sent once: for a hold, once; for a loan, once for each due day
+    and stage, so a renewed loan can be told of its new due day. A patron's
+    notices of one kind found at one time go in one email, ``batch_id``.
+    ``about_on`` is the day it is about (the due day, or the last day to
+    collect), and ``title`` and ``item_label`` say what, as they were when it
+    was made, so the log still reads after a record changes.
+
+    ``status``: ``queued`` until the email is sent, then ``sent``, or
+    ``failed`` (tried again, up to three ``attempts``); ``no_address`` when
+    the patron has no email address, for the library to tell them another
+    way. Like loans, notices are their own log, kept out of the audit
+    history.
+    """
+
+    __tablename__ = "notices"
+
+    notice_id: Mapped[uuid.UUID] = uuid_pk()
+    organization_id: Mapped[uuid.UUID] = _org_fk()
+    patron_id: Mapped[uuid.UUID | None] = _fk(f"{SCHEMA}.patrons.patron_id", ondelete="SET NULL", nullable=True)
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    stage: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0, server_default=text("0"))
+    loan_id: Mapped[uuid.UUID | None] = _fk(f"{SCHEMA}.loans.loan_id", ondelete="SET NULL", nullable=True)
+    hold_id: Mapped[uuid.UUID | None] = _fk(f"{SCHEMA}.holds.hold_id", ondelete="SET NULL", nullable=True)
+    about_on: Mapped[date] = mapped_column(Date, nullable=False)
+    title: Mapped[str | None] = mapped_column(Text, nullable=True)
+    item_label: Mapped[str | None] = mapped_column(Text, nullable=True)
+    batch_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="queued")
+    attempts: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0, server_default=text("0"))
+    last_error: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    created_at: Mapped[datetime] = timestamp_now()
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    patron: Mapped["LibraryPatron | None"] = relationship("LibraryPatron")
+    loan: Mapped["LibraryLoan | None"] = relationship("LibraryLoan")
+    hold: Mapped["LibraryHold | None"] = relationship("LibraryHold")
+
+    __table_args__ = (
+        CheckConstraint(_in_list("kind", LIBRARY_NOTICE_KINDS), name="check_notices_kind"),
+        CheckConstraint(_in_list("status", LIBRARY_NOTICE_STATUSES), name="check_notices_status"),
+        CheckConstraint(
+            f"(kind = 'overdue' AND stage BETWEEN 1 AND {LIBRARY_OVERDUE_NOTICE_STAGES}) "
+            "OR (kind <> 'overdue' AND stage = 0)",
+            name="check_notices_stage",
+        ),
+        CheckConstraint("(status = 'sent') = (sent_at IS NOT NULL)", name="check_notices_sent_at"),
+        # Once for a hold; once for a loan's due day and stage.
+        Index("uq_notices_hold", "hold_id", "kind", unique=True, postgresql_where=text("hold_id IS NOT NULL")),
+        Index(
+            "uq_notices_loan", "loan_id", "kind", "about_on", "stage", unique=True,
+            postgresql_where=text("loan_id IS NOT NULL"),
+        ),
+        Index("ix_notices_org_created", "organization_id", "created_at"),
+        Index("ix_notices_patron", "patron_id", postgresql_where=text("patron_id IS NOT NULL")),
+        Index("ix_notices_batch", "batch_id"),
+        {"schema": SCHEMA},
+    )
+
+
 # ============================================================================
 # Reading room
 # ============================================================================
@@ -1535,6 +1605,13 @@ class LibrarySettings(Base):
 
     ``hold_pickup_days`` is how many days the library is open that a copy
     put aside for a hold waits on the hold shelf (services/library_holds.py).
+
+    Notices to patrons by email (services/library_notices.py), each off until
+    the library turns it on: ``notices_hold_ready`` when a copy is put aside
+    for them; ``notices_due_soon_days`` days before a loan is due;
+    ``notices_overdue_days``, up to three days after the due day, one notice
+    each. ``notices_footer`` ends every notice: the library's hours, address,
+    telephone.
     """
 
     __tablename__ = "library_settings"
@@ -1552,6 +1629,12 @@ class LibrarySettings(Base):
         ARRAY(SmallInteger), nullable=False, default=list, server_default=text("'{}'::smallint[]"),
     )
     hold_pickup_days: Mapped[int] = mapped_column(Integer, nullable=False, default=7, server_default=text("7"))
+    notices_hold_ready: Mapped[bool] = _flag()
+    notices_due_soon_days: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    notices_overdue_days: Mapped[list[int]] = mapped_column(
+        ARRAY(SmallInteger), nullable=False, default=list, server_default=text("'{}'::smallint[]"),
+    )
+    notices_footer: Mapped[str | None] = mapped_column(Text, nullable=True)
     updated_at: Mapped[datetime] = timestamp_now()
     updated_by: Mapped[uuid.UUID | None] = _user_fk("updated_by")
 
@@ -1565,6 +1648,15 @@ class LibrarySettings(Base):
             name="check_library_settings_closed_weekdays",
         ),
         CheckConstraint("hold_pickup_days BETWEEN 1 AND 60", name="check_library_settings_hold_pickup_days"),
+        CheckConstraint(
+            "notices_due_soon_days IS NULL OR notices_due_soon_days BETWEEN 1 AND 14",
+            name="check_library_settings_notices_due_soon_days",
+        ),
+        CheckConstraint(
+            f"cardinality(notices_overdue_days) <= {LIBRARY_OVERDUE_NOTICE_STAGES} "
+            "AND 1 <= ALL(notices_overdue_days) AND 365 >= ALL(notices_overdue_days)",
+            name="check_library_settings_notices_overdue_days",
+        ),
         {"schema": SCHEMA},
     )
 
@@ -1585,6 +1677,9 @@ __all__ = [
     "LIBRARY_HOLD_OPEN_STATUSES",
     "LIBRARY_HOLD_STATUSES",
     "LIBRARY_NAME_TYPES",
+    "LIBRARY_NOTICE_KINDS",
+    "LIBRARY_NOTICE_STATUSES",
+    "LIBRARY_OVERDUE_NOTICE_STAGES",
     "LOAN_PERIOD_UNITS",
     "LIBRARY_REQUEST_CLOSED_STATUSES",
     "LIBRARY_REQUEST_OPEN_STATUSES",
@@ -1610,6 +1705,7 @@ __all__ = [
     "LibraryLoanType",
     "LibraryMaterialType",
     "LibraryName",
+    "LibraryNotice",
     "LibraryPatron",
     "LibraryPatronBlock",
     "LibraryPatronCategory",

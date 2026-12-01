@@ -15,6 +15,10 @@ loans, place holds and request copies for the reading room there
 (routers/discover_library_patron.py); what they are told when they request.
 Each off until the library turns it on.
 
+Notices to patrons by email (services/library_notices.py): when a copy is
+ready to collect, before a loan is due, after it was due; and what each ends
+with. Each off until the library turns it on.
+
 PUT changes only the settings sent.
 """
 
@@ -58,6 +62,10 @@ def _out(row: LibrarySettings | None) -> dict:
         **{flag: bool(getattr(row, flag)) if row else False for flag in _CATALOG_FLAGS},
         "catalog_requests_note": row.catalog_requests_note if row else None,
         "hold_pickup_days": row.hold_pickup_days if row and row.hold_pickup_days else 7,
+        "notices_hold_ready": bool(row.notices_hold_ready) if row else False,
+        "notices_due_soon_days": row.notices_due_soon_days if row else None,
+        "notices_overdue_days": sorted(row.notices_overdue_days or []) if row else [],
+        "notices_footer": row.notices_footer if row else None,
     }
 
 
@@ -86,6 +94,8 @@ def update_library_settings(
     for flag, what in _CATALOG_FLAGS.items():
         if flag in changes and changes[flag] is None:
             raise HTTPException(status_code=422, detail=f"Say whether {what} are on in the catalog")
+    if "notices_hold_ready" in changes and changes["notices_hold_ready"] is None:
+        raise HTTPException(status_code=422, detail="Say whether copies ready to collect are notified")
     if "hold_pickup_days" in changes and changes["hold_pickup_days"] is None:
         raise HTTPException(status_code=422, detail="Say how many days copies wait on the hold shelf")
     changed = {key for key, value in changes.items() if getattr(row, key) != value}

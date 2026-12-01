@@ -1029,6 +1029,14 @@ export interface LibrarySettings {
   catalog_requests_note: string | null;
   /** Days the library is open that a copy put aside for a hold waits on the hold shelf. */
   hold_pickup_days: number;
+  /** Email patrons when a copy is put aside for them. */
+  notices_hold_ready: boolean;
+  /** Email patrons this many days before a loan is due; null: no such notice. */
+  notices_due_soon_days: number | null;
+  /** Email patrons on each of these days after a loan was due (up to three). */
+  notices_overdue_days: number[];
+  /** What every notice ends with: hours, address, telephone. */
+  notices_footer: string | null;
 }
 
 /** models.library.MARC_ORG_CODE_PATTERN: a MARC organization code ("DLC",
@@ -1394,6 +1402,71 @@ export function clearLibraryHoldShelf(
   orgId: string,
 ): Promise<{ expired: number; copies: LibraryHoldShelving[]; lapsed: number }> {
   return apiFetch(`${lib(orgId)}/holds/clear-shelf`, { method: 'POST' });
+}
+
+// ---------------------------------------------------------------------------
+// Notices to patrons (backend: routers/library_notices.py)
+// ---------------------------------------------------------------------------
+
+export type LibraryNoticeKind = 'hold_ready' | 'due_soon' | 'overdue';
+/** Waiting to be sent, sent, not sent (tried again up to three times), or for
+ * a patron with no email address, to tell another way. */
+export type LibraryNoticeStatus = 'queued' | 'sent' | 'failed' | 'no_address';
+
+export interface LibraryNotice {
+  notice_id: string;
+  /** Null once the patron has been deleted. */
+  patron: LibraryRequestPatron | null;
+  kind: LibraryNoticeKind;
+  kind_label: string;
+  /** Overdue: which of the library's notices, 1 to 3; otherwise 0. */
+  stage: number;
+  /** What it was about, as it was when made. */
+  title: string | null;
+  item_label: string | null;
+  /** The due day, or the last day to collect. */
+  about_on: string;
+  status: LibraryNoticeStatus;
+  status_label: string;
+  attempts: number;
+  last_error: string | null;
+  created_at: string;
+  sent_at: string | null;
+  loan_id: string | null;
+  hold_id: string | null;
+}
+
+export interface LibraryNoticeList {
+  items: LibraryNotice[];
+  total: number;
+  limit: number;
+  offset: number;
+  /** The server sends email at all. */
+  email_enabled: boolean;
+  /** The library has any notice turned on. */
+  notices_on: boolean;
+}
+
+export const libraryNoticesQueryKey = (orgId: string | undefined) => ['library-notices', orgId];
+
+export function getLibraryNotices(
+  orgId: string,
+  params?: {
+    patron_id?: string;
+    status?: LibraryNoticeStatus | 'all';
+    kind?: LibraryNoticeKind | 'all';
+    limit?: number;
+    offset?: number;
+  },
+): Promise<LibraryNoticeList> {
+  return apiFetch(`${lib(orgId)}/notices${buildQueryString(params || {})}`);
+}
+
+/** Make and send the notices due now, whatever the hour; and any to try again. */
+export function sendLibraryNotices(orgId: string): Promise<{
+  sent: number; failed: number; no_address: number; more: boolean; skipped: 'email_off' | 'off' | 'busy' | null;
+}> {
+  return apiFetch(`${lib(orgId)}/notices/send`, { method: 'POST' });
 }
 
 // ---------------------------------------------------------------------------
