@@ -428,6 +428,8 @@ class LibraryPatronCategoryCreate(LibraryTypeCreate):
     # Its patrons belong to the library or its parent organization: internal
     # users in the reading-room statistics.
     associated: bool = False
+    # Holds its patrons may have open at once; empty: no limit.
+    max_holds: int | None = Field(default=None, ge=1, le=1000)
 
 
 class LibraryPatronCategoryUpdate(LibraryTypeUpdate):
@@ -435,6 +437,7 @@ class LibraryPatronCategoryUpdate(LibraryTypeUpdate):
 
     registration_months: int | None = Field(default=None, ge=1, le=1200)
     associated: bool = False
+    max_holds: int | None = Field(default=None, ge=1, le=1000)
 
 
 # Something with an @ and a dot after it, and no spaces: enough to catch a
@@ -598,6 +601,7 @@ class LibraryPatronCategoryOut(_ListEntryOut):
     patron_category_id: str
     registration_months: int | None = None
     associated: bool = False
+    max_holds: int | None = None
     # Patrons in the category.
     patron_count: int = 0
 
@@ -750,6 +754,8 @@ class _LoanPolicyFields(BaseModel):
     # At most this many copies under the policy at once, per patron; empty: no limit.
     max_loans: int | None = Field(default=None, ge=1, le=10000)
     closed_day_due: ClosedDayDue | None = None
+    # Patrons may place holds on copies lent under it.
+    holds_allowed: bool | None = None
 
     @field_validator("name", "description", mode="before")
     @classmethod
@@ -762,6 +768,7 @@ class LibraryLoanPolicyCreate(_LoanPolicyFields):
     loanable: bool = True
     max_renewals: int = Field(default=0, ge=0, le=100)
     closed_day_due: ClosedDayDue = "next_open_day"
+    holds_allowed: bool = True
 
     @field_validator("name", mode="before")
     @classmethod
@@ -786,6 +793,7 @@ class LibraryLoanPolicyOut(BaseModel):
     max_renewals: int = 0
     max_loans: int | None = None
     closed_day_due: ClosedDayDue = "next_open_day"
+    holds_allowed: bool = True
     # Rules that choose it.
     rule_count: int = 0
     created_at: str | None = None
@@ -1200,6 +1208,12 @@ class LibraryLoanOut(BaseModel):
     last_renewed_at: str | None = None
     returned_at: str | None = None
     returned_by: str | None = None
+    # Checking in only: the copy was put aside for this hold, and goes to
+    # the hold shelf rather than back on the shelf.
+    put_aside_for: "LibraryHoldOut | None" = None
+    # Checking out only: the patron's hold had another copy put aside; where
+    # that copy goes now.
+    other_copy_now: "LibraryHoldShelvingOut | None" = None
 
 
 class LibraryLoanListResponse(BaseModel):
@@ -1434,6 +1448,157 @@ class BibRecordListResponse(BaseModel):
 
 
 # ============================================================================
+# Holds
+# ============================================================================
+
+HoldStatus = Literal["waiting", "ready", "fulfilled", "cancelled", "expired"]
+
+
+class _HoldDates(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # Passed over until this day, keeping its place.
+    suspended_until: date | None = None
+    # The day after which the patron no longer needs it.
+    expires_on: date | None = None
+    notes: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("notes", mode="before")
+    @classmethod
+    def _strip(cls, value):
+        return _blank_to_none(value)
+
+
+class LibraryHoldCreate(_HoldDates):
+    """A hold for a patron (by id or card number) on a title (the record),
+    or on a copy (by id or barcode): with ``item_level``, that copy only;
+    without, the title it is a copy of."""
+
+    patron_id: str | None = None
+    card_number: str | None = Field(default=None, max_length=100)
+    bib_record_id: str | None = None
+    item_id: str | None = None
+    barcode: str | None = Field(default=None, max_length=100)
+    item_level: bool = False
+
+    @field_validator("patron_id", "card_number", "bib_record_id", "item_id", "barcode", mode="before")
+    @classmethod
+    def _blank(cls, value):
+        return _blank_to_none(value)
+
+    @model_validator(mode="after")
+    def _one_of_each(self):
+        if (self.patron_id is None) == (self.card_number is None):
+            raise ValueError("Give the patron or their card number, not both")
+        given = sum(x is not None for x in (self.bib_record_id, self.item_id, self.barcode))
+        if given != 1:
+            raise ValueError("Give the record, the copy or its barcode: one of them")
+        if self.item_level and self.bib_record_id is not None:
+            raise ValueError("A hold on one copy names the copy")
+        return self
+
+
+class LibraryHoldUpdate(_HoldDates):
+    """Partial update: only the fields sent are changed; empty clears."""
+
+
+class LibraryHoldCancel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str | None = Field(default=None, max_length=500)
+
+    @field_validator("reason", mode="before")
+    @classmethod
+    def _strip(cls, value):
+        return _blank_to_none(value)
+
+
+class LibraryHoldPutAside(LibraryLoanCheckIn):
+    """A copy pulled from the shelf, by id or barcode."""
+
+
+class LibraryHoldRecordOut(BaseModel):
+    bib_record_id: str
+    title: str
+    statement_of_responsibility: str | None = None
+
+
+class LibraryHoldOut(BaseModel):
+    hold_id: str
+    status: HoldStatus
+    # Cleared once the patron, or the record, is deleted; the hold stays for
+    # the statistics.
+    patron: LibraryRequestPatronOut | None = None
+    record: LibraryHoldRecordOut | None = None
+    # The copy asked for, for a hold on one copy, or the copy put aside.
+    item: LibraryRequestItemOut | None = None
+    item_level: bool = False
+    # Waiting: its place in the title's queue, first 1.
+    queue_position: int | None = None
+    # Waiting, and passed over today: suspended, or past the day it's needed by.
+    suspended: bool = False
+    lapsed: bool = False
+    suspended_until: str | None = None
+    expires_on: str | None = None
+    notes: str | None = None
+    cancel_reason: str | None = None
+    placed_online: bool = False
+    placed_at: str
+    placed_by: str | None = None
+    ready_at: str | None = None
+    # The last day to collect the copy put aside, and whether it has passed.
+    pickup_by: str | None = None
+    past_pickup: bool = False
+    loan_id: str | None = None
+    closed_at: str | None = None
+    closed_by: str | None = None
+
+
+class LibraryHoldListResponse(BaseModel):
+    items: list[LibraryHoldOut]
+    total: int
+    limit: int
+    offset: int
+
+
+class LibraryHoldShelvingOut(BaseModel):
+    """Where a copy goes now: put aside for ``hold``, or (no hold) back on
+    the shelf."""
+
+    item: LibraryRequestItemOut
+    hold: LibraryHoldOut | None = None
+
+
+class LibraryHoldCancelOut(BaseModel):
+    hold: LibraryHoldOut
+    # The copy that was put aside for it, if one was.
+    copy_now: LibraryHoldShelvingOut | None = None
+
+
+class LibraryHoldClearOut(BaseModel):
+    # Holds not collected in time, and their copies, each put aside for the
+    # next hold or back to the shelf.
+    expired: int
+    copies: list[LibraryHoldShelvingOut]
+    # Waiting holds past the day they were needed by.
+    lapsed: int
+
+
+class LibraryHoldPullOut(BaseModel):
+    item: LibraryRequestItemOut
+    hold: LibraryHoldOut
+
+
+class LibraryHoldPullListResponse(BaseModel):
+    """Copies on the shelf that holds are waiting for, in shelf order."""
+
+    items: list[LibraryHoldPullOut]
+
+
+LibraryLoanOut.model_rebuild()
+
+
+# ============================================================================
 # Settings
 # ============================================================================
 
@@ -1446,6 +1611,8 @@ class LibrarySettingsUpdate(BaseModel):
     # What patrons are told when they request (when copies are fetched, how
     # long they are kept at the desk).
     catalog_requests_note: str | None = Field(default=None, max_length=2000)
+    # Open days a copy put aside for a hold waits on the hold shelf.
+    hold_pickup_days: int | None = Field(default=None, ge=1, le=60)
 
     @field_validator("catalog_requests_note", mode="before")
     @classmethod
@@ -1478,6 +1645,7 @@ class LibrarySettingsOut(BaseModel):
     marc_org_code: str | None
     catalog_requests_enabled: bool = False
     catalog_requests_note: str | None = None
+    hold_pickup_days: int = 7
 
 
 # ============================================================================

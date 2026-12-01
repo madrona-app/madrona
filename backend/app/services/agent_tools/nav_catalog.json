@@ -1239,6 +1239,31 @@
       "appKey": "library"
     },
     {
+      "id": "library:library-holds",
+      "product": "library",
+      "label": "Holds",
+      "pathPattern": "/organizations/:orgId/library/holds",
+      "breadcrumb": [
+        "Holds"
+      ],
+      "keywords": [
+        "hold shelf",
+        "holds",
+        "holds queue",
+        "holds to pull",
+        "library",
+        "pick up",
+        "pickup",
+        "pull list",
+        "requests to borrow",
+        "reservations",
+        "reserves",
+        "waiting list"
+      ],
+      "permission": "library.circulation.view",
+      "appKey": "library"
+    },
+    {
       "id": "library:library-loans",
       "product": "library",
       "label": "Loans",

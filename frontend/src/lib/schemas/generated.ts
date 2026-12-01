@@ -6930,6 +6930,7 @@ export const LibraryLoanPolicyOutSchema = z.object({
   max_renewals: z.number().optional(),
   max_loans: z.number().nullable().optional(),
   closed_day_due: z.enum(['next_open_day', 'previous_open_day', 'keep']).optional(),
+  holds_allowed: z.boolean().optional(),
   rule_count: z.number().optional(),
   created_at: z.string().nullable().optional(),
   updated_at: z.string().nullable().optional(),
@@ -7029,21 +7030,11 @@ export const LibraryClosureUpdateSchema = z.object({
 
 export type LibraryClosureUpdate = z.infer<typeof LibraryClosureUpdateSchema>;
 
-export const LibraryLoanCheckInSchema = z.object({
-  item_id: z.string().nullable().optional(),
-  barcode: z.string().nullable().optional(),
+export const LibraryHoldCancelSchema = z.object({
+  reason: z.string().nullable().optional(),
 }).passthrough();
 
-export type LibraryLoanCheckIn = z.infer<typeof LibraryLoanCheckInSchema>;
-
-export const LibraryLoanCreateSchema = z.object({
-  patron_id: z.string().nullable().optional(),
-  card_number: z.string().nullable().optional(),
-  item_id: z.string().nullable().optional(),
-  barcode: z.string().nullable().optional(),
-}).passthrough();
-
-export type LibraryLoanCreate = z.infer<typeof LibraryLoanCreateSchema>;
+export type LibraryHoldCancel = z.infer<typeof LibraryHoldCancelSchema>;
 
 export const LibraryRequestPatronOutSchema = z.object({
   patron_id: z.string(),
@@ -7055,6 +7046,14 @@ export const LibraryRequestPatronOutSchema = z.object({
 }).passthrough();
 
 export type LibraryRequestPatronOut = z.infer<typeof LibraryRequestPatronOutSchema>;
+
+export const LibraryHoldRecordOutSchema = z.object({
+  bib_record_id: z.string(),
+  title: z.string(),
+  statement_of_responsibility: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryHoldRecordOut = z.infer<typeof LibraryHoldRecordOutSchema>;
 
 export const LibraryRequestItemOutSchema = z.object({
   item_id: z.string(),
@@ -7075,6 +7074,130 @@ export const LibraryRequestItemOutSchema = z.object({
 }).passthrough();
 
 export type LibraryRequestItemOut = z.infer<typeof LibraryRequestItemOutSchema>;
+
+export const LibraryHoldOutSchema = z.object({
+  hold_id: z.string(),
+  status: z.enum(['waiting', 'ready', 'fulfilled', 'cancelled', 'expired']),
+  patron: LibraryRequestPatronOutSchema.nullable().optional(),
+  record: LibraryHoldRecordOutSchema.nullable().optional(),
+  item: LibraryRequestItemOutSchema.nullable().optional(),
+  item_level: z.boolean().optional(),
+  queue_position: z.number().nullable().optional(),
+  suspended: z.boolean().optional(),
+  lapsed: z.boolean().optional(),
+  suspended_until: z.string().nullable().optional(),
+  expires_on: z.string().nullable().optional(),
+  notes: z.string().nullable().optional(),
+  cancel_reason: z.string().nullable().optional(),
+  placed_online: z.boolean().optional(),
+  placed_at: z.string(),
+  placed_by: z.string().nullable().optional(),
+  ready_at: z.string().nullable().optional(),
+  pickup_by: z.string().nullable().optional(),
+  past_pickup: z.boolean().optional(),
+  loan_id: z.string().nullable().optional(),
+  closed_at: z.string().nullable().optional(),
+  closed_by: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryHoldOut = z.infer<typeof LibraryHoldOutSchema>;
+
+export const LibraryHoldShelvingOutSchema = z.object({
+  item: LibraryRequestItemOutSchema,
+  hold: LibraryHoldOutSchema.nullable().optional(),
+}).passthrough();
+
+export type LibraryHoldShelvingOut = z.infer<typeof LibraryHoldShelvingOutSchema>;
+
+export const LibraryHoldCancelOutSchema = z.object({
+  hold: LibraryHoldOutSchema,
+  copy_now: LibraryHoldShelvingOutSchema.nullable().optional(),
+}).passthrough();
+
+export type LibraryHoldCancelOut = z.infer<typeof LibraryHoldCancelOutSchema>;
+
+export const LibraryHoldClearOutSchema = z.object({
+  expired: z.number(),
+  copies: z.array(LibraryHoldShelvingOutSchema),
+  lapsed: z.number(),
+}).passthrough();
+
+export type LibraryHoldClearOut = z.infer<typeof LibraryHoldClearOutSchema>;
+
+export const _HoldDatesSchema = z.object({
+  suspended_until: z.string().nullable().optional(),
+  expires_on: z.string().nullable().optional(),
+  notes: z.string().nullable().optional(),
+}).passthrough();
+
+export type _HoldDates = z.infer<typeof _HoldDatesSchema>;
+
+export const LibraryHoldCreateSchema = z.object({
+  suspended_until: z.string().nullable().optional(),
+  expires_on: z.string().nullable().optional(),
+  notes: z.string().nullable().optional(),
+  patron_id: z.string().nullable().optional(),
+  card_number: z.string().nullable().optional(),
+  bib_record_id: z.string().nullable().optional(),
+  item_id: z.string().nullable().optional(),
+  barcode: z.string().nullable().optional(),
+  item_level: z.boolean().optional(),
+}).passthrough();
+
+export type LibraryHoldCreate = z.infer<typeof LibraryHoldCreateSchema>;
+
+export const LibraryHoldListResponseSchema = z.object({
+  items: z.array(LibraryHoldOutSchema),
+  total: z.number(),
+  limit: z.number(),
+  offset: z.number(),
+}).passthrough();
+
+export type LibraryHoldListResponse = z.infer<typeof LibraryHoldListResponseSchema>;
+
+export const LibraryHoldPullOutSchema = z.object({
+  item: LibraryRequestItemOutSchema,
+  hold: LibraryHoldOutSchema,
+}).passthrough();
+
+export type LibraryHoldPullOut = z.infer<typeof LibraryHoldPullOutSchema>;
+
+export const LibraryHoldPullListResponseSchema = z.object({
+  items: z.array(LibraryHoldPullOutSchema),
+}).passthrough();
+
+export type LibraryHoldPullListResponse = z.infer<typeof LibraryHoldPullListResponseSchema>;
+
+export const LibraryLoanCheckInSchema = z.object({
+  item_id: z.string().nullable().optional(),
+  barcode: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryLoanCheckIn = z.infer<typeof LibraryLoanCheckInSchema>;
+
+export const LibraryHoldPutAsideSchema = z.object({
+  item_id: z.string().nullable().optional(),
+  barcode: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryHoldPutAside = z.infer<typeof LibraryHoldPutAsideSchema>;
+
+export const LibraryHoldUpdateSchema = z.object({
+  suspended_until: z.string().nullable().optional(),
+  expires_on: z.string().nullable().optional(),
+  notes: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryHoldUpdate = z.infer<typeof LibraryHoldUpdateSchema>;
+
+export const LibraryLoanCreateSchema = z.object({
+  patron_id: z.string().nullable().optional(),
+  card_number: z.string().nullable().optional(),
+  item_id: z.string().nullable().optional(),
+  barcode: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryLoanCreate = z.infer<typeof LibraryLoanCreateSchema>;
 
 export const LibraryLoanPolicyRefSchema = z.object({
   id: z.string(),
@@ -7097,6 +7220,8 @@ export const LibraryLoanOutSchema = z.object({
   last_renewed_at: z.string().nullable().optional(),
   returned_at: z.string().nullable().optional(),
   returned_by: z.string().nullable().optional(),
+  put_aside_for: LibraryHoldOutSchema.nullable().optional(),
+  other_copy_now: LibraryHoldShelvingOutSchema.nullable().optional(),
 }).passthrough();
 
 export type LibraryLoanOut = z.infer<typeof LibraryLoanOutSchema>;
@@ -7119,6 +7244,7 @@ export const _LoanPolicyFieldsSchema = z.object({
   max_renewals: z.number().nullable().optional(),
   max_loans: z.number().nullable().optional(),
   closed_day_due: z.enum(['next_open_day', 'previous_open_day', 'keep']).nullable().optional(),
+  holds_allowed: z.boolean().nullable().optional(),
 }).passthrough();
 
 export type _LoanPolicyFields = z.infer<typeof _LoanPolicyFieldsSchema>;
@@ -7132,6 +7258,7 @@ export const LibraryLoanPolicyCreateSchema = z.object({
   max_renewals: z.number().optional(),
   max_loans: z.number().nullable().optional(),
   closed_day_due: z.enum(['next_open_day', 'previous_open_day', 'keep']).optional(),
+  holds_allowed: z.boolean().optional(),
 }).passthrough();
 
 export type LibraryLoanPolicyCreate = z.infer<typeof LibraryLoanPolicyCreateSchema>;
@@ -7151,6 +7278,7 @@ export const LibraryLoanPolicyUpdateSchema = z.object({
   max_renewals: z.number().nullable().optional(),
   max_loans: z.number().nullable().optional(),
   closed_day_due: z.enum(['next_open_day', 'previous_open_day', 'keep']).nullable().optional(),
+  holds_allowed: z.boolean().nullable().optional(),
 }).passthrough();
 
 export type LibraryLoanPolicyUpdate = z.infer<typeof LibraryLoanPolicyUpdateSchema>;
@@ -7414,6 +7542,7 @@ export const LibraryPatronCategoryCreateSchema = z.object({
   sort_order: z.number().optional(),
   registration_months: z.number().nullable().optional(),
   associated: z.boolean().optional(),
+  max_holds: z.number().nullable().optional(),
 }).passthrough();
 
 export type LibraryPatronCategoryCreate = z.infer<typeof LibraryPatronCategoryCreateSchema>;
@@ -7429,6 +7558,7 @@ export const LibraryPatronCategoryOutSchema = z.object({
   patron_category_id: z.string(),
   registration_months: z.number().nullable().optional(),
   associated: z.boolean().optional(),
+  max_holds: z.number().nullable().optional(),
   patron_count: z.number().optional(),
 }).passthrough();
 
@@ -7459,6 +7589,7 @@ export const LibraryPatronCategoryUpdateSchema = z.object({
   sort_order: z.number().nullable().optional(),
   registration_months: z.number().nullable().optional(),
   associated: z.boolean().optional(),
+  max_holds: z.number().nullable().optional(),
 }).passthrough();
 
 export type LibraryPatronCategoryUpdate = z.infer<typeof LibraryPatronCategoryUpdateSchema>;
@@ -7704,6 +7835,7 @@ export const LibrarySettingsOutSchema = z.object({
   marc_org_code: z.string().nullable().optional(),
   catalog_requests_enabled: z.boolean().optional(),
   catalog_requests_note: z.string().nullable().optional(),
+  hold_pickup_days: z.number().optional(),
 }).passthrough();
 
 export type LibrarySettingsOut = z.infer<typeof LibrarySettingsOutSchema>;
@@ -7712,6 +7844,7 @@ export const LibrarySettingsUpdateSchema = z.object({
   marc_org_code: z.string().nullable().optional(),
   catalog_requests_enabled: z.boolean().nullable().optional(),
   catalog_requests_note: z.string().nullable().optional(),
+  hold_pickup_days: z.number().nullable().optional(),
 }).passthrough();
 
 export type LibrarySettingsUpdate = z.infer<typeof LibrarySettingsUpdateSchema>;

@@ -308,12 +308,17 @@ export interface LibraryType {
   /** Patron categories: its patrons belong to the library or its parent
    * organization, internal users in the reading-room statistics. */
   associated?: boolean;
+  /** Patron categories: holds its patrons may have open at once; null, no limit. */
+  max_holds?: number | null;
   created_at: string | null;
   updated_at: string | null;
 }
 
 export type LibraryTypeInput = Partial<
-  Pick<LibraryType, 'name' | 'code' | 'description' | 'is_active' | 'sort_order' | 'registration_months' | 'associated'>
+  Pick<
+    LibraryType,
+    'name' | 'code' | 'description' | 'is_active' | 'sort_order' | 'registration_months' | 'associated' | 'max_holds'
+  >
 >;
 
 /** Expired: the registration ended before today. */
@@ -823,6 +828,8 @@ export interface LibraryLoanPolicy {
   /** At most this many copies under it at once, per patron; null: no limit. */
   max_loans: number | null;
   closed_day_due: ClosedDayDue;
+  /** Patrons may place holds on copies lent under it. */
+  holds_allowed: boolean;
   /** Rules that choose it. */
   rule_count: number;
   created_at: string | null;
@@ -838,6 +845,7 @@ export type LibraryLoanPolicyInput = Partial<{
   max_renewals: number;
   max_loans: number | null;
   closed_day_due: ClosedDayDue;
+  holds_allowed: boolean;
 }>;
 
 export interface LibraryNamedRef {
@@ -1013,6 +1021,8 @@ export interface LibrarySettings {
   catalog_requests_enabled: boolean;
   /** What patrons are told when they request. */
   catalog_requests_note: string | null;
+  /** Days the library is open that a copy put aside for a hold waits on the hold shelf. */
+  hold_pickup_days: number;
 }
 
 /** models.library.MARC_ORG_CODE_PATTERN: a MARC organization code ("DLC",
@@ -1245,6 +1255,12 @@ export interface LibraryLoan {
   last_renewed_at: string | null;
   returned_at: string | null;
   returned_by: string | null;
+  /** Checking in only: the copy was put aside for this hold; it goes to the
+   * hold shelf, not back on the shelf. */
+  put_aside_for?: LibraryHold | null;
+  /** Checking out only: the patron's hold had another copy put aside; where
+   * that copy goes now. */
+  other_copy_now?: LibraryHoldShelving | null;
 }
 
 export type LoanStatusFilter = 'open' | 'overdue' | 'returned' | 'all';
@@ -1275,6 +1291,103 @@ export function checkInLibraryLoan(orgId: string, loanId: string): Promise<Libra
 
 export function renewLibraryLoan(orgId: string, loanId: string): Promise<LibraryLoan> {
   return apiFetch(`${lib(orgId)}/loans/${loanId}/renew`, { method: 'POST' });
+}
+
+// ---------------------------------------------------------------------------
+// Holds (backend: routers/library_holds.py)
+// ---------------------------------------------------------------------------
+
+/** In the queue (waiting), a copy on the hold shelf for the patron (ready),
+ * then borrowed (fulfilled), cancelled, or not collected or no longer needed
+ * in time (expired). */
+export type LibraryHoldStatus = 'waiting' | 'ready' | 'fulfilled' | 'cancelled' | 'expired';
+export type HoldStatusFilter = 'open' | 'waiting' | 'ready' | 'closed' | 'all';
+
+export interface LibraryHold {
+  hold_id: string;
+  status: LibraryHoldStatus;
+  /** Null once the patron (or the record) has been deleted. */
+  patron: LibraryRequestPatron | null;
+  record: { bib_record_id: string; title: string; statement_of_responsibility: string | null } | null;
+  /** The copy asked for, for a hold on one copy, or the copy put aside. */
+  item: LibraryRequestItem | null;
+  item_level: boolean;
+  /** Waiting: its place in the title's queue, first 1. */
+  queue_position: number | null;
+  /** Waiting, and passed over today: suspended, or past the day it was needed by. */
+  suspended: boolean;
+  lapsed: boolean;
+  suspended_until: string | null;
+  expires_on: string | null;
+  notes: string | null;
+  cancel_reason: string | null;
+  placed_online: boolean;
+  placed_at: string;
+  placed_by: string | null;
+  ready_at: string | null;
+  /** The last day to collect the copy put aside, and whether it has passed. */
+  pickup_by: string | null;
+  past_pickup: boolean;
+  loan_id: string | null;
+  closed_at: string | null;
+  closed_by: string | null;
+}
+
+/** Where a copy goes now: put aside for ``hold``, or (null) back on the shelf. */
+export interface LibraryHoldShelving {
+  item: LibraryRequestItem;
+  hold: LibraryHold | null;
+}
+
+export type LibraryHoldPlacement = (
+  ({ patron_id: string } | { card_number: string })
+  & ({ bib_record_id: string } | { item_id: string; item_level?: boolean } | { barcode: string; item_level?: boolean })
+  & { suspended_until?: string | null; expires_on?: string | null; notes?: string | null }
+);
+
+export function getLibraryHolds(
+  orgId: string,
+  params?: {
+    status?: HoldStatusFilter; patron_id?: string; bib_record_id?: string; q?: string; limit?: number; offset?: number;
+  },
+): Promise<{ items: LibraryHold[]; total: number; limit: number; offset: number }> {
+  return apiFetch(`${lib(orgId)}/holds${buildQueryString(params || {})}`);
+}
+
+/** A hold on a title (its record, or any copy of it), or with ``item_level`` on one copy only. */
+export function placeLibraryHold(orgId: string, body: LibraryHoldPlacement): Promise<LibraryHold> {
+  return apiFetch(`${lib(orgId)}/holds`, json('POST', body));
+}
+
+/** Only the fields sent change; null clears a date. */
+export function updateLibraryHold(
+  orgId: string, holdId: string,
+  body: Partial<{ suspended_until: string | null; expires_on: string | null; notes: string | null }>,
+): Promise<LibraryHold> {
+  return apiFetch(`${lib(orgId)}/holds/${holdId}`, json('PATCH', body));
+}
+
+export function cancelLibraryHold(
+  orgId: string, holdId: string, reason?: string | null,
+): Promise<{ hold: LibraryHold; copy_now: LibraryHoldShelving | null }> {
+  return apiFetch(`${lib(orgId)}/holds/${holdId}/cancel`, json('POST', { reason: reason ?? null }));
+}
+
+/** Copies on the shelf that holds wait for, each with the hold it would go to, in shelf order. */
+export function getLibraryHoldsToPull(orgId: string): Promise<{ items: { item: LibraryRequestItem; hold: LibraryHold }[] }> {
+  return apiFetch(`${lib(orgId)}/holds/to-pull`);
+}
+
+/** A copy pulled from the shelf: put aside for the first hold it can fill. */
+export function putAsideLibraryCopy(orgId: string, body: { barcode: string } | { item_id: string }): Promise<LibraryHold> {
+  return apiFetch(`${lib(orgId)}/holds/put-aside`, json('POST', body));
+}
+
+/** Expire holds not collected by their day, and waiting ones no longer needed. */
+export function clearLibraryHoldShelf(
+  orgId: string,
+): Promise<{ expired: number; copies: LibraryHoldShelving[]; lapsed: number }> {
+  return apiFetch(`${lib(orgId)}/holds/clear-shelf`, { method: 'POST' });
 }
 
 // ---------------------------------------------------------------------------

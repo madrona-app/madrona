@@ -147,6 +147,7 @@ def create_app() -> FastAPI:
     from app.fastapi_app.routers.library_visits import router as library_visits_router
     from app.fastapi_app.routers.library_circulation import router as library_circulation_router
     from app.fastapi_app.routers.library_calendar import router as library_calendar_router
+    from app.fastapi_app.routers.library_holds import router as library_holds_router
     from app.fastapi_app.routers.library_loans import router as library_loans_router
     from app.fastapi_app.routers.collections_procedure_value import router as procedure_value_router
     from app.fastapi_app.routers.media_collections import router as media_collections_router
@@ -290,6 +291,7 @@ def create_app() -> FastAPI:
     app.include_router(library_visits_router)
     app.include_router(library_circulation_router)
     app.include_router(library_calendar_router)
+    app.include_router(library_holds_router)
     app.include_router(library_loans_router)
     app.include_router(procedure_value_router)
     app.include_router(media_collections_router)

@@ -100,7 +100,7 @@ from app.models import (
     ShelvingLocation,
 )
 from app.permissions import Permission
-from app.services import library_items, library_loans, library_requests, library_time
+from app.services import library_holds, library_items, library_loans, library_requests, library_time
 from app.services.api_security import escape_ilike
 from app.services.field_access_service import apply_field_access, get_write_restricted_fields
 from app.services.validation_utils import parse_uuid_or_raise
@@ -702,6 +702,8 @@ def delete_bib_record(
         raise HTTPException(status_code=409, detail=_HELD_BELOW.format(what="record"))
     if library_loans.record_on_loan(db, org_id, record_id):
         raise HTTPException(status_code=409, detail=_LENT_BELOW.format(what="record"))
+    if library_holds.record_is_wanted(db, org_id, record_id):
+        raise HTTPException(status_code=409, detail=_WANTED_BELOW.format(what="record"))
     db.delete(record)
     db.commit()
     return {"message": "Library record deleted"}
@@ -776,6 +778,8 @@ def delete_bib_holding(
         raise HTTPException(status_code=409, detail=_HELD_BELOW.format(what="holding"))
     if library_loans.holding_on_loan(db, org_id, holding_id):
         raise HTTPException(status_code=409, detail=_LENT_BELOW.format(what="holding"))
+    if library_holds.holding_is_wanted(db, org_id, holding_id):
+        raise HTTPException(status_code=409, detail=_WANTED_BELOW.format(what="holding"))
     db.delete(holding)
     db.commit()
     return {"message": "Holding removed"}
@@ -792,11 +796,17 @@ _HELD = (
 _HELD_BELOW = "A copy of this {what} is requested in the reading room; finish or cancel the request first"
 _LENT = "This copy is on loan, so its status is checked out; check it in first"
 _LENT_BELOW = "A copy of this {what} is on loan; check it in first"
+_WANTED = (
+    "A hold is on this copy, or it is put aside for one, so its status follows the hold; "
+    "cancel the hold first"
+)
+_WANTED_BELOW = "A hold is waiting on this {what}, or a copy of it is put aside for one; cancel the hold first"
 
 
 def _check_not_held(db: Session, org_id: UUID, item: BibItem, changes: dict) -> None:
-    """While an open request or loan holds a copy, its status is theirs, and
-    the copy stays in the collection: no status by hand, no withdrawing."""
+    """While an open request, loan or hold holds a copy, its status is
+    theirs, and the copy stays in the collection: no status by hand, no
+    withdrawing."""
     moves = "status" in changes and changes["status"] != item.status
     withdraws = changes.get("withdrawn") is True and not item.withdrawn
     if not (moves or withdraws):
@@ -808,6 +818,12 @@ def _check_not_held(db: Session, org_id: UUID, item: BibItem, changes: dict) -> 
         raise HTTPException(status_code=409, detail=_HELD)
     if library_loans.item_on_loan(db, org_id, item.item_id):
         raise HTTPException(status_code=409, detail=_LENT)
+    # A copy put aside for a hold is the hold's. One a hold waits for may
+    # still be found missing, but not withdrawn under it.
+    if library_holds.ready_hold_on(db, org_id, item.item_id) is not None or (
+        withdraws and library_holds.item_is_wanted(db, org_id, item.item_id)
+    ):
+        raise HTTPException(status_code=409, detail=_WANTED)
 
 
 def _apply_item_changes(item: BibItem, changes: dict, today) -> None:
@@ -903,6 +919,8 @@ def delete_bib_item(
         raise HTTPException(status_code=409, detail=_HELD)
     if library_loans.item_on_loan(db, org_id, item_id):
         raise HTTPException(status_code=409, detail=_LENT)
+    if library_holds.item_is_wanted(db, org_id, item_id):
+        raise HTTPException(status_code=409, detail=_WANTED)
     db.delete(item)
     db.commit()
     return {"message": "Item removed"}

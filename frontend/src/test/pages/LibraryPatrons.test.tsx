@@ -268,10 +268,17 @@ describe('LibraryPatronCategoriesPage', () => {
     expect(associated).not.toBeChecked();
     expect(associated).toHaveAccessibleDescription(/count them as internal users/);
     fireEvent.click(associated);
+    const holds = within(form).getByLabelText('Holds at once');
+    expect(holds).toHaveAccessibleDescription(/Empty: no limit/);
+    fireEvent.change(holds, { target: { value: '0' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Add patron category' }));
+    expect(await within(form).findByRole('alert')).toHaveTextContent('from 1 to 1000');
+    expect(holds).toHaveFocus();
+    fireEvent.change(holds, { target: { value: '5' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Add patron category' }));
     await waitFor(() => expect(lib.createLibraryType).toHaveBeenCalledWith('org-1', 'patron-categories', {
       name: 'Student', code: null, description: null, sort_order: 0, is_active: true, registration_months: 6,
-      associated: true,
+      associated: true, max_holds: 5,
     }));
   });
 

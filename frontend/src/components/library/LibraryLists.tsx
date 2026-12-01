@@ -17,7 +17,7 @@ import {
   type LibraryType,
   type LibraryTypeInput,
 } from '../../lib/api/library';
-import { formatPeriod, userKind, type ListKind } from './libraryListKinds';
+import { formatHoldLimit, formatPeriod, userKind, type ListKind } from './libraryListKinds';
 import { formatNumber } from '@/lib/formatters';
 import { usePermissions } from '../../hooks/usePermissions';
 import { MadronaLoader } from '../ui/MadronaLoader';
@@ -37,6 +37,7 @@ interface Draft {
   is_active: boolean;
   registration_months: string;
   associated: boolean;
+  max_holds: string;
 }
 
 export function ListEntryForm({
@@ -55,12 +56,17 @@ export function ListEntryForm({
     sort_order: String(editing.sort_order), is_active: editing.is_active,
     registration_months: editing.registration_months ? String(editing.registration_months) : '',
     associated: !!editing.associated,
-  } : { name: '', code: '', description: '', sort_order: '0', is_active: true, registration_months: '', associated: false });
+    max_holds: editing.max_holds ? String(editing.max_holds) : '',
+  } : {
+    name: '', code: '', description: '', sort_order: '0', is_active: true, registration_months: '', associated: false,
+    max_holds: '',
+  });
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
   const periodRef = useRef<HTMLInputElement>(null);
+  const holdsRef = useRef<HTMLInputElement>(null);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -89,6 +95,15 @@ export function ListEntryForm({
       input.registration_months = months;
     }
     if (list.hasAssociation) input.associated = draft.associated;
+    if (list.hasHoldLimit) {
+      const holds = draft.max_holds.trim() ? Number(draft.max_holds) : null;
+      if (holds !== null && (!Number.isInteger(holds) || holds < 1 || holds > 1000)) {
+        setError('Holds at once is a whole number from 1 to 1000, or leave it empty.');
+        holdsRef.current?.focus();
+        return;
+      }
+      input.max_holds = holds;
+    }
     setSaving(true);
     try {
       const saved = editing
@@ -171,6 +186,25 @@ export function ListEntryForm({
           </div>
           <p id={`${id}-associated-hint`} className="text-xs text-archive mt-1">
             Such as staff, students or members. Reading-room statistics count them as internal users and everyone else as external.
+          </p>
+        </div>
+      )}
+      {list.hasHoldLimit && (
+        <div>
+          <label htmlFor={`${id}-holds`} className="block text-sm font-medium text-ink mb-1">Holds at once</label>
+          <input
+            id={`${id}-holds`}
+            ref={holdsRef}
+            type="number"
+            min={1}
+            max={1000}
+            value={draft.max_holds}
+            onChange={(e) => setDraft((d) => ({ ...d, max_holds: e.target.value }))}
+            aria-describedby={`${id}-holds-hint`}
+            className={`${fieldClass} sm:max-w-[12rem]`}
+          />
+          <p id={`${id}-holds-hint`} className="text-xs text-archive mt-1">
+            How many holds its patrons may have open at once. Empty: no limit.
           </p>
         </div>
       )}
@@ -257,6 +291,9 @@ export function ListEntryDetails({ list, entry }: { list: ListKind; entry: Libra
       )}
       {list.hasAssociation && (
         <div><dt className="font-medium text-ink">Counted as</dt><dd>{userKind(entry.associated)} users</dd></div>
+      )}
+      {list.hasHoldLimit && (
+        <div><dt className="font-medium text-ink">Holds</dt><dd>{formatHoldLimit(entry.max_holds)}</dd></div>
       )}
       <div><dt className="font-medium text-ink">{list.countLabel}</dt><dd>{formatNumber(list.count(entry))}</dd></div>
       <div><dt className="font-medium text-ink">In use</dt><dd>{entry.is_active ? 'Yes' : 'No'}</dd></div>

@@ -35,6 +35,7 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
 import ConfirmDialog from '../../components/ConfirmDialog';
 import PatronBlocks from '../../components/library/PatronBlocks';
+import PatronHolds from '../../components/library/PatronHolds';
 import PatronLoans from '../../components/library/PatronLoans';
 import PatronRequests from '../../components/library/PatronRequests';
 import { formatPeriod } from '../../components/library/libraryListKinds';
@@ -443,6 +444,9 @@ export default function LibraryPatronPage() {
       )}
       {patron && hasPermission('library.circulation.view') && (
         <PatronLoans orgId={orgId} patronId={patron.patron_id} canLend={hasPermission('library.circulation.edit')} />
+      )}
+      {patron && hasPermission('library.circulation.view') && (
+        <PatronHolds orgId={orgId} patronId={patron.patron_id} canPlace={hasPermission('library.circulation.edit')} />
       )}
       {patron && hasPermission('library.circulation.view') && (
         <PatronRequests orgId={orgId} patronId={patron.patron_id} canPlace={hasPermission('library.circulation.edit')} />
