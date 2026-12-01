@@ -1,0 +1,182 @@
+"""Loans: lending a copy to a patron, renewing it, and checking it in.
+
+A copy is lent when:
+
+- the patron's registration is current and no block stops them;
+- the copy is on the shelf (available): not requested in the reading room,
+  not out already, not missing;
+- the circulation rules choose a policy that lends it, and the copy itself
+  isn't kept in the library (library use only, restricted, withdrawn), as
+  services/library_circulation_rules.py decides;
+- the patron has fewer copies out under that policy than it allows.
+
+The loan is due by the policy (services/library_circulation_rules.due_at),
+and the copy is checked out until it comes back.
+
+Renewing asks the rules again, as they are now, for the same copy and
+patron: the policy must still lend it and allow another renewal, and the
+patron must still be registered and not blocked. The new due date runs from
+the renewal by the policy, and is never earlier than the one it replaces.
+
+Checking in is always allowed, whatever the patron's state.
+
+Registrations and blocks are judged by ``today`` as the rest of Library
+judges them; due dates are counted in the library's time zone.
+"""
+
+from __future__ import annotations
+
+from datetime import date, datetime
+from uuid import UUID
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import exists
+from sqlalchemy.orm import Session
+
+from app.models import BibHolding, BibItem, LibraryLoan, LibraryPatron
+from app.services import library_circulation_rules as rules
+from app.services import library_items, library_patrons
+
+
+class LoanRefused(ValueError):
+    """A loan, or a step of one, that the rules above do not allow.
+    ``status_code`` is 409: the refusal is about the state things are in."""
+
+    status_code = 409
+
+
+def is_open(loan: LibraryLoan) -> bool:
+    return loan.returned_at is None
+
+
+def is_overdue(loan: LibraryLoan, now: datetime) -> bool:
+    return loan.returned_at is None and loan.due_at < now
+
+
+def _patron_problem(patron: LibraryPatron, today: date, doing: str, verb: str) -> str | None:
+    return (
+        library_patrons.registration_problem(patron, today, doing)
+        or library_patrons.blocked_problem(patron, today, verb)
+    )
+
+
+def open_loans_under(db: Session, org_id: UUID, patron_id: UUID, policy_id: UUID) -> int:
+    return db.query(LibraryLoan).filter(
+        LibraryLoan.organization_id == org_id,
+        LibraryLoan.patron_id == patron_id,
+        LibraryLoan.loan_policy_id == policy_id,
+        LibraryLoan.returned_at.is_(None),
+    ).count()
+
+
+def check_out(
+    db: Session,
+    org_id: UUID,
+    patron: LibraryPatron,
+    item: BibItem,
+    *,
+    user_id: UUID | None,
+    now: datetime,
+    today: date,
+    zone: ZoneInfo,
+) -> LibraryLoan:
+    """Lend ``item`` to ``patron``, or raise ``LoanRefused`` saying why not."""
+    problem = _patron_problem(patron, today, "borrowing", "borrow")
+    if problem:
+        raise LoanRefused(problem)
+    if item.status != "available":
+        label = library_items.STATUS_LABELS.get(item.status, item.status)
+        raise LoanRefused(f"This copy is “{label}”, so it can't be lent now.")
+    resolution = rules.resolve(db, org_id, item, patron)
+    if not resolution.loanable:
+        raise LoanRefused(resolution.reason)
+    policy = resolution.policy
+    if policy.max_loans is not None and open_loans_under(db, org_id, patron.patron_id, policy.loan_policy_id) >= policy.max_loans:
+        raise LoanRefused(
+            f"{library_patrons.display_name(patron)} has {policy.max_loans} "
+            f"loan{'s' if policy.max_loans != 1 else ''} under “{policy.name}” already, the most it allows."
+        )
+    loan = LibraryLoan(
+        organization_id=org_id,
+        patron_id=patron.patron_id,
+        item_id=item.item_id,
+        loan_policy_id=policy.loan_policy_id,
+        loaned_at=now,
+        loaned_by_id=user_id,
+        due_at=rules.due_at(policy, now, zone),
+    )
+    loan.loan_policy = policy
+    item.status = "checked_out"
+    return loan
+
+
+def renew(db: Session, org_id: UUID, loan: LibraryLoan, *, now: datetime, today: date, zone: ZoneInfo) -> None:
+    """Renew an open loan, or raise ``LoanRefused`` saying why not."""
+    if not is_open(loan):
+        raise LoanRefused("This loan is closed: the copy was checked in.")
+    patron, item = loan.patron, loan.item
+    if patron is None or item is None:
+        raise LoanRefused("This loan's patron or copy has been deleted, so it can't be renewed.")
+    problem = _patron_problem(patron, today, "renewing", "renew loans")
+    if problem:
+        raise LoanRefused(problem)
+    resolution = rules.resolve(db, org_id, item, patron)
+    if not resolution.loanable:
+        raise LoanRefused(f"This loan can't be renewed: {resolution.reason}")
+    policy = resolution.policy
+    if loan.renewals >= policy.max_renewals:
+        raise LoanRefused(
+            f"Loans under “{policy.name}” can't be renewed." if policy.max_renewals == 0
+            else f"This loan has been renewed {loan.renewals} time{'s' if loan.renewals != 1 else ''}, "
+                 f"the most “{policy.name}” allows."
+        )
+    loan.due_at = max(rules.due_at(policy, now, zone), loan.due_at)
+    loan.renewals += 1
+    loan.last_renewed_at = now
+    loan.loan_policy_id = policy.loan_policy_id
+    loan.loan_policy = policy
+
+
+def check_in(loan: LibraryLoan, *, user_id: UUID | None, now: datetime) -> None:
+    """The copy is back: the loan closes and the copy is on the shelf again."""
+    if not is_open(loan):
+        raise LoanRefused("This copy was checked in already.")
+    loan.returned_at = now
+    loan.returned_by_id = user_id
+    if loan.item is not None:
+        loan.item.status = "available"
+
+
+# ---------------------------------------------------------------------------
+# What an open loan holds
+# ---------------------------------------------------------------------------
+
+def _open_loan_on(db: Session, org_id: UUID, *conditions) -> bool:
+    return db.query(exists().where(
+        LibraryLoan.organization_id == org_id, LibraryLoan.returned_at.is_(None), *conditions,
+    )).scalar()
+
+
+def item_on_loan(db: Session, org_id: UUID, item_id: UUID) -> bool:
+    return _open_loan_on(db, org_id, LibraryLoan.item_id == item_id)
+
+
+def holding_on_loan(db: Session, org_id: UUID, holding_id: UUID) -> bool:
+    return _open_loan_on(db, org_id, LibraryLoan.item_id.in_(
+        db.query(BibItem.item_id).filter(BibItem.holding_id == holding_id)
+    ))
+
+
+def record_on_loan(db: Session, org_id: UUID, record_id: UUID) -> bool:
+    return _open_loan_on(db, org_id, LibraryLoan.item_id.in_(
+        db.query(BibItem.item_id).join(BibHolding, BibHolding.holding_id == BibItem.holding_id)
+        .filter(BibHolding.bib_record_id == record_id)
+    ))
+
+
+def open_loans_of(db: Session, org_id: UUID, patron_id: UUID) -> int:
+    return db.query(LibraryLoan).filter(
+        LibraryLoan.organization_id == org_id,
+        LibraryLoan.patron_id == patron_id,
+        LibraryLoan.returned_at.is_(None),
+    ).count()

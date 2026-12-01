@@ -49,7 +49,8 @@ patron's time in the reading room, from signing in to signing out.
 
 How a copy may be lent is a ``LibraryLoanPolicy``, named and reused, which
 ``LibraryCirculationRule`` rows choose by shelving location, patron category,
-loan type and material type (services/library_circulation_rules.py).
+loan type and material type (services/library_circulation_rules.py). A
+``LibraryLoan`` is a copy a patron has borrowed, until it comes back.
 """
 
 from __future__ import annotations
@@ -952,6 +953,60 @@ class LibraryCirculationRule(Base):
     )
 
 
+class LibraryLoan(Base):
+    """A copy lent to a patron, from check-out until it is checked in.
+
+    The due date comes from the loan policy the circulation rules chose when
+    it was lent (``loan_policy_id``) and moves on with each renewal. While a
+    loan is open the copy is checked out; one open loan holds a copy at a
+    time (a partial unique index).
+
+    Like requests, a loan is its own record of who borrowed what, kept out of
+    the audit history. Deleting the patron, or the copy, clears them from
+    their past loans, which stay for the statistics; a patron, or a copy,
+    with an open loan cannot be deleted (the API says so).
+    """
+
+    __tablename__ = "loans"
+
+    loan_id: Mapped[uuid.UUID] = uuid_pk()
+    organization_id: Mapped[uuid.UUID] = _org_fk()
+    patron_id: Mapped[uuid.UUID | None] = _fk(f"{SCHEMA}.patrons.patron_id", ondelete="SET NULL", nullable=True)
+    item_id: Mapped[uuid.UUID | None] = _fk(f"{SCHEMA}.bib_items.item_id", ondelete="SET NULL", nullable=True)
+    # The policy it was lent and last renewed under; a policy no rule chooses
+    # any more can be deleted, and then renewing asks the rules again.
+    loan_policy_id: Mapped[uuid.UUID | None] = _fk(
+        f"{SCHEMA}.loan_policies.loan_policy_id", ondelete="SET NULL", nullable=True,
+    )
+
+    loaned_at: Mapped[datetime] = timestamp_now()
+    loaned_by_id: Mapped[uuid.UUID | None] = _user_fk("loaned_by")
+    due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    renewals: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
+    last_renewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    returned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    returned_by_id: Mapped[uuid.UUID | None] = _user_fk("returned_by")
+
+    patron: Mapped["LibraryPatron | None"] = relationship("LibraryPatron")
+    item: Mapped["BibItem | None"] = relationship("BibItem")
+    loan_policy: Mapped["LibraryLoanPolicy | None"] = relationship("LibraryLoanPolicy")
+
+    __table_args__ = (
+        CheckConstraint("due_at > loaned_at", name="check_loans_due_after_loaned"),
+        CheckConstraint("returned_at IS NULL OR returned_at >= loaned_at", name="check_loans_returned"),
+        CheckConstraint("renewals >= 0", name="check_loans_renewals"),
+        # One open loan holds a copy at a time.
+        Index(
+            "uq_loans_open_item", "item_id", unique=True,
+            postgresql_where=text("returned_at IS NULL AND item_id IS NOT NULL"),
+        ),
+        Index("ix_loans_patron_open", "patron_id", postgresql_where=text("returned_at IS NULL AND patron_id IS NOT NULL")),
+        Index("ix_loans_org_due_open", "organization_id", "due_at", postgresql_where=text("returned_at IS NULL")),
+        Index("ix_loans_org_loaned", "organization_id", "loaned_at"),
+        {"schema": SCHEMA},
+    )
+
+
 # ============================================================================
 # Reading room
 # ============================================================================
@@ -1327,6 +1382,7 @@ __all__ = [
     "BibRecordSubject",
     "BibRecordTombstone",
     "LibraryCirculationRule",
+    "LibraryLoan",
     "LibraryLoanPolicy",
     "LibraryLoanType",
     "LibraryMaterialType",

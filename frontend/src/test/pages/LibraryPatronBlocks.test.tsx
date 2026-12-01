@@ -20,6 +20,7 @@ vi.mock('../../lib/api/library', async (importOriginal) => {
     getLibraryPatron: vi.fn(),
     getLibraryRequests: vi.fn(),
     getLibraryPatronBlocks: vi.fn(),
+    getLibraryLoans: vi.fn(),
     createLibraryPatronBlock: vi.fn(),
     updateLibraryPatronBlock: vi.fn(),
     liftLibraryPatronBlock: vi.fn(),
@@ -84,6 +85,7 @@ beforeEach(() => {
   lib.getLibraryPatron.mockResolvedValue(JANE);
   lib.getLibraryRequests.mockResolvedValue({ items: [], total: 0, limit: 10, offset: 0 });
   lib.getLibraryPatronBlocks.mockResolvedValue({ items: [IN_FORCE, UPCOMING, LIFTED] });
+  lib.getLibraryLoans.mockResolvedValue({ items: [], total: 0, limit: 20, offset: 0 });
 });
 
 describe('PatronBlocks', () => {

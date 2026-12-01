@@ -6957,6 +6957,87 @@ export const LibraryCirculationRuleUpdateSchema = z.object({
 
 export type LibraryCirculationRuleUpdate = z.infer<typeof LibraryCirculationRuleUpdateSchema>;
 
+export const LibraryLoanCheckInSchema = z.object({
+  item_id: z.string().nullable().optional(),
+  barcode: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryLoanCheckIn = z.infer<typeof LibraryLoanCheckInSchema>;
+
+export const LibraryLoanCreateSchema = z.object({
+  patron_id: z.string().nullable().optional(),
+  card_number: z.string().nullable().optional(),
+  item_id: z.string().nullable().optional(),
+  barcode: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryLoanCreate = z.infer<typeof LibraryLoanCreateSchema>;
+
+export const LibraryRequestPatronOutSchema = z.object({
+  patron_id: z.string(),
+  display_name: z.string(),
+  card_number: z.string().nullable().optional(),
+  expires_on: z.string().nullable().optional(),
+  status: z.enum(['current', 'expired']).optional(),
+  blocked: z.boolean().optional(),
+}).passthrough();
+
+export type LibraryRequestPatronOut = z.infer<typeof LibraryRequestPatronOutSchema>;
+
+export const LibraryRequestItemOutSchema = z.object({
+  item_id: z.string(),
+  holding_id: z.string(),
+  bib_record_id: z.string(),
+  title: z.string(),
+  statement_of_responsibility: z.string().nullable().optional(),
+  barcode: z.string().nullable().optional(),
+  copy_number: z.string().nullable().optional(),
+  enumeration: z.string().nullable().optional(),
+  chronology: z.string().nullable().optional(),
+  call_number: z.string().nullable().optional(),
+  location_id: z.string().nullable().optional(),
+  location_path: z.string().nullable().optional(),
+  status: z.enum(['available', 'in_processing', 'missing', 'lost', 'checked_out', 'in_use', 'paged', 'awaiting_pickup', 'in_transit']),
+  restricted: z.boolean().optional(),
+  not_for_loan: z.boolean().optional(),
+}).passthrough();
+
+export type LibraryRequestItemOut = z.infer<typeof LibraryRequestItemOutSchema>;
+
+export const LibraryLoanPolicyRefSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  max_renewals: z.number().optional(),
+}).passthrough();
+
+export type LibraryLoanPolicyRef = z.infer<typeof LibraryLoanPolicyRefSchema>;
+
+export const LibraryLoanOutSchema = z.object({
+  loan_id: z.string(),
+  patron: LibraryRequestPatronOutSchema.nullable().optional(),
+  item: LibraryRequestItemOutSchema.nullable().optional(),
+  loan_policy: LibraryLoanPolicyRefSchema.nullable().optional(),
+  loaned_at: z.string(),
+  loaned_by: z.string().nullable().optional(),
+  due_at: z.string(),
+  overdue: z.boolean().optional(),
+  renewals: z.number().optional(),
+  last_renewed_at: z.string().nullable().optional(),
+  returned_at: z.string().nullable().optional(),
+  returned_by: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryLoanOut = z.infer<typeof LibraryLoanOutSchema>;
+
+export const LibraryLoanListResponseSchema = z.object({
+  items: z.array(LibraryLoanOutSchema),
+  total: z.number(),
+  limit: z.number(),
+  offset: z.number(),
+}).passthrough();
+
+export type LibraryLoanListResponse = z.infer<typeof LibraryLoanListResponseSchema>;
+
 export const _LoanPolicyFieldsSchema = z.object({
   name: z.string().nullable().optional(),
   description: z.string().nullable().optional(),
@@ -7126,37 +7207,6 @@ export const LibraryNameUpdateSchema = z.object({
 }).passthrough();
 
 export type LibraryNameUpdate = z.infer<typeof LibraryNameUpdateSchema>;
-
-export const LibraryRequestPatronOutSchema = z.object({
-  patron_id: z.string(),
-  display_name: z.string(),
-  card_number: z.string().nullable().optional(),
-  expires_on: z.string().nullable().optional(),
-  status: z.enum(['current', 'expired']).optional(),
-  blocked: z.boolean().optional(),
-}).passthrough();
-
-export type LibraryRequestPatronOut = z.infer<typeof LibraryRequestPatronOutSchema>;
-
-export const LibraryRequestItemOutSchema = z.object({
-  item_id: z.string(),
-  holding_id: z.string(),
-  bib_record_id: z.string(),
-  title: z.string(),
-  statement_of_responsibility: z.string().nullable().optional(),
-  barcode: z.string().nullable().optional(),
-  copy_number: z.string().nullable().optional(),
-  enumeration: z.string().nullable().optional(),
-  chronology: z.string().nullable().optional(),
-  call_number: z.string().nullable().optional(),
-  location_id: z.string().nullable().optional(),
-  location_path: z.string().nullable().optional(),
-  status: z.enum(['available', 'in_processing', 'missing', 'lost', 'checked_out', 'in_use', 'paged', 'awaiting_pickup', 'in_transit']),
-  restricted: z.boolean().optional(),
-  not_for_loan: z.boolean().optional(),
-}).passthrough();
-
-export type LibraryRequestItemOut = z.infer<typeof LibraryRequestItemOutSchema>;
 
 export const LibraryRequestUseOutSchema = z.object({
   use_id: z.string(),

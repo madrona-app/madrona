@@ -1,4 +1,5 @@
 import {
+  ArrowLeftRight,
   Workflow,
   History,
   Search,
@@ -597,6 +598,14 @@ export const products: Product[] = [
         label: 'Reading room',
         path: '/organizations/:orgId/library/requests',
         icon: BookOpenCheck,
+        requiresPermission: 'library.circulation.view',
+      },
+      // Who borrowed which copy: the circulation permission too.
+      {
+        id: 'library-loans',
+        label: 'Loans',
+        path: '/organizations/:orgId/library/loans',
+        icon: ArrowLeftRight,
         requiresPermission: 'library.circulation.view',
       },
       // The library's own authority files and shelving locations: not

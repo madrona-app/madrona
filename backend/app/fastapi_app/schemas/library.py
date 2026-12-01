@@ -1127,6 +1127,82 @@ class LibraryVisitSignOutAll(BaseModel):
     signed_out: int
 
 
+class LibraryLoanCreate(BaseModel):
+    """Lend a copy: the patron by id or card number, the copy by id or
+    barcode, as a desk scans them."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    patron_id: str | None = None
+    card_number: str | None = Field(default=None, max_length=64)
+    item_id: str | None = None
+    barcode: str | None = Field(default=None, max_length=100)
+
+    @field_validator("patron_id", "card_number", "item_id", "barcode", mode="before")
+    @classmethod
+    def _strip(cls, value):
+        return _blank_to_none(value)
+
+    @model_validator(mode="after")
+    def _one_of_each(self):
+        if (self.patron_id is None) == (self.card_number is None):
+            raise ValueError("Give the patron or their card number, not both")
+        if (self.item_id is None) == (self.barcode is None):
+            raise ValueError("Give the copy or its barcode, not both")
+        return self
+
+
+class LibraryLoanCheckIn(BaseModel):
+    """Check a copy in by id or by its barcode."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    item_id: str | None = None
+    barcode: str | None = Field(default=None, max_length=100)
+
+    @field_validator("item_id", "barcode", mode="before")
+    @classmethod
+    def _strip(cls, value):
+        return _blank_to_none(value)
+
+    @model_validator(mode="after")
+    def _one(self):
+        if (self.item_id is None) == (self.barcode is None):
+            raise ValueError("Give the copy or its barcode, not both")
+        return self
+
+
+class LibraryLoanPolicyRef(BaseModel):
+    id: str
+    name: str
+    max_renewals: int = 0
+
+
+class LibraryLoanOut(BaseModel):
+    loan_id: str
+    # Cleared once the patron, or the copy, is deleted; the loan stays for
+    # the statistics.
+    patron: LibraryRequestPatronOut | None = None
+    item: LibraryRequestItemOut | None = None
+    loan_policy: LibraryLoanPolicyRef | None = None
+    loaned_at: str
+    loaned_by: str | None = None
+    due_at: str
+    # Open and past its due date.
+    overdue: bool = False
+    renewals: int = 0
+    last_renewed_at: str | None = None
+    returned_at: str | None = None
+    returned_by: str | None = None
+
+
+class LibraryLoanListResponse(BaseModel):
+    items: list[LibraryLoanOut]
+    total: int
+    limit: int
+    offset: int
+
+
 class LibraryPagingListResponse(BaseModel):
     """Requests waiting to be fetched, in shelf order."""
 
