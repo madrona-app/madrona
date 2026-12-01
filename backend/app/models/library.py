@@ -46,6 +46,10 @@ library's own ``LibraryPatronCategory`` kinds of patron; a
 is a patron's request to use a copy in the reading room, and each time the
 copy is handed to them is a ``LibraryRequestUse``. A ``LibraryVisit`` is a
 patron's time in the reading room, from signing in to signing out.
+
+How a copy may be lent is a ``LibraryLoanPolicy``, named and reused, which
+``LibraryCirculationRule`` rows choose by shelving location, patron category,
+loan type and material type (services/library_circulation_rules.py).
 """
 
 from __future__ import annotations
@@ -835,6 +839,120 @@ class LibraryPatronLoginToken(Base):
 
 
 # ============================================================================
+# Circulation policies
+# ============================================================================
+
+LOAN_PERIOD_UNITS = ("hours", "days", "weeks", "months")
+
+
+class LibraryLoanPolicy(Base):
+    """How a copy may be lent, named and reused: "Standard loan, 3 weeks,
+    renewable twice", "Short loan, 4 hours", "Reading room use only".
+
+    A policy that is not ``loanable`` keeps copies in the library: they can
+    be requested and used in the reading room, not borrowed. A loanable one
+    lends for ``loan_period`` ``loan_period_unit``, may be renewed
+    ``max_renewals`` times, and lets a patron have at most ``max_loans``
+    copies under it at once (empty: no limit). No policy charges fines:
+    lending without fines is the default, and fines will be a separate
+    policy when they come.
+
+    Circulation rules choose a policy (``LibraryCirculationRule``).
+    """
+
+    __tablename__ = "loan_policies"
+
+    loan_policy_id: Mapped[uuid.UUID] = uuid_pk()
+    organization_id: Mapped[uuid.UUID] = _org_fk()
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    loanable: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=text("true"))
+    loan_period: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    loan_period_unit: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    max_renewals: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
+    max_loans: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+    created_at: Mapped[datetime] = timestamp_now()
+    updated_at: Mapped[datetime] = timestamp_now()
+    created_by_id: Mapped[uuid.UUID | None] = _user_fk("created_by")
+    updated_by_id: Mapped[uuid.UUID | None] = _user_fk("updated_by")
+
+    __table_args__ = (
+        # A loanable policy says how long; one that is not, says nothing of loans.
+        CheckConstraint(
+            "(loanable AND loan_period BETWEEN 1 AND 1000 AND "
+            f"{_in_list('loan_period_unit', LOAN_PERIOD_UNITS)}) OR "
+            "(NOT loanable AND loan_period IS NULL AND loan_period_unit IS NULL)",
+            name="check_loan_policies_period",
+        ),
+        CheckConstraint("max_renewals BETWEEN 0 AND 100", name="check_loan_policies_max_renewals"),
+        CheckConstraint("max_loans IS NULL OR max_loans BETWEEN 1 AND 10000", name="check_loan_policies_max_loans"),
+        Index("uq_loan_policies_org_name", "organization_id", text("lower(name)"), unique=True),
+        {"schema": SCHEMA},
+    )
+
+
+# A rule's empty matchers, for the uniqueness of each combination.
+_ANY = "'00000000-0000-0000-0000-000000000000'::uuid"
+
+
+class LibraryCirculationRule(Base):
+    """Which loan policy applies to a copy for a patron. Each matcher is
+    empty for "any": the shelving location (matching copies there or
+    anywhere below it), the patron category, the loan type and the material
+    type. Of the rules that match, the one naming the most wins; between
+    those naming as many, one naming a loan type, then a location (the
+    closest), then a patron category, then a material type
+    (services/library_circulation_rules.py). With no rule at all, copies are
+    for use in the library only.
+
+    Each combination appears once. A location, category, type or policy a
+    rule names cannot be deleted until the rule is changed.
+    """
+
+    __tablename__ = "circulation_rules"
+
+    rule_id: Mapped[uuid.UUID] = uuid_pk()
+    organization_id: Mapped[uuid.UUID] = _org_fk()
+    # No ON DELETE: what a rule names cannot be deleted under it (the API
+    # says so first), while deleting the organization takes both.
+    location_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{SCHEMA}.shelving_locations.location_id"), nullable=True,
+    )
+    patron_category_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{SCHEMA}.patron_categories.patron_category_id"), nullable=True,
+    )
+    loan_type_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{SCHEMA}.loan_types.loan_type_id"), nullable=True,
+    )
+    material_type_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{SCHEMA}.material_types.material_type_id"), nullable=True,
+    )
+    loan_policy_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{SCHEMA}.loan_policies.loan_policy_id"), nullable=False,
+    )
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    created_at: Mapped[datetime] = timestamp_now()
+    updated_at: Mapped[datetime] = timestamp_now()
+    created_by_id: Mapped[uuid.UUID | None] = _user_fk("created_by")
+    updated_by_id: Mapped[uuid.UUID | None] = _user_fk("updated_by")
+
+    loan_policy: Mapped["LibraryLoanPolicy"] = relationship("LibraryLoanPolicy")
+
+    __table_args__ = (
+        Index(
+            "uq_circulation_rules_matchers", "organization_id",
+            text(f"coalesce(location_id, {_ANY})"), text(f"coalesce(patron_category_id, {_ANY})"),
+            text(f"coalesce(loan_type_id, {_ANY})"), text(f"coalesce(material_type_id, {_ANY})"),
+            unique=True,
+        ),
+        Index("ix_circulation_rules_policy", "loan_policy_id"),
+        {"schema": SCHEMA},
+    )
+
+
+# ============================================================================
 # Reading room
 # ============================================================================
 
@@ -1191,6 +1309,7 @@ __all__ = [
     "BIB_RECORD_MEDIA_USAGE_TYPES",
     "BIB_RECORD_TYPES",
     "LIBRARY_NAME_TYPES",
+    "LOAN_PERIOD_UNITS",
     "LIBRARY_REQUEST_CLOSED_STATUSES",
     "LIBRARY_REQUEST_OPEN_STATUSES",
     "LIBRARY_REQUEST_STATUSES",
@@ -1207,6 +1326,8 @@ __all__ = [
     "BibRecordName",
     "BibRecordSubject",
     "BibRecordTombstone",
+    "LibraryCirculationRule",
+    "LibraryLoanPolicy",
     "LibraryLoanType",
     "LibraryMaterialType",
     "LibraryName",

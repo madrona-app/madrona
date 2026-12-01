@@ -63,6 +63,7 @@ const APP_ROLE_DESCRIPTIONS: Record<string, Record<string, string[]>> = {
       'Delete library records',
       'Register and manage patrons',
       'Handle reading-room requests',
+      'Set loan policies and circulation rules',
     ],
     curator: [
       'Catalog and edit library records',

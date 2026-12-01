@@ -62,3 +62,21 @@ def would_create_cycle(db: Session, org_id: UUID, location_id: UUID, new_parent_
         seen.add(current)
         current = parents.get(current)
     return False
+
+
+def location_and_ancestors(db: Session, org_id: UUID, location_id: UUID | None) -> list[UUID]:
+    """The location, then its parent, and so on up: the locations a rule
+    can name to cover a copy shelved here. Empty for no location."""
+    if location_id is None:
+        return []
+    parents = dict(
+        db.query(ShelvingLocation.location_id, ShelvingLocation.parent_id)
+        .filter(ShelvingLocation.organization_id == org_id)
+        .all()
+    )
+    chain: list[UUID] = []
+    current = location_id
+    while current is not None and current in parents and current not in chain:
+        chain.append(current)
+        current = parents[current]
+    return chain

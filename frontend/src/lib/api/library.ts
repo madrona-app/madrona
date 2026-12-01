@@ -803,6 +803,124 @@ export function deleteBibCopyNote(orgId: string, recordId: string, noteId: strin
 }
 
 // ---------------------------------------------------------------------------
+// Loan policies and circulation rules (backend: routers/library_circulation.py)
+// ---------------------------------------------------------------------------
+
+export type LoanPeriodUnit = 'hours' | 'days' | 'weeks' | 'months';
+
+export interface LibraryLoanPolicy {
+  loan_policy_id: string;
+  name: string;
+  description: string | null;
+  /** False: copies under it are for use in the library only. */
+  loanable: boolean;
+  loan_period: number | null;
+  loan_period_unit: LoanPeriodUnit | null;
+  max_renewals: number;
+  /** At most this many copies under it at once, per patron; null: no limit. */
+  max_loans: number | null;
+  /** Rules that choose it. */
+  rule_count: number;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export type LibraryLoanPolicyInput = Partial<{
+  name: string;
+  description: string | null;
+  loanable: boolean;
+  loan_period: number | null;
+  loan_period_unit: LoanPeriodUnit | null;
+  max_renewals: number;
+  max_loans: number | null;
+}>;
+
+export interface LibraryNamedRef {
+  id: string;
+  name: string;
+}
+
+export interface LibraryCirculationRule {
+  rule_id: string;
+  /** Each null for "any". */
+  location: LibraryNamedRef | null;
+  patron_category: LibraryNamedRef | null;
+  loan_type: LibraryNamedRef | null;
+  material_type: LibraryNamedRef | null;
+  loan_policy: LibraryNamedRef;
+  notes: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export type LibraryCirculationRuleInput = Partial<Record<
+  'location_id' | 'patron_category_id' | 'loan_type_id' | 'material_type_id' | 'loan_policy_id' | 'notes',
+  string | null
+>>;
+
+/** Which rule and policy apply to lending a copy to a patron. */
+export interface LibraryCirculationMatch {
+  item_id: string;
+  barcode: string | null;
+  title: string;
+  patron_id: string | null;
+  patron_name: string | null;
+  location: LibraryNamedRef | null;
+  patron_category: LibraryNamedRef | null;
+  loan_type: LibraryNamedRef | null;
+  material_type: LibraryNamedRef | null;
+  rule: LibraryCirculationRule | null;
+  loan_policy: LibraryLoanPolicy | null;
+  loanable: boolean;
+  reason: string | null;
+  /** For a loan made now. */
+  due_at: string | null;
+  /** Every rule that matched, strongest first. */
+  also_matched: LibraryCirculationRule[];
+}
+
+export function getLoanPolicies(orgId: string): Promise<{ items: LibraryLoanPolicy[] }> {
+  return apiFetch(`${lib(orgId)}/loan-policies`);
+}
+
+export function createLoanPolicy(orgId: string, body: LibraryLoanPolicyInput): Promise<LibraryLoanPolicy> {
+  return apiFetch(`${lib(orgId)}/loan-policies`, json('POST', body));
+}
+
+export function updateLoanPolicy(orgId: string, policyId: string, body: LibraryLoanPolicyInput): Promise<LibraryLoanPolicy> {
+  return apiFetch(`${lib(orgId)}/loan-policies/${policyId}`, json('PATCH', body));
+}
+
+export function deleteLoanPolicy(orgId: string, policyId: string): Promise<{ message: string }> {
+  return apiFetch(`${lib(orgId)}/loan-policies/${policyId}`, { method: 'DELETE' });
+}
+
+/** Strongest first: the order rules are weighed in. */
+export function getCirculationRules(orgId: string): Promise<{ items: LibraryCirculationRule[] }> {
+  return apiFetch(`${lib(orgId)}/circulation-rules`);
+}
+
+export function createCirculationRule(orgId: string, body: LibraryCirculationRuleInput): Promise<LibraryCirculationRule> {
+  return apiFetch(`${lib(orgId)}/circulation-rules`, json('POST', body));
+}
+
+export function updateCirculationRule(
+  orgId: string, ruleId: string, body: LibraryCirculationRuleInput,
+): Promise<LibraryCirculationRule> {
+  return apiFetch(`${lib(orgId)}/circulation-rules/${ruleId}`, json('PATCH', body));
+}
+
+export function deleteCirculationRule(orgId: string, ruleId: string): Promise<{ message: string }> {
+  return apiFetch(`${lib(orgId)}/circulation-rules/${ruleId}`, { method: 'DELETE' });
+}
+
+export function matchCirculationRule(
+  orgId: string, params: { barcode: string; card_number?: string },
+): Promise<LibraryCirculationMatch> {
+  return apiFetch(`${lib(orgId)}/circulation-rules/match${buildQueryString(params)}`);
+}
+
+// ---------------------------------------------------------------------------
 // Settings (backend: routers/library_settings.py)
 // ---------------------------------------------------------------------------
 

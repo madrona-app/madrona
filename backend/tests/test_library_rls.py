@@ -28,7 +28,7 @@ from tests.conftest import (
 _PERMISSIONS = (
     "library.view", "library.create", "library.edit", "library.delete",
     "library.patrons.view", "library.patrons.edit", "library.patrons.delete",
-    "library.circulation.view", "library.circulation.edit",
+    "library.circulation.view", "library.circulation.edit", "library.circulation.manage",
 )
 
 _TABLES = [
