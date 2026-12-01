@@ -108,6 +108,7 @@ class TestCourse:
             "Letters home", "B-1", "paged",
         )
         assert placed["created_by"] and placed["use_count"] == 0 and placed["uses"] == []
+        assert placed["placed_online"] is False
         assert lib.item(copy)["status"] == "paged"
 
         at_desk = lib.step(placed, "deliver")

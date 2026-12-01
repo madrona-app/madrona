@@ -7039,6 +7039,7 @@ export const LibraryRequestOutSchema = z.object({
   cancel_reason: z.string().nullable().optional(),
   patron: LibraryRequestPatronOutSchema.nullable().optional(),
   item: LibraryRequestItemOutSchema.nullable().optional(),
+  placed_online: z.boolean().optional(),
   created_at: z.string(),
   created_by: z.string().nullable().optional(),
   delivered_at: z.string().nullable().optional(),
@@ -7432,12 +7433,16 @@ export type LibraryRequestUpdate = z.infer<typeof LibraryRequestUpdateSchema>;
 
 export const LibrarySettingsOutSchema = z.object({
   marc_org_code: z.string().nullable().optional(),
+  catalog_requests_enabled: z.boolean().optional(),
+  catalog_requests_note: z.string().nullable().optional(),
 }).passthrough();
 
 export type LibrarySettingsOut = z.infer<typeof LibrarySettingsOutSchema>;
 
 export const LibrarySettingsUpdateSchema = z.object({
   marc_org_code: z.string().nullable().optional(),
+  catalog_requests_enabled: z.boolean().nullable().optional(),
+  catalog_requests_note: z.string().nullable().optional(),
 }).passthrough();
 
 export type LibrarySettingsUpdate = z.infer<typeof LibrarySettingsUpdateSchema>;

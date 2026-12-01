@@ -230,6 +230,9 @@ import {
   NotFoundPublicPage,
   LibraryCatalogPage,
   LibraryRecordPublicPage,
+  LibraryPatronSignInPage,
+  LibraryPatronWelcomePage,
+  LibraryPatronRequestsPage,
   PublicCollectionPage,
   VenueDetailPage,
   VenueListPage,
@@ -330,6 +333,9 @@ export function AppRoutes() {
       <Route path="/c/:orgSlug/member/collections" element={<Suspense fallback={<PageLoadingFallback />}><MyCollectionsPage /></Suspense>} />
       <Route path="/c/:orgSlug/member/collections/:collectionId" element={<Suspense fallback={<PageLoadingFallback />}><MemberCollectionPage /></Suspense>} />
       <Route path="/c/:orgSlug/library" element={<Suspense fallback={<PageLoadingFallback />}><LibraryCatalogPage /></Suspense>} />
+      <Route path="/c/:orgSlug/library/patron/sign-in" element={<Suspense fallback={<PageLoadingFallback />}><LibraryPatronSignInPage /></Suspense>} />
+      <Route path="/c/:orgSlug/library/patron/welcome" element={<Suspense fallback={<PageLoadingFallback />}><LibraryPatronWelcomePage /></Suspense>} />
+      <Route path="/c/:orgSlug/library/patron/requests" element={<Suspense fallback={<PageLoadingFallback />}><LibraryPatronRequestsPage /></Suspense>} />
       <Route path="/c/:orgSlug/library/:recordId" element={<Suspense fallback={<PageLoadingFallback />}><LibraryRecordPublicPage /></Suspense>} />
       <Route path="/c/:orgSlug/*" element={<Suspense fallback={<PageLoadingFallback />}><NotFoundPublicPage /></Suspense>} />
 

@@ -15,6 +15,11 @@ import type { PublicLibraryRecord, PublicLibrarySearch } from '../../lib/api/dis
 vi.mock('../../lib/api/discover', () => ({ getDiscoverInfo: vi.fn() }));
 vi.mock('../../lib/api/content', () => ({ getPublicMenu: vi.fn() }));
 vi.mock('../../lib/api/discoverLibrary', () => ({ searchPublicLibrary: vi.fn(), getPublicLibraryRecord: vi.fn() }));
+// The library here takes no requests from its catalog (libraryPatron tests cover that).
+vi.mock('../../lib/api/discoverLibraryPatron', () => ({
+  OFF_SESSION: { enabled: false, note: null, patron: null },
+  getLibraryPatronSession: vi.fn().mockResolvedValue({ enabled: false, note: null, patron: null }),
+}));
 
 const api = vi.mocked(catalogApi);
 

@@ -163,6 +163,7 @@ def _serialize(r: LibraryRequest, paths: dict, names: dict, today: date, *, deta
         "cancel_reason": r.cancel_reason,
         "patron": _patron_out(r.patron, today),
         "item": _item_out(r.item, paths),
+        "placed_online": r.placed_online,
         "created_at": _iso(r.created_at),
         "created_by": names.get(r.created_by_id),
         "delivered_at": _iso(r.delivered_at),

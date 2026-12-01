@@ -30,18 +30,20 @@ class TestTheCode:
     def test_none_until_one_is_set(self, auth_setup):
         client, org, _ = auth_setup
         r = client.get(_url(org))
-        assert r.status_code == 200 and r.get_json() == {"marc_org_code": None}
+        assert r.status_code == 200 and r.get_json() == {
+            "marc_org_code": None, "catalog_requests_enabled": False, "catalog_requests_note": None,
+        }
 
     def test_set_trimmed_then_cleared(self, auth_setup):
         client, org, _ = auth_setup
         r = client.put(_url(org), json={"marc_org_code": "  XxMadT "})
         assert r.status_code == 200, r.get_json()
-        assert r.get_json() == {"marc_org_code": "XxMadT"}
-        assert client.get(_url(org)).get_json() == {"marc_org_code": "XxMadT"}
+        assert r.get_json()["marc_org_code"] == "XxMadT"
+        assert client.get(_url(org)).get_json()["marc_org_code"] == "XxMadT"
         for empty in ("", "   ", None):
             client.put(_url(org), json={"marc_org_code": "XxMadT"})
-            assert client.put(_url(org), json={"marc_org_code": empty}).get_json() == {"marc_org_code": None}
-            assert client.get(_url(org)).get_json() == {"marc_org_code": None}
+            assert client.put(_url(org), json={"marc_org_code": empty}).get_json()["marc_org_code"] is None
+            assert client.get(_url(org)).get_json()["marc_org_code"] is None
 
     @pytest.mark.parametrize("code", ["DLC", "NjP", "Xx-MadT", "DE-101", "Xx-A1:b/2", "A" * 16])
     def test_marc_codes_and_isils(self, auth_setup, code):
@@ -57,11 +59,14 @@ class TestTheCode:
         assert r.status_code == 422, r.get_json()
         if isinstance(code, str):
             assert "such as DLC" in str(r.get_json())
-        assert client.get(_url(org)).get_json() == {"marc_org_code": None}
+        assert client.get(_url(org)).get_json()["marc_org_code"] is None
 
-    def test_the_body_is_every_setting_and_nothing_else(self, auth_setup):
+    def test_only_the_settings_sent_and_nothing_else(self, auth_setup):
         client, org, _ = auth_setup
-        assert client.put(_url(org), json={}).status_code == 422
+        client.put(_url(org), json={"marc_org_code": "DLC"})
+        r = client.put(_url(org), json={})
+        assert r.status_code == 200 and r.get_json()["marc_org_code"] == "DLC"
+        assert client.put(_url(org), json={"catalog_requests_enabled": True}).get_json()["marc_org_code"] == "DLC"
         assert client.put(_url(org), json={"marc_org_code": "DLC", "theme": "dark"}).status_code == 422
 
     def test_the_database_holds_the_same_rule(self, auth_setup, db_session):
@@ -80,13 +85,13 @@ class TestAccess:
         admin.put(_url(org), json={"marc_org_code": "XxMadT"})
         token, _ = _Permissions()._member(db_session, org, ["library.view", "library.edit"])
         staff = AuthenticatedClient(client, token)
-        assert staff.get(_url(org)).get_json() == {"marc_org_code": "XxMadT"}
+        assert staff.get(_url(org)).get_json()["marc_org_code"] == "XxMadT"
         assert staff.put(_url(org), json={"marc_org_code": "Other"}).status_code == 403
 
         token, _ = _Permissions()._member(db_session, org, ["org.manage_settings"])
         manager = AuthenticatedClient(client, token)
         assert manager.get(_url(org)).status_code == 200
-        assert manager.put(_url(org), json={"marc_org_code": "Other"}).get_json() == {"marc_org_code": "Other"}
+        assert manager.put(_url(org), json={"marc_org_code": "Other"}).get_json()["marc_org_code"] == "Other"
 
     def test_neither_without_permission(self, auth_setup, client, db_session):
         _, org, _ = auth_setup

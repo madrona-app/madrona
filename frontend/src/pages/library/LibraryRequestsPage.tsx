@@ -173,6 +173,7 @@ function StatusCell({ request }: { request: LibraryRequest }) {
         <span className="block text-sm text-archive">Handed out {plural(request.use_count, 'time', 'times')}</span>
       )}
       {request.cancel_reason && <span className="block text-sm text-archive">{request.cancel_reason}</span>}
+      {request.placed_online && <span className="block text-sm text-archive">Requested online</span>}
     </>
   );
 }

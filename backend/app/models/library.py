@@ -730,6 +730,12 @@ class LibraryPatron(Base):
     # Staff notes; never shown to the patron.
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
 
+    # Signing in to the public catalog (services/library_patron_sessions.py):
+    # carried in the session cookie, and raised to end every session issued
+    # before (signing out, a staff "sign out everywhere").
+    session_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
+    last_signed_in_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
     created_at: Mapped[datetime] = timestamp_now()
     updated_at: Mapped[datetime] = timestamp_now()
     created_by_id: Mapped[uuid.UUID | None] = _user_fk("created_by")
@@ -806,6 +812,28 @@ class LibraryPatronBlock(Base):
     )
 
 
+class LibraryPatronLoginToken(Base):
+    """A one-time link that signs a patron in to the public catalog, sent to
+    the email on their record. Only a keyed hash of the token is kept; it
+    works once, for a few minutes, and a newer link spends the older ones.
+    """
+
+    __tablename__ = "patron_login_tokens"
+
+    token_id: Mapped[uuid.UUID] = uuid_pk()
+    organization_id: Mapped[uuid.UUID] = _org_fk()
+    patron_id: Mapped[uuid.UUID] = _fk(f"{SCHEMA}.patrons.patron_id", ondelete="CASCADE")
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = timestamp_now()
+
+    __table_args__ = (
+        Index("ix_patron_login_tokens_patron", "patron_id"),
+        {"schema": SCHEMA},
+    )
+
+
 # ============================================================================
 # Reading room
 # ============================================================================
@@ -854,6 +882,9 @@ class LibraryRequest(Base):
     # anything staff need to know.
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     cancel_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # The patron asked for it themselves, in the public catalog, rather than
+    # at the desk; then no staff member placed it.
+    placed_online: Mapped[bool] = _flag()
 
     created_at: Mapped[datetime] = timestamp_now()
     created_by_id: Mapped[uuid.UUID | None] = _user_fk("created_by")
@@ -1120,6 +1151,12 @@ class LibrarySettings(Base):
     about its copies), as the owner of the record number (001 and 003), and
     as the agency that created or changed a record (040). Without one,
     records go out without those.
+
+    ``catalog_requests_enabled`` lets registered patrons sign in to the
+    public catalog with an emailed link and request copies to use in the
+    reading room (routers/discover_library_patron.py); off until the library
+    turns it on. ``catalog_requests_note`` is what they are told when they
+    request: when copies are fetched, how long they are kept at the desk.
     """
 
     __tablename__ = "library_settings"
@@ -1128,6 +1165,8 @@ class LibrarySettings(Base):
         UUID(as_uuid=True), ForeignKey("organizations.organization_id", ondelete="CASCADE"), primary_key=True,
     )
     marc_org_code: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    catalog_requests_enabled: Mapped[bool] = _flag()
+    catalog_requests_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     updated_at: Mapped[datetime] = timestamp_now()
     updated_by: Mapped[uuid.UUID | None] = _user_fk("updated_by")
 
@@ -1174,6 +1213,7 @@ __all__ = [
     "LibraryPatron",
     "LibraryPatronBlock",
     "LibraryPatronCategory",
+    "LibraryPatronLoginToken",
     "LibraryRequest",
     "LibraryRequestUse",
     "LibrarySettings",

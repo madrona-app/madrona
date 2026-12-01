@@ -60,7 +60,7 @@ from app.fastapi_app.schemas.library import (
 )
 from app.models import LibraryPatron, LibraryPatronBlock, LibraryPatronCategory, User
 from app.permissions import Permission
-from app.services import library_patrons, library_requests
+from app.services import library_patron_sessions, library_patrons, library_requests
 from app.services.api_security import escape_ilike
 from app.services.validation_utils import parse_uuid_or_raise
 
@@ -268,7 +268,8 @@ def update_patron(
     db: Session = Depends(get_db),
 ):
     """Change a patron: only the fields sent. Changing the category does not
-    change the end date."""
+    change the end date; changing the email signs the patron out of the
+    public catalog."""
     patron = _get(db, org_id, patron_id)
     changes = body.model_dump(exclude_unset=True)
     for required, label in (("family_name", "Family name"), ("registered_on", "Registered on")):
@@ -279,6 +280,10 @@ def update_patron(
         patron.category_id = category.patron_category_id if category else None
     if "card_number" in changes:
         _check_card(db, org_id, changes["card_number"], own_id=patron_id)
+    # A new address: sessions in the public catalog, signed in through the old
+    # one, end (services/library_patron_sessions.py).
+    if "email" in changes and (changes["email"] or "").lower() != (patron.email or "").lower():
+        library_patron_sessions.end_sessions(patron)
     for key, value in changes.items():
         setattr(patron, key, value)
     _check_dates(patron)

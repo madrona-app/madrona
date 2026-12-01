@@ -19,7 +19,8 @@ Like the rest of the portal these routes are anonymous and use
     where it is shelved and, if elsewhere, where it is for now;
   * only public fields are sent: never barcodes, staff or shelving notes,
     condition notes, MARC, or who changed what. Withdrawn copies are left
-    out;
+    out. A copy's id is sent only where the library takes requests from the
+    catalog, so a signed-in patron can ask for it;
   * notes about the library's copy are sent only when they are not private
     and what they are about is shown (services/library_copy_notes);
   * media must be published, owned by the organization and linked to the
@@ -296,6 +297,15 @@ def get_public_record(
             "usage_type": link.usage_type,
         }
 
+    from app.models import LibrarySettings
+
+    # Copies can be requested from the catalog only where the library takes
+    # requests there (routers/discover_library_patron.py); then each shown
+    # copy carries its id, and whether it is on the shelf to request.
+    requests_on = bool(
+        db.query(LibrarySettings.catalog_requests_enabled)
+        .filter(LibrarySettings.organization_id == org.organization_id).scalar()
+    )
     paths = location_paths(db, org.organization_id)
     shown_items = [
         i.item_id for h in record.holdings if not h.suppressed for i in h.items if not i.withdrawn
@@ -340,6 +350,7 @@ def get_public_record(
                 "material_type": i.material_type.name if i.material_type is not None else None,
                 **public_status(i),
                 "images": item_images.get(i.item_id, []),
+                **({"item_id": str(i.item_id), "requestable": i.status == "available"} if requests_on else {}),
             }
             for i in sorted(h.items, key=lambda x: (x.enumeration or "", x.copy_number or "", x.created_at))
             if not i.withdrawn
@@ -380,6 +391,7 @@ def get_public_record(
         "holdings": holdings,
         "copy_notes": public_payload(record, paths),
         "images": images,
+        "requests_enabled": requests_on,
     }
 
 
