@@ -4,7 +4,7 @@ requests.
 
 Routes live under ``/api/discover/{org_slug}/library/patron``:
 
-  GET    /session                  {"enabled": true, "note", "patron" | null}
+  GET    /session                  {"enabled": true, "note", "closed", "patron" | null}
   POST   /sign-in/request          email a sign-in link (same answer whoever asks)
   POST   /sign-in/exchange         spend the link, set the session cookie
   POST   /sign-out
@@ -30,6 +30,8 @@ A patron is who the library registered: the sign-in link goes only to the
 email on their patron record, and only when one patron has that address.
 Requests follow the desk's rules (services/library_requests.py): a current
 registration, no block, a copy on the shelf and shown in the public catalog.
+A patron can't ask for a copy on a day the library is closed
+(services/library_calendar.py); the session says which days those are.
 
 CSRF: state-changing requests here are checked (middleware/csrf.py), since
 the session is an ambient cookie.
@@ -38,7 +40,7 @@ the session is an ambient cookie.
 from __future__ import annotations
 
 import logging
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
@@ -59,7 +61,7 @@ from app.models import (
     LibrarySettings,
     Organization,
 )
-from app.services import library_items, library_patrons, library_requests, library_time
+from app.services import library_calendar, library_items, library_patrons, library_requests, library_time
 from app.services.library_patron_sessions import (
     PATRON_SESSION_COOKIE,
     SESSION_RENEW_AFTER_SECONDS,
@@ -270,6 +272,24 @@ def _patron_problem(patron: LibraryPatron, today: date) -> str | None:
     return None
 
 
+# How far ahead the session lists the library's closures.
+CLOSURES_AHEAD_DAYS = 180
+
+
+def _closed_out(db: Session, org_id: UUID, today: date) -> dict:
+    """When the library is closed, for the request form: the weekdays, and
+    closures in the coming months by their next dates."""
+    calendar = library_calendar.load(db, org_id)
+    horizon = today + timedelta(days=CLOSURES_AHEAD_DAYS)
+    closures = []
+    for closure in calendar.closures:
+        upcoming = closure.next_occurrence(today)
+        if upcoming is not None and upcoming[0] <= horizon:
+            closures.append({"name": closure.name, "starts_on": upcoming[0].isoformat(), "ends_on": upcoming[1].isoformat()})
+    closures.sort(key=lambda c: (c["starts_on"], c["name"].lower()))
+    return {"weekdays": sorted(calendar.closed_weekdays), "closures": closures}
+
+
 # =============================================================================
 # Session and sign-in
 # =============================================================================
@@ -282,14 +302,19 @@ def get_session(
     catalog: Catalog = Depends(requests_catalog),
     db: Session = Depends(get_admin_db),
 ):
-    """``{"enabled": true, "note": ..., "patron": {...} | null}``; 404 when
-    the library doesn't take requests from the catalog."""
+    """``{"enabled": true, "note": ..., "closed": {...}, "patron": {...} |
+    null}``; 404 when the library doesn't take requests from the catalog.
+    ``closed`` is when the library is closed: ``weekdays`` (ISO numbers,
+    Monday 1) and the coming ``closures``."""
     response.headers["Cache-Control"] = "no-store"
     resolved = resolve_session(db, catalog.org, request.cookies.get(PATRON_SESSION_COOKIE))
+    oid = catalog.org.organization_id
+    today = library_time.today(db, oid)
     return {
         "enabled": True,
         "note": catalog.settings.catalog_requests_note,
-        "patron": _patron_out(resolved[0], library_time.today(db, catalog.org.organization_id)) if resolved else None,
+        "closed": _closed_out(db, oid, today),
+        "patron": _patron_out(resolved[0], today) if resolved else None,
     }
 
 
@@ -422,6 +447,10 @@ def place_my_request(
         raise _error(409, "cannot_request", problem)
     if body.needed_on is not None and body.needed_on < today:
         raise _error(422, "validation_error", "Choose today or a later day")
+    if body.needed_on is not None:
+        closed = library_calendar.closed_message(library_calendar.load(db, oid), body.needed_on)
+        if closed:
+            raise _error(422, "closed", closed)
     open_count = db.query(LibraryRequest).filter(
         LibraryRequest.organization_id == oid,
         LibraryRequest.patron_id == ctx.patron.patron_id,

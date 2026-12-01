@@ -30,6 +30,7 @@ import {
   updateLoanPolicy,
   type LibraryCirculationMatch,
   type LibraryCirculationRule,
+  type ClosedDayDue,
   type LibraryLoanPolicy,
   type LoanPeriodUnit,
 } from '../../lib/api/library';
@@ -37,7 +38,9 @@ import { formatDateShort, formatTime } from '@/lib/formatters';
 import { usePermissions } from '../../hooks/usePermissions';
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
 import ConfirmDialog from '../../components/ConfirmDialog';
-import { hasFallback, lendsFor, policyTerms, ruleLabel, UNIT_OPTIONS } from '../../components/library/circulationText';
+import {
+  CLOSED_DAY_OPTIONS, hasFallback, lendsFor, policyTerms, ruleLabel, UNIT_OPTIONS,
+} from '../../components/library/circulationText';
 
 const focusRing = 'focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
 const fieldClass =
@@ -71,6 +74,7 @@ interface PolicyDraft {
   loan_period_unit: LoanPeriodUnit;
   max_renewals: string;
   max_loans: string;
+  closed_day_due: ClosedDayDue;
 }
 
 const toPolicyDraft = (p: LibraryLoanPolicy | null): PolicyDraft => ({
@@ -81,6 +85,7 @@ const toPolicyDraft = (p: LibraryLoanPolicy | null): PolicyDraft => ({
   loan_period_unit: p?.loan_period_unit ?? 'weeks',
   max_renewals: String(p?.max_renewals ?? 0),
   max_loans: p?.max_loans != null ? String(p.max_loans) : '',
+  closed_day_due: p?.closed_day_due ?? 'next_open_day',
 });
 
 function PolicyForm({ policy, onSave, onCancel }: {
@@ -157,6 +162,13 @@ function PolicyForm({ policy, onSave, onCancel }: {
             <input id={`${id}-limit`} type="number" min={1} value={draft.max_loans} onChange={(e) => set('max_loans')(e.target.value)} aria-describedby={`${id}-limit-hint`} className={fieldClass} />
             <p id={`${id}-limit-hint`} className="text-xs text-archive mt-1">Per patron. Empty: no limit.</p>
           </div>
+          <div className="sm:col-span-4">
+            <label htmlFor={`${id}-closed`} className="block text-sm font-medium text-ink mb-1">If due on a day the library is closed</label>
+            <select id={`${id}-closed`} value={draft.closed_day_due} onChange={(e) => set('closed_day_due')(e.target.value as ClosedDayDue)} aria-describedby={`${id}-closed-hint`} className={`${fieldClass} sm:max-w-md`}>
+              {CLOSED_DAY_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+            <p id={`${id}-closed-hint`} className="text-xs text-archive mt-1">The days it is closed are on the Calendar page.</p>
+          </div>
         </div>
       )}
       <p className="text-xs text-archive">
@@ -176,7 +188,13 @@ const policyInput = (d: PolicyDraft) => ({
   description: d.description.trim() || null,
   loanable: d.loanable,
   ...(d.loanable
-    ? { loan_period: Number(d.loan_period), loan_period_unit: d.loan_period_unit, max_renewals: Number(d.max_renewals), max_loans: d.max_loans ? Number(d.max_loans) : null }
+    ? {
+      loan_period: Number(d.loan_period),
+      loan_period_unit: d.loan_period_unit,
+      max_renewals: Number(d.max_renewals),
+      max_loans: d.max_loans ? Number(d.max_loans) : null,
+      closed_day_due: d.closed_day_due,
+    }
     : { loan_period: null, loan_period_unit: null, max_renewals: 0, max_loans: null }),
 });
 

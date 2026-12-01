@@ -154,7 +154,12 @@ class TestSwitches:
     def test_session_says_on_with_the_librarys_note(self, client, lib):
         res = client.get(f"{_base(lib.slug)}/session")
         assert res.status_code == 200
-        assert res.json == {"enabled": True, "note": "Requests before noon are ready the same day.", "patron": None}
+        assert res.json == {
+            "enabled": True,
+            "note": "Requests before noon are ready the same day.",
+            "closed": {"weekdays": [], "closures": []},
+            "patron": None,
+        }
         assert res.headers["cache-control"] == "no-store"
 
 

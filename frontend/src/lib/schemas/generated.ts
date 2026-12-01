@@ -6861,6 +6861,44 @@ export const LayoutSuggestRequestSchema = z.object({
 
 export type LayoutSuggestRequest = z.infer<typeof LayoutSuggestRequestSchema>;
 
+export const LibraryCalendarDayOutSchema = z.object({
+  date: z.string(),
+  open: z.boolean(),
+  closed_because: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryCalendarDayOut = z.infer<typeof LibraryCalendarDayOutSchema>;
+
+export const LibraryCalendarDaysResponseSchema = z.object({
+  items: z.array(LibraryCalendarDayOutSchema),
+}).passthrough();
+
+export type LibraryCalendarDaysResponse = z.infer<typeof LibraryCalendarDaysResponseSchema>;
+
+export const LibraryClosureOutSchema = z.object({
+  closure_id: z.string(),
+  name: z.string(),
+  starts_on: z.string(),
+  ends_on: z.string(),
+  every_year: z.boolean().optional(),
+  next_starts_on: z.string().nullable().optional(),
+  next_ends_on: z.string().nullable().optional(),
+  created_at: z.string().nullable().optional(),
+  updated_at: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryClosureOut = z.infer<typeof LibraryClosureOutSchema>;
+
+export const LibraryCalendarOutSchema = z.object({
+  closed_weekdays: z.array(z.number()),
+  closures: z.array(LibraryClosureOutSchema),
+  loans_due_on_closed_days: z.number().optional(),
+  today: z.string(),
+  time_zone: z.string(),
+}).passthrough();
+
+export type LibraryCalendarOut = z.infer<typeof LibraryCalendarOutSchema>;
+
 export const _NamedSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -6891,6 +6929,7 @@ export const LibraryLoanPolicyOutSchema = z.object({
   loan_period_unit: z.enum(['hours', 'days', 'weeks', 'months']).nullable().optional(),
   max_renewals: z.number().optional(),
   max_loans: z.number().nullable().optional(),
+  closed_day_due: z.enum(['next_open_day', 'previous_open_day', 'keep']).optional(),
   rule_count: z.number().optional(),
   created_at: z.string().nullable().optional(),
   updated_at: z.string().nullable().optional(),
@@ -6956,6 +6995,39 @@ export const LibraryCirculationRuleUpdateSchema = z.object({
 }).passthrough();
 
 export type LibraryCirculationRuleUpdate = z.infer<typeof LibraryCirculationRuleUpdateSchema>;
+
+export const LibraryClosedWeekdaysUpdateSchema = z.object({
+  closed_weekdays: z.array(z.number()),
+}).passthrough();
+
+export type LibraryClosedWeekdaysUpdate = z.infer<typeof LibraryClosedWeekdaysUpdateSchema>;
+
+export const _ClosureFieldsSchema = z.object({
+  name: z.string().nullable().optional(),
+  starts_on: z.string().nullable().optional(),
+  ends_on: z.string().nullable().optional(),
+  every_year: z.boolean().nullable().optional(),
+}).passthrough();
+
+export type _ClosureFields = z.infer<typeof _ClosureFieldsSchema>;
+
+export const LibraryClosureCreateSchema = z.object({
+  name: z.string(),
+  starts_on: z.string(),
+  ends_on: z.string().nullable().optional(),
+  every_year: z.boolean().optional(),
+}).passthrough();
+
+export type LibraryClosureCreate = z.infer<typeof LibraryClosureCreateSchema>;
+
+export const LibraryClosureUpdateSchema = z.object({
+  name: z.string().nullable().optional(),
+  starts_on: z.string().nullable().optional(),
+  ends_on: z.string().nullable().optional(),
+  every_year: z.boolean().nullable().optional(),
+}).passthrough();
+
+export type LibraryClosureUpdate = z.infer<typeof LibraryClosureUpdateSchema>;
 
 export const LibraryLoanCheckInSchema = z.object({
   item_id: z.string().nullable().optional(),
@@ -7046,6 +7118,7 @@ export const _LoanPolicyFieldsSchema = z.object({
   loan_period_unit: z.enum(['hours', 'days', 'weeks', 'months']).nullable().optional(),
   max_renewals: z.number().nullable().optional(),
   max_loans: z.number().nullable().optional(),
+  closed_day_due: z.enum(['next_open_day', 'previous_open_day', 'keep']).nullable().optional(),
 }).passthrough();
 
 export type _LoanPolicyFields = z.infer<typeof _LoanPolicyFieldsSchema>;
@@ -7058,6 +7131,7 @@ export const LibraryLoanPolicyCreateSchema = z.object({
   loan_period_unit: z.enum(['hours', 'days', 'weeks', 'months']).nullable().optional(),
   max_renewals: z.number().optional(),
   max_loans: z.number().nullable().optional(),
+  closed_day_due: z.enum(['next_open_day', 'previous_open_day', 'keep']).optional(),
 }).passthrough();
 
 export type LibraryLoanPolicyCreate = z.infer<typeof LibraryLoanPolicyCreateSchema>;
@@ -7076,6 +7150,7 @@ export const LibraryLoanPolicyUpdateSchema = z.object({
   loan_period_unit: z.enum(['hours', 'days', 'weeks', 'months']).nullable().optional(),
   max_renewals: z.number().nullable().optional(),
   max_loans: z.number().nullable().optional(),
+  closed_day_due: z.enum(['next_open_day', 'previous_open_day', 'keep']).nullable().optional(),
 }).passthrough();
 
 export type LibraryLoanPolicyUpdate = z.infer<typeof LibraryLoanPolicyUpdateSchema>;
@@ -7146,6 +7221,12 @@ export const LibraryMaterialTypeListResponseSchema = z.object({
 }).passthrough();
 
 export type LibraryMaterialTypeListResponse = z.infer<typeof LibraryMaterialTypeListResponseSchema>;
+
+export const LibraryMoveDueDatesOutSchema = z.object({
+  moved: z.number(),
+}).passthrough();
+
+export type LibraryMoveDueDatesOut = z.infer<typeof LibraryMoveDueDatesOutSchema>;
 
 export const _NameFieldsSchema = z.object({
   name_type: z.enum(['personal', 'corporate', 'meeting', 'family']).nullable().optional(),

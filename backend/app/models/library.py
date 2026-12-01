@@ -51,6 +51,11 @@ How a copy may be lent is a ``LibraryLoanPolicy``, named and reused, which
 ``LibraryCirculationRule`` rows choose by shelving location, patron category,
 loan type and material type (services/library_circulation_rules.py). A
 ``LibraryLoan`` is a copy a patron has borrowed, until it comes back.
+
+The library is closed on the weekdays it always closes
+(``LibrarySettings.closed_weekdays``) and during its ``LibraryClosure``
+periods, once or every year; loans due on a closed day move as their policy
+says (services/library_calendar.py).
 """
 
 from __future__ import annotations
@@ -67,6 +72,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
@@ -74,7 +80,7 @@ from sqlalchemy import (
     false,
     text,
 )
-from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
@@ -864,6 +870,10 @@ class LibraryPatronLoginToken(Base):
 # ============================================================================
 
 LOAN_PERIOD_UNITS = ("hours", "days", "weeks", "months")
+# A loan that would fall due on a day the library is closed is due at the end
+# of the next open day (the usual), at the end of the last open day before,
+# or as it falls (services/library_calendar.py).
+CLOSED_DAY_DUE_RULES = ("next_open_day", "previous_open_day", "keep")
 
 
 class LibraryLoanPolicy(Base):
@@ -874,7 +884,10 @@ class LibraryLoanPolicy(Base):
     be requested and used in the reading room, not borrowed. A loanable one
     lends for ``loan_period`` ``loan_period_unit``, may be renewed
     ``max_renewals`` times, and lets a patron have at most ``max_loans``
-    copies under it at once (empty: no limit). No policy charges fines:
+    copies under it at once (empty: no limit). A loan that would fall due on
+    a day the library is closed moves as ``closed_day_due`` says: to the end
+    of the next open day, of the last open day before, or not at all. No
+    policy charges fines:
     lending without fines is the default, and fines will be a separate
     policy when they come.
 
@@ -892,6 +905,9 @@ class LibraryLoanPolicy(Base):
     loan_period_unit: Mapped[str | None] = mapped_column(String(10), nullable=True)
     max_renewals: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
     max_loans: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    closed_day_due: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="next_open_day", server_default=text("'next_open_day'"),
+    )
 
     created_at: Mapped[datetime] = timestamp_now()
     updated_at: Mapped[datetime] = timestamp_now()
@@ -899,6 +915,7 @@ class LibraryLoanPolicy(Base):
     updated_by_id: Mapped[uuid.UUID | None] = _user_fk("updated_by")
 
     __table_args__ = (
+        CheckConstraint(_in_list("closed_day_due", CLOSED_DAY_DUE_RULES), name="check_loan_policies_closed_day_due"),
         # A loanable policy says how long; one that is not, says nothing of loans.
         CheckConstraint(
             "(loanable AND loan_period BETWEEN 1 AND 1000 AND "
@@ -1335,6 +1352,47 @@ class BibRecordTombstone(Base):
     )
 
 
+# ============================================================================
+# Calendar
+# ============================================================================
+
+
+class LibraryClosure(Base):
+    """Days the library is closed besides the weekdays it always closes
+    (``LibrarySettings.closed_weekdays``): a public holiday, a week for
+    stocktaking, a renovation. From ``starts_on`` to ``ends_on``, both
+    included. One that recurs ``every_year`` (Christmas Day, a winter break
+    from 24 December to 2 January) falls on the same dates each year from
+    its first, and lasts less than a year.
+
+    Loans due on a closed day move as their loan policy says, and patrons
+    can't ask from the public catalog for a copy on one
+    (services/library_calendar.py). The name is shown to them.
+    """
+
+    __tablename__ = "closures"
+
+    closure_id: Mapped[uuid.UUID] = uuid_pk()
+    organization_id: Mapped[uuid.UUID] = _org_fk()
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    starts_on: Mapped[date] = mapped_column(Date, nullable=False)
+    ends_on: Mapped[date] = mapped_column(Date, nullable=False)
+    every_year: Mapped[bool] = _flag()
+
+    created_at: Mapped[datetime] = timestamp_now()
+    updated_at: Mapped[datetime] = timestamp_now()
+    created_by_id: Mapped[uuid.UUID | None] = _user_fk("created_by")
+    updated_by_id: Mapped[uuid.UUID | None] = _user_fk("updated_by")
+
+    __table_args__ = (
+        CheckConstraint("ends_on >= starts_on", name="check_closures_dates"),
+        # Each year's closure ends before the next one starts.
+        CheckConstraint("NOT every_year OR ends_on - starts_on < 365", name="check_closures_every_year"),
+        Index("ix_closures_org_starts", "organization_id", "starts_on"),
+        {"schema": SCHEMA},
+    )
+
+
 class LibrarySettings(Base):
     """What the library says about itself: one row per organization, made
     the first time a setting is saved.
@@ -1350,6 +1408,10 @@ class LibrarySettings(Base):
     reading room (routers/discover_library_patron.py); off until the library
     turns it on. ``catalog_requests_note`` is what they are told when they
     request: when copies are fetched, how long they are kept at the desk.
+
+    ``closed_weekdays`` are the days of the week the library is always
+    closed, as ISO numbers (Monday 1 to Sunday 7), at least one day open
+    (services/library_calendar.py).
     """
 
     __tablename__ = "library_settings"
@@ -1360,6 +1422,9 @@ class LibrarySettings(Base):
     marc_org_code: Mapped[str | None] = mapped_column(String(16), nullable=True)
     catalog_requests_enabled: Mapped[bool] = _flag()
     catalog_requests_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    closed_weekdays: Mapped[list[int]] = mapped_column(
+        ARRAY(SmallInteger), nullable=False, default=list, server_default=text("'{}'::smallint[]"),
+    )
     updated_at: Mapped[datetime] = timestamp_now()
     updated_by: Mapped[uuid.UUID | None] = _user_fk("updated_by")
 
@@ -1367,6 +1432,10 @@ class LibrarySettings(Base):
         CheckConstraint(
             f"marc_org_code IS NULL OR marc_org_code ~ '{MARC_ORG_CODE_PATTERN}'",
             name="check_library_settings_marc_org_code",
+        ),
+        CheckConstraint(
+            "closed_weekdays <@ '{1,2,3,4,5,6,7}'::smallint[] AND cardinality(closed_weekdays) < 7",
+            name="check_library_settings_closed_weekdays",
         ),
         {"schema": SCHEMA},
     )
@@ -1383,6 +1452,7 @@ __all__ = [
     "BIB_NAME_ROLES",
     "BIB_RECORD_MEDIA_USAGE_TYPES",
     "BIB_RECORD_TYPES",
+    "CLOSED_DAY_DUE_RULES",
     "LIBRARY_NAME_TYPES",
     "LOAN_PERIOD_UNITS",
     "LIBRARY_REQUEST_CLOSED_STATUSES",
@@ -1402,6 +1472,7 @@ __all__ = [
     "BibRecordSubject",
     "BibRecordTombstone",
     "LibraryCirculationRule",
+    "LibraryClosure",
     "LibraryLoan",
     "LibraryLoanPolicy",
     "LibraryLoanType",

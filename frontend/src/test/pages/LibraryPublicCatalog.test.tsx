@@ -17,8 +17,8 @@ vi.mock('../../lib/api/content', () => ({ getPublicMenu: vi.fn() }));
 vi.mock('../../lib/api/discoverLibrary', () => ({ searchPublicLibrary: vi.fn(), getPublicLibraryRecord: vi.fn() }));
 // The library here takes no requests from its catalog (libraryPatron tests cover that).
 vi.mock('../../lib/api/discoverLibraryPatron', () => ({
-  OFF_SESSION: { enabled: false, note: null, patron: null },
-  getLibraryPatronSession: vi.fn().mockResolvedValue({ enabled: false, note: null, patron: null }),
+  OFF_SESSION: { enabled: false, note: null, closed: { weekdays: [], closures: [] }, patron: null },
+  getLibraryPatronSession: vi.fn().mockResolvedValue({ enabled: false, note: null, closed: { weekdays: [], closures: [] }, patron: null }),
 }));
 
 const api = vi.mocked(catalogApi);

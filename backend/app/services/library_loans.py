@@ -11,7 +11,9 @@ A copy is lent when:
 - the patron has fewer copies out under that policy than it allows.
 
 The loan is due by the policy (services/library_circulation_rules.due_at),
-and the copy is checked out until it comes back.
+moved off a day the library is closed as the policy says
+(services/library_calendar.py), and the copy is checked out until it comes
+back.
 
 Renewing asks the rules again, as they are now, for the same copy and
 patron: the policy must still lend it and allow another renewal, and the
@@ -36,6 +38,7 @@ from sqlalchemy.orm import Session
 from app.models import BibHolding, BibItem, LibraryLoan, LibraryPatron
 from app.services import library_circulation_rules as rules
 from app.services import library_items, library_patrons
+from app.services.library_calendar import Calendar
 
 
 class LoanRefused(ValueError):
@@ -79,6 +82,7 @@ def check_out(
     now: datetime,
     today: date,
     zone: ZoneInfo,
+    calendar: Calendar,
 ) -> LibraryLoan:
     """Lend ``item`` to ``patron``, or raise ``LoanRefused`` saying why not."""
     problem = _patron_problem(patron, today, "borrowing", "borrow")
@@ -103,14 +107,16 @@ def check_out(
         loan_policy_id=policy.loan_policy_id,
         loaned_at=now,
         loaned_by_id=user_id,
-        due_at=rules.due_at(policy, now, zone),
+        due_at=rules.due_at(policy, now, zone, calendar),
     )
     loan.loan_policy = policy
     item.status = "checked_out"
     return loan
 
 
-def renew(db: Session, org_id: UUID, loan: LibraryLoan, *, now: datetime, today: date, zone: ZoneInfo) -> None:
+def renew(
+    db: Session, org_id: UUID, loan: LibraryLoan, *, now: datetime, today: date, zone: ZoneInfo, calendar: Calendar,
+) -> None:
     """Renew an open loan, or raise ``LoanRefused`` saying why not."""
     if not is_open(loan):
         raise LoanRefused("This loan is closed: the copy was checked in.")
@@ -130,7 +136,7 @@ def renew(db: Session, org_id: UUID, loan: LibraryLoan, *, now: datetime, today:
             else f"This loan has been renewed {loan.renewals} time{'s' if loan.renewals != 1 else ''}, "
                  f"the most “{policy.name}” allows."
         )
-    loan.due_at = max(rules.due_at(policy, now, zone), loan.due_at)
+    loan.due_at = max(rules.due_at(policy, now, zone, calendar), loan.due_at)
     loan.renewals += 1
     loan.last_renewed_at = now
     loan.loan_policy_id = policy.loan_policy_id

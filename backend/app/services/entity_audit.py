@@ -75,6 +75,8 @@ TRACKED_ENTITIES: dict[str, dict[str, str]] = {
     "LibraryCirculationRule": {
         "display_key": "notes", "display_label": "Circulation rule", "entity_type": "library_circulation_rule",
     },
+    # Who closed the library on which days.
+    "LibraryClosure": {"display_key": "name", "entity_type": "library_closure"},
     # A patron's history says that a personal field changed, and who changed
     # it, but not what it said: deleting a patron leaves no copy of their
     # details here. A patron is shown by card number. Signing in to the

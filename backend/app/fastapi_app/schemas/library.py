@@ -732,6 +732,9 @@ class LibraryPatronBlockListResponse(BaseModel):
 # ============================================================================
 
 LoanPeriodUnit = Literal["hours", "days", "weeks", "months"]
+# A loan due on a day the library is closed: due at the end of the next open
+# day, of the last open day before, or as it falls.
+ClosedDayDue = Literal["next_open_day", "previous_open_day", "keep"]
 
 
 class _LoanPolicyFields(BaseModel):
@@ -746,6 +749,7 @@ class _LoanPolicyFields(BaseModel):
     max_renewals: int | None = Field(default=None, ge=0, le=100)
     # At most this many copies under the policy at once, per patron; empty: no limit.
     max_loans: int | None = Field(default=None, ge=1, le=10000)
+    closed_day_due: ClosedDayDue | None = None
 
     @field_validator("name", "description", mode="before")
     @classmethod
@@ -757,6 +761,7 @@ class LibraryLoanPolicyCreate(_LoanPolicyFields):
     name: str = Field(min_length=1, max_length=200)
     loanable: bool = True
     max_renewals: int = Field(default=0, ge=0, le=100)
+    closed_day_due: ClosedDayDue = "next_open_day"
 
     @field_validator("name", mode="before")
     @classmethod
@@ -780,6 +785,7 @@ class LibraryLoanPolicyOut(BaseModel):
     loan_period_unit: LoanPeriodUnit | None = None
     max_renewals: int = 0
     max_loans: int | None = None
+    closed_day_due: ClosedDayDue = "next_open_day"
     # Rules that choose it.
     rule_count: int = 0
     created_at: str | None = None
@@ -1472,3 +1478,97 @@ class LibrarySettingsOut(BaseModel):
     marc_org_code: str | None
     catalog_requests_enabled: bool = False
     catalog_requests_note: str | None = None
+
+
+# ============================================================================
+# Calendar
+# ============================================================================
+
+
+class LibraryClosedWeekdaysUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # ISO weekday numbers, Monday 1 to Sunday 7.
+    closed_weekdays: list[int] = Field(max_length=7)
+
+    @field_validator("closed_weekdays")
+    @classmethod
+    def _weekdays(cls, value):
+        if any(day < 1 or day > 7 for day in value):
+            raise ValueError("Days of the week are numbered 1 (Monday) to 7 (Sunday)")
+        value = sorted(set(value))
+        if len(value) == 7:
+            raise ValueError("The library must be open on at least one day of the week")
+        return value
+
+
+class _ClosureFields(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, max_length=200)
+    starts_on: date | None = None
+    ends_on: date | None = None
+    every_year: bool | None = None
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def _strip(cls, value):
+        return _blank_to_none(value)
+
+
+class LibraryClosureCreate(_ClosureFields):
+    name: str = Field(min_length=1, max_length=200)
+    starts_on: date
+    # Empty: the one day.
+    every_year: bool = False
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def _name_required(cls, value):
+        value = _blank_to_none(value)
+        if value is None:
+            raise ValueError("Give the closure a name, such as Christmas Day")
+        return value
+
+
+class LibraryClosureUpdate(_ClosureFields):
+    """Partial update: only the fields sent are changed."""
+
+
+class LibraryClosureOut(BaseModel):
+    closure_id: str
+    name: str
+    starts_on: str
+    ends_on: str
+    every_year: bool = False
+    # The dates it next covers, today's if it covers today; empty once a
+    # one-off closure is over.
+    next_starts_on: str | None = None
+    next_ends_on: str | None = None
+    created_at: str | None = None
+    updated_at: str | None = None
+
+
+class LibraryCalendarOut(BaseModel):
+    closed_weekdays: list[int]
+    # Coming and current first, by their next dates; then past ones, latest first.
+    closures: list[LibraryClosureOut]
+    # Open loans, not yet overdue, due on a day the library is closed.
+    loans_due_on_closed_days: int = 0
+    today: str
+    time_zone: str
+
+
+class LibraryCalendarDayOut(BaseModel):
+    date: str
+    open: bool
+    # Why it is closed: the closure's name, or "Closed on Sundays".
+    closed_because: str | None = None
+
+
+class LibraryCalendarDaysResponse(BaseModel):
+    items: list[LibraryCalendarDayOut]
+
+
+class LibraryMoveDueDatesOut(BaseModel):
+    moved: int

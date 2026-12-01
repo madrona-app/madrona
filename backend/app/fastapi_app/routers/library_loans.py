@@ -46,7 +46,7 @@ from app.fastapi_app.schemas.library import (
 )
 from app.models import BibHolding, BibItem, BibRecord, LibraryLoan, LibraryPatron, User
 from app.permissions import Permission
-from app.services import library_loans, library_time
+from app.services import library_calendar, library_loans, library_time
 from app.services.api_security import escape_ilike
 from app.services.library_locations import location_paths
 from app.services.validation_utils import parse_uuid_or_raise
@@ -222,6 +222,7 @@ def check_out(org_id: UUID, body: LibraryLoanCreate, auth: AuthContext = Depends
         loan = library_loans.check_out(
             db, org_id, patron, item, user_id=auth.user_id, now=now,
             today=library_time.today(db, org_id), zone=library_time.zone(db, org_id),
+            calendar=library_calendar.load(db, org_id),
         )
     except library_loans.LoanRefused as exc:
         raise _refused(exc) from None
@@ -277,6 +278,7 @@ def renew_loan(org_id: UUID, loan_id: UUID, auth: AuthContext = Depends(_EDIT), 
     try:
         library_loans.renew(
             db, org_id, loan, now=_now(), today=library_time.today(db, org_id), zone=library_time.zone(db, org_id),
+            calendar=library_calendar.load(db, org_id),
         )
     except library_loans.LoanRefused as exc:
         raise _refused(exc) from None

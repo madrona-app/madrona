@@ -10,7 +10,7 @@ design.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -53,6 +53,7 @@ _TABLES = [
     ("library.request_uses", "use_id", "use_id"),
     ("library.visits", "visit_id", "visit_id"),
     ("library.loans", "loan_id", "loan_id"),
+    ("library.closures", "closure_id", "closure_id"),
 ]
 
 
@@ -66,6 +67,7 @@ def _seed(session, *, name, slug):
         BibRecordMedia,
         BibRecordName,
         BibRecordSubject,
+        LibraryClosure,
         LibraryLoan,
         LibraryLoanType,
         LibraryMaterialType,
@@ -169,6 +171,9 @@ def _seed(session, *, name, slug):
     visit = LibraryVisit(organization_id=org.organization_id, patron_id=patron.patron_id,
                          signed_in_at=now, signed_out_at=now)
     session.add(visit)
+    closure = LibraryClosure(organization_id=org.organization_id, name=f"{name} holiday",
+                             starts_on=date(2026, 12, 25), ends_on=date(2026, 12, 25), every_year=True)
+    session.add(closure)
     session.flush()
     return SimpleNamespace(
         org_id=org.organization_id,
@@ -189,6 +194,7 @@ def _seed(session, *, name, slug):
         use_id=use.use_id,
         visit_id=visit.visit_id,
         loan_id=lent.loan_id,
+        closure_id=closure.closure_id,
         title=record.title,
         token=generate_access_token(
             user_id=str(user.user_id), email=user.email,
@@ -335,6 +341,23 @@ class TestApiUnderRls:
         assert back.status_code == 200 and back.get_json()["returned_at"]
         # Another library's copy cannot be checked in here.
         assert as_alpha.post(f"{lib}/loans/check-in", json={"item_id": str(beta.item_id)}).status_code == 400
+
+    def test_closures_are_only_own_orgs(self, rls_client, tenants):
+        alpha, beta = tenants
+        as_alpha = AuthenticatedClient(rls_client, alpha.token)
+        cal = f"/api/organizations/{alpha.org_id}/library/calendar"
+        got = as_alpha.get(cal)
+        assert got.status_code == 200, got.text[:300]
+        assert [c["name"] for c in got.get_json()["closures"]] == ["Alpha holiday"]
+        for method in ("patch", "delete"):
+            r = getattr(as_alpha, method)(f"{cal}/closures/{beta.closure_id}", json={"name": "x"})
+            assert r.status_code == 404, method
+        days = as_alpha.get(f"{cal}/days?from=2026-12-25&to=2026-12-25").get_json()["items"]
+        assert days[0]["closed_because"] == "Alpha holiday"
+        # Saved here under the app role: weekdays, a closure, moving loans.
+        assert as_alpha.put(f"{cal}/weekdays", json={"closed_weekdays": [7]}).status_code == 200
+        assert as_alpha.post(f"{cal}/closures", json={"name": "Stocktaking", "starts_on": "2026-12-28"}).status_code == 201
+        assert as_alpha.post(f"{cal}/move-due-dates", json={}).get_json() == {"moved": 0}
 
     def test_visits_are_only_own_orgs(self, rls_client, tenants):
         alpha, beta = tenants

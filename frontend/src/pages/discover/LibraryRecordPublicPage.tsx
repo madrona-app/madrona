@@ -270,6 +270,7 @@ export default function LibraryRecordPublicPage() {
                                       requestable={!!item.requestable}
                                       copy={copyLabel(item)}
                                       signedIn={!!patronSession.patron}
+                                      closed={patronSession.closed}
                                       onRequested={() => void refreshRecord()}
                                     />
                                   )}
