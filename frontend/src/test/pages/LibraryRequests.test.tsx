@@ -23,6 +23,7 @@ vi.mock('../../lib/api/library', async (importOriginal) => {
     getLibraryPatron: vi.fn(),
     getLibraryTypes: vi.fn(),
     getShelvingLocations: vi.fn(),
+    getLibraryPatronBlocks: vi.fn(),
   };
 });
 
@@ -47,7 +48,7 @@ const request = (id: string, status: LibraryRequest['status'], extra: Partial<Li
   request_id: id, status,
   status_label: { pending: 'To fetch', on_hold: 'At the desk', in_use: 'In use', completed: 'Finished', cancelled: 'Cancelled' }[status],
   needed_on: null, notes: null, cancel_reason: null,
-  patron: { patron_id: 'p1', display_name: 'Smith, Jane', card_number: 'R-100', expires_on: null, status: 'current' },
+  patron: { patron_id: 'p1', display_name: 'Smith, Jane', card_number: 'R-100', expires_on: null, status: 'current', blocked: false },
   item: item('Herbal'), created_at: '2026-12-01T10:00:00Z', created_by: 'Desk', delivered_at: null, closed_at: null,
   closed_by: null, use_count: 0, in_use_since: null, ...extra,
 });
@@ -57,7 +58,7 @@ const PENDING = request('q1', 'pending', {
 });
 const ON_HOLD = request('q2', 'on_hold', {
   item: item('Bestiary', { status: 'awaiting_pickup' }),
-  patron: { patron_id: 'p2', display_name: 'Lund, Ben', card_number: null, expires_on: '2021-01-01', status: 'expired' },
+  patron: { patron_id: 'p2', display_name: 'Lund, Ben', card_number: null, expires_on: '2021-01-01', status: 'expired', blocked: true },
   use_count: 1,
 });
 const IN_USE = request('q3', 'in_use', { item: item('Psalter', { status: 'in_use' }), use_count: 1, in_use_since: '2026-12-01T14:30:00Z' });
@@ -65,7 +66,7 @@ const IN_USE = request('q3', 'in_use', { item: item('Psalter', { status: 'in_use
 const JANE: LibraryPatron = {
   patron_id: 'p1', card_number: 'R-100', family_name: 'Smith', given_names: 'Jane', display_name: 'Smith, Jane',
   email: null, category_id: null, category_name: null, registered_on: '2026-01-05', expires_on: null, status: 'current',
-  phone: null, address: null, affiliation: null, research_topic: null, identity_checked_on: null,
+  blocked: false, phone: null, address: null, affiliation: null, research_topic: null, identity_checked_on: null,
   rules_accepted_on: null, notes: null, category_registration_months: null, created_at: null, updated_at: null,
 };
 
@@ -94,6 +95,7 @@ beforeEach(() => {
     return { items: params?.limit === 1 ? items.slice(0, 1) : items, total: items.length, limit: params?.limit ?? 25, offset: 0 };
   });
   lib.getLibraryPatron.mockResolvedValue(JANE);
+  lib.getLibraryPatronBlocks.mockResolvedValue({ items: [] });
   lib.getLibraryTypes.mockResolvedValue({ items: [], total: 0 });
   lib.getShelvingLocations.mockResolvedValue({
     items: [{ location_id: 'l1', path: 'Main, Vault' }, { location_id: 'l2', path: 'Annex' }] as never, total: 2,
@@ -117,6 +119,8 @@ describe('LibraryRequestsPage', () => {
 
     const bestiary = within(table).getByRole('rowheader', { name: /Bestiary/ }).closest('tr')!;
     expect(bestiary).toHaveTextContent('Registration ended');
+    expect(bestiary).toHaveTextContent('Blocked: can\'t be handed anything');
+    expect(row).not.toHaveTextContent('Blocked');
     expect(bestiary).toHaveTextContent('Handed out 1 time');
     expect(within(bestiary).getAllByRole('button').map((b) => b.textContent)).toEqual(['Hand out', 'Back to the shelf', 'Cancel']);
     const psalter = within(table).getByRole('rowheader', { name: /Psalter/ }).closest('tr')!;
@@ -165,6 +169,13 @@ describe('LibraryRequestsPage', () => {
       patron_id: 'p1', barcode: 'B-2', needed_on: null, notes: null,
     }));
     expect(await within(form).findByRole('alert')).toHaveTextContent('so it can\'t be requested now');
+  });
+
+  it('warns that a request for a blocked patron will be refused', async () => {
+    lib.getLibraryPatron.mockResolvedValue({ ...JANE, blocked: true });
+    renderAt('/organizations/org-1/library/requests?patron=p1');
+    const form = await screen.findByRole('form', { name: 'Place a request for Smith, Jane' });
+    expect(form).toHaveTextContent('Smith, Jane is blocked, so a request for them will be refused');
   });
 
   it('takes a request through a step and announces it', async () => {

@@ -4,9 +4,9 @@ A patron is a researcher in the reading room now, and a borrower once
 lending exists. Patrons are personal data, so their routes take their own
 permissions, not the cataloguing ones, and require the Library app:
 
-  list, get       -> library.patrons.view
-  register, change, renew -> library.patrons.edit
-  delete          -> library.patrons.delete
+  list, get, see blocks          -> library.patrons.view
+  register, change, renew, block -> library.patrons.edit
+  delete                         -> library.patrons.delete
 
 Patrons are not in the search index: staff find them here, by name, card
 number or email. Each has an optional card number, unique in the library
@@ -16,10 +16,19 @@ end date; a new one in a category with a registration period ends that many
 months after it starts unless an end date is given, and renewing adds the
 period again (services/library_patrons.py).
 
+A block stops a patron placing requests or being handed anything while it is
+in force: from its first day to its last, or until it is lifted. Its reason
+is for staff; its message is what the patron is told. Lifting ends it at
+once and keeps it as the patron's record; deleting it is for one put on by
+mistake.
+
 Routes (all under /api/organizations/{org_id}/library):
   GET/POST          /patrons
   GET/PATCH/DELETE  /patrons/{patron_id}
   POST              /patrons/{patron_id}/renew
+  GET/POST          /patrons/{patron_id}/blocks
+  PATCH/DELETE      /patrons/{patron_id}/blocks/{block_id}
+  POST              /patrons/{patron_id}/blocks/{block_id}/lift
 """
 
 from __future__ import annotations
@@ -39,12 +48,17 @@ from app.fastapi_app.dependencies.auth import AuthContext
 from app.fastapi_app.integrity_errors import integrity_http_error
 from app.fastapi_app.schemas.common import MessageResponse
 from app.fastapi_app.schemas.library import (
+    LibraryPatronBlockCreate,
+    LibraryPatronBlockLift,
+    LibraryPatronBlockListResponse,
+    LibraryPatronBlockOut,
+    LibraryPatronBlockUpdate,
     LibraryPatronCreate,
     LibraryPatronListResponse,
     LibraryPatronOut,
     LibraryPatronUpdate,
 )
-from app.models import LibraryPatron, LibraryPatronCategory
+from app.models import LibraryPatron, LibraryPatronBlock, LibraryPatronCategory, User
 from app.permissions import Permission
 from app.services import library_patrons, library_requests
 from app.services.api_security import escape_ilike
@@ -75,6 +89,7 @@ def _summary(patron: LibraryPatron, today: date) -> dict:
         "registered_on": _iso(patron.registered_on),
         "expires_on": _iso(patron.expires_on),
         "status": library_patrons.status(patron, today),
+        "blocked": library_patrons.block_in_force(patron, today) is not None,
     }
 
 
@@ -98,7 +113,7 @@ def _full(patron: LibraryPatron) -> dict:
 def _get(db: Session, org_id: UUID, patron_id: UUID) -> LibraryPatron:
     patron = (
         db.query(LibraryPatron)
-        .options(selectinload(LibraryPatron.category))
+        .options(selectinload(LibraryPatron.category), selectinload(LibraryPatron.blocks))
         .filter(LibraryPatron.patron_id == patron_id, LibraryPatron.organization_id == org_id)
         .first()
     )
@@ -159,7 +174,9 @@ def list_patrons(
     org_id: UUID,
     q: str | None = Query(None, max_length=200, description="Name, card number or email"),
     category_id: UUID | None = Query(None),
-    status: Literal["current", "expired"] | None = Query(None),
+    status: Literal["current", "expired", "blocked"] | None = Query(
+        None, description="current or expired registration, or a block in force today",
+    ),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
     auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_PATRONS_VIEW)),
@@ -184,10 +201,16 @@ def list_patrons(
         query = query.filter(LibraryPatron.expires_on < today)
     elif status == "current":
         query = query.filter(or_(LibraryPatron.expires_on.is_(None), LibraryPatron.expires_on >= today))
+    elif status == "blocked":
+        query = query.filter(LibraryPatron.patron_id.in_(
+            db.query(LibraryPatronBlock.patron_id).filter(
+                LibraryPatronBlock.organization_id == org_id, library_patrons.in_force_clause(today),
+            )
+        ))
 
     total = query.count()
     patrons = (
-        query.options(selectinload(LibraryPatron.category))
+        query.options(selectinload(LibraryPatron.category), selectinload(LibraryPatron.blocks))
         .order_by(
             func.lower(LibraryPatron.family_name),
             func.lower(func.coalesce(LibraryPatron.given_names, "")),
@@ -316,3 +339,175 @@ def delete_patron(
     db.delete(patron)
     db.commit()
     return {"message": "Patron deleted"}
+
+
+# ---------------------------------------------------------------------------
+# Blocks
+# ---------------------------------------------------------------------------
+
+_BLOCKS = _BASE + "/{patron_id}/blocks"
+
+
+def _block_out(block: LibraryPatronBlock, names: dict, today: date) -> dict:
+    return {
+        "block_id": str(block.block_id),
+        "patron_id": str(block.patron_id),
+        "reason": block.reason,
+        "message": block.message,
+        "starts_on": block.starts_on.isoformat(),
+        "ends_on": _iso(block.ends_on),
+        "state": library_patrons.block_state(block, today),
+        "lifted_at": _iso(block.lifted_at),
+        "lifted_by": names.get(block.lifted_by_id),
+        "lift_reason": block.lift_reason,
+        "created_at": _iso(block.created_at),
+        "created_by": names.get(block.created_by_id),
+        "updated_at": _iso(block.updated_at),
+    }
+
+
+def _blocks_out(db: Session, blocks: list[LibraryPatronBlock]) -> list[dict]:
+    """Newest first: those in force or to come, then the rest."""
+    ids = {b.created_by_id for b in blocks} | {b.lifted_by_id for b in blocks}
+    ids.discard(None)
+    names = {
+        u.user_id: u.display_name or u.email
+        for u in db.query(User.user_id, User.display_name, User.email).filter(User.user_id.in_(ids))
+    } if ids else {}
+    today = date.today()
+    newest_first = sorted(blocks, key=lambda b: (b.starts_on, b.created_at), reverse=True)
+    # A stable sort keeps newest first within each group.
+    ordered = sorted(
+        newest_first, key=lambda b: library_patrons.block_state(b, today) not in ("in_force", "upcoming"),
+    )
+    return [_block_out(b, names, today) for b in ordered]
+
+
+def _get_block(db: Session, org_id: UUID, patron_id: UUID, block_id: UUID) -> LibraryPatronBlock:
+    block = db.query(LibraryPatronBlock).filter(
+        LibraryPatronBlock.block_id == block_id,
+        LibraryPatronBlock.patron_id == patron_id,
+        LibraryPatronBlock.organization_id == org_id,
+    ).first()
+    if block is None:
+        raise HTTPException(status_code=404, detail="Block not found")
+    return block
+
+
+def _one_block(db: Session, org_id: UUID, patron_id: UUID, block_id: UUID) -> dict:
+    db.expire_all()
+    return _blocks_out(db, [_get_block(db, org_id, patron_id, block_id)])[0]
+
+
+@router.get(_BLOCKS, response_model=LibraryPatronBlockListResponse, summary="List a patron's blocks")
+def list_patron_blocks(
+    org_id: UUID,
+    patron_id: UUID,
+    auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_PATRONS_VIEW)),
+    db: Session = Depends(get_db),
+):
+    """Every block the patron has: those in force or still to come first,
+    then those that ended or were lifted, newest first in each."""
+    patron = _get(db, org_id, patron_id)
+    return {"items": _blocks_out(db, list(patron.blocks))}
+
+
+@router.post(_BLOCKS, status_code=201, response_model=LibraryPatronBlockOut, summary="Block a patron")
+def create_patron_block(
+    org_id: UUID,
+    patron_id: UUID,
+    body: LibraryPatronBlockCreate,
+    auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_PATRONS_EDIT)),
+    db: Session = Depends(get_db),
+):
+    """Block the patron from today, or from ``starts_on``, until ``ends_on``
+    or until it is lifted. What they already have can still be taken back."""
+    _get(db, org_id, patron_id)
+    block = LibraryPatronBlock(
+        organization_id=org_id,
+        patron_id=patron_id,
+        reason=body.reason,
+        message=body.message,
+        starts_on=body.starts_on or date.today(),
+        ends_on=body.ends_on,
+        created_by_id=auth.user_id,
+        updated_by_id=auth.user_id,
+    )
+    if block.ends_on is not None and block.ends_on < block.starts_on:
+        raise HTTPException(status_code=422, detail="The block cannot end before it starts")
+    db.add(block)
+    db.commit()
+    return _one_block(db, org_id, patron_id, block.block_id)
+
+
+@router.patch(_BLOCKS + "/{block_id}", response_model=LibraryPatronBlockOut, summary="Change a patron block")
+def update_patron_block(
+    org_id: UUID,
+    patron_id: UUID,
+    block_id: UUID,
+    body: LibraryPatronBlockUpdate,
+    auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_PATRONS_EDIT)),
+    db: Session = Depends(get_db),
+):
+    """Change a block's reason, message or days: only the fields sent. A
+    lifted block stays as it was lifted."""
+    block = _get_block(db, org_id, patron_id, block_id)
+    if block.lifted_at is not None:
+        raise HTTPException(status_code=409, detail="This block was lifted, so it can't be changed")
+    changes = body.model_dump(exclude_unset=True)
+    for required, label in (("reason", "The reason"), ("starts_on", "The first day")):
+        if required in changes and changes[required] is None:
+            raise HTTPException(status_code=422, detail=f"{label} is required")
+    for key, value in changes.items():
+        setattr(block, key, value)
+    if block.ends_on is not None and block.ends_on < block.starts_on:
+        raise HTTPException(status_code=422, detail="The block cannot end before it starts")
+    block.updated_by_id = auth.user_id
+    block.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    return _one_block(db, org_id, patron_id, block_id)
+
+
+@router.post(_BLOCKS + "/{block_id}/lift", response_model=LibraryPatronBlockOut, summary="Lift a patron block")
+def lift_patron_block(
+    org_id: UUID,
+    patron_id: UUID,
+    block_id: UUID,
+    body: LibraryPatronBlockLift,
+    auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_PATRONS_EDIT)),
+    db: Session = Depends(get_db),
+):
+    """End a block now, or call off one still to come. It stays as the
+    patron's record, with who lifted it, when, and why."""
+    block = _get_block(db, org_id, patron_id, block_id)
+    state = library_patrons.block_state(block)
+    if state == "lifted":
+        raise HTTPException(status_code=409, detail="This block was lifted already")
+    if state == "ended":
+        raise HTTPException(
+            status_code=409, detail=f"This block ended on {block.ends_on.isoformat()}; there is nothing to lift",
+        )
+    now = datetime.now(timezone.utc)
+    block.lifted_at = now
+    block.lifted_by_id = auth.user_id
+    block.lift_reason = body.reason
+    block.updated_by_id = auth.user_id
+    block.updated_at = now
+    db.commit()
+    return _one_block(db, org_id, patron_id, block_id)
+
+
+@router.delete(_BLOCKS + "/{block_id}", response_model=MessageResponse, summary="Delete a patron block")
+def delete_patron_block(
+    org_id: UUID,
+    patron_id: UUID,
+    block_id: UUID,
+    auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_PATRONS_EDIT)),
+    db: Session = Depends(get_db),
+):
+    """Delete a block put on by mistake. Lift a block that was meant, so the
+    patron's record keeps it. Their history keeps only that a block was
+    added and removed, by whom and when."""
+    db.delete(_get_block(db, org_id, patron_id, block_id))
+    db.commit()
+    return {"message": "Block deleted"}

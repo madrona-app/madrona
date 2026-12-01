@@ -32,7 +32,7 @@ export default function LibraryPatronsPage() {
   const [search, setSearch] = useState('');
   const [debounced, setDebounced] = useState('');
   const [categoryId, setCategoryId] = useState('');
-  const [status, setStatus] = useState<'' | PatronStatus>('');
+  const [status, setStatus] = useState<'' | PatronStatus | 'blocked'>('');
   const [offset, setOffset] = useState(0);
   const canRegister = hasPermission('library.patrons.edit');
   const base = `/organizations/${orgId}/library/patrons`;
@@ -138,16 +138,17 @@ export default function LibraryPatronsPage() {
           </select>
         </div>
         <div>
-          <label htmlFor={`${uid}-status`} className="block text-sm font-medium text-ink mb-1">Registration</label>
+          <label htmlFor={`${uid}-status`} className="block text-sm font-medium text-ink mb-1">Status</label>
           <select
             id={`${uid}-status`}
             value={status}
-            onChange={(e) => { setStatus(e.target.value as '' | PatronStatus); setOffset(0); }}
+            onChange={(e) => { setStatus(e.target.value as '' | PatronStatus | 'blocked'); setOffset(0); }}
             className={fieldClass}
           >
             <option value="">Any</option>
-            <option value="current">Current</option>
-            <option value="expired">Ended</option>
+            <option value="current">Registration current</option>
+            <option value="expired">Registration ended</option>
+            <option value="blocked">Blocked</option>
           </select>
         </div>
       </div>
@@ -182,6 +183,7 @@ export default function LibraryPatronsPage() {
                       {p.display_name}
                     </Link>
                     {p.email && <div className="text-sm text-archive">{p.email}</div>}
+                    {p.blocked && <div className="text-sm text-semantic-error font-medium">Blocked</div>}
                   </th>
                   <td className="px-4 py-3 text-ink">{p.card_number || <span className="text-archive">None</span>}</td>
                   <td className="px-4 py-3 text-ink">{p.category_name || <span className="text-archive">None</span>}</td>

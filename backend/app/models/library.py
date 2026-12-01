@@ -41,7 +41,8 @@ short loan, reading room only), as ``LibraryMaterialType`` and
 ``LibraryLoanType``.
 
 ``LibraryPatron`` is someone registered to use the library, in one of the
-library's own ``LibraryPatronCategory`` kinds of patron. A ``LibraryRequest``
+library's own ``LibraryPatronCategory`` kinds of patron; a
+``LibraryPatronBlock`` stops them using it for a while. A ``LibraryRequest``
 is a patron's request to use a copy in the reading room, and each time the
 copy is handed to them is a ``LibraryRequestUse``.
 """
@@ -734,6 +735,10 @@ class LibraryPatron(Base):
     updated_by_id: Mapped[uuid.UUID | None] = _user_fk("updated_by")
 
     category: Mapped["LibraryPatronCategory | None"] = relationship("LibraryPatronCategory")
+    blocks: Mapped[list["LibraryPatronBlock"]] = relationship(
+        "LibraryPatronBlock", back_populates="patron", cascade="all, delete-orphan",
+        passive_deletes=True, order_by="LibraryPatronBlock.starts_on",
+    )
 
     __table_args__ = (
         CheckConstraint(
@@ -746,6 +751,56 @@ class LibraryPatron(Base):
         ),
         Index("ix_patrons_org_name", "organization_id", text("lower(family_name)"), text("lower(given_names)")),
         Index("ix_patrons_category", "category_id", postgresql_where=text("category_id IS NOT NULL")),
+        {"schema": SCHEMA},
+    )
+
+
+class LibraryPatronBlock(Base):
+    """A block on a patron: while it is in force they cannot place requests
+    or be handed anything in the reading room (nor borrow, once lending
+    exists). Staff put one on for a reason (damage to a book, a rule broken,
+    an unpaid charge) and it lasts from ``starts_on`` to ``ends_on`` (empty:
+    until it is lifted). Lifting it ends it at once and records who lifted
+    it, when, and why.
+
+    ``reason`` is for staff only. ``message`` is what the patron is told, so
+    the desk sees it when the block stops a request, and the public catalog
+    will show it to a patron who signs in. A patron may have several blocks;
+    each ended or lifted one stays as their record until it is deleted (for
+    one put on by mistake). In the patron's history a block shows as added,
+    changed or removed, by whom and when, but not what its reason or message
+    said, the same as the patron's own details (services/entity_audit.py).
+    """
+
+    __tablename__ = "patron_blocks"
+
+    block_id: Mapped[uuid.UUID] = uuid_pk()
+    organization_id: Mapped[uuid.UUID] = _org_fk()
+    patron_id: Mapped[uuid.UUID] = _fk(f"{SCHEMA}.patrons.patron_id", ondelete="CASCADE")
+
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    starts_on: Mapped[date] = mapped_column(
+        Date, nullable=False, default=date.today, server_default=text("CURRENT_DATE"),
+    )
+    ends_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+
+    lifted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    lifted_by_id: Mapped[uuid.UUID | None] = _user_fk("lifted_by")
+    lift_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
+
+    created_at: Mapped[datetime] = timestamp_now()
+    updated_at: Mapped[datetime] = timestamp_now()
+    created_by_id: Mapped[uuid.UUID | None] = _user_fk("created_by")
+    updated_by_id: Mapped[uuid.UUID | None] = _user_fk("updated_by")
+
+    patron: Mapped["LibraryPatron"] = relationship("LibraryPatron", back_populates="blocks")
+
+    __table_args__ = (
+        CheckConstraint("ends_on IS NULL OR ends_on >= starts_on", name="check_patron_blocks_ends_after_starts"),
+        CheckConstraint("lift_reason IS NULL OR lifted_at IS NOT NULL", name="check_patron_blocks_lift_reason"),
+        Index("ix_patron_blocks_patron", "patron_id"),
+        Index("ix_patron_blocks_org", "organization_id"),
         {"schema": SCHEMA},
     )
 
@@ -1076,6 +1131,7 @@ __all__ = [
     "LibraryMaterialType",
     "LibraryName",
     "LibraryPatron",
+    "LibraryPatronBlock",
     "LibraryPatronCategory",
     "LibraryRequest",
     "LibraryRequestUse",

@@ -91,7 +91,7 @@ def _now() -> datetime:
 def _loads():
     item = selectinload(LibraryRequest.item)
     return (
-        selectinload(LibraryRequest.patron),
+        selectinload(LibraryRequest.patron).selectinload(LibraryPatron.blocks),
         item.selectinload(BibItem.holding).selectinload(BibHolding.record),
         selectinload(LibraryRequest.uses),
     )
@@ -122,6 +122,7 @@ def _patron_out(patron: LibraryPatron | None, today: date) -> dict | None:
         "card_number": patron.card_number,
         "expires_on": _iso(patron.expires_on),
         "status": library_patrons.status(patron, today),
+        "blocked": library_patrons.block_in_force(patron, today) is not None,
     }
 
 

@@ -8,6 +8,10 @@ its last day it is still current.
 A patron category's ``registration_months`` is how long a registration in it
 lasts: a new registration ends that many months after it starts, and renewing
 adds that many months to its end date, or to today if that has passed.
+
+A block is in force from its first day to its last (empty: until lifted),
+unless it has been lifted. While one is, the patron cannot place requests or
+be handed anything; whatever they already have can still be taken back.
 """
 
 from __future__ import annotations
@@ -15,7 +19,12 @@ from __future__ import annotations
 import calendar
 from datetime import date
 
-from app.models import LibraryPatron
+from sqlalchemy import and_, or_
+
+from app.models import LibraryPatron, LibraryPatronBlock
+
+# A block's state on a given day, as the API reports it.
+BLOCK_STATES = ("in_force", "upcoming", "ended", "lifted")
 
 
 def add_months(start: date, months: int) -> date:
@@ -46,3 +55,51 @@ def renewed_until(patron: LibraryPatron, months: int, today: date | None = None)
     today = today or date.today()
     start = patron.expires_on if patron.expires_on is not None and patron.expires_on >= today else today
     return add_months(start, months)
+
+
+# ---------------------------------------------------------------------------
+# Blocks
+# ---------------------------------------------------------------------------
+
+def block_state(block: LibraryPatronBlock, today: date | None = None) -> str:
+    today = today or date.today()
+    if block.lifted_at is not None:
+        return "lifted"
+    if block.starts_on > today:
+        return "upcoming"
+    if block.ends_on is not None and block.ends_on < today:
+        return "ended"
+    return "in_force"
+
+
+def block_in_force(patron: LibraryPatron, today: date | None = None) -> LibraryPatronBlock | None:
+    """The block that stops the patron today, if any: of several, the one
+    that lasts longest (one with no end date first)."""
+    today = today or date.today()
+    in_force = [b for b in patron.blocks if block_state(b, today) == "in_force"]
+    if not in_force:
+        return None
+    return max(in_force, key=lambda b: (b.ends_on is None, b.ends_on or date.min))
+
+
+def in_force_clause(today: date):
+    """SQL for "this block is in force on ``today``"."""
+    return and_(
+        LibraryPatronBlock.lifted_at.is_(None),
+        LibraryPatronBlock.starts_on <= today,
+        or_(LibraryPatronBlock.ends_on.is_(None), LibraryPatronBlock.ends_on >= today),
+    )
+
+
+def blocked_problem(patron: LibraryPatron, today: date, doing: str) -> str | None:
+    """Why ``patron`` cannot ``doing`` ("place requests") today, if a block
+    stops them. Says what the patron is to be told, never the staff reason, so the
+    desk can read it out."""
+    block = block_in_force(patron, today)
+    if block is None:
+        return None
+    until = f"until {block.ends_on.isoformat()}" if block.ends_on else "until the block is lifted"
+    text = f"{display_name(patron)} is blocked {until}, so they can’t {doing}."
+    if block.message:
+        text += f" The library’s message to them: “{block.message}”"
+    return text

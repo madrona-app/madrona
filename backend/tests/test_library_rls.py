@@ -48,6 +48,7 @@ _TABLES = [
     ("library.loan_types", "loan_type_id", "loan_type_id"),
     ("library.patron_categories", "patron_category_id", "patron_category_id"),
     ("library.patrons", "patron_id", "patron_id"),
+    ("library.patron_blocks", "block_id", "block_id"),
     ("library.requests", "request_id", "request_id"),
     ("library.request_uses", "use_id", "use_id"),
 ]
@@ -67,6 +68,7 @@ def _seed(session, *, name, slug):
         LibraryMaterialType,
         LibraryName,
         LibraryPatron,
+        LibraryPatronBlock,
         LibraryPatronCategory,
         LibraryRequest,
         LibraryRequestUse,
@@ -117,6 +119,11 @@ def _seed(session, *, name, slug):
                            card_number="SHARED-CARD", category_id=category.patron_category_id)
     session.add(patron)
     session.flush()
+    # A lifted block: it stays as the patron's record but stops nothing.
+    block = LibraryPatronBlock(organization_id=org.organization_id, patron_id=patron.patron_id,
+                               reason=f"{name} reason", lifted_at=datetime.now(timezone.utc))
+    session.add(block)
+    session.flush()
     record = BibRecord(organization_id=org.organization_id, title=f"{name} book", record_type="braille")
     session.add(record)
     session.flush()
@@ -165,6 +172,7 @@ def _seed(session, *, name, slug):
         loan_type_id=loan.loan_type_id,
         patron_category_id=category.patron_category_id,
         patron_id=patron.patron_id,
+        block_id=block.block_id,
         request_id=request.request_id,
         use_id=use.use_id,
         title=record.title,
@@ -264,6 +272,30 @@ class TestApiUnderRls:
         assert r.status_code == 200 and r.get_json()["category_name"] == "Visiting researcher"
         categories = as_alpha.get(f"/api/organizations/{alpha.org_id}/library/patron-categories").get_json()
         assert [(c["name"], c["patron_count"]) for c in categories["items"]] == [("Visiting researcher", 1)]
+
+    def test_blocks_are_only_own_orgs(self, rls_client, tenants):
+        alpha, beta = tenants
+        as_alpha = AuthenticatedClient(rls_client, alpha.token)
+        patrons = f"/api/organizations/{alpha.org_id}/library/patrons"
+        listed = as_alpha.get(f"{patrons}/{alpha.patron_id}/blocks")
+        assert listed.status_code == 200, listed.text[:300]
+        assert [(b["reason"], b["state"]) for b in listed.get_json()["items"]] == [("Alpha reason", "lifted")]
+        # Another library's patron, or its block named under this library's patron.
+        assert as_alpha.get(f"{patrons}/{beta.patron_id}/blocks").status_code == 404
+        assert as_alpha.post(f"{patrons}/{beta.patron_id}/blocks", json={"reason": "x"}).status_code == 404
+        for path in (f"{alpha.patron_id}/blocks/{beta.block_id}", f"{beta.patron_id}/blocks/{beta.block_id}"):
+            assert as_alpha.patch(f"{patrons}/{path}", json={"reason": "x"}).status_code == 404
+            assert as_alpha.delete(f"{patrons}/{path}").status_code == 404
+        # A block placed here, under the app role, stops this library's patron only.
+        r = as_alpha.post(f"{patrons}/{alpha.patron_id}/blocks", json={"reason": "Damage", "message": "Please see us"})
+        assert r.status_code == 201, r.text[:300]
+        blocked = as_alpha.get(f"{patrons}?status=blocked").get_json()["items"]
+        assert [(p["family_name"], p["blocked"]) for p in blocked] == [("Alpha reader", True)]
+        r = as_alpha.post(
+            f"/api/organizations/{alpha.org_id}/library/requests",
+            json={"card_number": "SHARED-CARD", "barcode": "SHARED-BARCODE"},
+        )
+        assert r.status_code == 409 and "Please see us" in r.text and "Damage" not in r.text
 
     def test_requests_are_only_own_orgs(self, rls_client, tenants):
         alpha, beta = tenants

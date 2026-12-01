@@ -105,6 +105,11 @@ function PlaceRequest({ orgId, patronId, onPlaced }: {
       <h2 id={`${uid}-title`} className="text-lg font-medium text-ink mb-3">
         Place a request{forPatron ? ` for ${forPatron.display_name}` : ''}
       </h2>
+      {forPatron?.blocked && (
+        <p className="mb-3 text-sm text-semantic-error">
+          {forPatron.display_name} is blocked, so a request for them will be refused until the block ends or is lifted.
+        </p>
+      )}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {!forPatron && (
           <div>
@@ -343,6 +348,9 @@ export default function LibraryRequestsPage() {
                     {r.patron?.card_number && <div className="text-sm text-archive">Card {r.patron.card_number}</div>}
                     {r.patron?.status === 'expired' && isOpen(r.status) && (
                       <div className="text-sm text-semantic-error">Registration ended {formatDayShort(r.patron.expires_on)}</div>
+                    )}
+                    {r.patron?.blocked && isOpen(r.status) && (
+                      <div className="text-sm text-semantic-error">Blocked: can&apos;t be handed anything</div>
                     )}
                   </td>
                   <td className="px-4 py-3"><StatusCell request={r} /></td>

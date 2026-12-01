@@ -221,6 +221,37 @@ def test_another_librarys_hand_outs_are_not_counted(stats, db_session):
     assert (got["totals"]["checkouts"], got["totals"]["registered_users"]) == (7, 3)
 
 
+def test_patrons_blocked_for_the_whole_period_are_not_registered_users(stats, db_session):
+    from app.models import LibraryPatron, LibraryPatronBlock
+
+    oid = stats.org.organization_id
+    by_name = {p.family_name: p.patron_id for p in db_session.query(LibraryPatron).filter(
+        LibraryPatron.organization_id == oid)}
+
+    def block(name, starts, ends=None, lifted=None):
+        db_session.add(LibraryPatronBlock(
+            organization_id=oid, patron_id=by_name[name], reason="x", starts_on=date.fromisoformat(starts),
+            ends_on=date.fromisoformat(ends) if ends else None, lifted_at=_utc(lifted) if lifted else None,
+        ))
+
+    # Ada: lifted at 01:00 on 1 December in New York, after the whole of November.
+    block("Ada", "2026-10-01", lifted="2026-12-01T06:00:00")
+    # Ben: lifted at 23:30 on 30 November in New York, so free for part of its last day;
+    # and blocked from the 2nd, not the 1st.
+    block("Ben", "2026-11-01", lifted="2026-12-01T04:30:00")
+    block("Ben", "2026-11-02", "2026-11-30")
+    # Dee: blocked since October, until lifted.
+    block("Dee", "2026-10-01")
+    db_session.commit()
+    totals = stats.client.get(_stats_url(stats.org)).get_json()["totals"]
+    # Only Ben; what they were handed is counted all the same.
+    assert (totals["registered_users"], totals["checkouts"], totals["unique_users"]) == (1, 7, 3)
+    # In UTC, Ben's block was lifted on 1 December: blocked all November.
+    _set_timezone(db_session, oid, "UTC")
+    db_session.commit()
+    assert stats.client.get(_stats_url(stats.org)).get_json()["totals"]["registered_users"] == 0
+
+
 def test_categories_say_whether_they_are_associated(stats):
     categories = f"/api/organizations/{stats.org.organization_id}/library/patron-categories"
     made = _send(stats.client, "post", categories, {"name": "Member", "associated": True}).get_json()

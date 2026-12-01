@@ -334,6 +334,8 @@ export interface LibraryPatronSummary {
   /** Null: the registration does not end. */
   expires_on: string | null;
   status: PatronStatus;
+  /** A block is in force today: they cannot place requests or be handed anything. */
+  blocked: boolean;
 }
 
 export interface LibraryPatron extends LibraryPatronSummary {
@@ -365,6 +367,30 @@ export interface LibraryPatronList {
   offset: number;
 }
 
+/** A block today: in force, not started yet, past its last day, or lifted. */
+export type PatronBlockState = 'in_force' | 'upcoming' | 'ended' | 'lifted';
+
+export interface LibraryPatronBlock {
+  block_id: string;
+  patron_id: string;
+  /** Why, for staff only. */
+  reason: string;
+  /** What the patron is told. */
+  message: string | null;
+  starts_on: string;
+  /** Null: until it is lifted. */
+  ends_on: string | null;
+  state: PatronBlockState;
+  lifted_at: string | null;
+  lifted_by: string | null;
+  lift_reason: string | null;
+  created_at: string | null;
+  created_by: string | null;
+  updated_at: string | null;
+}
+
+export type LibraryPatronBlockInput = Partial<Record<'reason' | 'message' | 'starts_on' | 'ends_on', string | null>>;
+
 /** A reading-room request's course: to fetch, at the desk, in use, then finished or cancelled. */
 export type LibraryRequestStatus = 'pending' | 'on_hold' | 'in_use' | 'completed' | 'cancelled';
 
@@ -374,6 +400,8 @@ export interface LibraryRequestPatron {
   card_number: string | null;
   expires_on: string | null;
   status: PatronStatus;
+  /** A block is in force today: they cannot be handed anything. */
+  blocked: boolean;
 }
 
 /** The requested copy, and where to find it. */
@@ -888,7 +916,7 @@ export function deleteLibraryType(orgId: string, kind: LibraryTypeKind, typeId: 
 
 export function getLibraryPatrons(
   orgId: string,
-  params?: { q?: string; category_id?: string; status?: PatronStatus; limit?: number; offset?: number },
+  params?: { q?: string; category_id?: string; status?: PatronStatus | 'blocked'; limit?: number; offset?: number },
 ): Promise<LibraryPatronList> {
   return apiFetch(`${lib(orgId)}/patrons${buildQueryString(params || {})}`);
 }
@@ -912,6 +940,37 @@ export function renewLibraryPatron(orgId: string, patronId: string): Promise<Lib
 
 export function deleteLibraryPatron(orgId: string, patronId: string): Promise<{ message: string }> {
   return apiFetch(`${lib(orgId)}/patrons/${patronId}`, { method: 'DELETE' });
+}
+
+const blocks = (orgId: string, patronId: string) => `${lib(orgId)}/patrons/${patronId}/blocks`;
+
+/** In force or to come first, then ended or lifted; newest first in each. */
+export function getLibraryPatronBlocks(orgId: string, patronId: string): Promise<{ items: LibraryPatronBlock[] }> {
+  return apiFetch(blocks(orgId, patronId));
+}
+
+export function createLibraryPatronBlock(
+  orgId: string, patronId: string, body: LibraryPatronBlockInput,
+): Promise<LibraryPatronBlock> {
+  return apiFetch(blocks(orgId, patronId), json('POST', body));
+}
+
+export function updateLibraryPatronBlock(
+  orgId: string, patronId: string, blockId: string, body: LibraryPatronBlockInput,
+): Promise<LibraryPatronBlock> {
+  return apiFetch(`${blocks(orgId, patronId)}/${blockId}`, json('PATCH', body));
+}
+
+/** End a block now, or call off one still to come; it stays as the patron's record. */
+export function liftLibraryPatronBlock(
+  orgId: string, patronId: string, blockId: string, reason: string | null,
+): Promise<LibraryPatronBlock> {
+  return apiFetch(`${blocks(orgId, patronId)}/${blockId}/lift`, json('POST', { reason }));
+}
+
+/** For a block put on by mistake. */
+export function deleteLibraryPatronBlock(orgId: string, patronId: string, blockId: string): Promise<{ message: string }> {
+  return apiFetch(`${blocks(orgId, patronId)}/${blockId}`, { method: 'DELETE' });
 }
 
 // ---------------------------------------------------------------------------

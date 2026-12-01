@@ -2,7 +2,7 @@
 the copy's status at each step.
 
 A request is placed for one copy, for a patron whose registration is
-current, while the copy is on the shelf. Then:
+current and who is not blocked, while the copy is on the shelf. Then:
 
   pending   (to fetch)      --deliver-->  on_hold  (at the desk)
   pending or on_hold        --issue-->    in_use   (with the researcher)
@@ -70,7 +70,10 @@ def _registration_problem(patron: LibraryPatron, today: date, doing: str) -> str
 
 def check_can_request(patron: LibraryPatron, item: BibItem, today: date) -> None:
     """Raise ``RequestRefused`` unless ``patron`` may request ``item`` now."""
-    problem = _registration_problem(patron, today, "placing a request")
+    problem = (
+        _registration_problem(patron, today, "placing a request")
+        or library_patrons.blocked_problem(patron, today, "place requests")
+    )
     if problem:
         raise RequestRefused(problem)
     if item.withdrawn:
@@ -134,12 +137,17 @@ def deliver(request: LibraryRequest, user_id: UUID | None, now: datetime) -> Non
 
 
 def issue(request: LibraryRequest, user_id: UUID | None, now: datetime, today: date) -> None:
-    """Hand the copy to the researcher: from the desk, or straight from the shelf."""
+    """Hand the copy to the researcher: from the desk, or straight from the
+    shelf. Not to a patron whose registration has ended or who is blocked;
+    taking back, returning to the shelf and cancelling are always allowed."""
     problem = _closed_problem(request)
     if problem is None and request.status == "in_use":
         problem = "The copy is with the researcher already."
     if problem is None and request.patron is not None:
-        problem = _registration_problem(request.patron, today, "handing the copy out")
+        problem = (
+            _registration_problem(request.patron, today, "handing the copy out")
+            or library_patrons.blocked_problem(request.patron, today, "be handed anything")
+        )
     if problem:
         raise RequestRefused(problem)
     _mark_delivered(request, user_id, now)

@@ -41,7 +41,7 @@ def test_every_library_model_lives_in_the_library_schema():
     assert {
         "bib_records", "bib_holdings", "bib_items", "bib_record_names", "bib_record_subjects",
         "names", "subjects", "shelving_locations", "bib_record_media", "bib_item_media",
-        "material_types", "loan_types", "patron_categories", "patrons", "requests", "request_uses",
+        "material_types", "loan_types", "patron_categories", "patrons", "patron_blocks", "requests", "request_uses",
     } <= names
     for table in Base.metadata.tables.values():
         if table.name.startswith("bib_"):

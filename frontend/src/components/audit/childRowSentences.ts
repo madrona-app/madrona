@@ -25,6 +25,7 @@ export const CHILD_ENTITY_LABELS: Record<string, string> = {
   object_classification: 'Classification',
   bib_holding: 'Holding',
   bib_item: 'Item',
+  library_patron_block: 'Block',
   research_visit_object: 'Object',
   insurance_coverage: 'Coverage',
   indemnity_object: 'Indemnified object',

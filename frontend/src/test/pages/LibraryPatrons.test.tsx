@@ -27,6 +27,7 @@ vi.mock('../../lib/api/library', async (importOriginal) => {
     renewLibraryPatron: vi.fn(),
     deleteLibraryPatron: vi.fn(),
     getLibraryRequests: vi.fn(),
+    getLibraryPatronBlocks: vi.fn(),
   };
 });
 
@@ -53,7 +54,7 @@ const CATEGORIES = [
 
 const summary = (id: string, family: string, extra: Partial<LibraryPatronSummary> = {}): LibraryPatronSummary => ({
   patron_id: id, card_number: null, family_name: family, given_names: null, display_name: family, email: null,
-  category_id: null, category_name: null, registered_on: '2026-01-05', expires_on: null, status: 'current', ...extra,
+  category_id: null, category_name: null, registered_on: '2026-01-05', expires_on: null, status: 'current', blocked: false, ...extra,
 });
 
 const JANE: LibraryPatron = {
@@ -86,6 +87,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   grant('all');
   lib.getLibraryTypes.mockResolvedValue({ items: CATEGORIES, total: CATEGORIES.length });
+  lib.getLibraryPatronBlocks.mockResolvedValue({ items: [] });
   lib.getLibraryPatrons.mockResolvedValue({
     items: [
       summary('p1', 'Smith', { display_name: 'Smith, Jane', card_number: 'R-100', email: 'jane@example.org', category_name: 'Visiting researcher', expires_on: '2027-01-05' }),
@@ -124,7 +126,7 @@ describe('LibraryPatronsPage', () => {
     fireEvent.change(screen.getByLabelText('Search patrons'), { target: { value: ' jane ' } });
     await waitFor(() => expect(lib.getLibraryPatrons).toHaveBeenLastCalledWith('org-1', expect.objectContaining({ q: 'jane', offset: 0 })));
     fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'c2' } });
-    fireEvent.change(screen.getByLabelText('Registration'), { target: { value: 'expired' } });
+    fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'expired' } });
     await waitFor(() => expect(lib.getLibraryPatrons).toHaveBeenLastCalledWith('org-1', expect.objectContaining({
       q: 'jane', category_id: 'c2', status: 'expired',
     })));

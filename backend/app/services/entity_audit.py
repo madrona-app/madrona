@@ -457,6 +457,19 @@ TRACKED_LINKS: dict[str, dict[str, str]] = {
         # Follows the status, whose change the history already shows.
         "exclude_fields": "status_changed_at",
     },
+    # ---- Library patrons ----
+    # A block shows in the patron's history as added, changed, lifted or
+    # removed, by whom and when, but not what it said: like the patron's own
+    # details, it is personal data.
+    "LibraryPatronBlock": {
+        "parent_fk": "patron_id",
+        "parent_type": "library_patron",
+        "parent_model": "LibraryPatron",
+        "link_label": "block",
+        "display_field": "starts_on",
+        "child_type": "library_patron_block",
+        "mask_fields": "reason,message,lift_reason",
+    },
     # ---- Research visits ----
     "ResearchVisitObject": {
         "parent_fk": "visit_id",
