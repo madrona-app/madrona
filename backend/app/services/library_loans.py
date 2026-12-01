@@ -20,8 +20,8 @@ the renewal by the policy, and is never earlier than the one it replaces.
 
 Checking in is always allowed, whatever the patron's state.
 
-Registrations and blocks are judged by ``today`` as the rest of Library
-judges them; due dates are counted in the library's time zone.
+Registrations and blocks are judged by the library's own date, and due
+dates counted in its time zone (services/library_time.py).
 """
 
 from __future__ import annotations

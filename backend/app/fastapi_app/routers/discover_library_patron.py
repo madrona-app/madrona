@@ -59,7 +59,7 @@ from app.models import (
     LibrarySettings,
     Organization,
 )
-from app.services import library_items, library_patrons, library_requests
+from app.services import library_items, library_patrons, library_requests, library_time
 from app.services.library_patron_sessions import (
     PATRON_SESSION_COOKIE,
     SESSION_RENEW_AFTER_SECONDS,
@@ -289,7 +289,7 @@ def get_session(
     return {
         "enabled": True,
         "note": catalog.settings.catalog_requests_note,
-        "patron": _patron_out(resolved[0], date.today()) if resolved else None,
+        "patron": _patron_out(resolved[0], library_time.today(db, catalog.org.organization_id)) if resolved else None,
     }
 
 
@@ -344,7 +344,7 @@ def exchange_sign_in_link(
             content={"error": {"code": "invalid_link", "message": _INVALID_LINK_MESSAGE, "details": {}}},
         )
     db.commit()
-    response = JSONResponse(content={"patron": _patron_out(patron, date.today())})
+    response = JSONResponse(content={"patron": _patron_out(patron, library_time.today(db, catalog.org.organization_id))})
     response.headers["Cache-Control"] = "no-store"
     set_session_cookie(response, patron, org_slug)
     return response
@@ -388,7 +388,7 @@ def list_my_requests(ctx: PatronContext = Depends(current_patron), db: Session =
         .limit(SHOWN_CLOSED).all()
     )
     return {
-        "patron": _patron_out(ctx.patron, date.today()),
+        "patron": _patron_out(ctx.patron, library_time.today(db, ctx.org.organization_id)),
         "open": [_request_out(r) for r in open_],
         "closed": [_request_out(r) for r in closed],
     }
@@ -400,8 +400,8 @@ def place_my_request(
     ctx: PatronContext = Depends(current_patron),
     db: Session = Depends(get_admin_db),
 ):
-    today = date.today()
     oid = ctx.org.organization_id
+    today = library_time.today(db, oid)
     item = (
         db.query(BibItem)
         .join(BibHolding, BibHolding.holding_id == BibItem.holding_id)

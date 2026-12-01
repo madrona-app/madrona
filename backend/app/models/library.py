@@ -57,6 +57,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import date, datetime, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import (
     Boolean,
@@ -148,6 +149,25 @@ def _org_fk() -> Mapped[uuid.UUID]:
 
 def _flag() -> Mapped[bool]:
     return mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
+
+
+def _library_today(context) -> date:
+    """A date column's default: today in the row's organization's time zone,
+    as every Library rule counts days (services/library_time.py), not the
+    server's UTC date."""
+    from app.services import library_time
+
+    org_id = context.get_current_parameters().get("organization_id")
+    name = None
+    if org_id is not None:
+        name = context.connection.execute(
+            text("SELECT timezone FROM organizations WHERE organization_id = :org"), {"org": org_id},
+        ).scalar()
+    try:
+        zone = ZoneInfo(name or "UTC")
+    except (ZoneInfoNotFoundError, ValueError):
+        zone = ZoneInfo("UTC")
+    return library_time.now().astimezone(zone).date()
 
 
 def _user_fk(name: str) -> Mapped[uuid.UUID | None]:
@@ -726,7 +746,7 @@ class LibraryPatron(Base):
         UUID(as_uuid=True), ForeignKey(f"{SCHEMA}.patron_categories.patron_category_id"), nullable=True,
     )
     registered_on: Mapped[date] = mapped_column(
-        Date, nullable=False, default=date.today, server_default=text("CURRENT_DATE"),
+        Date, nullable=False, default=_library_today, server_default=text("CURRENT_DATE"),
     )
     expires_on: Mapped[date | None] = mapped_column(Date, nullable=True)
     identity_checked_on: Mapped[date | None] = mapped_column(Date, nullable=True)
@@ -793,7 +813,7 @@ class LibraryPatronBlock(Base):
     reason: Mapped[str] = mapped_column(Text, nullable=False)
     message: Mapped[str | None] = mapped_column(Text, nullable=True)
     starts_on: Mapped[date] = mapped_column(
-        Date, nullable=False, default=date.today, server_default=text("CURRENT_DATE"),
+        Date, nullable=False, default=_library_today, server_default=text("CURRENT_DATE"),
     )
     ends_on: Mapped[date | None] = mapped_column(Date, nullable=True)
 

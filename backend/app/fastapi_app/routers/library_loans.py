@@ -25,7 +25,6 @@ from __future__ import annotations
 from datetime import date, datetime, timezone
 from typing import Literal
 from uuid import UUID
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, or_
@@ -45,9 +44,9 @@ from app.fastapi_app.schemas.library import (
     LibraryLoanListResponse,
     LibraryLoanOut,
 )
-from app.models import BibHolding, BibItem, BibRecord, LibraryLoan, LibraryPatron, Organization, User
+from app.models import BibHolding, BibItem, BibRecord, LibraryLoan, LibraryPatron, User
 from app.permissions import Permission
-from app.services import library_loans
+from app.services import library_loans, library_time
 from app.services.api_security import escape_ilike
 from app.services.library_locations import location_paths
 from app.services.validation_utils import parse_uuid_or_raise
@@ -70,14 +69,6 @@ def _iso(value) -> str | None:
 
 def _now() -> datetime:
     return datetime.now(timezone.utc)
-
-
-def _zone(db: Session, org_id: UUID) -> ZoneInfo:
-    name = db.query(Organization.timezone).filter(Organization.organization_id == org_id).scalar() or "UTC"
-    try:
-        return ZoneInfo(name)
-    except (ZoneInfoNotFoundError, ValueError):
-        return ZoneInfo("UTC")
 
 
 def _loads():
@@ -120,7 +111,7 @@ def _serialize(loan: LibraryLoan, paths: dict, names: dict, now: datetime, today
 
 def _many(db: Session, org_id: UUID, loans: list[LibraryLoan]) -> list[dict]:
     paths, names, now = location_paths(db, org_id), _names(db, loans), _now()
-    today = date.today()
+    today = library_time.today(db, org_id)
     return [_serialize(loan, paths, names, now, today) for loan in loans]
 
 
@@ -229,7 +220,8 @@ def check_out(org_id: UUID, body: LibraryLoanCreate, auth: AuthContext = Depends
     now = _now()
     try:
         loan = library_loans.check_out(
-            db, org_id, patron, item, user_id=auth.user_id, now=now, today=date.today(), zone=_zone(db, org_id),
+            db, org_id, patron, item, user_id=auth.user_id, now=now,
+            today=library_time.today(db, org_id), zone=library_time.zone(db, org_id),
         )
     except library_loans.LoanRefused as exc:
         raise _refused(exc) from None
@@ -283,7 +275,9 @@ def renew_loan(org_id: UUID, loan_id: UUID, auth: AuthContext = Depends(_EDIT), 
     earlier than before."""
     loan = _get(db, org_id, loan_id, lock=True)
     try:
-        library_loans.renew(db, org_id, loan, now=_now(), today=date.today(), zone=_zone(db, org_id))
+        library_loans.renew(
+            db, org_id, loan, now=_now(), today=library_time.today(db, org_id), zone=library_time.zone(db, org_id),
+        )
     except library_loans.LoanRefused as exc:
         raise _refused(exc) from None
     db.commit()

@@ -6,7 +6,7 @@ and kept in the collection.
 from __future__ import annotations
 
 import json
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace as NS
 from zoneinfo import ZoneInfo
 
@@ -78,11 +78,13 @@ def _lend(desk, copy, patron=None, status=201):
 
 
 def _expire(db_session, patron) -> None:
-    """The patron's registration ended yesterday."""
+    """The patron's registration ended yesterday, in the library."""
     from app.models import LibraryPatron
+    from app.services import library_time
 
+    today = library_time.today(db_session, patron.organization_id)
     db_session.query(LibraryPatron).filter(LibraryPatron.patron_id == patron.patron_id).update({
-        "registered_on": date.today() - timedelta(days=400), "expires_on": date.today() - timedelta(days=1),
+        "registered_on": today - timedelta(days=400), "expires_on": today - timedelta(days=1),
     })
     db_session.commit()
 
