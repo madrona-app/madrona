@@ -1267,8 +1267,12 @@
         "requests",
         "retrieval",
         "room",
+        "sign in",
+        "sign-in register",
         "special collections",
-        "user days"
+        "user days",
+        "user hours",
+        "visitor log"
       ],
       "permission": "library.circulation.view",
       "appKey": "library"

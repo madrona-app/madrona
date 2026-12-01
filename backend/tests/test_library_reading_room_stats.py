@@ -37,10 +37,10 @@ def _set_timezone(db_session, org_id, name):
 
 
 def _library(db_session, org, *, timezone_name="America/New_York"):
-    """Patrons, copies, requests and hand-outs, at fixed times."""
+    """Patrons, copies, requests, hand-outs and visits, at fixed times."""
     from app.models import (
         BibHolding, BibItem, BibRecord, LibraryPatron, LibraryPatronCategory, LibraryRequest,
-        LibraryRequestUse, ShelvingLocation,
+        LibraryRequestUse, LibraryVisit, ShelvingLocation,
     )
 
     oid = org.organization_id
@@ -65,7 +65,7 @@ def _library(db_session, org, *, timezone_name="America/New_York"):
     ada = patron("Ada", staff, "2025-01-01")
     ben = patron("Ben", visiting, "2026-11-10", "2027-11-09")
     cy = patron("Cy", None, "2026-01-01", "2026-06-30")
-    patron("Dee", None, "2026-11-20")
+    dee = patron("Dee", None, "2026-11-20")
     db_session.flush()
 
     def copy(title, *, holding_at=None, own=None):
@@ -117,6 +117,24 @@ def _library(db_session, org, *, timezone_name="America/New_York"):
     use(gone, "2026-11-10T15:00:00")
     # Cancelled, never handed out.
     request(cy, psalter, "cancelled", "2026-11-05T15:00:00", "2026-11-05T16:00:00")
+
+    def visit(patron_, signed_in, signed_out=None):
+        db_session.add(LibraryVisit(organization_id=oid, patron_id=patron_.patron_id if patron_ else None,
+                                    signed_in_at=_utc(signed_in),
+                                    signed_out_at=_utc(signed_out) if signed_out else None))
+
+    # Ada on 3 November, the day she was handed things: 9:30-12:10, out for
+    # lunch, 13:20-14:30 local (160 + 70 minutes), one user day.
+    visit(ada, "2026-11-03T14:30:00", "2026-11-03T17:10:00")
+    visit(ada, "2026-11-03T18:20:00", "2026-11-03T19:30:00")
+    # Ada on 10 November, 22:00 local until 01:00 the next day: counted to midnight, 120 minutes.
+    visit(ada, "2026-11-11T03:00:00", "2026-11-11T06:00:00")
+    # Dee, who was handed nothing: 25 November, 10:00-11:00 local.
+    visit(dee, "2026-11-25T15:00:00", "2026-11-25T16:00:00")
+    # A patron since deleted: 12 November, 30 minutes.
+    visit(None, "2026-11-12T15:00:00", "2026-11-12T15:30:00")
+    # Ben, 30 November at 23:00 local, still signed in.
+    visit(ben, "2026-12-01T04:00:00")
     db_session.commit()
     return NS(staff=staff, visiting=visiting)
 
@@ -136,34 +154,45 @@ def test_the_measures_for_a_month(stats):
     assert (got["start"], got["end"], got["timezone"]) == ("2026-11-01", "2026-11-30", "America/New_York")
     assert got["totals"] == {
         "checkouts": 7,
-        "user_days": 5,  # Ada 3rd and 4th, Ben 4th and 30th, the deleted patron's 10th
-        "unique_users": 3,
+        # Ada 3rd, 4th and 10th, Ben 4th and 30th, Dee 25th, the deleted patron's
+        # request on the 10th and visit on the 12th.
+        "user_days": 8,
+        "unique_users": 5,
         "usage_hours": 5.75,  # 225 + 120 minutes; the copy still out is not counted
-        "days_open": 4,
+        "user_hours": 7.33,  # 230 + 120 + 60 + 30 minutes; Ben is still signed in
+        "days_open": 6,
         "still_out": 1,
+        "sign_ins": 6,
+        "still_signed_in": 1,
         "internal_users": 1,
-        "external_users": 2,
+        "external_users": 4,
         "registered_users": 3,  # Ada, Ben, Dee; Cy's registration ended in June
         "new_registrations": 2,
         "returning_users": 1,
         "requests_placed": 4,
         "requests_finished": 2,
         "requests_cancelled": 1,
-        "checkouts_per_user_day": 1.4,
-        "user_days_per_day_open": 1.25,
+        "checkouts_per_user_day": 0.88,
+        "user_days_per_day_open": 1.33,
+        "user_days_per_user": 1.6,
         "average_use_minutes": 58,
+        "average_visit_minutes": 110,  # 440 minutes over 4 timed user days
     }
     assert got["by_month"] == [
-        {"month": "2026-11", "checkouts": 7, "user_days": 5, "unique_users": 3, "usage_hours": 5.75},
+        {"month": "2026-11", "checkouts": 7, "user_days": 8, "unique_users": 5, "usage_hours": 5.75,
+         "user_hours": 7.33},
     ]
     assert got["by_category"] == [
         {"category_id": str(stats.staff.patron_category_id), "category_name": "Staff", "associated": True,
-         "patron_deleted": False, "checkouts": 3, "user_days": 2, "unique_users": 1, "usage_hours": 3.75},
+         "patron_deleted": False, "checkouts": 3, "user_days": 3, "unique_users": 1, "usage_hours": 3.75,
+         "user_hours": 5.83},
         {"category_id": str(stats.visiting.patron_category_id), "category_name": "Visiting researcher",
          "associated": False, "patron_deleted": False, "checkouts": 3, "user_days": 2, "unique_users": 1,
-         "usage_hours": 2.0},
+         "usage_hours": 2.0, "user_hours": 0.0},
+        {"category_id": None, "category_name": None, "associated": False, "patron_deleted": False,
+         "checkouts": 0, "user_days": 1, "unique_users": 1, "usage_hours": 0.0, "user_hours": 1.0},
         {"category_id": None, "category_name": None, "associated": False, "patron_deleted": True,
-         "checkouts": 1, "user_days": 1, "unique_users": 1, "usage_hours": 0.0},
+         "checkouts": 1, "user_days": 2, "unique_users": 2, "usage_hours": 0.0, "user_hours": 0.5},
     ]
     assert [(loc["location_path"], loc["copy_deleted"], loc["checkouts"]) for loc in got["by_location"]] == [
         ("Annex", False, 3), ("Main, Vault", False, 3), (None, True, 1),
@@ -182,16 +211,18 @@ def test_days_follow_the_librarys_midnight(stats, db_session):
     db_session.commit()
     utc = stats.client.get(_stats_url(stats.org)).get_json()
     assert utc["timezone"] == "UTC"
-    # 1 November gains October's hand-out and 30 November loses Ben's (1 December
-    # in UTC); Ben's late hand-out on the 4th moves to the 5th, a user day and a
+    # 1 November gains October's hand-out and 30 November loses Ben's hand-out
+    # and visit (1 December in UTC); Ben's late hand-out on the 4th moves to the
+    # 5th, and Ada's late visit on the 10th to the 11th, each a user day and a
     # day open of its own.
-    assert (utc["totals"]["checkouts"], utc["totals"]["user_days"], utc["totals"]["days_open"]) == (7, 6, 5)
+    assert (utc["totals"]["checkouts"], utc["totals"]["user_days"], utc["totals"]["days_open"]) == (7, 9, 8)
+    assert (utc["totals"]["sign_ins"], utc["totals"]["still_signed_in"]) == (5, 0)
 
 
 def test_a_year_by_month_and_an_empty_period(stats):
     year = stats.client.get(_stats_url(stats.org, "2026-01-01", "2026-12-31")).get_json()
     assert [(m["month"], m["checkouts"], m["user_days"]) for m in year["by_month"]] == [
-        ("2026-10", 1, 1), ("2026-11", 7, 5),
+        ("2026-10", 1, 1), ("2026-11", 7, 8),
     ]
     empty = stats.client.get(_stats_url(stats.org, "2027-01-01", "2027-01-31")).get_json()
     assert empty["totals"]["checkouts"] == 0 and empty["totals"]["usage_hours"] == 0.0
@@ -244,8 +275,8 @@ def test_patrons_blocked_for_the_whole_period_are_not_registered_users(stats, db
     block("Dee", "2026-10-01")
     db_session.commit()
     totals = stats.client.get(_stats_url(stats.org)).get_json()["totals"]
-    # Only Ben; what they were handed is counted all the same.
-    assert (totals["registered_users"], totals["checkouts"], totals["unique_users"]) == (1, 7, 3)
+    # Only Ben; what they were handed, and their visits, are counted all the same.
+    assert (totals["registered_users"], totals["checkouts"], totals["unique_users"]) == (1, 7, 5)
     # In UTC, Ben's block was lifted on 1 December: blocked all November.
     _set_timezone(db_session, oid, "UTC")
     db_session.commit()

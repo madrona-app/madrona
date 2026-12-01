@@ -51,6 +51,7 @@ _TABLES = [
     ("library.patron_blocks", "block_id", "block_id"),
     ("library.requests", "request_id", "request_id"),
     ("library.request_uses", "use_id", "use_id"),
+    ("library.visits", "visit_id", "visit_id"),
 ]
 
 
@@ -73,6 +74,7 @@ def _seed(session, *, name, slug):
         LibraryRequest,
         LibraryRequestUse,
         LibrarySettings,
+        LibraryVisit,
         LibrarySubject,
         Media,
         Organization,
@@ -157,6 +159,10 @@ def _seed(session, *, name, slug):
     use = LibraryRequestUse(organization_id=org.organization_id, request_id=request.request_id,
                             issued_at=now, returned_at=now)
     session.add(use)
+    # A visit today, signed out, for the statistics and the register.
+    visit = LibraryVisit(organization_id=org.organization_id, patron_id=patron.patron_id,
+                         signed_in_at=now, signed_out_at=now)
+    session.add(visit)
     session.flush()
     return SimpleNamespace(
         org_id=org.organization_id,
@@ -175,6 +181,7 @@ def _seed(session, *, name, slug):
         block_id=block.block_id,
         request_id=request.request_id,
         use_id=use.use_id,
+        visit_id=visit.visit_id,
         title=record.title,
         token=generate_access_token(
             user_id=str(user.user_id), email=user.email,
@@ -297,6 +304,24 @@ class TestApiUnderRls:
         )
         assert r.status_code == 409 and "Please see us" in r.text and "Damage" not in r.text
 
+    def test_visits_are_only_own_orgs(self, rls_client, tenants):
+        alpha, beta = tenants
+        as_alpha = AuthenticatedClient(rls_client, alpha.token)
+        visits = f"/api/organizations/{alpha.org_id}/library/visits"
+        listed = as_alpha.get(visits)
+        assert listed.status_code == 200, listed.text[:300]
+        assert [v["visit_id"] for v in listed.get_json()["items"]] == [str(alpha.visit_id)]
+        assert as_alpha.post(f"{visits}/{beta.visit_id}/sign-out", json={}).status_code == 404
+        assert as_alpha.delete(f"{visits}/{beta.visit_id}").status_code == 404
+        assert as_alpha.post(visits, json={"patron_id": str(beta.patron_id)}).status_code == 400
+        # The card number both libraries use signs in this library's patron,
+        # under the app role, and signing everyone out touches only this library.
+        r = as_alpha.post(visits, json={"card_number": "SHARED-CARD"})
+        assert r.status_code == 201, r.text[:300]
+        assert r.get_json()["patron"]["display_name"] == "Alpha reader"
+        assert as_alpha.get(visits).get_json()["signed_in_now"] == 1
+        assert as_alpha.post(f"{visits}/sign-out-all").get_json() == {"signed_out": 1}
+
     def test_requests_are_only_own_orgs(self, rls_client, tenants):
         alpha, beta = tenants
         as_alpha = AuthenticatedClient(rls_client, alpha.token)
@@ -327,6 +352,7 @@ class TestApiUnderRls:
         assert stats.status_code == 200, stats.text[:300]
         totals = stats.get_json()["totals"]
         assert (totals["checkouts"], totals["unique_users"], totals["registered_users"]) == (1, 1, 1)
+        assert (totals["sign_ins"], totals["user_days"]) == (1, 1)
         assert [m["title"] for m in stats.get_json()["most_used"]] == ["Alpha book"]
 
     def test_other_orgs_record_not_reachable(self, rls_client, tenants):

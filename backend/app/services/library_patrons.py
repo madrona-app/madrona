@@ -40,6 +40,14 @@ def is_expired(patron: LibraryPatron, today: date | None = None) -> bool:
     return patron.expires_on is not None and patron.expires_on < today
 
 
+def registration_problem(patron: LibraryPatron, today: date, doing: str) -> str | None:
+    """Why ``patron`` cannot be ``doing`` ("placing a request") today, if
+    their registration has ended."""
+    if is_expired(patron, today):
+        return f"{display_name(patron)}’s registration ended on {patron.expires_on.isoformat()}; renew it before {doing}."
+    return None
+
+
 def status(patron: LibraryPatron, today: date | None = None) -> str:
     return "expired" if is_expired(patron, today) else "current"
 

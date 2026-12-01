@@ -61,17 +61,10 @@ def is_open(request: LibraryRequest) -> bool:
     return request.status in LIBRARY_REQUEST_OPEN_STATUSES
 
 
-def _registration_problem(patron: LibraryPatron, today: date, doing: str) -> str | None:
-    if library_patrons.is_expired(patron, today):
-        name = library_patrons.display_name(patron)
-        return f"{name}’s registration ended on {patron.expires_on.isoformat()}; renew it before {doing}."
-    return None
-
-
 def check_can_request(patron: LibraryPatron, item: BibItem, today: date) -> None:
     """Raise ``RequestRefused`` unless ``patron`` may request ``item`` now."""
     problem = (
-        _registration_problem(patron, today, "placing a request")
+        library_patrons.registration_problem(patron, today, "placing a request")
         or library_patrons.blocked_problem(patron, today, "place requests")
     )
     if problem:
@@ -145,7 +138,7 @@ def issue(request: LibraryRequest, user_id: UUID | None, now: datetime, today: d
         problem = "The copy is with the researcher already."
     if problem is None and request.patron is not None:
         problem = (
-            _registration_problem(request.patron, today, "handing the copy out")
+            library_patrons.registration_problem(request.patron, today, "handing the copy out")
             or library_patrons.blocked_problem(request.patron, today, "be handed anything")
         )
     if problem:

@@ -142,6 +142,7 @@ import {
   LibraryRequestsPage,
   LibraryPagingListPage,
   LibraryReadingRoomStatsPage,
+  LibraryVisitsPage,
   LibraryImportPage,
   LibraryCopyCatalogPage,
   LibrarySettingsPage,
@@ -602,6 +603,7 @@ export function AppRoutes() {
           <Route path="/organizations/:orgId/library/requests" element={<LibraryRequestsPage />} />
           <Route path="/organizations/:orgId/library/requests/paging" element={<LibraryPagingListPage />} />
           <Route path="/organizations/:orgId/library/requests/statistics" element={<LibraryReadingRoomStatsPage />} />
+          <Route path="/organizations/:orgId/library/visits" element={<LibraryVisitsPage />} />
           <Route path="/organizations/:orgId/library/import" element={<LibraryImportPage />} />
           <Route path="/organizations/:orgId/library/copy" element={<LibraryCopyCatalogPage />} />
           <Route path="/organizations/:orgId/library/settings" element={<LibrarySettingsPage />} />

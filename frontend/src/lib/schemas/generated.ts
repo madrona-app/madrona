@@ -7308,6 +7308,7 @@ export const _UseMeasuresSchema = z.object({
   user_days: z.number(),
   unique_users: z.number(),
   usage_hours: z.number(),
+  user_hours: z.number().optional(),
 }).passthrough();
 
 export type _UseMeasures = z.infer<typeof _UseMeasuresSchema>;
@@ -7317,6 +7318,7 @@ export const LibraryReadingRoomCategorySchema = z.object({
   user_days: z.number(),
   unique_users: z.number(),
   usage_hours: z.number(),
+  user_hours: z.number().optional(),
   category_id: z.string().nullable().optional(),
   category_name: z.string().nullable().optional(),
   associated: z.boolean().optional(),
@@ -7339,6 +7341,7 @@ export const LibraryReadingRoomMonthSchema = z.object({
   user_days: z.number(),
   unique_users: z.number(),
   usage_hours: z.number(),
+  user_hours: z.number().optional(),
   month: z.string(),
 }).passthrough();
 
@@ -7358,8 +7361,13 @@ export const LibraryReadingRoomTotalsSchema = z.object({
   user_days: z.number(),
   unique_users: z.number(),
   usage_hours: z.number(),
+  user_hours: z.number().optional(),
   days_open: z.number(),
   still_out: z.number(),
+  sign_ins: z.number().optional(),
+  still_signed_in: z.number().optional(),
+  average_visit_minutes: z.number().nullable().optional(),
+  user_days_per_user: z.number().nullable().optional(),
   internal_users: z.number(),
   external_users: z.number(),
   registered_users: z.number(),
@@ -7486,6 +7494,47 @@ export const LibrarySubjectUpdateSchema = z.object({
 }).passthrough();
 
 export type LibrarySubjectUpdate = z.infer<typeof LibrarySubjectUpdateSchema>;
+
+export const LibraryVisitCreateSchema = z.object({
+  patron_id: z.string().nullable().optional(),
+  card_number: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryVisitCreate = z.infer<typeof LibraryVisitCreateSchema>;
+
+export const LibraryVisitOutSchema = z.object({
+  visit_id: z.string(),
+  patron: LibraryRequestPatronOutSchema.nullable().optional(),
+  signed_in_at: z.string(),
+  signed_in_by: z.string().nullable().optional(),
+  signed_out_at: z.string().nullable().optional(),
+  signed_out_by: z.string().nullable().optional(),
+  left_open: z.boolean().optional(),
+}).passthrough();
+
+export type LibraryVisitOut = z.infer<typeof LibraryVisitOutSchema>;
+
+export const LibraryVisitListResponseSchema = z.object({
+  items: z.array(LibraryVisitOutSchema),
+  total: z.number(),
+  limit: z.number(),
+  offset: z.number(),
+  signed_in_now: z.number(),
+}).passthrough();
+
+export type LibraryVisitListResponse = z.infer<typeof LibraryVisitListResponseSchema>;
+
+export const LibraryVisitSignOutSchema = z.object({
+  at: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryVisitSignOut = z.infer<typeof LibraryVisitSignOutSchema>;
+
+export const LibraryVisitSignOutAllSchema = z.object({
+  signed_out: z.number(),
+}).passthrough();
+
+export type LibraryVisitSignOutAll = z.infer<typeof LibraryVisitSignOutAllSchema>;
 
 export const LoanEnumsResponseSchema = z.object({
   loan_types: z.array(EnumItemSchema),

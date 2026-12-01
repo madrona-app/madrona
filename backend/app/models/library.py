@@ -44,7 +44,8 @@ short loan, reading room only), as ``LibraryMaterialType`` and
 library's own ``LibraryPatronCategory`` kinds of patron; a
 ``LibraryPatronBlock`` stops them using it for a while. A ``LibraryRequest``
 is a patron's request to use a copy in the reading room, and each time the
-copy is handed to them is a ``LibraryRequestUse``.
+copy is handed to them is a ``LibraryRequestUse``. A ``LibraryVisit`` is a
+patron's time in the reading room, from signing in to signing out.
 """
 
 from __future__ import annotations
@@ -922,6 +923,46 @@ class LibraryRequestUse(Base):
     )
 
 
+class LibraryVisit(Base):
+    """A patron's time in the reading room: signed in at the desk as they
+    arrive, signed out as they leave. Signing out for lunch and in again is a
+    second visit on the same day.
+
+    The SAA/ACRL-RBMS statistics count these: each patron once on each day
+    they came (User Days), and the time they spent (User Hours), within each
+    day. A patron is signed in at most once at a time (a partial unique
+    index).
+
+    Like requests, visits are their own record of who came when, kept out of
+    the audit history; deleting the patron clears them from their visits,
+    which stay for the statistics.
+    """
+
+    __tablename__ = "visits"
+
+    visit_id: Mapped[uuid.UUID] = uuid_pk()
+    organization_id: Mapped[uuid.UUID] = _org_fk()
+    patron_id: Mapped[uuid.UUID | None] = _fk(f"{SCHEMA}.patrons.patron_id", ondelete="SET NULL", nullable=True)
+    signed_in_at: Mapped[datetime] = timestamp_now()
+    signed_in_by_id: Mapped[uuid.UUID | None] = _user_fk("signed_in_by")
+    signed_out_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    signed_out_by_id: Mapped[uuid.UUID | None] = _user_fk("signed_out_by")
+
+    patron: Mapped["LibraryPatron | None"] = relationship("LibraryPatron")
+
+    __table_args__ = (
+        CheckConstraint("signed_out_at IS NULL OR signed_out_at >= signed_in_at", name="check_visits_signed_out"),
+        # A patron is signed in once at a time.
+        Index(
+            "uq_visits_open_patron", "patron_id", unique=True,
+            postgresql_where=text("signed_out_at IS NULL AND patron_id IS NOT NULL"),
+        ),
+        Index("ix_visits_org_signed_in", "organization_id", "signed_in_at"),
+        Index("ix_visits_patron", "patron_id", postgresql_where=text("patron_id IS NOT NULL")),
+        {"schema": SCHEMA},
+    )
+
+
 # ============================================================================
 # Record links
 # ============================================================================
@@ -1137,5 +1178,6 @@ __all__ = [
     "LibraryRequestUse",
     "LibrarySettings",
     "LibrarySubject",
+    "LibraryVisit",
     "ShelvingLocation",
 ]
