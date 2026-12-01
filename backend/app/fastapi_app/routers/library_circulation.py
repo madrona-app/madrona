@@ -24,7 +24,6 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from uuid import UUID
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func
@@ -56,12 +55,11 @@ from app.models import (
     LibraryMaterialType,
     LibraryPatron,
     LibraryPatronCategory,
-    Organization,
     ShelvingLocation,
 )
 from app.permissions import Permission
 from app.services import library_circulation_rules as rules_service
-from app.services import library_holdings, library_items, library_patrons
+from app.services import library_holdings, library_items, library_patrons, library_time
 from app.services.library_locations import location_paths
 from app.services.validation_utils import parse_uuid_or_raise
 
@@ -397,12 +395,7 @@ def match_circulation_rule(
     )
     due = None
     if resolution.loanable:
-        name = db.query(Organization.timezone).filter(Organization.organization_id == org_id).scalar() or "UTC"
-        try:
-            zone = ZoneInfo(name)
-        except (ZoneInfoNotFoundError, ValueError):
-            zone = ZoneInfo("UTC")
-        due = rules_service.due_at(resolution.policy, _now(), zone).isoformat()
+        due = rules_service.due_at(resolution.policy, _now(), library_time.zone(db, org_id)).isoformat()
     return {
         "item_id": str(item.item_id),
         "barcode": item.barcode,

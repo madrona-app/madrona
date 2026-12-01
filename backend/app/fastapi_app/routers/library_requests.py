@@ -60,11 +60,10 @@ from app.models import (
     BibRecord,
     LibraryPatron,
     LibraryRequest,
-    Organization,
     User,
 )
 from app.permissions import Permission
-from app.services import library_holdings, library_patrons, library_reading_room_stats, library_requests
+from app.services import library_holdings, library_patrons, library_reading_room_stats, library_requests, library_time
 from app.services.api_security import escape_ilike
 from app.services.library_locations import location_paths
 from app.services.validation_utils import parse_uuid_or_raise
@@ -189,14 +188,16 @@ def _serialize(r: LibraryRequest, paths: dict, names: dict, today: date, *, deta
 def _many(db: Session, org_id: UUID, requests: list[LibraryRequest]) -> list[dict]:
     paths = location_paths(db, org_id)
     names = _user_names(db, requests, detail=False)
-    today = date.today()
+    today = library_time.today(db, org_id)
     return [_serialize(r, paths, names, today) for r in requests]
 
 
 def _one(db: Session, org_id: UUID, request_id: UUID) -> dict:
     db.expire_all()
     r = _get(db, org_id, request_id)
-    return _serialize(r, location_paths(db, org_id), _user_names(db, [r], detail=True), date.today(), detail=True)
+    return _serialize(
+        r, location_paths(db, org_id), _user_names(db, [r], detail=True), library_time.today(db, org_id), detail=True,
+    )
 
 
 def _get(db: Session, org_id: UUID, request_id: UUID, *, lock: bool = False) -> LibraryRequest:
@@ -323,7 +324,7 @@ def paging_list(
     """Requests waiting to be fetched, in the order a page walks the shelves:
     by location, then call number. A request for a later day waits until that
     day comes (``through`` looks further ahead)."""
-    through = through or date.today()
+    through = through or library_time.today(db, org_id)
     requests = (
         db.query(LibraryRequest)
         .filter(
@@ -352,7 +353,7 @@ def paging_list(
 
     requests.sort(key=shelf_order)
     names = _user_names(db, requests, detail=False)
-    today = date.today()
+    today = library_time.today(db, org_id)
     return {
         "items": [_serialize(r, paths, names, today) for r in requests[:_PAGING_LIMIT]],
         "total": len(requests),
@@ -379,8 +380,7 @@ def reading_room_statistics(
         raise HTTPException(status_code=422, detail="The period cannot end before it starts")
     if (end - start).days >= _LONGEST_PERIOD_DAYS:
         raise HTTPException(status_code=422, detail="Choose a period of ten years or less")
-    tz = db.query(Organization.timezone).filter(Organization.organization_id == org_id).scalar() or "UTC"
-    return library_reading_room_stats.statistics(db, org_id, start, end, tz)
+    return library_reading_room_stats.statistics(db, org_id, start, end, library_time.zone_name(db, org_id))
 
 
 @router.post(_BASE, status_code=201, response_model=LibraryRequestOut, summary="Place a reading-room request")
@@ -398,7 +398,7 @@ def place_request(
     if library_requests.item_is_held(db, org_id, item.item_id):
         raise HTTPException(status_code=409, detail=_COPY_HELD)
     try:
-        library_requests.check_can_request(patron, item, date.today())
+        library_requests.check_can_request(patron, item, library_time.today(db, org_id))
     except library_requests.RequestRefused as exc:
         raise _refused(exc) from None
     r = LibraryRequest(
@@ -483,7 +483,8 @@ def issue_request(
     db: Session = Depends(get_db),
 ):
     return _step(
-        db, org_id, request_id, auth, lambda r, now: library_requests.issue(r, auth.user_id, now, date.today()),
+        db, org_id, request_id, auth,
+        lambda r, now: library_requests.issue(r, auth.user_id, now, library_time.today(db, org_id)),
     )
 
 

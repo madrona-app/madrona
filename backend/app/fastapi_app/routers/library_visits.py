@@ -25,7 +25,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timezone
 from uuid import UUID
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import Date, cast, func
@@ -44,9 +44,9 @@ from app.fastapi_app.schemas.library import (
     LibraryVisitSignOut,
     LibraryVisitSignOutAll,
 )
-from app.models import LibraryPatron, LibraryVisit, Organization, User
+from app.models import LibraryPatron, LibraryVisit, User
 from app.permissions import Permission
-from app.services import library_patrons, library_visits
+from app.services import library_patrons, library_time, library_visits
 from app.services.validation_utils import parse_uuid_or_raise
 
 router = APIRouter(tags=["library"])
@@ -65,11 +65,8 @@ def _now() -> datetime:
 
 
 def _zone(db: Session, org_id: UUID) -> tuple[str, ZoneInfo]:
-    name = db.query(Organization.timezone).filter(Organization.organization_id == org_id).scalar() or "UTC"
-    try:
-        return name, ZoneInfo(name)
-    except (ZoneInfoNotFoundError, ValueError):
-        return "UTC", ZoneInfo("UTC")
+    name = library_time.zone_name(db, org_id)
+    return name, ZoneInfo(name)
 
 
 def _user_names(db: Session, visits: list[LibraryVisit]) -> dict:
@@ -117,7 +114,7 @@ def _one(db: Session, org_id: UUID, visit_id: UUID) -> dict:
     db.expire_all()
     v = _get(db, org_id, visit_id)
     _, zone = _zone(db, org_id)
-    return _serialize(v, _user_names(db, [v]), zone, date.today())
+    return _serialize(v, _user_names(db, [v]), zone, library_time.today(db, org_id))
 
 
 def _get(db: Session, org_id: UUID, visit_id: UUID, *, lock: bool = False) -> LibraryVisit:
@@ -164,7 +161,7 @@ def list_visits(
         .offset(offset).limit(limit).all()
     )
     names = _user_names(db, visits)
-    today = date.today()
+    today = library_time.today(db, org_id)
     return {
         "items": [_serialize(v, names, zone, today) for v in visits],
         "total": total,
@@ -194,7 +191,7 @@ def sign_in(
     if patron is None:
         raise HTTPException(status_code=400, detail=missing)
     try:
-        library_visits.check_can_sign_in(patron, date.today())
+        library_visits.check_can_sign_in(patron, library_time.today(db, org_id))
     except library_visits.VisitRefused as exc:
         raise _refused(exc) from None
     if library_visits.open_visit_of(db, org_id, patron.patron_id) is not None:

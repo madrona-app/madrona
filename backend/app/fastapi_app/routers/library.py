@@ -100,7 +100,7 @@ from app.models import (
     ShelvingLocation,
 )
 from app.permissions import Permission
-from app.services import library_items, library_loans, library_requests
+from app.services import library_items, library_loans, library_requests, library_time
 from app.services.api_security import escape_ilike
 from app.services.field_access_service import apply_field_access, get_write_restricted_fields
 from app.services.validation_utils import parse_uuid_or_raise
@@ -810,9 +810,10 @@ def _check_not_held(db: Session, org_id: UUID, item: BibItem, changes: dict) -> 
         raise HTTPException(status_code=409, detail=_LENT)
 
 
-def _apply_item_changes(item: BibItem, changes: dict) -> None:
+def _apply_item_changes(item: BibItem, changes: dict, today) -> None:
+    """``today`` is the library's date: a flag set now is dated by it."""
     try:
-        library_items.apply_changes(item, changes, today=datetime.now(timezone.utc).date())
+        library_items.apply_changes(item, changes, today=today)
     except library_items.ItemChangeRefused as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
 
@@ -852,7 +853,7 @@ def add_bib_item(
         updated_by_id=auth.user_id,
     )
     changes = _resolve_types(db, org_id, _resolve_location(db, org_id, body.model_dump(exclude_unset=True)))
-    _apply_item_changes(item, changes | {"status": body.status})
+    _apply_item_changes(item, changes | {"status": body.status}, library_time.today(db, org_id))
     db.add(item)
     _commit_or_conflict(db, _BARCODE_CONFLICT)
     return _item_out(db, org_id, item.item_id)
@@ -875,7 +876,9 @@ def update_bib_item(
     item = _get_item(db, org_id, holding_id, item_id)
     changes = body.model_dump(exclude_unset=True)
     _check_not_held(db, org_id, item, changes)
-    _apply_item_changes(item, _resolve_types(db, org_id, _resolve_location(db, org_id, changes)))
+    _apply_item_changes(
+        item, _resolve_types(db, org_id, _resolve_location(db, org_id, changes)), library_time.today(db, org_id),
+    )
     item.updated_by_id = auth.user_id
     item.updated_at = datetime.now(timezone.utc)
     _commit_or_conflict(db, _BARCODE_CONFLICT)

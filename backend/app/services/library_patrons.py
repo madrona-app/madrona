@@ -9,6 +9,9 @@ A patron category's ``registration_months`` is how long a registration in it
 lasts: a new registration ends that many months after it starts, and renewing
 adds that many months to its end date, or to today if that has passed.
 
+Every rule here takes ``today``: the library's date (services/library_time.py),
+never the server's.
+
 A block is in force from its first day to its last (empty: until lifted),
 unless it has been lifted. While one is, the patron cannot place requests or
 be handed anything; whatever they already have can still be taken back.
@@ -35,8 +38,7 @@ def add_months(start: date, months: int) -> date:
     return date(year, month, min(start.day, calendar.monthrange(year, month)[1]))
 
 
-def is_expired(patron: LibraryPatron, today: date | None = None) -> bool:
-    today = today or date.today()
+def is_expired(patron: LibraryPatron, today: date) -> bool:
     return patron.expires_on is not None and patron.expires_on < today
 
 
@@ -48,7 +50,7 @@ def registration_problem(patron: LibraryPatron, today: date, doing: str) -> str 
     return None
 
 
-def status(patron: LibraryPatron, today: date | None = None) -> str:
+def status(patron: LibraryPatron, today: date) -> str:
     return "expired" if is_expired(patron, today) else "current"
 
 
@@ -57,10 +59,9 @@ def display_name(patron: LibraryPatron) -> str:
     return ", ".join(part for part in (patron.family_name, patron.given_names) if part)
 
 
-def renewed_until(patron: LibraryPatron, months: int, today: date | None = None) -> date:
+def renewed_until(patron: LibraryPatron, months: int, today: date) -> date:
     """The end date after renewing for ``months``: counted from the current
     end date, or from today once that has passed."""
-    today = today or date.today()
     start = patron.expires_on if patron.expires_on is not None and patron.expires_on >= today else today
     return add_months(start, months)
 
@@ -69,8 +70,7 @@ def renewed_until(patron: LibraryPatron, months: int, today: date | None = None)
 # Blocks
 # ---------------------------------------------------------------------------
 
-def block_state(block: LibraryPatronBlock, today: date | None = None) -> str:
-    today = today or date.today()
+def block_state(block: LibraryPatronBlock, today: date) -> str:
     if block.lifted_at is not None:
         return "lifted"
     if block.starts_on > today:
@@ -80,10 +80,9 @@ def block_state(block: LibraryPatronBlock, today: date | None = None) -> str:
     return "in_force"
 
 
-def block_in_force(patron: LibraryPatron, today: date | None = None) -> LibraryPatronBlock | None:
+def block_in_force(patron: LibraryPatron, today: date) -> LibraryPatronBlock | None:
     """The block that stops the patron today, if any: of several, the one
     that lasts longest (one with no end date first)."""
-    today = today or date.today()
     in_force = [b for b in patron.blocks if block_state(b, today) == "in_force"]
     if not in_force:
         return None
