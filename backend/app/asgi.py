@@ -155,6 +155,7 @@ def create_app() -> FastAPI:
     from app.fastapi_app.routers.media_workspaces import router as media_workspaces_router
     from app.fastapi_app.routers.media_iiif import router as media_iiif_router
     from app.fastapi_app.routers.media_tus_webhook import router as media_tus_webhook_router
+    from app.fastapi_app.routers.media_uploads import router as media_uploads_router
     from app.fastapi_app.routers.agent_admin import router as agent_admin_router
     from app.fastapi_app.routers.system_prompts import router as system_prompts_router
     from app.fastapi_app.routers.content_admin import router as content_admin_router
@@ -282,13 +283,14 @@ def create_app() -> FastAPI:
     app.include_router(media_rights_publishing_router)
     app.include_router(media_templates_config_router)
     app.include_router(media_downloads_router)
+    app.include_router(media_uploads_router)   # /media/uploads/*, before the /media/{media_id} routes
     app.include_router(media_dam_router)       # Must be before media_library (has /media/{media_id} catch-all)
     app.include_router(media_ai_router)
     app.include_router(workspaces_router)
     app.include_router(media_workspaces_router)  # /media/workspaces — must register BEFORE the /media/{media_id} catch-all
     app.include_router(media_iiif_router)
     app.include_router(media_library_router)   # /media/{media_id} catch-all — must be last
-    app.include_router(media_tus_webhook_router)
+    app.include_router(media_tus_webhook_router)  # deprecated; see the router's docstring
     app.include_router(agent_admin_router)
     app.include_router(system_prompts_router)
     app.include_router(content_admin_router)

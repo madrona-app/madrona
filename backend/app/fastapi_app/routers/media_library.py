@@ -194,34 +194,64 @@ def upload_media(
     except ValueError as e:
         raise HTTPException(status_code=400, detail={"code": "bad_request", "message": sanitize_error_message(e)})
 
-    # Parse folder_id
+    media = register_uploaded_media(
+        db, organization_id, auth.user_id,
+        s3_key=s3_key, filename=file.filename, file_size=file_size,
+        content_type=content_type, media_type=media_type,
+        fields=dict(
+            title=title, description=description, alt_text=alt_text, credit=credit, creator=creator,
+            source=source, copyright_status=copyright_status, rights_statement=rights_statement,
+            license=license, folder=folder, folder_id=folder_id,
+        ),
+    )
+    return _serialize_media(media, db, user_id=str(auth.user_id))
+
+
+def register_uploaded_media(
+    db: Session,
+    organization_id: UUID,
+    user_id: UUID,
+    *,
+    s3_key: str,
+    filename: str,
+    file_size: int,
+    content_type: str,
+    media_type: MediaType,
+    fields: dict,
+) -> Media:
+    """Record a file already in storage as media, and start its processing.
+
+    Shared by the regular upload and the multipart upload, so a file is
+    recorded the same way whichever path it took.
+    """
+    folder_id = fields.get("folder_id")
     parsed_folder_id = None
     if folder_id:
         try:
-            parsed_folder_id = UUID(folder_id)
+            parsed_folder_id = UUID(str(folder_id))
         except ValueError:
             pass
 
     media = Media(
         organization_id=organization_id,
         s3_key=s3_key,
-        filename=file.filename,
+        filename=filename,
         file_size=file_size,
         mime_type=content_type,
         media_type=media_type.value,
-        title=title,
-        description=description,
-        alt_text=alt_text,
-        credit=credit,
-        creator=creator,
-        source=source,
-        copyright_status=copyright_status,
-        rights_statement=rights_statement,
-        license=license,
-        folder=folder,
+        title=fields.get("title"),
+        description=fields.get("description"),
+        alt_text=fields.get("alt_text"),
+        credit=fields.get("credit"),
+        creator=fields.get("creator"),
+        source=fields.get("source"),
+        copyright_status=fields.get("copyright_status"),
+        rights_statement=fields.get("rights_statement"),
+        license=fields.get("license"),
+        folder=fields.get("folder"),
         folder_id=parsed_folder_id,
         processing_status='pending',
-        created_by=auth.user_id,
+        created_by=user_id,
     )
 
     db.add(media)
@@ -253,8 +283,7 @@ def upload_media(
                 service.index_media(media)
         except Exception:
             pass
-
-    return _serialize_media(media, db, user_id=str(auth.user_id))
+    return media
 
 
 # ============================================================================

@@ -155,6 +155,12 @@ celery_app.conf.beat_schedule = {
         'schedule': crontab(hour=6, minute=0),  # Run daily at 6am UTC
         'options': {'queue': 'media'},
     },
+    # Large uploads started and never finished leave their parts in storage.
+    'abort-stale-multipart-uploads': {
+        'task': 'app.tasks.media.abort_stale_multipart_uploads',
+        'schedule': crontab(hour=3, minute=30),  # Daily at 3:30am UTC
+        'options': {'queue': 'media'},
+    },
     # Getty vocabulary/authority sync tasks
     'refresh-stale-vocabulary-terms': {
         'task': 'app.tasks.vocabulary.refresh_stale_terms',

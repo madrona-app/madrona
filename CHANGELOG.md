@@ -9,6 +9,30 @@ surfaces that promise covers.
 Upgrading an existing install: see [UPGRADING.md](UPGRADING.md). Back up your
 database first; migrations run on boot and are not reversible.
 
+## [Unreleased]
+
+### Fixed
+- **Large media uploads work in a Docker install.** The bundled nginx refused
+  every request body over 1 MB, so any larger upload (most media files, EAD
+  imports) failed with a 413 before reaching the backend. The API now
+  takes up to 32 MB, and files over 24 MB go in parts straight to object
+  storage (S3 multipart): authenticated, checked against the storage quota on
+  the declared and the stored size, checked for type by their first bytes,
+  and retried part by part. Up to 1 TB per file. Abandoned uploads are
+  cleaned up nightly. On AWS S3, the media bucket's CORS rules must allow PUT
+  from the app's origin and expose ETag.
+
+### Changed
+- The frontend no longer reads `VITE_TUS_ENDPOINT`, and compose no longer
+  passes it. Setting it had no working effect: the tus path never completed
+  an upload as shipped (see Deprecated).
+
+### Deprecated
+- **tus uploads**: the `tusd` compose service and its volume,
+  `/api/hooks/tus*`, `TUS_ENABLED`, `TUS_ENDPOINT`, `TUS_WEBHOOK_SECRET` and
+  `TUSD_HOST_PORT`. Unused by the app and never working as shipped; removed in
+  2.0.
+
 ## [1.0.0] — 2026-09-25
 
 First public release. Madrona has been in use for some time; this is the point

@@ -1,5 +1,15 @@
 """
-TUS upload webhook handlers (FastAPI).
+TUS upload webhook handlers (FastAPI). DEPRECATED; removed in 2.0.
+
+Large files no longer go through tus: the frontend sends them in parts
+straight to object storage (services/multipart_uploads.py). This path never
+completed an upload as shipped. tusd is not configured to send the
+X-Hook-Secret these hooks require, the backend does not mount tusd's volume,
+and an upload's organization comes from metadata the client supplies, not
+from an authenticated user. Leave TUS_ENABLED off. The routes, the tusd
+compose service and the TUS_* settings stay only because the version policy
+(UPGRADING.md) keeps endpoints, compose services and settings until a major
+version.
 
   - POST /hooks/tus/pre-create — quota check, BEFORE tusd accepts any bytes
   - POST /hooks/tus/complete   — registers the finished upload

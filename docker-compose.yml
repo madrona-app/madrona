@@ -398,7 +398,10 @@ services:
       - madrona-network
     # Note: Pull models after starting: docker exec madrona-ollama ollama pull llama2:7b
 
-  # TUS resumable upload server (optional — enable via TUS_ENABLED=true)
+  # TUS resumable upload server. DEPRECATED, removed in 2.0: the app no longer
+  # uploads through it (large files go in parts to object storage), and it
+  # never completed an upload as configured here. Kept only so the compose
+  # contract does not change within 1.x; do not enable it.
   tusd:
     image: tusproject/tusd:latest
     container_name: madrona-tusd
@@ -446,7 +449,6 @@ services:
         VITE_SENTRY_ENVIRONMENT: ${VITE_SENTRY_ENVIRONMENT:-}
         VITE_SENTRY_TRACES_SAMPLE_RATE: ${VITE_SENTRY_TRACES_SAMPLE_RATE:-}
         VITE_SENTRY_ALLOW_DEV: ${VITE_SENTRY_ALLOW_DEV:-}
-        VITE_TUS_ENDPOINT: ${VITE_TUS_ENDPOINT:-}
         VITE_GUIDE_WIDGET_URL: ${VITE_GUIDE_WIDGET_URL:-}
     container_name: madrona-frontend
     ports:
