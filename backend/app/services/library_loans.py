@@ -25,6 +25,8 @@ the renewal by the policy, and is never earlier than the one it replaces.
 
 Checking in is always allowed, whatever the patron's state.
 
+A loan may instead end by being declared lost (services/library_lost.py).
+
 A loan that comes back, or is renewed, after it was due is fined for the
 time it was overdue if its policy names a fine policy
 (services/library_fines.py): the fine is charged before the due date moves.
@@ -153,6 +155,9 @@ def renewal_problem(
     public catalog, who is told what they can do and never a policy's name;
     their registration and blocks are the caller's to tell them about."""
     if not is_open(loan):
+        if loan.lost_at is not None:
+            return ("This item can't be renewed. Ask the library." if online
+                    else "This loan ended when the copy was declared lost."), None
         return ("This copy has been returned already." if online
                 else "This loan is closed: the copy was checked in."), None
     patron, item = loan.patron, loan.item

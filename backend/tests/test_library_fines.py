@@ -434,7 +434,9 @@ class TestPaying:
         assert report["total"] == 3 and report["currency"] == "GBP"
         assert report["totals"] == {
             "payments": "3.25", "waivers": "0.50", "cancellations": "0.00", "charged": "6.25",
+            "found": "0.00", "refunds": "0.00",
             "by_method": {"cash": "1.25", "card": "2.00", "cheque": "0.00", "other": "0.00"},
+            "refunds_by_method": {"cash": "0.00", "card": "0.00", "cheque": "0.00", "other": "0.00"},
         }
         by_card = _desk(lib, "get", "/fines/transactions", params={"method": "card"})
         assert by_card["items"][0]["patron"]["card_number"] == "P-2"
@@ -539,16 +541,23 @@ class TestPolicies:
         }, 201)
         assert (made["overdue_fine"], made["max_overdue_fine"], made["count_closed_days"]) == ("0.50", None, False)
         _desk(lib, "post", "/fine-policies", {"name": "hourly", "overdue_fine": "1"}, 409)
-        _desk(lib, "post", "/fine-policies", {"name": "No fine"}, 422)
+        # No fine for being late: a policy for lost copies only.
+        assert _desk(lib, "post", "/fine-policies", {"name": "No fine"}, 201)["overdue_fine"] is None
+        _desk(lib, "post", "/fine-policies", {"name": "Nothing", "charge_replacement_cost": False}, 422)
         _desk(lib, "post", "/fine-policies", {"name": "Odd", "overdue_fine": "0.001"}, 422)
         changed = _desk(lib, "patch", f"/fine-policies/{made['fine_policy_id']}", {"max_overdue_fine": "10"})
         assert changed["max_overdue_fine"] == "10.00"
         cleared = _desk(lib, "patch", f"/fine-policies/{made['fine_policy_id']}", {"max_overdue_fine": None})
         assert cleared["max_overdue_fine"] is None
-        _desk(lib, "patch", f"/fine-policies/{made['fine_policy_id']}", {"overdue_fine": None}, 422)
+        # No fine for being late: it still charges for lost copies.
+        unfined = _desk(lib, "patch", f"/fine-policies/{made['fine_policy_id']}", {"overdue_fine": None})
+        assert unfined["overdue_fine"] is None and unfined["charge_replacement_cost"] is True
+        # Nor for lost copies: it would charge nothing.
+        nothing = _desk(lib, "patch", f"/fine-policies/{made['fine_policy_id']}", {"charge_replacement_cost": False}, 422)
+        assert "would charge nothing" in _said(nothing)
         listed = _desk(lib, "get", "/fine-policies")
         assert listed["currency"] == "GBP"
-        assert {p["name"]: p["loan_policy_count"] for p in listed["items"]} == {"Daily": 1, "Hourly": 0}
+        assert {p["name"]: p["loan_policy_count"] for p in listed["items"]} == {"Daily": 1, "Hourly": 0, "No fine": 0}
 
     def test_a_loan_policy_names_one_of_the_librarys_own(self, lib):
         from app.models import LibraryFinePolicy, Organization

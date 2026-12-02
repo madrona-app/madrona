@@ -1187,6 +1187,7 @@ export const BibItemOutSchema = z.object({
   status: z.string(),
   status_changed_at: z.string().nullable().optional(),
   condition_note: z.string().nullable().optional(),
+  replacement_cost: z.string().nullable().optional(),
   withdrawn: z.boolean().optional(),
   withdrawn_on: z.string().nullable().optional(),
   withdrawn_reason: z.string().nullable().optional(),
@@ -1250,6 +1251,7 @@ export const _ItemFieldsSchema = z.object({
   chronology: z.string().nullable().optional(),
   status: z.enum(['available', 'in_processing', 'missing', 'lost', 'checked_out', 'in_use', 'paged', 'awaiting_pickup', 'in_transit']).nullable().optional(),
   condition_note: z.string().nullable().optional(),
+  replacement_cost: z.any().nullable().optional(),
   withdrawn: z.boolean().nullable().optional(),
   withdrawn_on: z.string().nullable().optional(),
   withdrawn_reason: z.string().nullable().optional(),
@@ -1279,6 +1281,7 @@ export const BibItemCreateSchema = z.object({
   chronology: z.string().nullable().optional(),
   status: z.enum(['available', 'in_processing', 'missing', 'lost', 'checked_out', 'in_use', 'paged', 'awaiting_pickup', 'in_transit']).optional(),
   condition_note: z.string().nullable().optional(),
+  replacement_cost: z.any().nullable().optional(),
   withdrawn: z.boolean().nullable().optional(),
   withdrawn_on: z.string().nullable().optional(),
   withdrawn_reason: z.string().nullable().optional(),
@@ -1308,6 +1311,7 @@ export const BibItemUpdateSchema = z.object({
   chronology: z.string().nullable().optional(),
   status: z.enum(['available', 'in_processing', 'missing', 'lost', 'checked_out', 'in_use', 'paged', 'awaiting_pickup', 'in_transit']).nullable().optional(),
   condition_note: z.string().nullable().optional(),
+  replacement_cost: z.any().nullable().optional(),
   withdrawn: z.boolean().nullable().optional(),
   withdrawn_on: z.string().nullable().optional(),
   withdrawn_reason: z.string().nullable().optional(),
@@ -6901,7 +6905,7 @@ export type LibraryCalendarOut = z.infer<typeof LibraryCalendarOutSchema>;
 
 export const LibraryChargeActionOutSchema = z.object({
   action_id: z.string(),
-  kind: z.enum(['payment', 'waiver', 'cancellation']),
+  kind: z.enum(['payment', 'waiver', 'cancellation', 'found', 'refund']),
   kind_label: z.string(),
   amount: z.string(),
   method: z.enum(['cash', 'card', 'cheque', 'other']).nullable().optional(),
@@ -6928,7 +6932,7 @@ export type LibraryRequestPatronOut = z.infer<typeof LibraryRequestPatronOutSche
 
 export const LibraryChargeOutSchema = z.object({
   charge_id: z.string(),
-  kind: z.enum(['overdue', 'manual']),
+  kind: z.enum(['overdue', 'lost', 'lost_processing', 'manual']),
   kind_label: z.string(),
   description: z.string().nullable().optional(),
   patron: LibraryRequestPatronOutSchema.nullable().optional(),
@@ -6943,6 +6947,9 @@ export const LibraryChargeOutSchema = z.object({
   paid: z.string().optional(),
   waived: z.string().optional(),
   cancelled: z.string().optional(),
+  found: z.string().optional(),
+  refund_due: z.string().optional(),
+  refunded: z.string().optional(),
   status: z.enum(['owed', 'settled']),
   due_at: z.string().nullable().optional(),
   overdue_until: z.string().nullable().optional(),
@@ -6957,11 +6964,12 @@ export type LibraryChargeOut = z.infer<typeof LibraryChargeOutSchema>;
 
 export const LibraryChargeBatchOutSchema = z.object({
   batch_id: z.string(),
-  kind: z.enum(['payment', 'waiver', 'cancellation']),
+  kind: z.enum(['payment', 'waiver', 'cancellation', 'found', 'refund']),
   amount: z.string(),
   currency: z.string().optional(),
   charges: z.array(LibraryChargeOutSchema),
   balance: z.string(),
+  refund_due: z.string().optional(),
 }).passthrough();
 
 export type LibraryChargeBatchOut = z.infer<typeof LibraryChargeBatchOutSchema>;
@@ -6990,8 +6998,10 @@ export const LibraryChargeListResponseSchema = z.object({
   offset: z.number(),
   currency: z.string().optional(),
   outstanding_total: z.string().optional(),
+  refund_due_total: z.string().optional(),
   balance: z.string().nullable().optional(),
   fines_limit: z.string().nullable().optional(),
+  refund_due: z.string().nullable().optional(),
 }).passthrough();
 
 export type LibraryChargeListResponse = z.infer<typeof LibraryChargeListResponseSchema>;
@@ -7013,6 +7023,17 @@ export const LibraryChargePaySchema = z.object({
 }).passthrough();
 
 export type LibraryChargePay = z.infer<typeof LibraryChargePaySchema>;
+
+export const LibraryChargeRefundSchema = z.object({
+  patron_id: z.string(),
+  charge_ids: z.array(z.string()).nullable().optional(),
+  amount: z.any().nullable().optional(),
+  method: z.enum(['cash', 'card', 'cheque', 'other']),
+  reference: z.string().nullable().optional(),
+  note: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryChargeRefund = z.infer<typeof LibraryChargeRefundSchema>;
 
 export const LibraryChargeWaiveSchema = z.object({
   patron_id: z.string(),
@@ -7170,6 +7191,12 @@ export const _FinePolicyFieldsSchema = z.object({
   grace_period: z.number().nullable().optional(),
   max_overdue_fine: z.any().nullable().optional(),
   count_closed_days: z.boolean().nullable().optional(),
+  charge_replacement_cost: z.boolean().nullable().optional(),
+  lost_item_fee: z.any().nullable().optional(),
+  lost_processing_fee: z.any().nullable().optional(),
+  refund_lost_fee: z.boolean().nullable().optional(),
+  refund_processing_fee: z.boolean().nullable().optional(),
+  lost_refund_days: z.number().nullable().optional(),
 }).passthrough();
 
 export type _FinePolicyFields = z.infer<typeof _FinePolicyFieldsSchema>;
@@ -7177,11 +7204,17 @@ export type _FinePolicyFields = z.infer<typeof _FinePolicyFieldsSchema>;
 export const LibraryFinePolicyCreateSchema = z.object({
   name: z.string(),
   description: z.string().nullable().optional(),
-  overdue_fine: z.any(),
+  overdue_fine: z.any().nullable().optional(),
   overdue_fine_unit: z.enum(['day', 'hour']).optional(),
   grace_period: z.number().optional(),
   max_overdue_fine: z.any().nullable().optional(),
   count_closed_days: z.boolean().optional(),
+  charge_replacement_cost: z.boolean().optional(),
+  lost_item_fee: z.any().nullable().optional(),
+  lost_processing_fee: z.any().nullable().optional(),
+  refund_lost_fee: z.boolean().optional(),
+  refund_processing_fee: z.boolean().optional(),
+  lost_refund_days: z.number().nullable().optional(),
 }).passthrough();
 
 export type LibraryFinePolicyCreate = z.infer<typeof LibraryFinePolicyCreateSchema>;
@@ -7190,11 +7223,17 @@ export const LibraryFinePolicyOutSchema = z.object({
   fine_policy_id: z.string(),
   name: z.string(),
   description: z.string().nullable().optional(),
-  overdue_fine: z.string(),
+  overdue_fine: z.string().nullable().optional(),
   overdue_fine_unit: z.enum(['day', 'hour']).optional(),
   grace_period: z.number().optional(),
   max_overdue_fine: z.string().nullable().optional(),
   count_closed_days: z.boolean().optional(),
+  charge_replacement_cost: z.boolean().optional(),
+  lost_item_fee: z.string().nullable().optional(),
+  lost_processing_fee: z.string().nullable().optional(),
+  refund_lost_fee: z.boolean().optional(),
+  refund_processing_fee: z.boolean().optional(),
+  lost_refund_days: z.number().nullable().optional(),
   loan_policy_count: z.number().optional(),
   created_at: z.string().nullable().optional(),
   updated_at: z.string().nullable().optional(),
@@ -7217,6 +7256,12 @@ export const LibraryFinePolicyUpdateSchema = z.object({
   grace_period: z.number().nullable().optional(),
   max_overdue_fine: z.any().nullable().optional(),
   count_closed_days: z.boolean().nullable().optional(),
+  charge_replacement_cost: z.boolean().nullable().optional(),
+  lost_item_fee: z.any().nullable().optional(),
+  lost_processing_fee: z.any().nullable().optional(),
+  refund_lost_fee: z.boolean().nullable().optional(),
+  refund_processing_fee: z.boolean().nullable().optional(),
+  lost_refund_days: z.number().nullable().optional(),
 }).passthrough();
 
 export type LibraryFinePolicyUpdate = z.infer<typeof LibraryFinePolicyUpdateSchema>;
@@ -7389,6 +7434,26 @@ export const LibraryLoanFineOutSchema = z.object({
 
 export type LibraryLoanFineOut = z.infer<typeof LibraryLoanFineOutSchema>;
 
+export const LibraryLostChargeOutSchema = z.object({
+  charge_id: z.string(),
+  kind: z.string(),
+  kind_label: z.string(),
+  amount: z.string(),
+  currency: z.string().optional(),
+}).passthrough();
+
+export type LibraryLostChargeOut = z.infer<typeof LibraryLostChargeOutSchema>;
+
+export const LibraryLoanFoundOutSchema = z.object({
+  in_time: z.boolean(),
+  no_longer_owed: z.string(),
+  refund_due: z.string(),
+  kept: z.array(LibraryLostChargeOutSchema).optional(),
+  currency: z.string().optional(),
+}).passthrough();
+
+export type LibraryLoanFoundOut = z.infer<typeof LibraryLoanFoundOutSchema>;
+
 export const LibraryLoanPolicyRefSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -7396,6 +7461,18 @@ export const LibraryLoanPolicyRefSchema = z.object({
 }).passthrough();
 
 export type LibraryLoanPolicyRef = z.infer<typeof LibraryLoanPolicyRefSchema>;
+
+export const LibraryLostFeesOutSchema = z.object({
+  for_copy: z.string().nullable().optional(),
+  from_copy: z.boolean().optional(),
+  processing: z.string().nullable().optional(),
+  refunds_copy: z.boolean().optional(),
+  refunds_processing: z.boolean().optional(),
+  refund_days: z.number().nullable().optional(),
+  currency: z.string().optional(),
+}).passthrough();
+
+export type LibraryLostFeesOut = z.infer<typeof LibraryLostFeesOutSchema>;
 
 export const LibraryLoanOutSchema = z.object({
   loan_id: z.string(),
@@ -7412,10 +7489,16 @@ export const LibraryLoanOutSchema = z.object({
   returned_at: z.string().nullable().optional(),
   returned_by: z.string().nullable().optional(),
   returned_at_self_check: z.string().nullable().optional(),
+  lost_at: z.string().nullable().optional(),
+  found_at: z.string().nullable().optional(),
+  found_by: z.string().nullable().optional(),
+  lost_fees: LibraryLostFeesOutSchema.nullable().optional(),
   put_aside_for: LibraryHoldOutSchema.nullable().optional(),
   other_copy_now: LibraryHoldShelvingOutSchema.nullable().optional(),
   fine_so_far: LibraryLoanFineOutSchema.nullable().optional(),
   charged: LibraryLoanFineOutSchema.nullable().optional(),
+  charged_lost: z.array(LibraryLostChargeOutSchema).optional(),
+  found: LibraryLoanFoundOutSchema.nullable().optional(),
 }).passthrough();
 
 export type LibraryLoanOut = z.infer<typeof LibraryLoanOutSchema>;
@@ -8284,7 +8367,7 @@ export type LibrarySubjectUpdate = z.infer<typeof LibrarySubjectUpdateSchema>;
 
 export const LibraryTransactionOutSchema = z.object({
   action_id: z.string(),
-  kind: z.enum(['payment', 'waiver', 'cancellation']),
+  kind: z.enum(['payment', 'waiver', 'cancellation', 'found', 'refund']),
   kind_label: z.string(),
   amount: z.string(),
   method: z.enum(['cash', 'card', 'cheque', 'other']).nullable().optional(),
@@ -8295,7 +8378,7 @@ export const LibraryTransactionOutSchema = z.object({
   created_at: z.string(),
   created_by: z.string().nullable().optional(),
   charge_id: z.string(),
-  charge_kind: z.enum(['overdue', 'manual']),
+  charge_kind: z.enum(['overdue', 'lost', 'lost_processing', 'manual']),
   charge_label: z.string(),
   charge_description: z.string().nullable().optional(),
   title: z.string().nullable().optional(),
@@ -8308,7 +8391,10 @@ export const LibraryTransactionTotalsSchema = z.object({
   payments: z.string().optional(),
   waivers: z.string().optional(),
   cancellations: z.string().optional(),
+  found: z.string().optional(),
+  refunds: z.string().optional(),
   by_method: z.record(z.string(), z.string()).optional(),
+  refunds_by_method: z.record(z.string(), z.string()).optional(),
   charged: z.string().optional(),
 }).passthrough();
 

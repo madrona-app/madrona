@@ -659,7 +659,8 @@ def renew_my_loan(loan_id: UUID, ctx: PatronContext = Depends(current_patron), d
 @router.get(_BASE + "/charges", summary="What I owe the library")
 def list_my_charges(ctx: PatronContext = Depends(current_patron), db: Session = Depends(get_admin_db)):
     """Charges with something still owed, oldest first, and the total. They
-    are paid at the library, not here."""
+    are paid at the library, not here. Money the library owes the patron
+    back (a lost copy that came back) is given back there too."""
     oid = ctx.org.organization_id
     zone, t = library_time.zone(db, oid), library_fines.terms(db, oid)
     charges = (
@@ -675,6 +676,7 @@ def list_my_charges(ctx: PatronContext = Depends(current_patron), db: Session = 
         "currency": t.currency,
         "balance": str(library_fines.money(sum((c.outstanding for c in charges), library_fines.ZERO))),
         "limit": str(t.limit) if t.limit is not None else None,
+        "refund_due": str(library_fines.refund_due(db, oid, ctx.patron.patron_id)),
         "charges": [
             {
                 "charge_id": str(c.charge_id),

@@ -5,11 +5,13 @@
  *         (?patron=<id> lists that patron's charges)
  *
  * The ledger: every charge, an overdue fine (charged when a late copy is
- * checked in or renewed) or one staff added, with what is still owed on it.
- * Payments are taken, and charges waived or cancelled, on the patron's page,
- * where their charges are listed. Below, payments, waivers and cancellations
- * between two days, with payments by method for counting the till. Seeing
- * all this takes library.circulation.view.
+ * checked in or renewed), a lost copy (charged when a loan is declared
+ * lost) or one staff added, with what is still owed on it, and what is
+ * owed back to patrons whose lost copies came back. Payments are taken,
+ * charges waived or cancelled, and money given back, on the patron's page,
+ * where their charges are listed. Below, payments, waivers, cancellations
+ * and refunds between two days, with money in and out by method for
+ * counting the till. Seeing all this takes library.circulation.view.
  * Backend: routers/library_fines.py.
  */
 import { useEffect, useId, useState } from 'react';
@@ -36,15 +38,18 @@ const fieldClass =
 const th = 'px-4 py-3 text-left text-sm font-medium text-ink';
 const linkClass = `text-bark hover:text-copper-dark underline underline-offset-2 rounded ${focusRing}`;
 
-type Show = 'owed' | 'settled' | 'all';
+type Show = 'owed' | 'settled' | 'refund_due' | 'all';
 const SHOWS: { value: Show; label: string }[] = [
   { value: 'owed', label: 'Owed' },
   { value: 'settled', label: 'Settled' },
+  { value: 'refund_due', label: 'Owed back to patrons' },
   { value: 'all', label: 'All' },
 ];
 const KINDS: { value: LibraryChargeKind | 'all'; label: string }[] = [
   { value: 'all', label: 'All charges' },
   { value: 'overdue', label: 'Overdue fines' },
+  { value: 'lost', label: 'Lost copies' },
+  { value: 'lost_processing', label: 'Processing fees' },
   { value: 'manual', label: 'Other charges' },
 ];
 
@@ -118,16 +123,32 @@ function Takings({ orgId, canSeePatrons }: { orgId: string; canSeePatrons: boole
               <dt className="text-sm text-archive">Cancelled</dt>
               <dd className="text-lg font-medium text-ink">{formatMoney(data.totals.cancellations, currency)}</dd>
             </div>
+            {Number(data.totals.found ?? 0) > 0 && (
+              <div className="border border-lichen rounded-lg p-3">
+                <dt className="text-sm text-archive">Lost copies back</dt>
+                <dd className="text-lg font-medium text-ink">{formatMoney(data.totals.found, currency)}</dd>
+              </div>
+            )}
+            {Number(data.totals.refunds ?? 0) > 0 && (
+              <div className="border border-lichen rounded-lg p-3">
+                <dt className="text-sm text-archive">Given back</dt>
+                <dd className="text-lg font-medium text-ink">{formatMoney(data.totals.refunds, currency)}</dd>
+              </div>
+            )}
           </dl>
           <p className="text-sm text-ink mb-4">
             {period}: {formatMoney(data.totals.payments, currency)} paid in all; {formatMoney(data.totals.charged, currency)} charged.
+            {Number(data.totals.refunds ?? 0) > 0 && data.totals.refunds_by_method && (
+              <> Given back: {PAYMENT_METHODS.filter((m) => Number(data.totals.refunds_by_method?.[m.value] ?? 0) > 0)
+                .map((m) => `${formatMoney(data.totals.refunds_by_method?.[m.value], currency)} by ${m.label.toLowerCase()}`).join(', ')}.</>
+            )}
           </p>
           {data.items.length === 0 ? (
-            <p className="text-sm text-archive">Nothing paid, waived or cancelled.</p>
+            <p className="text-sm text-archive">Nothing paid, waived, cancelled or given back.</p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full">
-                <caption className="sr-only">Payments, waivers and cancellations, {period}</caption>
+                <caption className="sr-only">Payments, waivers, cancellations and refunds, {period}</caption>
                 <thead className="bg-stone/50">
                   <tr>
                     <th scope="col" className={th}>When</th>
@@ -223,7 +244,9 @@ export default function LibraryFinesPage() {
                 Fines and charges{patronId && patron ? `: ${patron.display_name}` : ''}
               </h1>
               <p className="text-sm text-archive mt-0.5">
-                {data ? `${formatMoney(data.outstanding_total, currency)} owed on the ${formatNumber(total)} shown` : 'Loading…'}
+                {!data ? 'Loading…' : show === 'refund_due'
+                  ? `${formatMoney(data.refund_due_total ?? '0.00', currency)} owed back on the ${formatNumber(total)} shown`
+                  : `${formatMoney(data.outstanding_total, currency)} owed on the ${formatNumber(total)} shown`}
               </p>
             </div>
           </div>
@@ -239,10 +262,12 @@ export default function LibraryFinesPage() {
           )}
         </div>
         <p className="text-sm text-archive leading-relaxed">
-          Overdue fines are charged when a late copy is checked in or its loan renewed, as its fine policy says (on the{' '}
+          Overdue fines are charged when a late copy is checked in or its loan renewed, and lost copies when a loan is
+          declared lost, as its fine policy says (on the{' '}
           <Link to={`${base}/circulation-rules`} className={linkClass}>Circulation rules</Link> page). Take payments, add
-          charges, and waive or cancel them on the patron&apos;s page. The currency, and the most a patron may owe before
-          they can&apos;t borrow, are in the <Link to={`${base}/settings`} className={linkClass}>library settings</Link>.
+          charges, waive or cancel them, and give back what is owed back, on the patron&apos;s page. The currency, and the
+          most a patron may owe before they can&apos;t borrow, are in the{' '}
+          <Link to={`${base}/settings`} className={linkClass}>library settings</Link>.
         </p>
       </div>
 
@@ -277,7 +302,7 @@ export default function LibraryFinesPage() {
           </p>
         ) : charges.length === 0 ? (
           <div className="bg-parchment border border-lichen rounded-lg p-8 text-center">
-            <h3 className="text-lg font-medium text-forest">{show === 'owed' ? 'Nothing owed' : 'No charges'}</h3>
+            <h3 className="text-lg font-medium text-forest">{show === 'owed' ? 'Nothing owed' : show === 'refund_due' ? 'Nothing owed back' : 'No charges'}</h3>
             <p className="text-sm text-archive mt-1">{debounced || kind !== 'all' ? 'None of these.' : 'None yet.'}</p>
           </div>
         ) : (
@@ -333,6 +358,9 @@ export default function LibraryFinesPage() {
                         {Number(c.paid) > 0 && <span className="block text-sm text-archive">Paid {formatMoney(c.paid, currency)}</span>}
                         {Number(c.waived) > 0 && <span className="block text-sm text-archive">Waived {formatMoney(c.waived, currency)}</span>}
                         {Number(c.cancelled) > 0 && <span className="block text-sm text-archive">Cancelled {formatMoney(c.cancelled, currency)}</span>}
+                        {Number(c.found ?? 0) > 0 && <span className="block text-sm text-archive">Copy came back: {formatMoney(c.found, currency)} no longer owed</span>}
+                        {Number(c.refund_due ?? 0) > 0 && <span className="block text-sm text-ink font-medium">{formatMoney(c.refund_due, currency)} owed back</span>}
+                        {Number(c.refunded ?? 0) > 0 && <span className="block text-sm text-archive">Given back {formatMoney(c.refunded, currency)}</span>}
                       </td>
                     </tr>
                   );

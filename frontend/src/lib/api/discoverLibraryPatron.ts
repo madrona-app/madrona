@@ -121,8 +121,8 @@ export type MyLibraryLoans = z.infer<typeof MyLoansSchema>;
 
 const ChargeSchema = z.object({
   charge_id: z.string(),
-  kind: z.enum(['overdue', 'manual']),
-  /** "Overdue fine", "Charge". */
+  kind: z.enum(['overdue', 'lost', 'lost_processing', 'manual']),
+  /** "Overdue fine", "Lost copy", "Processing fee", "Charge". */
   label: z.string(),
   /** "5 days overdue", or what the library charged for. */
   description: z.string().nullable(),
@@ -140,6 +140,8 @@ const MyChargesSchema = z.object({
   balance: z.string(),
   /** Owing this or more stops renewing and holds; null: no limit. */
   limit: z.string().nullable(),
+  /** What the library owes the patron back (a lost item that came back). */
+  refund_due: z.string().default('0.00'),
   charges: z.array(ChargeSchema),
 });
 export type MyLibraryCharges = z.infer<typeof MyChargesSchema>;

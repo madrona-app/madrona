@@ -4,7 +4,7 @@ A loan says which patron borrowed which copy, so its routes take the
 circulation permissions, and require the Library app:
 
   list, get                                -> library.circulation.view
-  check out, renew, check in               -> library.circulation.edit
+  check out, renew, check in, declare lost -> library.circulation.edit
 
 The patron is given by id or card number and the copy by id or barcode, so a
 desk can scan both; checking in needs only the copy. What may be lent, for
@@ -25,6 +25,13 @@ Lending and taking back are the same steps a self-check machine takes
 (services/library_desk.py, app/sip2/); a loan made or ended at one names it
 (``lent_at_self_check``, ``returned_at_self_check``).
 
+Lost copies (services/library_lost.py): an open loan may be declared lost,
+which ends it, marks the copy lost, fines it for being late until then and
+charges for the copy and processing as its fine policy says
+(``charged_lost``); an open loan says what that would charge
+(``lost_fees``). A copy declared lost that is checked in has been found: the
+response says what was refunded (``found``).
+
 Routes (all under /api/organizations/{org_id}/library/loans):
   GET    ""                  list (open, overdue, returned; patron, copy, q, pages)
   POST   ""                  check out
@@ -32,6 +39,7 @@ Routes (all under /api/organizations/{org_id}/library/loans):
   GET    /{loan_id}
   POST   /{loan_id}/renew
   POST   /{loan_id}/check-in
+  POST   /{loan_id}/lost         declare lost
 """
 
 from __future__ import annotations
@@ -61,7 +69,7 @@ from app.fastapi_app.schemas.library import (
 )
 from app.models import BibHolding, BibItem, BibRecord, LibraryCharge, LibraryLoan, LibraryLoanPolicy, LibraryPatron, User
 from app.permissions import Permission
-from app.services import library_calendar, library_desk, library_fines, library_loans, library_time
+from app.services import library_calendar, library_desk, library_fines, library_loans, library_lost, library_time
 from app.services.api_security import escape_ilike
 from app.services.library_locations import location_paths
 from app.services.validation_utils import parse_uuid_or_raise
@@ -75,7 +83,7 @@ _ON_LOAN = library_desk.ON_LOAN
 _VIEW = require_app_permission(_APP, Permission.LIBRARY_CIRCULATION_VIEW)
 _EDIT = require_app_permission(_APP, Permission.LIBRARY_CIRCULATION_EDIT)
 
-StatusFilter = Literal["open", "overdue", "returned", "all"]
+StatusFilter = Literal["open", "overdue", "returned", "lost", "all"]
 
 
 def _iso(value) -> str | None:
@@ -97,7 +105,7 @@ def _loads():
 
 
 def _names(db: Session, loans: list[LibraryLoan]) -> dict:
-    ids = {x for loan in loans for x in (loan.loaned_by_id, loan.returned_by_id)}
+    ids = {x for loan in loans for x in (loan.loaned_by_id, loan.returned_by_id, loan.found_by_id)}
     ids.discard(None)
     if not ids:
         return {}
@@ -140,6 +148,39 @@ def charge_out(charge: LibraryCharge | None, currency: str) -> dict | None:
     }
 
 
+def _lost_fees_out(loan: LibraryLoan, currency: str) -> dict | None:
+    """What declaring an open loan lost would charge, and refund if it came
+    back."""
+    if not library_loans.is_open(loan):
+        return None
+    fees = library_lost.fees(loan)
+    if fees is None:
+        return None
+    policy = library_fines.fine_policy_of(loan)
+    return {
+        "for_copy": str(fees.for_copy) if fees.for_copy is not None else None,
+        "from_copy": fees.from_copy,
+        "processing": str(fees.processing) if fees.processing is not None else None,
+        "refunds_copy": fees.for_copy is not None and policy.refund_lost_fee,
+        "refunds_processing": fees.processing is not None and policy.refund_processing_fee,
+        "refund_days": policy.lost_refund_days,
+        "currency": currency,
+    }
+
+
+def lost_charges_out(charges: list[LibraryCharge], currency: str) -> list[dict]:
+    return [
+        {
+            "charge_id": str(c.charge_id),
+            "kind": c.kind,
+            "kind_label": library_fines.KIND_LABELS.get(c.kind, c.kind),
+            "amount": str(c.amount),
+            "currency": currency,
+        }
+        for c in charges
+    ]
+
+
 def _serialize(loan: LibraryLoan, paths: dict, names: dict, now: datetime, today: date, fines: _Fines) -> dict:
     policy = loan.loan_policy
     return {
@@ -160,6 +201,10 @@ def _serialize(loan: LibraryLoan, paths: dict, names: dict, now: datetime, today
         "returned_at_self_check": (
             loan.returned_at_self_check.name if loan.returned_at_self_check is not None else None
         ),
+        "lost_at": _iso(loan.lost_at),
+        "found_at": _iso(loan.found_at),
+        "found_by": names.get(loan.found_by_id),
+        "lost_fees": _lost_fees_out(loan, fines.currency),
         "fine_so_far": fines.so_far(loan),
     }
 
@@ -216,7 +261,8 @@ def list_loans(
     db: Session = Depends(get_db),
 ):
     """Open loans by due date, soonest first (overdue ones first of all);
-    returned ones most recent first."""
+    ended ones most recent first. ``returned``: ended, by coming back or
+    being declared lost; ``lost``: declared lost and not found."""
     query = db.query(LibraryLoan).filter(LibraryLoan.organization_id == org_id)
     now = _now()
     if status == "open":
@@ -225,6 +271,8 @@ def list_loans(
         query = query.filter(LibraryLoan.returned_at.is_(None), LibraryLoan.due_at < now)
     elif status == "returned":
         query = query.filter(LibraryLoan.returned_at.isnot(None))
+    elif status == "lost":
+        query = query.filter(LibraryLoan.lost_at.isnot(None), LibraryLoan.found_at.is_(None))
     if patron_id is not None:
         query = query.filter(LibraryLoan.patron_id == patron_id)
     if item_id is not None:
@@ -246,7 +294,7 @@ def list_loans(
         )
     total = query.count()
     order = (
-        (LibraryLoan.returned_at.desc(), LibraryLoan.loan_id) if status == "returned"
+        (LibraryLoan.returned_at.desc(), LibraryLoan.loan_id) if status in ("returned", "lost")
         else (LibraryLoan.returned_at.is_(None).desc(), LibraryLoan.due_at, LibraryLoan.loan_id)
     )
     loans = query.options(*_loads()).order_by(*order).offset(offset).limit(limit).all()
@@ -280,18 +328,42 @@ def check_out(org_id: UUID, body: LibraryLoanCreate, auth: AuthContext = Depends
 
 @router.post(_BASE + "/check-in", response_model=LibraryLoanOut, summary="Check a copy in")
 def check_in_copy(org_id: UUID, body: LibraryLoanCheckIn, auth: AuthContext = Depends(_EDIT), db: Session = Depends(get_db)):
-    """Check in the copy scanned: its open loan closes and it is on the shelf again."""
+    """Check in the copy scanned: its open loan closes and it is on the
+    shelf again. A copy declared lost has been found (``found``)."""
     item = _find_item(db, org_id, body.item_id, body.barcode)
     loan_id = db.query(LibraryLoan.loan_id).filter(
         LibraryLoan.organization_id == org_id, LibraryLoan.item_id == item.item_id, LibraryLoan.returned_at.is_(None),
     ).scalar()
     if loan_id is None:
-        raise HTTPException(status_code=409, detail="This copy isn't on loan")
+        lost = library_lost.lost_loan_of(db, org_id, item.item_id)
+        if lost is None:
+            raise HTTPException(status_code=409, detail="This copy isn't on loan")
+        loan_id = lost.loan_id
     return _close(db, org_id, loan_id, auth)
+
+
+def _found(db: Session, org_id: UUID, loan: LibraryLoan, auth: AuthContext) -> dict:
+    back = library_desk.take_back_lost(db, org_id, loan, user_id=auth.user_id, now=_now())
+    currency = library_fines.terms(db, org_id).currency
+    found = back.found
+    found_out = {
+        "in_time": found.in_time,
+        "no_longer_owed": str(found.no_longer_owed),
+        "refund_due": str(found.refund_due),
+        "kept": lost_charges_out(found.kept, currency),
+        "currency": currency,
+    }
+    hold = back.hold
+    db.commit()
+    return _one(
+        db, org_id, loan.loan_id, put_aside_for=hold_out(db, org_id, hold.hold_id) if hold else None, found=found_out,
+    )
 
 
 def _close(db: Session, org_id: UUID, loan_id: UUID, auth: AuthContext) -> dict:
     loan = _get(db, org_id, loan_id, lock=True)
+    if loan.lost_at is not None and loan.found_at is None:
+        return _found(db, org_id, loan, auth)
     try:
         back = library_desk.take_back(db, org_id, loan, user_id=auth.user_id, now=_now())
     except library_loans.LoanRefused as exc:
@@ -330,3 +402,22 @@ def renew_loan(org_id: UUID, loan_id: UUID, auth: AuthContext = Depends(_EDIT), 
 @router.post(_BASE + "/{loan_id}/check-in", response_model=LibraryLoanOut, summary="Check a loan in")
 def check_in_loan(org_id: UUID, loan_id: UUID, auth: AuthContext = Depends(_EDIT), db: Session = Depends(get_db)):
     return _close(db, org_id, loan_id, auth)
+
+
+@router.post(_BASE + "/{loan_id}/lost", response_model=LibraryLoanOut, summary="Declare a loan lost")
+def declare_lost(org_id: UUID, loan_id: UUID, auth: AuthContext = Depends(_EDIT), db: Session = Depends(get_db)):
+    """The copy isn't coming back: the loan ends, the copy is lost, and the
+    patron is fined for the time it was late and charged for the copy and
+    processing as its fine policy says (``charged``, ``charged_lost``)."""
+    loan = _get(db, org_id, loan_id, lock=True)
+    try:
+        declared = library_lost.declare(
+            db, org_id, loan, user_id=auth.user_id, now=_now(),
+            zone=library_time.zone(db, org_id), calendar=library_calendar.load(db, org_id),
+        )
+    except library_loans.LoanRefused as exc:
+        raise _refused(exc) from None
+    currency = library_fines.terms(db, org_id).currency
+    charged, charged_lost = charge_out(declared.overdue, currency), lost_charges_out(declared.charges, currency)
+    db.commit()
+    return _one(db, org_id, loan_id, charged=charged, charged_lost=charged_lost)

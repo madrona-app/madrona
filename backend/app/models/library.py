@@ -149,6 +149,9 @@ BIB_ITEM_MEDIA_USAGE_TYPES = ("binding", "bookplate", "inscription", "condition"
 MARC_ORG_CODE_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9:/-]{0,15}$"
 # An ISO 4217 currency code: "USD", "GBP", "EUR".
 CURRENCY_CODE_PATTERN = r"^[A-Z]{3}$"
+# Money: up to 99,999,999.99 in the library's currency
+# (LibrarySettings.currency).
+MONEY = Numeric(10, 2)
 
 
 def _in_list(column: str, values: tuple[str, ...]) -> str:
@@ -376,6 +379,10 @@ class BibItem(Base):
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="available")
     status_changed_at: Mapped[datetime] = timestamp_now()
     condition_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # What replacing the copy would cost the library: what a patron is
+    # charged when their loan of it is declared lost, if their fine policy
+    # charges replacement costs (services/library_lost.py).
+    replacement_cost: Mapped[Decimal | None] = mapped_column(MONEY, nullable=True)
 
     withdrawn: Mapped[bool] = _flag()
     withdrawn_on: Mapped[date | None] = mapped_column(Date, nullable=True)
@@ -411,6 +418,9 @@ class BibItem(Base):
         # NULL barcodes (pieces not yet barcoded) do not collide.
         UniqueConstraint("organization_id", "barcode", name="uq_bib_items_org_barcode"),
         CheckConstraint(_in_list("status", BIB_ITEM_STATUSES), name="check_bib_item_status"),
+        CheckConstraint(
+            "replacement_cost IS NULL OR replacement_cost > 0", name="check_bib_item_replacement_cost",
+        ),
         *(
             CheckConstraint(
                 f"{flag} OR ({flag}_on IS NULL AND {flag}_reason IS NULL)", name=f"check_bib_item_{flag}_set",
@@ -903,25 +913,32 @@ LOAN_PERIOD_UNITS = ("hours", "days", "weeks", "months")
 # or as it falls (services/library_calendar.py).
 CLOSED_DAY_DUE_RULES = ("next_open_day", "previous_open_day", "keep")
 
-# Money: up to 99,999,999.99 in the library's currency
-# (LibrarySettings.currency).
-MONEY = Numeric(10, 2)
 # Overdue fines are charged for each day, or each hour, a loan is overdue.
 LIBRARY_FINE_UNITS = ("day", "hour")
 
 
 class LibraryFinePolicy(Base):
-    """What a loan is fined while it is overdue, named and reused: "Adult
-    books, 0.25 a day, at most 5.00". Loan policies name one
-    (``LibraryLoanPolicy.fine_policy_id``).
+    """What a loan is charged when it is late or lost, named and reused:
+    "Adult books, 0.25 a day, at most 5.00; lost: replacement cost and 5.00
+    processing". Loan policies name one (``LibraryLoanPolicy.fine_policy_id``).
 
-    A loan is fined ``overdue_fine`` for each ``overdue_fine_unit`` (day or
-    hour) it is overdue. One back within ``grace_period`` of those units is
-    not fined at all; one later is fined for all of them. A loan's overdue
-    fines together come to no more than ``max_overdue_fine`` (empty: no
-    limit). Time the library is closed (services/library_calendar.py) is not
-    counted unless ``count_closed_days``. How it is counted, and when a fine
-    is charged, is services/library_fines.py.
+    Overdue. A loan is fined ``overdue_fine`` for each ``overdue_fine_unit``
+    (day or hour) it is overdue; empty: never fined for being late, as in a
+    library that charges only for lost copies. One back within
+    ``grace_period`` of those units is not fined at all; one later is fined
+    for all of them. A loan's overdue fines together come to no more than
+    ``max_overdue_fine`` (empty: no limit). Time the library is closed
+    (services/library_calendar.py) is not counted unless
+    ``count_closed_days``. How it is counted, and when a fine is charged, is
+    services/library_fines.py.
+
+    Lost. A loan declared lost is charged for the copy: its own
+    replacement cost if ``charge_replacement_cost`` and it has one, else
+    ``lost_item_fee`` (empty: nothing); and ``lost_processing_fee``. When the
+    copy comes back within ``lost_refund_days`` of being declared lost
+    (empty: whenever it does), the charge for the copy is refunded if
+    ``refund_lost_fee``, and the processing fee if ``refund_processing_fee``.
+    How, is services/library_lost.py.
     """
 
     __tablename__ = "fine_policies"
@@ -930,13 +947,21 @@ class LibraryFinePolicy(Base):
     organization_id: Mapped[uuid.UUID] = _org_fk()
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
-    overdue_fine: Mapped[Decimal] = mapped_column(MONEY, nullable=False)
+    overdue_fine: Mapped[Decimal | None] = mapped_column(MONEY, nullable=True)
     overdue_fine_unit: Mapped[str] = mapped_column(
         String(10), nullable=False, default="day", server_default=text("'day'"),
     )
     grace_period: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
     max_overdue_fine: Mapped[Decimal | None] = mapped_column(MONEY, nullable=True)
     count_closed_days: Mapped[bool] = _flag()
+    charge_replacement_cost: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=text("true"),
+    )
+    lost_item_fee: Mapped[Decimal | None] = mapped_column(MONEY, nullable=True)
+    lost_processing_fee: Mapped[Decimal | None] = mapped_column(MONEY, nullable=True)
+    refund_lost_fee: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=text("true"))
+    refund_processing_fee: Mapped[bool] = _flag()
+    lost_refund_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     created_at: Mapped[datetime] = timestamp_now()
     updated_at: Mapped[datetime] = timestamp_now()
@@ -944,7 +969,14 @@ class LibraryFinePolicy(Base):
     updated_by_id: Mapped[uuid.UUID | None] = _user_fk("updated_by")
 
     __table_args__ = (
-        CheckConstraint("overdue_fine > 0", name="check_fine_policies_overdue_fine"),
+        CheckConstraint("overdue_fine IS NULL OR overdue_fine > 0", name="check_fine_policies_overdue_fine"),
+        CheckConstraint("lost_item_fee IS NULL OR lost_item_fee > 0", name="check_fine_policies_lost_item_fee"),
+        CheckConstraint(
+            "lost_processing_fee IS NULL OR lost_processing_fee > 0", name="check_fine_policies_lost_processing_fee",
+        ),
+        CheckConstraint(
+            "lost_refund_days IS NULL OR lost_refund_days BETWEEN 1 AND 3650", name="check_fine_policies_lost_refund_days",
+        ),
         CheckConstraint(_in_list("overdue_fine_unit", LIBRARY_FINE_UNITS), name="check_fine_policies_unit"),
         CheckConstraint("grace_period BETWEEN 0 AND 1000", name="check_fine_policies_grace_period"),
         CheckConstraint(
@@ -1078,12 +1110,18 @@ class LibraryCirculationRule(Base):
 
 
 class LibraryLoan(Base):
-    """A copy lent to a patron, from check-out until it is checked in.
+    """A copy lent to a patron, from check-out until it is checked in, or
+    declared lost.
 
     The due date comes from the loan policy the circulation rules chose when
     it was lent (``loan_policy_id``) and moves on with each renewal. While a
     loan is open the copy is checked out; one open loan holds a copy at a
     time (a partial unique index).
+
+    A loan declared lost ends then (``lost_at``, and ``returned_at`` and
+    ``returned_by_id`` with it: the loan is over, though the copy didn't come
+    back), and the copy is lost (services/library_lost.py). If the copy turns
+    up and is checked in, the loan says when (``found_at``).
 
     Like requests, a loan is its own record of who borrowed what, kept out of
     the audit history. Deleting the patron, or the copy, clears them from
@@ -1118,6 +1156,9 @@ class LibraryLoan(Base):
     returned_at_self_check_id: Mapped[uuid.UUID | None] = _fk(
         f"{SCHEMA}.self_check_accounts.self_check_account_id", ondelete="SET NULL", nullable=True,
     )
+    lost_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    found_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    found_by_id: Mapped[uuid.UUID | None] = _user_fk("found_by")
 
     patron: Mapped["LibraryPatron | None"] = relationship("LibraryPatron")
     item: Mapped["BibItem | None"] = relationship("BibItem")
@@ -1133,6 +1174,13 @@ class LibraryLoan(Base):
         CheckConstraint("due_at > loaned_at", name="check_loans_due_after_loaned"),
         CheckConstraint("returned_at IS NULL OR returned_at >= loaned_at", name="check_loans_returned"),
         CheckConstraint("renewals >= 0", name="check_loans_renewals"),
+        CheckConstraint("lost_at IS NULL OR lost_at = returned_at", name="check_loans_lost"),
+        CheckConstraint("found_at IS NULL OR (lost_at IS NOT NULL AND found_at >= lost_at)", name="check_loans_found"),
+        # A copy's loan declared lost and not yet found: one at a time.
+        Index(
+            "uq_loans_lost_item", "item_id", unique=True,
+            postgresql_where=text("lost_at IS NOT NULL AND found_at IS NULL AND item_id IS NOT NULL"),
+        ),
         # One open loan holds a copy at a time.
         Index(
             "uq_loans_open_item", "item_id", unique=True,
@@ -1324,12 +1372,18 @@ class LibraryNotice(Base):
 # Fines and fees
 # ============================================================================
 
-# What a charge is for: an overdue fine (services/library_fines.py), or one
-# staff add by hand (a lost card, a damaged copy, photocopies).
-LIBRARY_CHARGE_KINDS = ("overdue", "manual")
+# What a charge is for: an overdue fine (services/library_fines.py); a lost
+# copy, and the fee for processing its replacement (services/library_lost.py);
+# or one staff add by hand (a lost card, a damaged copy, photocopies).
+LIBRARY_CHARGE_KINDS = ("overdue", "lost", "lost_processing", "manual")
+LIBRARY_LOST_CHARGE_KINDS = ("lost", "lost_processing")
 # What brings a charge down: money paid; a waiver, the library forgiving
-# it; a cancellation, the charge made in error.
-LIBRARY_CHARGE_ACTION_KINDS = ("payment", "waiver", "cancellation")
+# it; a cancellation, the charge made in error; the lost copy charged for
+# coming back (``found``), so what was still owed no longer is. A
+# ``refund`` gives back money paid on a charge that is owed back.
+LIBRARY_CHARGE_ACTION_KINDS = ("payment", "waiver", "cancellation", "found", "refund")
+# Actions that move money, and so say how: in, or back out.
+LIBRARY_MONEY_ACTION_KINDS = ("payment", "refund")
 LIBRARY_PAYMENT_METHODS = ("cash", "card", "cheque", "other")
 
 
@@ -1350,6 +1404,12 @@ class LibraryCharge(Base):
     never deleted: the ledger is the record of what was owed and paid, kept
     out of the audit history like loans. Deleting the patron clears them
     from it; a patron who owes anything can't be deleted.
+
+    A ``lost`` or ``lost_processing`` charge is about the loan declared lost
+    (one of each per loan, a unique index). When the copy comes back and the
+    policy refunds it, what is still owed no longer is (a ``found`` action)
+    and what was paid on it is owed back to the patron (``refund_due``),
+    until the library gives it back (a ``refund``).
     """
 
     __tablename__ = "charges"
@@ -1369,6 +1429,7 @@ class LibraryCharge(Base):
     overdue_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     overdue_units: Mapped[int | None] = mapped_column(Integer, nullable=True)
     overdue_unit: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    refund_due: Mapped[Decimal] = mapped_column(MONEY, nullable=False, default=0, server_default=text("0"))
     created_at: Mapped[datetime] = timestamp_now()
     created_by_id: Mapped[uuid.UUID | None] = _user_fk("created_by")
 
@@ -1384,6 +1445,7 @@ class LibraryCharge(Base):
         CheckConstraint(_in_list("kind", LIBRARY_CHARGE_KINDS), name="check_charges_kind"),
         CheckConstraint("amount > 0", name="check_charges_amount"),
         CheckConstraint("outstanding >= 0 AND outstanding <= amount", name="check_charges_outstanding"),
+        CheckConstraint("refund_due >= 0 AND refund_due <= amount", name="check_charges_refund_due"),
         CheckConstraint(
             "(kind = 'overdue' AND due_at IS NOT NULL AND overdue_until > due_at AND overdue_units >= 1 AND "
             f"{_in_list('overdue_unit', LIBRARY_FINE_UNITS)}) OR "
@@ -1396,6 +1458,12 @@ class LibraryCharge(Base):
             "uq_charges_overdue", "loan_id", "due_at", unique=True,
             postgresql_where=text("kind = 'overdue' AND loan_id IS NOT NULL"),
         ),
+        # One charge for a lost copy, and one processing fee, per loan.
+        Index(
+            "uq_charges_lost", "loan_id", "kind", unique=True,
+            postgresql_where=text(f"{_in_list('kind', LIBRARY_LOST_CHARGE_KINDS)} AND loan_id IS NOT NULL"),
+        ),
+        Index("ix_charges_refund_due", "patron_id", postgresql_where=text("refund_due > 0")),
         Index("ix_charges_org_created", "organization_id", "created_at"),
         Index("ix_charges_patron", "patron_id", postgresql_where=text("patron_id IS NOT NULL")),
         {"schema": SCHEMA},
@@ -1403,10 +1471,12 @@ class LibraryCharge(Base):
 
 
 class LibraryChargeAction(Base):
-    """One thing done to a charge that brings it down: a ``payment``
-    (``method``, and the receipt or transaction ``reference`` if any), a
-    ``waiver`` or a ``cancellation`` (each with a ``note`` saying why). One
-    payment, waiver or cancellation over several charges is a row for each,
+    """One thing done to a charge: a ``payment`` (``method``, and the
+    receipt or transaction ``reference`` if any), a ``waiver`` or a
+    ``cancellation`` (each with a ``note`` saying why), or ``found`` (the
+    lost copy came back), each bringing down what is owed; or a ``refund``
+    (``method`` and ``reference``), money paid given back. One payment,
+    waiver, cancellation or refund over several charges is a row for each,
     sharing a ``batch_id``. Never changed or deleted.
     """
 
@@ -1430,11 +1500,13 @@ class LibraryChargeAction(Base):
         CheckConstraint(_in_list("kind", LIBRARY_CHARGE_ACTION_KINDS), name="check_charge_actions_kind"),
         CheckConstraint("amount > 0", name="check_charge_actions_amount"),
         CheckConstraint(
-            f"(kind = 'payment' AND {_in_list('method', LIBRARY_PAYMENT_METHODS)}) "
-            "OR (kind <> 'payment' AND method IS NULL AND reference IS NULL)",
+            f"({_in_list('kind', LIBRARY_MONEY_ACTION_KINDS)} AND {_in_list('method', LIBRARY_PAYMENT_METHODS)}) "
+            f"OR (NOT {_in_list('kind', LIBRARY_MONEY_ACTION_KINDS)} AND method IS NULL AND reference IS NULL)",
             name="check_charge_actions_method",
         ),
-        CheckConstraint("kind = 'payment' OR note IS NOT NULL", name="check_charge_actions_note"),
+        CheckConstraint(
+            "kind IN ('payment', 'refund', 'found') OR note IS NOT NULL", name="check_charge_actions_note",
+        ),
         Index("ix_charge_actions_org_created", "organization_id", "created_at"),
         Index("ix_charge_actions_charge", "charge_id"),
         Index("ix_charge_actions_batch", "batch_id"),
@@ -1961,6 +2033,8 @@ __all__ = [
     "CURRENCY_CODE_PATTERN",
     "LIBRARY_CHARGE_ACTION_KINDS",
     "LIBRARY_CHARGE_KINDS",
+    "LIBRARY_LOST_CHARGE_KINDS",
+    "LIBRARY_MONEY_ACTION_KINDS",
     "LIBRARY_FINE_UNITS",
     "LIBRARY_PAYMENT_METHODS",
     "LIBRARY_HOLD_CLOSED_STATUSES",

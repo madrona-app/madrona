@@ -1,10 +1,12 @@
 /**
  * PatronCharges — what a patron owes the library, on their page: their
- * balance, each charge (an overdue fine, or one staff added) and what was
- * paid, waived or cancelled of it. Staff who lend (library.circulation.edit)
- * take payments and add charges; those who manage circulation
- * (library.circulation.manage) also waive and cancel. A payment or waiver
- * covers the charges ticked, or all they owe, oldest first.
+ * balance, each charge (an overdue fine, a lost copy, or one staff added)
+ * and what was paid, waived or cancelled of it. A lost copy that came back
+ * may leave money owed back to the patron. Staff who lend
+ * (library.circulation.edit) take payments and add charges; those who manage
+ * circulation (library.circulation.manage) also waive, cancel and give money
+ * back. A payment or waiver covers the charges ticked, or all they owe,
+ * oldest first; giving back covers all that is owed back, oldest first.
  * Backend: routers/library_fines.py.
  */
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
@@ -17,19 +19,20 @@ import {
   libraryChargesQueryKey,
   payLibraryCharges,
   PAYMENT_METHODS,
+  refundLibraryCharges,
   waiveLibraryCharges,
   type LibraryCharge,
   type LibraryPaymentMethod,
 } from '../../lib/api/library';
 import { formatDateShort, formatNumber } from '@/lib/formatters';
-import { batchSummary, chargeAbout, chargeName, formatMoney, parseMoney } from './fineText';
+import { batchSummary, chargeAbout, chargeName, formatMoney, parseMoney, refundSummary } from './fineText';
 
 const SHOWN = 50;
 const focusRing = 'focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
 const fieldClass =
   'w-full px-3 py-2 border border-lichen rounded-lg bg-parchment text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2 focus-visible:border-bark';
-type Show = 'owed' | 'settled' | 'all';
-type Open = 'pay' | 'waive' | 'add' | null;
+type Show = 'owed' | 'settled' | 'refund_due' | 'all';
+type Open = 'pay' | 'waive' | 'add' | 'refund' | null;
 
 function StepForm({ label, error, saving, submitLabel, onSubmit, onCancel, children }: {
   label: string;
@@ -94,6 +97,8 @@ export default function PatronCharges({ orgId, patronId, canEdit, canManage }: {
   const currency = data?.currency ?? 'USD';
   const balance = data?.balance ?? '0.00';
   const owes = Number(balance) > 0;
+  const owedBack = data?.refund_due ?? '0.00';
+  const isOwedBack = Number(owedBack) > 0;
   const atLimit = data?.fines_limit != null && Number(balance) >= Number(data.fines_limit);
   const charges = data?.items ?? [];
   const chosenOwed = charges.filter((c) => chosen.has(c.charge_id) && c.status === 'owed');
@@ -107,7 +112,7 @@ export default function PatronCharges({ orgId, patronId, canEdit, canManage }: {
     setCancelling(null);
     setError('');
     setSaid('');
-    setAmount(which === 'pay' ? (chosenOwed.length ? chosenTotal : balance) : '');
+    setAmount(which === 'pay' ? (chosenOwed.length ? chosenTotal : balance) : which === 'refund' ? owedBack : '');
     setMethod('cash');
     setReference('');
     setText('');
@@ -153,6 +158,16 @@ export default function PatronCharges({ orgId, patronId, canEdit, canManage }: {
       return batchSummary('waiver', out.amount, out.balance, out.currency);
     });
   };
+  const refund = async () => {
+    const money = amount.trim() ? parseMoney(amount) : null;
+    if (amount.trim() && !money) return setError(`Enter the amount given back in ${currency}, or leave it empty for all of it.`);
+    await attempt(async () => {
+      const out = await refundLibraryCharges(orgId, {
+        patron_id: patronId, amount: money, method, reference: reference.trim() || null, note: text.trim() || null,
+      });
+      return refundSummary(out.amount, out.refund_due ?? '0.00', out.currency);
+    });
+  };
   const add = async () => {
     const money = parseMoney(amount);
     if (!money) return setError(`Enter the amount to charge in ${currency}, such as 2.50.`);
@@ -184,6 +199,11 @@ export default function PatronCharges({ orgId, patronId, canEdit, canManage }: {
       <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
         <p className="text-ink">
           {!data ? '' : owes ? <>Owes <strong>{formatMoney(balance, currency)}</strong></> : 'Owes nothing.'}
+          {isOwedBack && (
+            <span className="block text-sm text-ink">
+              The library owes them <strong>{formatMoney(owedBack, currency)}</strong> back, paid for a lost copy that came back.
+            </span>
+          )}
           {atLimit && (
             <span className="block text-sm text-semantic-error">
               At or over the library&apos;s limit of {formatMoney(data!.fines_limit, currency)}: they can&apos;t borrow,
@@ -195,6 +215,7 @@ export default function PatronCharges({ orgId, patronId, canEdit, canManage }: {
           <div className="flex flex-wrap gap-2">
             {owes && <button type="button" onClick={() => begin('pay')} className={`btn btn-secondary min-h-[44px] ${focusRing}`}>Take a payment</button>}
             {owes && canManage && <button type="button" onClick={() => begin('waive')} className={`btn btn-tertiary min-h-[44px] ${focusRing}`}>Waive</button>}
+            {isOwedBack && canManage && <button type="button" onClick={() => begin('refund')} className={`btn btn-secondary min-h-[44px] ${focusRing}`}>Give money back</button>}
             <button type="button" onClick={() => begin('add')} className={`btn btn-tertiary min-h-[44px] ${focusRing}`}>Add a charge</button>
           </div>
         )}
@@ -230,6 +251,31 @@ export default function PatronCharges({ orgId, patronId, canEdit, canManage }: {
           </Labelled>
         </StepForm>
       )}
+      {open === 'refund' && (
+        <StepForm label="Give money back" error={error} saving={saving} submitLabel="Record giving it back" onSubmit={refund} onCancel={() => setOpen(null)}>
+          <p className="sm:col-span-2 text-sm text-archive">
+            Of the {formatMoney(owedBack, currency)} owed back to them, oldest first. Never more.
+            {owes && (
+              <> They owe {formatMoney(balance, currency)} too: to set one against the other, give it all back and take
+              their payment, both the same way, and hand over only the difference.</>
+            )}
+          </p>
+          <Labelled id={`${id}-amount`} label={`Amount given back (${currency}, optional)`} hint="Empty: all of it.">
+            <input id={`${id}-amount`} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} aria-describedby={`${id}-amount-hint`} className={fieldClass} />
+          </Labelled>
+          <Labelled id={`${id}-method`} label="Given back by">
+            <select id={`${id}-method`} value={method} onChange={(e) => setMethod(e.target.value as LibraryPaymentMethod)} className={fieldClass}>
+              {PAYMENT_METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+            </select>
+          </Labelled>
+          <Labelled id={`${id}-reference`} label="Receipt or transaction number (optional)">
+            <input id={`${id}-reference`} value={reference} maxLength={200} onChange={(e) => setReference(e.target.value)} className={fieldClass} />
+          </Labelled>
+          <Labelled id={`${id}-note`} label="Note (optional)">
+            <input id={`${id}-note`} value={text} maxLength={2000} onChange={(e) => setText(e.target.value)} className={fieldClass} />
+          </Labelled>
+        </StepForm>
+      )}
       {open === 'add' && (
         <StepForm label="Add a charge" error={error} saving={saving} submitLabel="Charge" onSubmit={add} onCancel={() => setOpen(null)}>
           <Labelled id={`${id}-amount`} label={`Amount (${currency})`}>
@@ -261,6 +307,7 @@ export default function PatronCharges({ orgId, patronId, canEdit, canManage }: {
           <select id={`${id}-show`} value={show} onChange={(e) => { setShow(e.target.value as Show); setChosen(new Set()); }} className={fieldClass}>
             <option value="owed">Owed</option>
             <option value="settled">Settled</option>
+            <option value="refund_due">Owed back</option>
             <option value="all">All</option>
           </select>
         </div>
@@ -273,7 +320,9 @@ export default function PatronCharges({ orgId, patronId, canEdit, canManage }: {
       ) : loadError ? (
         <p role="alert" className="text-sm text-semantic-error">Could not load charges: {(loadError as Error).message}</p>
       ) : charges.length === 0 ? (
-        <p className="text-sm text-archive">{show === 'owed' ? 'Nothing owed.' : show === 'settled' ? 'No settled charges.' : 'No charges.'}</p>
+        <p className="text-sm text-archive">
+          {show === 'owed' ? 'Nothing owed.' : show === 'settled' ? 'No settled charges.' : show === 'refund_due' ? 'Nothing is owed back.' : 'No charges.'}
+        </p>
       ) : (
         <ul className="divide-y divide-lichen">
           {charges.map((c) => {
@@ -297,7 +346,9 @@ export default function PatronCharges({ orgId, patronId, canEdit, canManage }: {
                     <ul className="text-sm text-archive mt-1">
                       {c.actions.map((a) => (
                         <li key={a.action_id}>
-                          {a.kind_label} {formatMoney(a.amount, currency)}
+                          {a.kind === 'found'
+                            ? `${a.kind_label}: ${formatMoney(a.amount, currency)} no longer owed`
+                            : `${a.kind_label} ${formatMoney(a.amount, currency)}`}
                           {a.method_label ? ` by ${a.method_label.toLowerCase()}` : ''}
                           {a.reference ? ` (${a.reference})` : ''}, {formatDateShort(a.created_at)}
                           {a.note ? `: ${a.note}` : ''}
@@ -311,6 +362,9 @@ export default function PatronCharges({ orgId, patronId, canEdit, canManage }: {
                   <p className={`text-sm ${c.status === 'owed' ? 'text-semantic-error font-medium' : 'text-archive'}`}>
                     {c.status === 'owed' ? `${formatMoney(c.outstanding, currency)} owed` : 'Settled'}
                   </p>
+                  {Number(c.refund_due ?? 0) > 0 && (
+                    <p className="text-sm text-ink font-medium">{formatMoney(c.refund_due, currency)} owed back</p>
+                  )}
                   {canManage && c.status === 'owed' && Number(c.paid) === 0 && (
                     <button
                       type="button"

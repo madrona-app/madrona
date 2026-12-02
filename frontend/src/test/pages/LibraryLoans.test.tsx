@@ -19,6 +19,7 @@ vi.mock('../../lib/api/library', async (importOriginal) => {
     checkInLibraryCopy: vi.fn(),
     checkInLibraryLoan: vi.fn(),
     renewLibraryLoan: vi.fn(),
+    declareLibraryLoanLost: vi.fn(),
     getLibraryPatron: vi.fn(),
   };
 });
@@ -91,7 +92,7 @@ describe('LibraryLoansPage', () => {
     expect(herbal).toHaveTextContent('Overdue');
     expect(herbal).toHaveTextContent('1 of 2');
     expect(within(herbal).getByRole('link', { name: 'Okafor, Ada' })).toHaveAttribute('href', '/organizations/org-1/library/patrons/p1');
-    expect(within(herbal).getAllByRole('button').map((b) => b.textContent)).toEqual(['Renew', 'Check in']);
+    expect(within(herbal).getAllByRole('button').map((b) => b.textContent)).toEqual(['Renew', 'Check in', 'Declare lost']);
     const atlas = within(table).getByRole('rowheader', { name: /Atlas/ }).closest('tr')!;
     expect(atlas).toHaveTextContent('Blocked: can\'t renew');
     expect(atlas).not.toHaveTextContent('Overdue');
@@ -197,6 +198,94 @@ describe('LibraryLoansPage', () => {
     expect(screen.queryByRole('form')).not.toBeInTheDocument();
     expect(within(table).queryByRole('button')).not.toBeInTheDocument();
     expect(within(table).queryByRole('link', { name: 'Okafor, Ada' })).not.toBeInTheDocument();
+  });
+
+  it('declares a loan lost, saying first what it will charge', async () => {
+    const fees = {
+      for_copy: '35.00', from_copy: true, processing: '5.00', refunds_copy: true, refunds_processing: false,
+      refund_days: 30, currency: 'USD',
+    };
+    const late = { ...LATE, lost_fees: fees, fine_so_far: { amount: '1.00', units: 4, unit: 'day' as const, currency: 'USD', charge_id: null } };
+    lib.getLibraryLoans.mockResolvedValue({ items: [late], total: 1, limit: 25, offset: 0 });
+    lib.declareLibraryLoanLost.mockResolvedValue({
+      ...late, returned_at: '2026-12-08T15:00:00Z', lost_at: '2026-12-08T15:00:00Z', lost_fees: null, overdue: false,
+      charged: { amount: '1.00', units: 4, unit: 'day', currency: 'USD', charge_id: 'c0' },
+      charged_lost: [
+        { charge_id: 'c1', kind: 'lost', kind_label: 'Lost copy', amount: '35.00', currency: 'USD' },
+        { charge_id: 'c2', kind: 'lost_processing', kind_label: 'Processing fee', amount: '5.00', currency: 'USD' },
+      ],
+    });
+    const { container } = renderAt('/organizations/org-1/library/loans');
+    fireEvent.click(await screen.findByRole('button', { name: 'Declare Herbal, v.2 lost' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Declare Herbal, v.2 lost?' });
+    expect(dialog).toHaveTextContent('The loan ends and the copy is marked lost.');
+    expect(dialog).toHaveTextContent('Okafor, Ada is fined $1.00 for it being 4 days overdue.');
+    expect(within(dialog).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      '$35.00 for the copy (its replacement cost)', '$5.00 for processing',
+    ]);
+    expect(dialog).toHaveTextContent('If it comes back within 30 days, the charge for the copy is refunded.');
+    expect(lib.declareLibraryLoanLost).not.toHaveBeenCalled();
+    expect((await checkA11y(container)).violations).toEqual([]);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Declare lost' }));
+    await waitFor(() => expect(lib.declareLibraryLoanLost).toHaveBeenCalledWith('org-1', 'l1'));
+    // Shown to the desk, and said to a screen reader.
+    expect(await screen.findAllByText(
+      'Declared lost: Herbal, v.2, lent to Okafor, Ada. Fined $1.00 for 4 days overdue. Charged $35.00 for the lost copy and $5.00 processing.',
+    )).toHaveLength(2);
+  });
+
+  it('says a lost loan charges nothing when its policy charges nothing', async () => {
+    lib.getLibraryLoans.mockResolvedValue({ items: [OUT], total: 1, limit: 25, offset: 0 });
+    renderAt('/organizations/org-1/library/loans');
+    fireEvent.click(await screen.findByRole('button', { name: 'Declare Atlas lost' }));
+    expect(await screen.findByRole('dialog', { name: 'Declare Atlas lost?' }))
+      .toHaveTextContent('Its fine policy charges nothing for a lost copy.');
+  });
+
+  it('lists lost loans, and says what was refunded when one comes back', async () => {
+    const lost = loan('l3', {
+      item: item('Canal letters'), returned_at: '2026-12-02T15:00:00Z', lost_at: '2026-12-02T15:00:00Z', due_at: '2026-11-25T04:59:00Z',
+    });
+    lib.getLibraryLoans.mockImplementation(async (_org, params) => {
+      const items = params?.status === 'lost' ? [lost] : [];
+      return { items, total: items.length, limit: params?.limit ?? 25, offset: 0 };
+    });
+    lib.checkInLibraryLoan.mockResolvedValue({
+      ...lost, found_at: '2026-12-09T15:00:00Z',
+      found: {
+        in_time: true, no_longer_owed: '20.00', refund_due: '15.00', currency: 'USD',
+        kept: [{ charge_id: 'c2', kind: 'lost_processing', kind_label: 'Processing fee', amount: '5.00', currency: 'USD' }],
+      },
+    });
+    renderAt('/organizations/org-1/library/loans');
+    fireEvent.change(await screen.findByLabelText('Show'), { target: { value: 'lost' } });
+    const table = await screen.findByRole('table');
+    expect(within(table).getByRole('columnheader', { name: 'Declared lost' })).toBeInTheDocument();
+    const row = within(table).getByRole('rowheader', { name: /Canal letters/ }).closest('tr')!;
+    expect(within(row).getAllByRole('button').map((b) => b.textContent)).toEqual(['It came back']);
+    fireEvent.click(within(row).getByRole('button', { name: 'Canal letters came back: check it in' }));
+    await waitFor(() => expect(lib.checkInLibraryLoan).toHaveBeenCalledWith('org-1', 'l3'));
+    expect(await screen.findByText(
+      'Canal letters had been declared lost. $20.00 is no longer owed. $15.00 they paid is owed back to them: give it back from their charges. The processing fee stands.',
+    )).toBeInTheDocument();
+  });
+
+  it('says when a lost copy came back too late for a refund', async () => {
+    const back = loan('l4', { item: item('Atlas'), returned_at: '2026-10-01T15:00:00Z', lost_at: '2026-10-01T15:00:00Z', found_at: '2026-12-09T15:00:00Z' });
+    lib.checkInLibraryCopy.mockResolvedValue({
+      ...back,
+      found: {
+        in_time: false, no_longer_owed: '0.00', refund_due: '0.00', currency: 'USD',
+        kept: [{ charge_id: 'c1', kind: 'lost', kind_label: 'Lost copy', amount: '20.00', currency: 'USD' }],
+      },
+    });
+    renderAt('/organizations/org-1/library/loans');
+    const form = await screen.findByRole('form', { name: 'Check in' });
+    fireEvent.change(within(form).getByLabelText('Barcode'), { target: { value: 'B-Atlas' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Check in' }));
+    expect(await screen.findByText(
+      'Atlas had been declared lost, too long ago for a refund: the charges for it stand.',
+    )).toBeInTheDocument();
   });
 
   it('names the self-check machine a loan was made or ended at', async () => {

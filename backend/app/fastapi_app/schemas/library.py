@@ -188,6 +188,9 @@ class _ItemFields(BaseModel):
     # which, so the refusal can say why.
     status: ItemStatus | None = None
     condition_note: str | None = None
+    # What replacing the copy would cost; charged when a loan of it is
+    # declared lost, if the fine policy charges replacement costs.
+    replacement_cost: Decimal | None = None
 
     # Flags: each with the date it was set (None: not known) and a reason.
     withdrawn: bool | None = None
@@ -212,6 +215,11 @@ class _ItemFields(BaseModel):
     @classmethod
     def _strip(cls, value):
         return _blank_to_none(value)
+
+    @field_validator("replacement_cost", mode="before")
+    @classmethod
+    def _cost(cls, value):
+        return _money_in(value, "the replacement cost")
 
 
 class BibItemCreate(_ItemFields):
@@ -860,7 +868,8 @@ class _FinePolicyFields(BaseModel):
 
     name: str | None = Field(default=None, max_length=200)
     description: str | None = Field(default=None, max_length=2000)
-    # Fined this much for each day, or hour, overdue.
+    # Fined this much for each day, or hour, overdue; empty: never fined for
+    # being late.
     overdue_fine: Decimal | None = None
     overdue_fine_unit: FineUnit | None = None
     # Back within this many days or hours: not fined at all.
@@ -869,6 +878,18 @@ class _FinePolicyFields(BaseModel):
     max_overdue_fine: Decimal | None = None
     # Closed days (and their hours) count too.
     count_closed_days: bool | None = None
+    # A loan declared lost is charged the copy's replacement cost, if it has
+    # one and this is on; else the lost-item fee (empty: nothing for the
+    # copy); and the processing fee.
+    charge_replacement_cost: bool | None = None
+    lost_item_fee: Decimal | None = None
+    lost_processing_fee: Decimal | None = None
+    # Refunded when the copy comes back: the charge for the copy, the
+    # processing fee; only within this many days of being declared lost
+    # (empty: whenever it does).
+    refund_lost_fee: bool | None = None
+    refund_processing_fee: bool | None = None
+    lost_refund_days: int | None = Field(default=None, ge=1, le=3650)
 
     @field_validator("name", "description", mode="before")
     @classmethod
@@ -880,6 +901,16 @@ class _FinePolicyFields(BaseModel):
     def _fine(cls, value):
         return _money_in(value, "the fine")
 
+    @field_validator("lost_item_fee", mode="before")
+    @classmethod
+    def _lost_fee(cls, value):
+        return _money_in(value, "the lost-item fee")
+
+    @field_validator("lost_processing_fee", mode="before")
+    @classmethod
+    def _processing_fee(cls, value):
+        return _money_in(value, "the processing fee")
+
     @field_validator("max_overdue_fine", mode="before")
     @classmethod
     def _max(cls, value):
@@ -888,10 +919,12 @@ class _FinePolicyFields(BaseModel):
 
 class LibraryFinePolicyCreate(_FinePolicyFields):
     name: str = Field(min_length=1, max_length=200)
-    overdue_fine: Decimal
     overdue_fine_unit: FineUnit = "day"
     grace_period: int = Field(default=0, ge=0, le=1000)
     count_closed_days: bool = False
+    charge_replacement_cost: bool = True
+    refund_lost_fee: bool = True
+    refund_processing_fee: bool = False
 
     @field_validator("name", mode="before")
     @classmethod
@@ -899,14 +932,6 @@ class LibraryFinePolicyCreate(_FinePolicyFields):
         value = _blank_to_none(value)
         if value is None:
             raise ValueError("Give the policy a name")
-        return value
-
-    @field_validator("overdue_fine", mode="before")
-    @classmethod
-    def _fine_required(cls, value):
-        value = _money_in(value, "the fine")
-        if value is None:
-            raise ValueError("Say how much a loan is fined for each day or hour overdue")
         return value
 
 
@@ -923,12 +948,18 @@ class LibraryFinePolicyOut(BaseModel):
     fine_policy_id: str
     name: str
     description: str | None = None
-    # Money as text, to the cent: "0.25".
-    overdue_fine: str
+    # Money as text, to the cent: "0.25". Empty: never fined for being late.
+    overdue_fine: str | None = None
     overdue_fine_unit: FineUnit = "day"
     grace_period: int = 0
     max_overdue_fine: str | None = None
     count_closed_days: bool = False
+    charge_replacement_cost: bool = True
+    lost_item_fee: str | None = None
+    lost_processing_fee: str | None = None
+    refund_lost_fee: bool = True
+    refund_processing_fee: bool = False
+    lost_refund_days: int | None = None
     # Loan policies that name it.
     loan_policy_count: int = 0
     created_at: str | None = None
@@ -1348,9 +1379,17 @@ class LibraryLoanOut(BaseModel):
     overdue: bool = False
     renewals: int = 0
     last_renewed_at: str | None = None
+    # When the loan ended: the copy came back, or (``lost_at``) was
+    # declared lost.
     returned_at: str | None = None
     returned_by: str | None = None
     returned_at_self_check: str | None = None
+    lost_at: str | None = None
+    # A copy declared lost that was checked in after.
+    found_at: str | None = None
+    found_by: str | None = None
+    # Open loans: what declaring it lost would charge, if anything.
+    lost_fees: "LibraryLostFeesOut | None" = None
     # Checking in only: the copy was put aside for this hold, and goes to
     # the hold shelf rather than back on the shelf.
     put_aside_for: "LibraryHoldOut | None" = None
@@ -1360,8 +1399,13 @@ class LibraryLoanOut(BaseModel):
     # Open and overdue under a policy that fines: what it would be fined if
     # it came back now.
     fine_so_far: "LibraryLoanFineOut | None" = None
-    # Checking in or renewing only: the overdue fine just charged.
+    # Checking in, renewing or declaring lost only: the overdue fine just
+    # charged.
     charged: "LibraryLoanFineOut | None" = None
+    # Declaring lost only: what was charged for the copy and processing.
+    charged_lost: list["LibraryLostChargeOut"] = []
+    # Checking in a copy declared lost only: what was refunded.
+    found: "LibraryLoanFoundOut | None" = None
 
 
 class LibraryLoanFineOut(BaseModel):
@@ -1370,6 +1414,40 @@ class LibraryLoanFineOut(BaseModel):
     unit: FineUnit
     currency: str = "USD"
     charge_id: str | None = None
+
+
+class LibraryLostFeesOut(BaseModel):
+    # For the copy: its own replacement cost (``from_copy``), or the fine
+    # policy's lost-item fee.
+    for_copy: str | None = None
+    from_copy: bool = False
+    processing: str | None = None
+    # Refunded if it comes back: the charge for the copy, the processing
+    # fee, and within how many days of being declared lost (empty: any).
+    refunds_copy: bool = False
+    refunds_processing: bool = False
+    refund_days: int | None = None
+    currency: str = "USD"
+
+
+class LibraryLostChargeOut(BaseModel):
+    charge_id: str
+    kind: str
+    kind_label: str
+    amount: str
+    currency: str = "USD"
+
+
+class LibraryLoanFoundOut(BaseModel):
+    # Back in time for the policy to refund (else every charge stands).
+    in_time: bool
+    # What was still owed on the refunded charges, and no longer is.
+    no_longer_owed: str
+    # What was paid on them, now owed back to the patron.
+    refund_due: str
+    # Charges for the copy that stand.
+    kept: list[LibraryLostChargeOut] = []
+    currency: str = "USD"
 
 
 class LibraryLoanListResponse(BaseModel):
@@ -1476,6 +1554,8 @@ class BibItemOut(BaseModel):
     status: str
     status_changed_at: str | None = None
     condition_note: str | None = None
+    # Money as text, to the cent: "35.00".
+    replacement_cost: str | None = None
     withdrawn: bool = False
     withdrawn_on: str | None = None
     withdrawn_reason: str | None = None
@@ -1910,8 +1990,8 @@ class LibraryNoticeSendOut(BaseModel):
 # Fines and charges
 # ============================================================================
 
-ChargeKind = Literal["overdue", "manual"]
-ChargeActionKind = Literal["payment", "waiver", "cancellation"]
+ChargeKind = Literal["overdue", "lost", "lost_processing", "manual"]
+ChargeActionKind = Literal["payment", "waiver", "cancellation", "found", "refund"]
 PaymentMethod = Literal["cash", "card", "cheque", "other"]
 ChargeStatus = Literal["owed", "settled"]
 
@@ -2006,6 +2086,26 @@ class LibraryChargeWaive(_ChargesChosen):
         return value
 
 
+class LibraryChargeRefund(_ChargesChosen):
+    """Money owed back to a patron, given back."""
+    # Empty: all that is owed back on them.
+    amount: Decimal | None = None
+    method: PaymentMethod
+    # A receipt or transaction number.
+    reference: str | None = Field(default=None, max_length=200)
+    note: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("amount", mode="before")
+    @classmethod
+    def _amount(cls, value):
+        return _money_in(value, "the amount given back")
+
+    @field_validator("reference", "note", mode="before")
+    @classmethod
+    def _strip(cls, value):
+        return _blank_to_none(value)
+
+
 class LibraryChargeCancel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -2055,6 +2155,11 @@ class LibraryChargeOut(BaseModel):
     paid: str = "0.00"
     waived: str = "0.00"
     cancelled: str = "0.00"
+    # A lost copy that came back: what was owed and no longer is; what was
+    # paid and is owed back, and what has been given back.
+    found: str = "0.00"
+    refund_due: str = "0.00"
+    refunded: str = "0.00"
     status: ChargeStatus
     # Overdue fines: the due date missed, until when, and how much time counted.
     due_at: str | None = None
@@ -2072,22 +2177,26 @@ class LibraryChargeListResponse(BaseModel):
     limit: int
     offset: int
     currency: str = "USD"
-    # Still owed on every charge the filters find.
+    # Still owed on every charge the filters find, and owed back on them.
     outstanding_total: str = "0.00"
-    # Listing one patron's charges: what they owe, and the library's limit.
+    refund_due_total: str = "0.00"
+    # Listing one patron's charges: what they owe, and the library's limit;
+    # and what the library owes them back.
     balance: str | None = None
     fines_limit: str | None = None
+    refund_due: str | None = None
 
 
 class LibraryChargeBatchOut(BaseModel):
-    """A payment or waiver over one or more charges."""
+    """A payment, waiver or refund over one or more charges."""
     batch_id: str
     kind: ChargeActionKind
     amount: str
     currency: str = "USD"
     charges: list[LibraryChargeOut]
-    # What the patron owes now.
+    # What the patron owes now, and what the library owes them back.
     balance: str
+    refund_due: str = "0.00"
 
 
 class LibraryTransactionOut(LibraryChargeActionOut):
@@ -2103,8 +2212,13 @@ class LibraryTransactionTotals(BaseModel):
     payments: str = "0.00"
     waivers: str = "0.00"
     cancellations: str = "0.00"
-    # Payments by method: cash, card, cheque, other.
+    # Owed on lost copies that came back, and no longer.
+    found: str = "0.00"
+    # Money given back.
+    refunds: str = "0.00"
+    # Payments by method: cash, card, cheque, other; and refunds by method.
     by_method: dict[str, str] = Field(default_factory=dict)
+    refunds_by_method: dict[str, str] = Field(default_factory=dict)
     # Charged in the period, overdue fines and others.
     charged: str = "0.00"
 

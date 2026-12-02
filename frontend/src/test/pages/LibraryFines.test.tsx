@@ -9,7 +9,8 @@ import * as libraryApi from '../../lib/api/library';
 import * as usePermissionsHook from '../../hooks/usePermissions';
 import { checkA11y } from '../a11y';
 import {
-  batchSummary, chargeName, fineSoFarText, finedText, formatMoney, overdueText, parseMoney,
+  batchSummary, chargeName, fineSoFarText, finedText, formatMoney, foundText, lostChargedText, lostFeesLines,
+  lostRefundText, overdueText, parseMoney, refundSummary,
 } from '../../components/library/fineText';
 import type {
   LibraryCharge, LibraryChargeList, LibrarySettings, LibraryTransactionList,
@@ -24,6 +25,7 @@ vi.mock('../../lib/api/library', async (importOriginal) => {
     addLibraryCharge: vi.fn(),
     payLibraryCharges: vi.fn(),
     waiveLibraryCharges: vi.fn(),
+    refundLibraryCharges: vi.fn(),
     cancelLibraryCharge: vi.fn(),
     getLibraryTransactions: vi.fn(),
     getLibraryPatron: vi.fn(),
@@ -61,6 +63,19 @@ const CARD = charge('c2', {
     action_id: 'a1', kind: 'payment', kind_label: 'Paid', amount: '0.75', method: 'cash', method_label: 'Cash',
     reference: 'R-17', note: null, batch_id: 'b1', created_at: '2026-12-01T16:05:00Z', created_by: 'Desk',
   }],
+});
+
+// A lost copy that came back: £10.00 paid, £2.00 waived, the rest no longer owed; £8.00 owed back.
+const LOST = charge('c3', {
+  kind: 'lost', kind_label: 'Lost copy', description: 'Replacement cost', amount: '20.00', outstanding: '0.00',
+  paid: '8.00', waived: '2.00', found: '10.00', refund_due: '8.00', refunded: '0.00', status: 'settled',
+  due_at: null, overdue_until: null, overdue_units: null, overdue_unit: null, created_at: '2026-12-02T15:00:00Z',
+  actions: [
+    { action_id: 'a2', kind: 'payment', kind_label: 'Paid', amount: '8.00', method: 'card', method_label: 'Card',
+      reference: null, note: null, batch_id: 'b2', created_at: '2026-12-03T10:00:00Z', created_by: 'Desk' },
+    { action_id: 'a3', kind: 'found', kind_label: 'Copy came back', amount: '10.00', method: null, method_label: null,
+      reference: null, note: null, batch_id: 'b3', created_at: '2026-12-05T10:00:00Z', created_by: 'Desk' },
+  ],
 });
 
 const LIST: LibraryChargeList = {
@@ -125,6 +140,31 @@ describe('fine text', () => {
     expect(chargeName(CARD)).toBe('Charge: Replacement card');
     expect(batchSummary('payment', '2.00', '1.25', 'GBP')).toBe('Paid £2.00. They owe £1.25.');
     expect(batchSummary('waiver', '1.25', '0.00', 'GBP')).toBe('Waived £1.25. They owe nothing now.');
+    expect(refundSummary('3.00', '5.00', 'GBP')).toBe('Gave back £3.00. The library owes them £5.00 more.');
+    expect(refundSummary('8.00', '0.00', 'GBP')).toBe('Gave back £8.00. Nothing more is owed back.');
+  });
+
+  it('says what a lost copy is charged, and what came of it', () => {
+    const fees = {
+      for_copy: '20.00', from_copy: false, processing: '5.00', refunds_copy: true, refunds_processing: true,
+      refund_days: null, currency: 'GBP',
+    };
+    expect(lostFeesLines(fees)).toEqual(['£20.00 for the copy', '£5.00 for processing']);
+    expect(lostFeesLines({ ...fees, from_copy: true, processing: null })).toEqual(['£20.00 for the copy (its replacement cost)']);
+    expect(lostRefundText(fees)).toBe('If it comes back, the charge for the copy and the processing fee are refunded.');
+    expect(lostRefundText({ ...fees, refunds_processing: false, refund_days: 1 }))
+      .toBe('If it comes back within 1 day, the charge for the copy is refunded.');
+    expect(lostRefundText({ ...fees, refunds_copy: false, refunds_processing: false })).toBe('Nothing is refunded if it comes back.');
+    expect(lostChargedText([])).toBe('Nothing was charged for it.');
+    expect(lostChargedText([{ charge_id: 'c', kind: 'lost_processing', kind_label: 'Processing fee', amount: '5', currency: 'GBP' }]))
+      .toBe('Charged £5.00 processing.');
+    const kept = (kind: 'lost' | 'lost_processing') => ({ charge_id: kind, kind, kind_label: '', amount: '1', currency: 'GBP' });
+    expect(foundText({ in_time: true, no_longer_owed: '20.00', refund_due: '0.00', kept: [], currency: 'GBP' }, 'Atlas'))
+      .toBe('Atlas had been declared lost. £20.00 is no longer owed.');
+    expect(foundText({ in_time: true, no_longer_owed: '0.00', refund_due: '0.00', kept: [kept('lost'), kept('lost_processing')], currency: 'GBP' }, 'Atlas'))
+      .toBe('Atlas had been declared lost. The charge for the copy and the processing fee stand.');
+    expect(foundText({ in_time: false, no_longer_owed: '0.00', refund_due: '0.00', kept: [kept('lost')], currency: 'GBP' }, 'Atlas'))
+      .toBe('Atlas had been declared lost, too long ago for a refund: the charges for it stand.');
   });
 
   it('reads money typed by staff', () => {
@@ -179,9 +219,65 @@ describe('LibraryFinesPage', () => {
     renderAt('/organizations/org-1/library/fines');
     expect(await screen.findByRole('heading', { name: 'Nothing owed' })).toBeInTheDocument();
   });
+
+  it('shows lost copies, what is owed back, and money given back', async () => {
+    lib.getLibraryCharges.mockResolvedValue({ ...LIST, items: [LOST], total: 1, outstanding_total: '0.00', refund_due_total: '8.00' });
+    lib.getLibraryTransactions.mockResolvedValue({
+      ...TAKINGS,
+      totals: {
+        ...TAKINGS.totals, found: '10.00', refunds: '3.00',
+        refunds_by_method: { cash: '3.00', card: '0.00', cheque: '0.00', other: '0.00' },
+      },
+    });
+    renderAt('/organizations/org-1/library/fines');
+    const ledger = await within(screen.getByRole('region', { name: 'Charges' })).findByRole('table');
+    const row = within(ledger).getAllByRole('row')[1];
+    expect(row).toHaveTextContent(/Lost copy: Replacement cost.*£20\.00.*Settled.*Paid £8\.00.*Waived £2\.00.*Copy came back: £10\.00 no longer owed.*£8\.00 owed back/);
+    const takings = screen.getByRole('region', { name: 'Payments and waivers' });
+    await within(takings).findByRole('table');
+    expect(within(takings).getByText('Lost copies back').nextSibling).toHaveTextContent('£10.00');
+    expect(within(takings).getByText('Given back').nextSibling).toHaveTextContent('£3.00');
+    expect(takings).toHaveTextContent('Given back: £3.00 by cash.');
+    expect(screen.getByText('£0.00 owed on the 1 shown')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Show'), { target: { value: 'refund_due' } });
+    fireEvent.change(screen.getByLabelText('Charge'), { target: { value: 'lost' } });
+    await waitFor(() => expect(lib.getLibraryCharges).toHaveBeenLastCalledWith('org-1', expect.objectContaining({ status: 'refund_due', kind: 'lost' })));
+    expect(await screen.findByText('£8.00 owed back on the 1 shown')).toBeInTheDocument();
+  });
 });
 
 describe('PatronCharges', () => {
+  it('says what the library owes back, and gives it back', async () => {
+    lib.getLibraryCharges.mockResolvedValue({ ...LIST, items: [LOST], total: 1, balance: '0.00', refund_due: '8.00' });
+    lib.refundLibraryCharges.mockResolvedValue({ batch_id: 'b4', kind: 'refund', amount: '3.00', currency: 'GBP', charges: [], balance: '0.00', refund_due: '5.00' });
+    const { container } = renderAt('/patron');
+    expect(await screen.findByText(/The library owes them/)).toHaveTextContent('The library owes them £8.00 back, paid for a lost copy that came back.');
+    const item = screen.getAllByRole('listitem').find((li) => li.textContent?.includes('Lost copy'))!;
+    expect(item).toHaveTextContent(/Paid £8\.00 by card.*Copy came back: £10\.00 no longer owed.*£8\.00 owed back/);
+    fireEvent.click(screen.getByRole('button', { name: 'Give money back' }));
+    const form = screen.getByRole('form', { name: 'Give money back' });
+    expect(within(form).getByLabelText('Amount given back (GBP, optional)')).toHaveValue('8.00');
+    fireEvent.change(within(form).getByLabelText('Amount given back (GBP, optional)'), { target: { value: 'lots' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Record giving it back' }));
+    expect(await within(form).findByRole('alert')).toHaveTextContent('Enter the amount given back in GBP');
+    fireEvent.change(within(form).getByLabelText('Amount given back (GBP, optional)'), { target: { value: '3' } });
+    fireEvent.change(within(form).getByLabelText('Given back by'), { target: { value: 'cash' } });
+    fireEvent.change(within(form).getByLabelText('Receipt or transaction number (optional)'), { target: { value: 'R-9' } });
+    expect((await checkA11y(container)).violations).toEqual([]);
+    fireEvent.click(within(form).getByRole('button', { name: 'Record giving it back' }));
+    await waitFor(() => expect(lib.refundLibraryCharges).toHaveBeenCalledWith('org-1', {
+      patron_id: 'p1', amount: '3.00', method: 'cash', reference: 'R-9', note: null,
+    }));
+    expect(await screen.findByText('Gave back £3.00. The library owes them £5.00 more.')).toBeInTheDocument();
+  });
+
+  it('gives money back only for those who manage circulation', async () => {
+    lib.getLibraryCharges.mockResolvedValue({ ...LIST, items: [LOST], total: 1, balance: '0.00', refund_due: '8.00' });
+    renderAt('/patron-desk');
+    expect(await screen.findByText(/The library owes them/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Give money back' })).not.toBeInTheDocument();
+  });
+
   it('shows what they owe, the limit, and each charge with what was done to it', async () => {
     const { container } = renderAt('/patron');
     expect(await screen.findByText('£3.50')).toBeInTheDocument();

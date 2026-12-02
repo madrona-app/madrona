@@ -7,7 +7,9 @@ or one patron at two machines, go one after another; refuses a copy on loan
 already; lends by the rules; and fills the patron's hold the copy answers,
 letting another copy put aside for that hold go to the next. Taking back
 locks the loan's copy, checks the loan in (fining it if it was late), and
-puts the copy aside for the next hold it can fill.
+puts the copy aside for the next hold it can fill. A copy declared lost
+that is taken back has been found: its charges are refunded as its policy
+says (services/library_lost.py), and it too is put aside for a hold.
 
 Neither commits. A loan made at the same moment as another of the same copy
 raises ``IntegrityError`` from the flush: the caller rolls back.
@@ -22,7 +24,7 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 
 from app.models import BibItem, LibraryCharge, LibraryHold, LibraryLoan, LibraryPatron
-from app.services import library_calendar, library_holds, library_loans, library_time
+from app.services import library_calendar, library_holds, library_loans, library_lost, library_time
 
 ON_LOAN = "This copy is on loan already; check it in first"
 ON_LOAN_TO_PATRON = "This item is on loan already. Please take it to the desk."
@@ -116,3 +118,23 @@ def take_back(
         loan.item.updated_at = now
         hold = library_holds.put_aside(db, org_id, loan.item, user_id=user_id, now=now, **shelf_terms(db, org_id))
     return TakenBack(loan, charge, hold)
+
+
+@dataclass
+class FoundBack:
+    found: library_lost.Found
+    # The hold the copy was put aside for, if one wanted it.
+    hold: LibraryHold | None
+
+
+def take_back_lost(db: Session, org_id: UUID, loan: LibraryLoan, *, user_id: UUID | None, now: datetime) -> FoundBack:
+    """``loan`` (locked by the caller) was declared lost and its copy is
+    back: refund as its policy says, and put the copy aside for a hold or
+    back on the shelf."""
+    if loan.item is not None:
+        db.query(BibItem.item_id).filter(BibItem.item_id == loan.item_id).with_for_update().one()
+    found = library_lost.find(db, org_id, loan, user_id=user_id, now=now, zone=library_time.zone(db, org_id))
+    hold = None
+    if loan.item is not None:
+        hold = library_holds.put_aside(db, org_id, loan.item, user_id=user_id, now=now, **shelf_terms(db, org_id))
+    return FoundBack(found, hold)

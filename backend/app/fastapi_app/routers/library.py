@@ -100,7 +100,15 @@ from app.models import (
     ShelvingLocation,
 )
 from app.permissions import Permission
-from app.services import library_holds, library_items, library_loans, library_requests, library_time
+from app.services import (
+    library_fines,
+    library_holds,
+    library_items,
+    library_loans,
+    library_lost,
+    library_requests,
+    library_time,
+)
 from app.services.api_security import escape_ilike
 from app.services.field_access_service import apply_field_access, get_write_restricted_fields
 from app.services.validation_utils import parse_uuid_or_raise
@@ -162,6 +170,7 @@ def _serialize_item(item: BibItem, holding: BibHolding, paths: dict) -> dict:
         "status": item.status,
         "status_changed_at": _iso(item.status_changed_at),
         "condition_note": item.condition_note,
+        "replacement_cost": str(library_fines.money(item.replacement_cost)) if item.replacement_cost is not None else None,
         **{
             key: (_iso(value) if key.endswith("_on") else value)
             for flag in BIB_ITEM_FLAGS
@@ -801,12 +810,16 @@ _WANTED = (
     "cancel the hold first"
 )
 _WANTED_BELOW = "A hold is waiting on this {what}, or a copy of it is put aside for one; cancel the hold first"
+_LOST = (
+    "This copy was declared lost on a loan, so it stays lost until it turns up: "
+    "check it in at the loan desk then, and the patron's charges are settled as the fine policy says"
+)
 
 
 def _check_not_held(db: Session, org_id: UUID, item: BibItem, changes: dict) -> None:
     """While an open request, loan or hold holds a copy, its status is
     theirs, and the copy stays in the collection: no status by hand, no
-    withdrawing."""
+    withdrawing. A copy declared lost stays lost until it is checked in."""
     moves = "status" in changes and changes["status"] != item.status
     withdraws = changes.get("withdrawn") is True and not item.withdrawn
     if not (moves or withdraws):
@@ -818,6 +831,8 @@ def _check_not_held(db: Session, org_id: UUID, item: BibItem, changes: dict) -> 
         raise HTTPException(status_code=409, detail=_HELD)
     if library_loans.item_on_loan(db, org_id, item.item_id):
         raise HTTPException(status_code=409, detail=_LENT)
+    if moves and library_lost.lost_loan_of(db, org_id, item.item_id) is not None:
+        raise HTTPException(status_code=409, detail=_LOST)
     # A copy put aside for a hold is the hold's. One a hold waits for may
     # still be found missing, but not withdrawn under it.
     if library_holds.ready_hold_on(db, org_id, item.item_id) is not None or (

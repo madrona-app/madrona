@@ -267,7 +267,8 @@ function Requests({ orgSlug, features, note, report }: {
   return <MyRequests orgSlug={orgSlug} data={data} note={features.requests ? note : null} canRequest={features.requests} report={report} />;
 }
 
-/** What they owe: shown only when they owe something. */
+/** What they owe, and what the library owes them back: shown only when
+ * there is something. */
 function Charges({ orgSlug }: { orgSlug: string }) {
   const { data, error } = useQuery({
     queryKey: myChargesKey(orgSlug),
@@ -277,13 +278,22 @@ function Charges({ orgSlug }: { orgSlug: string }) {
   if (error) {
     return <p role="alert" className="text-semantic-error mb-8">What you owe could not be loaded. Try again in a moment.</p>;
   }
-  if (!data || data.charges.length === 0) return null;
+  const owedBack = Number(data?.refund_due ?? 0) > 0;
+  if (!data || (data.charges.length === 0 && !owedBack)) return null;
   return (
     <section aria-labelledby="patron-charges" className="mb-8">
-      <h2 id="patron-charges" className={sectionHeading}>What you owe</h2>
-      <p className="text-ink mb-2">
-        You owe the library <strong>{formatMoney(data.balance, data.currency)}</strong>. Please pay at the library.
-      </p>
+      <h2 id="patron-charges" className={sectionHeading}>{data.charges.length > 0 ? 'What you owe' : 'Money owed back to you'}</h2>
+      {owedBack && (
+        <p className="text-ink mb-2">
+          The library owes you <strong>{formatMoney(data.refund_due, data.currency)}</strong> back, for an item charged
+          as lost that came back. Please ask at the library.
+        </p>
+      )}
+      {data.charges.length > 0 && (
+        <p className="text-ink mb-2">
+          You owe the library <strong>{formatMoney(data.balance, data.currency)}</strong>. Please pay at the library.
+        </p>
+      )}
       <ul className="divide-y divide-lichen">
         {data.charges.map((c) => (
           <li key={c.charge_id} className="py-3 flex flex-wrap justify-between gap-2">

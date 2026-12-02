@@ -193,6 +193,9 @@ export type BibItem = ItemFlagFields & {
   /** Since when the status holds. */
   status_changed_at: string | null;
   condition_note: string | null;
+  /** What replacing it would cost, as text to the cent: charged when a loan
+   * of it is declared lost, if the fine policy charges replacement costs. */
+  replacement_cost?: string | null;
   media_count: number;
   created_at: string | null;
   updated_at: string | null;
@@ -684,6 +687,7 @@ export type BibItemInput = Partial<ItemFlagFields> & {
   chronology?: string | null;
   status?: ItemStatus;
   condition_note?: string | null;
+  replacement_cost?: string | null;
 };
 
 const lib = (orgId: string) => `/organizations/${orgId}/library`;
@@ -927,8 +931,8 @@ export interface LibraryFinePolicy {
   fine_policy_id: string;
   name: string;
   description: string | null;
-  /** Fined this much for each day, or hour, overdue. */
-  overdue_fine: string;
+  /** Fined this much for each day, or hour, overdue; null: never fined for being late. */
+  overdue_fine: string | null;
   overdue_fine_unit: FineUnit;
   /** Back within this many days or hours: not fined at all. */
   grace_period: number;
@@ -936,6 +940,16 @@ export interface LibraryFinePolicy {
   max_overdue_fine: string | null;
   /** Closed days, and their hours, count too. */
   count_closed_days: boolean;
+  /** A loan declared lost is charged the copy's replacement cost (if it has
+   * one and this is on), else the lost-item fee (null: nothing for the
+   * copy), and the processing fee. */
+  charge_replacement_cost: boolean;
+  lost_item_fee: string | null;
+  lost_processing_fee: string | null;
+  /** Refunded when the copy comes back, within the refund days (null: whenever). */
+  refund_lost_fee: boolean;
+  refund_processing_fee: boolean;
+  lost_refund_days: number | null;
   /** Loan policies that name it. */
   loan_policy_count: number;
   created_at: string | null;
@@ -945,11 +959,17 @@ export interface LibraryFinePolicy {
 export type LibraryFinePolicyInput = Partial<{
   name: string;
   description: string | null;
-  overdue_fine: string;
+  overdue_fine: string | null;
   overdue_fine_unit: FineUnit;
   grace_period: number;
   max_overdue_fine: string | null;
   count_closed_days: boolean;
+  charge_replacement_cost: boolean;
+  lost_item_fee: string | null;
+  lost_processing_fee: string | null;
+  refund_lost_fee: boolean;
+  refund_processing_fee: boolean;
+  lost_refund_days: number | null;
 }>;
 
 export const libraryFinePoliciesQueryKey = (orgId: string | undefined) => ['library-fine-policies', orgId];
@@ -1355,6 +1375,13 @@ export interface LibraryLoan {
   returned_by: string | null;
   /** The self-check machine it was checked in at, when not by staff. */
   returned_at_self_check?: string | null;
+  /** Declared lost: the loan ended then (``returned_at`` with it). */
+  lost_at?: string | null;
+  /** A copy declared lost, checked in after. */
+  found_at?: string | null;
+  found_by?: string | null;
+  /** Open loans: what declaring it lost would charge, if anything. */
+  lost_fees?: LibraryLostFees | null;
   /** Checking in only: the copy was put aside for this hold; it goes to the
    * hold shelf, not back on the shelf. */
   put_aside_for?: LibraryHold | null;
@@ -1363,8 +1390,44 @@ export interface LibraryLoan {
   other_copy_now?: LibraryHoldShelving | null;
   /** Open and overdue under a policy that fines: what it would be fined if it came back now. */
   fine_so_far?: LibraryLoanFine | null;
-  /** Checking in or renewing only: the overdue fine just charged. */
+  /** Checking in, renewing or declaring lost only: the overdue fine just charged. */
   charged?: LibraryLoanFine | null;
+  /** Declaring lost only: what was charged for the copy and processing. */
+  charged_lost?: LibraryLostCharge[];
+  /** Checking in a copy declared lost only: what was refunded. */
+  found?: LibraryLoanFound | null;
+}
+
+export interface LibraryLostFees {
+  /** For the copy: its replacement cost (``from_copy``), or the policy's lost-item fee. */
+  for_copy: string | null;
+  from_copy: boolean;
+  processing: string | null;
+  /** Refunded if it comes back, within ``refund_days`` of being declared lost (null: whenever). */
+  refunds_copy: boolean;
+  refunds_processing: boolean;
+  refund_days: number | null;
+  currency: string;
+}
+
+export interface LibraryLostCharge {
+  charge_id: string;
+  kind: LibraryChargeKind;
+  kind_label: string;
+  amount: string;
+  currency: string;
+}
+
+export interface LibraryLoanFound {
+  /** Back in time for the policy to refund (else every charge stands). */
+  in_time: boolean;
+  /** Was still owed on the refunded charges, and no longer is. */
+  no_longer_owed: string;
+  /** Was paid on them, and is owed back to the patron. */
+  refund_due: string;
+  /** Charges for the copy that stand. */
+  kept: LibraryLostCharge[];
+  currency: string;
 }
 
 export interface LibraryLoanFine {
@@ -1375,7 +1438,7 @@ export interface LibraryLoanFine {
   charge_id: string | null;
 }
 
-export type LoanStatusFilter = 'open' | 'overdue' | 'returned' | 'all';
+export type LoanStatusFilter = 'open' | 'overdue' | 'returned' | 'lost' | 'all';
 
 export function getLibraryLoans(
   orgId: string,
@@ -1403,6 +1466,11 @@ export function checkInLibraryLoan(orgId: string, loanId: string): Promise<Libra
 
 export function renewLibraryLoan(orgId: string, loanId: string): Promise<LibraryLoan> {
   return apiFetch(`${lib(orgId)}/loans/${loanId}/renew`, { method: 'POST' });
+}
+
+/** The copy isn't coming back: end the loan and charge as the fine policy says. */
+export function declareLibraryLoanLost(orgId: string, loanId: string): Promise<LibraryLoan> {
+  return apiFetch(`${lib(orgId)}/loans/${loanId}/lost`, { method: 'POST' });
 }
 
 // ---------------------------------------------------------------------------
@@ -1571,8 +1639,8 @@ export function sendLibraryNotices(orgId: string): Promise<{
 // Fines and charges (backend: routers/library_fines.py)
 // ---------------------------------------------------------------------------
 
-export type LibraryChargeKind = 'overdue' | 'manual';
-export type LibraryChargeActionKind = 'payment' | 'waiver' | 'cancellation';
+export type LibraryChargeKind = 'overdue' | 'lost' | 'lost_processing' | 'manual';
+export type LibraryChargeActionKind = 'payment' | 'waiver' | 'cancellation' | 'found' | 'refund';
 export type LibraryPaymentMethod = 'cash' | 'card' | 'cheque' | 'other';
 
 export const PAYMENT_METHODS: { value: LibraryPaymentMethod; label: string }[] = [
@@ -1591,7 +1659,7 @@ export interface LibraryChargeAction {
   method_label: string | null;
   /** A receipt or transaction number. */
   reference: string | null;
-  /** Why it was waived or cancelled; a payment's note. */
+  /** Why it was waived or cancelled; a payment's or refund's note. */
   note: string | null;
   /** One payment or waiver over several charges shares this. */
   batch_id: string;
@@ -1620,6 +1688,10 @@ export interface LibraryCharge {
   paid: string;
   waived: string;
   cancelled: string;
+  /** A lost copy that came back: owed and no longer; paid and owed back; given back. */
+  found?: string;
+  refund_due?: string;
+  refunded?: string;
   status: 'owed' | 'settled';
   due_at: string | null;
   overdue_until: string | null;
@@ -1636,22 +1708,25 @@ export interface LibraryChargeList {
   limit: number;
   offset: number;
   currency: string;
-  /** Still owed on every charge the filters find. */
+  /** Still owed on every charge the filters find, and owed back on them. */
   outstanding_total: string;
-  /** Listing one patron's charges: what they owe. */
+  refund_due_total?: string;
+  /** Listing one patron's charges: what they owe, and what the library owes them back. */
   balance?: string | null;
   fines_limit: string | null;
+  refund_due?: string | null;
 }
 
-/** A payment or waiver over one or more charges. */
+/** A payment, waiver or refund over one or more charges. */
 export interface LibraryChargeBatch {
   batch_id: string;
   kind: LibraryChargeActionKind;
   amount: string;
   currency: string;
   charges: LibraryCharge[];
-  /** What the patron owes now. */
+  /** What the patron owes now, and what the library owes them back. */
   balance: string;
+  refund_due?: string;
 }
 
 export interface LibraryTransaction extends LibraryChargeAction {
@@ -1675,8 +1750,13 @@ export interface LibraryTransactionList {
     payments: string;
     waivers: string;
     cancellations: string;
-    /** Payments by method. */
+    /** Owed on lost copies that came back, and no longer. */
+    found?: string;
+    /** Money given back. */
+    refunds?: string;
+    /** Payments, and refunds, by method. */
     by_method: Record<LibraryPaymentMethod, string>;
+    refunds_by_method?: Record<LibraryPaymentMethod, string>;
     /** Charged in the period. */
     charged: string;
   };
@@ -1687,7 +1767,7 @@ export const libraryChargesQueryKey = (orgId: string | undefined) => ['library-c
 export function getLibraryCharges(
   orgId: string,
   params?: {
-    status?: 'owed' | 'settled' | 'all';
+    status?: 'owed' | 'settled' | 'refund_due' | 'all';
     kind?: LibraryChargeKind;
     patron_id?: string;
     q?: string;
@@ -1727,12 +1807,23 @@ export function waiveLibraryCharges(
   return apiFetch(`${lib(orgId)}/fines/waive`, json('POST', body));
 }
 
+/** Give back some (``amount``) or all of what is owed back to a patron, oldest first. */
+export function refundLibraryCharges(
+  orgId: string,
+  body: {
+    patron_id: string; charge_ids?: string[]; amount?: string | null; method: LibraryPaymentMethod;
+    reference?: string | null; note?: string | null;
+  },
+): Promise<LibraryChargeBatch> {
+  return apiFetch(`${lib(orgId)}/fines/refund`, json('POST', body));
+}
+
 /** Cancel what is still owed on a charge made in error. */
 export function cancelLibraryCharge(orgId: string, chargeId: string, reason: string): Promise<LibraryCharge> {
   return apiFetch(`${lib(orgId)}/fines/charges/${chargeId}/cancel`, json('POST', { reason }));
 }
 
-/** Payments, waivers and cancellations between two days (the library's), newest first. */
+/** Payments, waivers, cancellations and refunds between two days (the library's), newest first. */
 export function getLibraryTransactions(
   orgId: string,
   params?: {

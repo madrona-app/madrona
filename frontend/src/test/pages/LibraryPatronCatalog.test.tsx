@@ -136,7 +136,7 @@ beforeEach(() => {
   patrons.getMyLibraryLoans.mockResolvedValue({ patron: ADA, cannot_renew: null, loans: [] });
   patrons.getMyLibraryHolds.mockResolvedValue({ patron: ADA, cannot_hold: null, pickup_days: 7, open: [], closed: [] });
   patrons.getMyLibraryRequests.mockResolvedValue({ patron: ADA, open: [], closed: [] });
-  patrons.getMyLibraryCharges.mockResolvedValue({ currency: 'USD', balance: '0.00', limit: null, charges: [] });
+  patrons.getMyLibraryCharges.mockResolvedValue({ currency: 'USD', balance: '0.00', limit: null, refund_due: '0.00', charges: [] });
 });
 afterEach(() => window.localStorage.clear());
 
@@ -517,7 +517,7 @@ describe('charges on the account page', () => {
       patron: ADA, cannot_renew: 'You owe the library £5.50. Please pay at the library before you renew loans.', loans: [loan('l1')],
     });
     patrons.getMyLibraryCharges.mockResolvedValue({
-      currency: 'GBP', balance: '5.50', limit: '5.00',
+      currency: 'GBP', balance: '5.50', limit: '5.00', refund_due: '0.00',
       charges: [
         { charge_id: 'c1', kind: 'overdue', label: 'Overdue fine', description: '5 days overdue', title: 'Letters home',
           copy: 'v.1', charged_on: '2026-11-28', amount: '1.25', outstanding: '0.50' },
@@ -532,6 +532,18 @@ describe('charges on the account page', () => {
     expect(items[0]).toHaveTextContent(/Overdue fine: 5 days overdue.*Letters home, v\.1.*Charged Nov 28, 2026.*£0\.50.*of £1\.25/);
     expect(items[1]).toHaveTextContent(/Charge: Replacement card.*£5\.00$/);
     expect(screen.getByText(/before you renew loans/)).toBeInTheDocument();
+    expect((await checkA11y(container)).violations).toEqual([]);
+  });
+});
+
+describe('money owed back', () => {
+  it('says what the library owes them back, with or without anything owed', async () => {
+    signedIn(ADA, OPEN_DAILY, EVERYTHING);
+    patrons.getMyLibraryCharges.mockResolvedValue({ currency: 'GBP', balance: '0.00', limit: null, refund_due: '20.00', charges: [] });
+    const { container } = renderAt('/c/lib/library/patron/account');
+    const back = await screen.findByRole('region', { name: 'Money owed back to you' });
+    expect(back).toHaveTextContent('The library owes you £20.00 back, for an item charged as lost that came back. Please ask at the library.');
+    expect(back).not.toHaveTextContent('You owe the library');
     expect((await checkA11y(container)).violations).toEqual([]);
   });
 });

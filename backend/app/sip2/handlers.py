@@ -24,7 +24,9 @@ Everything follows the desk's rules (services/library_desk.py,
 services/library_loans.py, services/library_fines.py), said to the patron in
 their own words (AF, the screen message): never another patron's name, a
 policy's, or a block's staff reason. Item information never says who has a
-copy.
+copy. A copy declared lost that is checked in has been found, and its
+charges refunded as the policy says (services/library_lost.py); money owed
+back is given back at the desk.
 
 Each message is its own transaction on the owner connection (BYPASSRLS),
 like the rest of the public surface, so every query is scoped to the
@@ -501,6 +503,9 @@ class Handler:
             return answer(False, _UNKNOWN_ITEM, alert=True, alert_type="99")
         loan = ctx.open_loan(item, lock=True)
         if loan is None:
+            lost = ctx.lost_loan(item, lock=True)
+            if lost is not None:
+                return self._checkin_found(ctx, lost, item, answer)
             return answer(False, "This item wasn't on loan. Please leave it at the desk.", item,
                           alert=True, alert_type="99")
         back = library_desk.take_back(
@@ -513,6 +518,28 @@ class Handler:
                 f"{library_fines.describe_overdue(back.charge.overdue_units, back.charge.overdue_unit)}."
             )
         logger.info("SIP2: %s took a copy back", ctx.account.name)
+        if back.hold is not None:
+            said.append("Please leave this item at the desk: someone is waiting for it.")
+            return answer(True, " ".join(said), item, alert=True, alert_type="01")
+        return answer(True, " ".join(said), item)
+
+    def _checkin_found(self, ctx: _Context, loan: LibraryLoan, item: BibItem, answer) -> Reply:
+        """A copy declared lost, back: refund as the policy says. Money owed
+        back is given back at the desk, not by the machine."""
+        back = library_desk.take_back_lost(ctx.db, ctx.org_id, loan, user_id=None, now=ctx.now)
+        found = back.found
+        said = ["Thank you."]
+        if found.refund_due > 0:
+            said.append(
+                f"This item was charged as lost. The library owes you "
+                f"{library_fines.format_money(found.refund_due, ctx.currency())} back: please ask at the desk."
+            )
+        elif found.no_longer_owed > 0:
+            said.append(
+                f"This item was charged as lost; "
+                f"{library_fines.format_money(found.no_longer_owed, ctx.currency())} is no longer owed."
+            )
+        logger.info("SIP2: %s took back a copy declared lost", ctx.account.name)
         if back.hold is not None:
             said.append("Please leave this item at the desk: someone is waiting for it.")
             return answer(True, " ".join(said), item, alert=True, alert_type="01")
@@ -737,6 +764,18 @@ class _Context:
             LibraryLoan.organization_id == self.org_id,
             LibraryLoan.item_id == item.item_id,
             LibraryLoan.returned_at.is_(None),
+        )
+        if lock:
+            query = query.with_for_update(of=LibraryLoan)
+        return query.first()
+
+    def lost_loan(self, item: BibItem, *, lock: bool = False) -> LibraryLoan | None:
+        """The copy's loan declared lost, if it hasn't come back."""
+        query = self.db.query(LibraryLoan).filter(
+            LibraryLoan.organization_id == self.org_id,
+            LibraryLoan.item_id == item.item_id,
+            LibraryLoan.lost_at.isnot(None),
+            LibraryLoan.found_at.is_(None),
         )
         if lock:
             query = query.with_for_update(of=LibraryLoan)

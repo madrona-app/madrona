@@ -416,6 +416,23 @@ describe('LibraryRecordPage — existing record', { timeout: 15_000 }, () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Edit item T0001' })).toHaveFocus());
   });
 
+  it('sets a copy’s replacement cost, checking it is money', async () => {
+    lib.getBibRecord.mockResolvedValue(RECORD);
+    lib.updateBibItem.mockResolvedValue({ ...RECORD.holdings![0].items[0], replacement_cost: '35.00' });
+    renderAt('/organizations/org-1/library/r1');
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit item T0001' }));
+    const form = screen.getByRole('form', { name: 'Edit item T0001' });
+    const cost = within(form).getByLabelText(/^Replacement cost/);
+    expect(cost).toHaveAccessibleDescription(/charged if a loan of it is declared lost/);
+    fireEvent.change(cost, { target: { value: 'dear' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Save item' }));
+    expect(await within(form).findByRole('alert')).toHaveTextContent('Enter the replacement cost as an amount');
+    expect(lib.updateBibItem).not.toHaveBeenCalled();
+    fireEvent.change(cost, { target: { value: '$35' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Save item' }));
+    await waitFor(() => expect(lib.updateBibItem).toHaveBeenCalledWith('org-1', 'r1', 'h1', 'i1', expect.objectContaining({ replacement_cost: '35.00' })));
+  });
+
   it('offers staff only the statuses staff set, and keeps a circulation status until changed', async () => {
     lib.getBibRecord.mockResolvedValue(RECORD);
     renderAt('/organizations/org-1/library/r1');

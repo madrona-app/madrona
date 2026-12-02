@@ -412,8 +412,8 @@ def delete_patron(
     past reading-room requests stay, without them, for the statistics. A
     patron with open requests or holds, or copies on loan, is not deleted
     until those are closed, nor one who owes the library anything until it
-    is paid or waived. Their past charges stay, without them, in the
-    ledger."""
+    is paid or waived, nor one the library owes money back until it is
+    given back. Their past charges stay, without them, in the ledger."""
     patron = _get(db, org_id, patron_id)
     open_requests = library_requests.open_requests_of(db, org_id, patron_id)
     if open_requests:
@@ -435,6 +435,13 @@ def delete_patron(
         currency = library_fines.terms(db, org_id).currency
         raise HTTPException(status_code=409, detail=(
             f"This patron owes {library_fines.format_money(owed, currency)}; it must be paid or waived first"
+        ))
+    owed_back = library_fines.refund_due(db, org_id, patron_id)
+    if owed_back > 0:
+        currency = library_fines.terms(db, org_id).currency
+        raise HTTPException(status_code=409, detail=(
+            f"The library owes this patron {library_fines.format_money(owed_back, currency)} back; "
+            "give it back first"
         ))
     db.delete(patron)
     db.commit()

@@ -7,7 +7,8 @@ for use in the library only. Circulation rules choose a policy by shelving
 location, patron category, loan type and material type, the most specific
 rule winning (services/library_circulation_rules.py). With no rule, nothing
 is lent. A loan policy may name a fine policy: what loans under it are fined
-while overdue (services/library_fines.py).
+while overdue (services/library_fines.py), and charged when declared lost
+(services/library_lost.py).
 
 Every route requires the Library app:
 
@@ -263,16 +264,26 @@ def _naming_counts(db: Session, org_id: UUID) -> dict:
     )
 
 
+def _money_out(value) -> str | None:
+    return str(library_fines.money(value)) if value is not None else None
+
+
 def _fine_out(f: LibraryFinePolicy, counts: dict) -> dict:
     return {
         "fine_policy_id": str(f.fine_policy_id),
         "name": f.name,
         "description": f.description,
-        "overdue_fine": str(library_fines.money(f.overdue_fine)),
+        "overdue_fine": _money_out(f.overdue_fine),
         "overdue_fine_unit": f.overdue_fine_unit,
         "grace_period": f.grace_period,
-        "max_overdue_fine": str(library_fines.money(f.max_overdue_fine)) if f.max_overdue_fine is not None else None,
+        "max_overdue_fine": _money_out(f.max_overdue_fine),
         "count_closed_days": f.count_closed_days,
+        "charge_replacement_cost": f.charge_replacement_cost,
+        "lost_item_fee": _money_out(f.lost_item_fee),
+        "lost_processing_fee": _money_out(f.lost_processing_fee),
+        "refund_lost_fee": f.refund_lost_fee,
+        "refund_processing_fee": f.refund_processing_fee,
+        "lost_refund_days": f.lost_refund_days,
         "loan_policy_count": counts.get(f.fine_policy_id, 0),
         "created_at": _iso(f.created_at),
         "updated_at": _iso(f.updated_at),
@@ -286,6 +297,16 @@ def _get_fine_policy(db: Session, org_id: UUID, fine_policy_id: UUID) -> Library
     if f is None:
         raise HTTPException(status_code=404, detail="Fine policy not found")
     return f
+
+
+def _check_charges_something(f: LibraryFinePolicy) -> None:
+    """A fine policy charges for being late, or for a lost copy."""
+    if (f.overdue_fine is None and not f.charge_replacement_cost and f.lost_item_fee is None
+            and f.lost_processing_fee is None):
+        raise HTTPException(
+            status_code=422,
+            detail="This policy would charge nothing: give a fine for being late, or say what a lost copy is charged",
+        )
 
 
 def _check_fine_name(db: Session, org_id: UUID, name: str, own_id: UUID | None = None) -> None:
@@ -316,6 +337,7 @@ def create_fine_policy(
     f = LibraryFinePolicy(
         organization_id=org_id, created_by_id=auth.user_id, updated_by_id=auth.user_id, **body.model_dump(),
     )
+    _check_charges_something(f)
     db.add(f)
     _commit(db, _FINE_TAKEN)
     return _fine_out(f, {})
@@ -335,17 +357,22 @@ def update_fine_policy(
     db: Session = Depends(get_db),
 ):
     """Change a policy: only the fields sent; an empty maximum means no
-    limit. Fines already charged keep their amounts; later ones follow the
-    new terms."""
+    limit, an empty overdue fine none for being late. Charges already made
+    keep their amounts; later ones follow the new terms, and so do refunds
+    for copies that come back after."""
     f = _get_fine_policy(db, org_id, fine_policy_id)
     changes = body.model_dump(exclude_unset=True)
-    for required in ("name", "overdue_fine", "overdue_fine_unit", "grace_period", "count_closed_days"):
+    for required in (
+        "name", "overdue_fine_unit", "grace_period", "count_closed_days",
+        "charge_replacement_cost", "refund_lost_fee", "refund_processing_fee",
+    ):
         if required in changes and changes[required] is None:
             raise HTTPException(status_code=422, detail=f"{required.replace('_', ' ').capitalize()} is required")
     if "name" in changes:
         _check_fine_name(db, org_id, changes["name"], own_id=fine_policy_id)
     for key, value in changes.items():
         setattr(f, key, value)
+    _check_charges_something(f)
     f.updated_by_id = auth.user_id
     f.updated_at = _now()
     _commit(db, _FINE_TAKEN)
