@@ -170,9 +170,9 @@ def _block(lib, patron, **kw):
 
 class TestSwitches:
     def test_the_session_says_what_patrons_may_do(self, lib):
-        assert _get(lib, "/session")["features"] == {"renewals": True, "holds": True, "requests": False}
+        assert _get(lib, "/session")["features"] == {"pins": False, "renewals": True, "holds": True, "requests": False}
         _set(lib, catalog_renewals_enabled=False, catalog_requests_enabled=True)
-        assert _get(lib, "/session")["features"] == {"renewals": False, "holds": True, "requests": True}
+        assert _get(lib, "/session")["features"] == {"pins": False, "renewals": False, "holds": True, "requests": True}
 
     def test_nothing_without_accounts_whatever_else_is_on(self, lib):
         _set(lib, catalog_accounts_enabled=False, catalog_requests_enabled=True)

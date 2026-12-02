@@ -40,6 +40,8 @@ vi.mock('../../lib/api/discoverLibraryPatron', async (importOriginal) => {
     placeMyLibraryHold: vi.fn(),
     cancelMyLibraryHold: vi.fn(),
     getMyLibraryCharges: vi.fn(),
+    signInWithLibraryPatronPin: vi.fn(),
+    chooseMyLibraryPatronPin: vi.fn(),
   };
 });
 
@@ -48,7 +50,7 @@ const patrons = vi.mocked(patronApi);
 
 const ADA: LibraryPatronIdentity = {
   display_name: 'Okafor, Ada', card_number: 'R-1', registration_current: true, registration_ends: null,
-  blocked: false, blocked_until: null, block_message: null,
+  blocked: false, blocked_until: null, block_message: null, has_pin: false,
 };
 const NOTE = 'Requests before noon are ready the same day.';
 
@@ -117,8 +119,9 @@ function renderAt(path: string) {
 }
 
 const OPEN_DAILY = { weekdays: [], closures: [] };
-const REQUESTS_ONLY: LibraryPatronFeatures = { renewals: false, holds: false, requests: true };
-const EVERYTHING: LibraryPatronFeatures = { renewals: true, holds: true, requests: true };
+const REQUESTS_ONLY: LibraryPatronFeatures = { pins: false, renewals: false, holds: false, requests: true };
+const EVERYTHING: LibraryPatronFeatures = { pins: false, renewals: true, holds: true, requests: true };
+const WITH_PINS: LibraryPatronFeatures = { ...REQUESTS_ONLY, pins: true };
 const OFF = { enabled: false, features: patronApi.NO_FEATURES, note: null, closed: OPEN_DAILY, patron: null };
 const signedIn = (
   patron: LibraryPatronIdentity | null = ADA, closed: LibraryClosedDays = OPEN_DAILY, features = REQUESTS_ONLY,
@@ -530,5 +533,102 @@ describe('charges on the account page', () => {
     expect(items[1]).toHaveTextContent(/Charge: Replacement card.*£5\.00$/);
     expect(screen.getByText(/before you renew loans/)).toBeInTheDocument();
     expect((await checkA11y(container)).violations).toEqual([]);
+  });
+});
+
+describe('signing in with a card and PIN', () => {
+  it('is offered where the library allows it, and goes to the account', async () => {
+    signedIn(null, OPEN_DAILY, WITH_PINS);
+    patrons.signInWithLibraryPatronPin.mockResolvedValue(ADA);
+    const { container } = renderAt('/c/lib/library/patron/sign-in');
+    const withPin = await screen.findByRole('region', { name: 'With your card and PIN' });
+    expect(screen.getByRole('region', { name: 'With a link sent to your email' })).toBeInTheDocument();
+    expect((await checkA11y(container)).violations).toEqual([]);
+    fireEvent.click(within(withPin).getByRole('button', { name: 'Sign in' }));
+    expect(within(withPin).getByText('Enter the number on your library card.')).toBeInTheDocument();
+    fireEvent.change(within(withPin).getByLabelText('Library card number'), { target: { value: ' R-1 ' } });
+    fireEvent.click(within(withPin).getByRole('button', { name: 'Sign in' }));
+    expect(within(withPin).getByText('Enter your PIN.')).toBeInTheDocument();
+    expect(patrons.signInWithLibraryPatronPin).not.toHaveBeenCalled();
+    fireEvent.change(within(withPin).getByLabelText('PIN'), { target: { value: '2468' } });
+    fireEvent.click(within(withPin).getByRole('button', { name: 'Sign in' }));
+    await waitFor(() => expect(patrons.signInWithLibraryPatronPin).toHaveBeenCalledWith('lib', 'R-1', '2468'));
+    await waitFor(() => expect(screen.getAllByTestId('where').at(-1)).toHaveTextContent('/c/lib/library/patron/account'));
+  });
+
+  it('says when they do not match, and clears the PIN', async () => {
+    signedIn(null, OPEN_DAILY, WITH_PINS);
+    patrons.signInWithLibraryPatronPin.mockRejectedValue(
+      new ApiError("That card number and PIN don't match. Check them and try again.", 400, 'wrong_pin'),
+    );
+    renderAt('/c/lib/library/patron/sign-in');
+    const withPin = await screen.findByRole('region', { name: 'With your card and PIN' });
+    fireEvent.change(within(withPin).getByLabelText('Library card number'), { target: { value: 'R-1' } });
+    fireEvent.change(within(withPin).getByLabelText('PIN'), { target: { value: '0000' } });
+    fireEvent.click(within(withPin).getByRole('button', { name: 'Sign in' }));
+    expect(await within(withPin).findByRole('alert')).toHaveTextContent("That card number and PIN don't match.");
+    expect(within(withPin).getByLabelText('PIN')).toHaveValue('');
+  });
+
+  it('is not offered where the library signs in by link only', async () => {
+    renderAt('/c/lib/library/patron/sign-in');
+    expect(await screen.findByLabelText('Email address')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Library card number')).not.toBeInTheDocument();
+    expect(screen.getByText(/There is no password/)).toBeInTheDocument();
+  });
+});
+
+describe('choosing a PIN on the account page', () => {
+  const session = (patron: LibraryPatronIdentity, signedInWith: 'link' | 'pin', features = WITH_PINS) => {
+    patrons.getLibraryPatronSession.mockResolvedValue({
+      enabled: true, features, note: NOTE, closed: OPEN_DAILY, patron, signed_in_with: signedInWith,
+    });
+    patrons.getMyLibraryLoans.mockResolvedValue({ patron, cannot_renew: null, loans: [] });
+  };
+
+  it('signed in by link, a patron chooses one without the current one', async () => {
+    session(ADA, 'link');
+    patrons.chooseMyLibraryPatronPin.mockResolvedValue({ ...ADA, has_pin: true });
+    const { container } = renderAt('/c/lib/library/patron/account');
+    const mine = await screen.findByRole('region', { name: 'Your PIN' });
+    expect(mine).toHaveTextContent('Choose a PIN to sign in with your card number next time.');
+    fireEvent.click(within(mine).getByRole('button', { name: 'Choose a PIN' }));
+    const form = within(mine).getByRole('form', { name: 'Choose a PIN' });
+    expect(within(form).queryByLabelText('Current PIN')).not.toBeInTheDocument();
+    expect((await checkA11y(container)).violations).toEqual([]);
+    fireEvent.change(within(form).getByLabelText('New PIN'), { target: { value: '1357' } });
+    fireEvent.change(within(form).getByLabelText('New PIN again'), { target: { value: '1358' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Save PIN' }));
+    expect(within(form).getByRole('alert')).toHaveTextContent('The two new PINs are not the same.');
+    fireEvent.change(within(form).getByLabelText('New PIN again'), { target: { value: '1357' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Save PIN' }));
+    await waitFor(() => expect(patrons.chooseMyLibraryPatronPin).toHaveBeenCalledWith('lib', '1357', null));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Your PIN is saved.'));
+  });
+
+  it('signed in with a PIN, the current one is needed, and a wrong one is said', async () => {
+    session({ ...ADA, has_pin: true }, 'pin');
+    patrons.chooseMyLibraryPatronPin.mockRejectedValue(new ApiError('That is not your current PIN.', 400, 'wrong_pin'));
+    renderAt('/c/lib/library/patron/account');
+    const mine = await screen.findByRole('region', { name: 'Your PIN' });
+    expect(mine).toHaveTextContent('You can sign in with your card number and PIN.');
+    fireEvent.click(within(mine).getByRole('button', { name: 'Change your PIN' }));
+    const form = within(mine).getByRole('form', { name: 'Change your PIN' });
+    fireEvent.change(within(form).getByLabelText('New PIN'), { target: { value: '1357' } });
+    fireEvent.change(within(form).getByLabelText('New PIN again'), { target: { value: '1357' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Save PIN' }));
+    expect(within(form).getByRole('alert')).toHaveTextContent('Enter your current PIN.');
+    fireEvent.change(within(form).getByLabelText('Current PIN'), { target: { value: '0000' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Save PIN' }));
+    await waitFor(() => expect(patrons.chooseMyLibraryPatronPin).toHaveBeenCalledWith('lib', '1357', '0000'));
+    expect(await within(form).findByRole('alert')).toHaveTextContent('That is not your current PIN.');
+    expect(within(form).getByLabelText('Current PIN')).toHaveValue('');
+  });
+
+  it('is not offered where the library signs in by link only', async () => {
+    session(ADA, 'link', REQUESTS_ONLY);
+    renderAt('/c/lib/library/patron/account');
+    await screen.findByRole('heading', { name: 'My account' });
+    expect(screen.queryByRole('region', { name: 'Your PIN' })).not.toBeInTheDocument();
   });
 });

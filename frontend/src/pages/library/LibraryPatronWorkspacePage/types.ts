@@ -53,6 +53,7 @@ export const SECTION_GROUP_DEFS: SectionGroup[] = [
       { id: 'contact', label: 'How to reach them', dataKey: 'contact' },
       { id: 'research', label: 'Their research', dataKey: 'research' },
       { id: 'registration', label: 'Registration', dataKey: 'registration' },
+      { id: 'pin', label: 'PIN', dataKey: 'pin' },
       { id: 'notes', label: 'Staff notes', dataKey: 'notes' },
     ],
   },

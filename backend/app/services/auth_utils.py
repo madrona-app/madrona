@@ -392,16 +392,19 @@ def generate_library_patron_session(
     session_version: int,
     auth_time: int,
     expires_minutes: int,
+    via: str = 'link',
 ) -> str:
     """Signed session token for a library patron. ``auth_time`` is the epoch
-    second they signed in with a link, kept through renewals for the
-    absolute limit."""
+    second they signed in, kept through renewals for the absolute limit;
+    ``via`` is how: 'link' (an emailed link) or 'pin' (card number and
+    PIN)."""
     now = datetime.now(timezone.utc)
     payload = {
         'sub': patron_id,
         'org': organization_id,
         'sv': session_version,
         'auth_time': auth_time,
+        'via': via,
         'iat': now,
         'exp': now + timedelta(minutes=expires_minutes),
         'type': LIBRARY_PATRON_TOKEN_TYPE,

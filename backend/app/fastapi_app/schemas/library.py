@@ -672,8 +672,22 @@ class LibraryPatronOut(LibraryPatronSummaryOut):
     notes: str | None = None
     # How long a renewal adds: the category's registration period, if any.
     category_registration_months: int | None = None
+    # Their PIN, for the public catalog and self-check machines: whether they
+    # have one and since when, and, after too many wrong ones, until when it
+    # is locked. Never the PIN.
+    pin_set: bool = False
+    pin_set_at: str | None = None
+    pin_locked_until: str | None = None
     created_at: str | None = None
     updated_at: str | None = None
+
+
+class LibraryPatronPinSet(BaseModel):
+    """A PIN staff give a patron: one they chose, typed at the desk."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    pin: str = Field(..., max_length=200)
 
 
 class LibraryPatronListResponse(BaseModel):
@@ -1749,6 +1763,7 @@ class LibrarySettingsUpdate(BaseModel):
     # loans, holds and requests; with that on, renew loans, place holds and
     # request copies for the reading room, each as turned on.
     catalog_accounts_enabled: bool | None = None
+    catalog_pins_enabled: bool | None = None
     catalog_renewals_enabled: bool | None = None
     catalog_holds_enabled: bool | None = None
     catalog_requests_enabled: bool | None = None
@@ -1824,6 +1839,7 @@ class LibrarySettingsUpdate(BaseModel):
 class LibrarySettingsOut(BaseModel):
     marc_org_code: str | None
     catalog_accounts_enabled: bool = False
+    catalog_pins_enabled: bool = False
     catalog_renewals_enabled: bool = False
     catalog_holds_enabled: bool = False
     catalog_requests_enabled: bool = False

@@ -1,5 +1,5 @@
-"""Patrons in the public library catalog (FastAPI): sign in by emailed link,
-see what they have on loan, their holds and their reading-room requests;
+"""Patrons in the public library catalog (FastAPI): sign in by emailed link
+or with their card number and PIN, see what they have on loan, their holds and their reading-room requests;
 renew loans, place and cancel holds, and request copies to use in the
 reading room, as the library allows.
 
@@ -8,7 +8,9 @@ Routes live under ``/api/discover/{org_slug}/library/patron``:
   GET    /session                  {"enabled": true, "features", "note", "closed", "patron" | null}
   POST   /sign-in/request          email a sign-in link (same answer whoever asks)
   POST   /sign-in/exchange         spend the link, set the session cookie
+  POST   /sign-in/pin              card number and PIN, set the session cookie (PINs)
   POST   /sign-out
+  PUT    /pin                      choose my PIN                  (PINs)
   GET    /loans                    what I have on loan
   POST   /loans/{id}/renew         renew one                      (renewals)
   GET    /charges                  what I owe the library
@@ -32,13 +34,15 @@ so the gates are in the code, in order:
      session cookie (services/library_patron_sessions.py); staff credentials
      are never read. Every query is scoped to the organization and to the
      signed-in patron.
-  3. Renewing, holds, and placing requests each need the library to have
-     turned them on as well (services/library_settings.CatalogAccounts);
+  3. Signing in with a PIN, choosing one, renewing, holds, and placing
+     requests each need the library to have turned them on as well (services/library_settings.CatalogAccounts);
      otherwise 404. What the patron has stays theirs to see, and a request
      theirs to cancel.
 
 A patron is who the library registered: the sign-in link goes only to the
-email on their patron record, and only when one patron has that address.
+email on their patron record, and only when one patron has that address; a
+PIN is one staff gave them or they chose when signed in, and wrong ones lock
+it for a while (services/library_patron_pins.py).
 Everything follows the desk's rules: a current registration and no block,
 and, to renew or place holds, not owing the library its limit or more
 (services/library_fines.py); renewals by the circulation rules, and never while another patron's hold
@@ -86,6 +90,7 @@ from app.services import (
     library_holds,
     library_items,
     library_loans,
+    library_patron_pins,
     library_patrons,
     library_requests,
     library_time,
@@ -104,6 +109,7 @@ from app.services.library_patron_sessions import (
     send_sign_in_email,
     set_session_cookie,
     sign_in_url,
+    signed_in_with,
 )
 from app.services.rate_limiter import RateLimiter
 
@@ -119,6 +125,9 @@ _BASE = "/api/discover/{org_slug}/library/patron"
 _signin_ip_limiter = RateLimiter(max_requests=10, window_seconds=900)
 _signin_email_limiter = RateLimiter(max_requests=5, window_seconds=900)
 _exchange_ip_limiter = RateLimiter(max_requests=20, window_seconds=900)
+# PIN sign-in per caller IP; each card's own PIN locks after a few wrong ones
+# however many callers try it (services/library_patron_pins.py).
+_pin_ip_limiter = RateLimiter(max_requests=20, window_seconds=900)
 
 #: A patron's requests from the catalog still open at once; the desk can
 #: place more.
@@ -134,6 +143,7 @@ SIGN_IN_REQUEST_MESSAGE = (
     "If none comes, ask the library which address they have for you."
 )
 _INVALID_LINK_MESSAGE = "This sign-in link is not valid. It may have been used already or expired. Request a new one."
+_WRONG_PIN_MESSAGE = "That card number and PIN don't match. Check them and try again."
 
 # What a request's course means to the patron.
 PATRON_STATUS_LABELS = {
@@ -151,6 +161,20 @@ class SignInRequestBody(BaseModel):
 
 class SignInExchangeBody(BaseModel):
     token: str = Field(..., max_length=200)
+
+
+class PinSignInBody(BaseModel):
+    card_number: str = Field(..., max_length=64)
+    pin: str = Field(..., max_length=200)
+
+
+class PatronPinBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    new_pin: str = Field(..., max_length=200)
+    # Needed to change a PIN when signed in with it; a sign-in link is enough
+    # on its own (it is how a forgotten PIN is replaced).
+    current_pin: str | None = Field(None, max_length=200)
 
 
 class PatronHoldBody(BaseModel):
@@ -225,11 +249,12 @@ def account_catalog(org_slug: str, db: Session = Depends(get_admin_db)) -> Catal
 
 
 class PatronContext:
-    def __init__(self, catalog: Catalog, patron: LibraryPatron):
+    def __init__(self, catalog: Catalog, patron: LibraryPatron, payload: dict | None = None):
         self.org = catalog.org
         self.settings = catalog.settings
         self.may = catalog.may
         self.patron = patron
+        self.payload = payload or {}
 
 
 def current_patron(
@@ -248,8 +273,8 @@ def current_patron(
     response.headers["Cache-Control"] = "no-store"
     issued_at = payload.get("iat")
     if isinstance(issued_at, (int, float)) and datetime.now(timezone.utc).timestamp() - issued_at > SESSION_RENEW_AFTER_SECONDS:
-        set_session_cookie(response, patron, org_slug, auth_time=payload["auth_time"])
-    return PatronContext(catalog, patron)
+        set_session_cookie(response, patron, org_slug, auth_time=payload["auth_time"], via=signed_in_with(payload))
+    return PatronContext(catalog, patron, payload)
 
 
 # =============================================================================
@@ -268,6 +293,7 @@ def _patron_out(patron: LibraryPatron, today: date) -> dict:
         "blocked_until": block.ends_on.isoformat() if block is not None and block.ends_on else None,
         # What the library tells the patron; never the staff reason.
         "block_message": block.message if block is not None else None,
+        "has_pin": patron.pin_hash is not None,
     }
 
 
@@ -332,7 +358,7 @@ def _offered(on: bool, what: str) -> None:
 
 
 def _features_out(may: CatalogAccounts) -> dict:
-    return {"renewals": may.renewals, "holds": may.holds, "requests": may.requests}
+    return {"pins": may.pins, "renewals": may.renewals, "holds": may.holds, "requests": may.requests}
 
 
 # How far ahead the session lists the library's closures.
@@ -366,11 +392,12 @@ def get_session(
     db: Session = Depends(get_admin_db),
 ):
     """``{"enabled": true, "features": {...}, "note": ..., "closed": {...},
-    "patron": {...} | null}``; 404 when the library doesn't let patrons sign
-    in to its catalog. ``features`` says what they may do there:
-    ``renewals``, ``holds``, ``requests``. ``closed`` is when the library is
-    closed: ``weekdays`` (ISO numbers, Monday 1) and the coming
-    ``closures``."""
+    "patron": {...} | null, "signed_in_with": "link" | "pin" | null}``; 404
+    when the library doesn't let patrons sign in to its catalog.
+    ``features`` says what they may do there: ``pins`` (sign in with a card
+    number and PIN, and choose one), ``renewals``, ``holds``, ``requests``.
+    ``closed`` is when the library is closed: ``weekdays`` (ISO numbers,
+    Monday 1) and the coming ``closures``."""
     response.headers["Cache-Control"] = "no-store"
     resolved = resolve_session(db, catalog.org, request.cookies.get(PATRON_SESSION_COOKIE))
     oid = catalog.org.organization_id
@@ -381,6 +408,7 @@ def get_session(
         "note": catalog.settings.catalog_requests_note,
         "closed": _closed_out(db, oid, today),
         "patron": _patron_out(resolved[0], today) if resolved else None,
+        "signed_in_with": signed_in_with(resolved[1]) if resolved else None,
     }
 
 
@@ -438,6 +466,83 @@ def exchange_sign_in_link(
     response = JSONResponse(content={"patron": _patron_out(patron, library_time.today(db, catalog.org.organization_id))})
     response.headers["Cache-Control"] = "no-store"
     set_session_cookie(response, patron, org_slug)
+    return response
+
+
+def _pin_refused(result: library_patron_pins.PinCheck, now: datetime, wrong: str = _WRONG_PIN_MESSAGE) -> JSONResponse:
+    """A PIN refused: locked, saying for how long, or simply wrong."""
+    if result.locked_until is not None:
+        minutes = library_patron_pins.minutes_left(result.locked_until, now)
+        code, message = "pin_locked", (
+            f"Too many wrong PINs for this card. Try again in {minutes} minute{'' if minutes == 1 else 's'}, "
+            "or sign in with a link sent to your email."
+        )
+    else:
+        code, message = "wrong_pin", wrong
+    return JSONResponse(status_code=400, content={"error": {"code": code, "message": message, "details": {}}})
+
+
+@router.post(_BASE + "/sign-in/pin", summary="Sign in with a card number and PIN")
+def sign_in_with_pin(
+    org_slug: str,
+    body: PinSignInBody,
+    request: Request,
+    catalog: Catalog = Depends(account_catalog),
+    db: Session = Depends(get_admin_db),
+):
+    """Sign in with the card number on the patron's record and their PIN,
+    where the library lets patrons. A card number that is no patron's and a
+    wrong PIN get the same answer; wrong PINs in a row lock the card's PIN
+    for a while (services/library_patron_pins.py)."""
+    if not catalog.may.pins:
+        raise _error(404, "not_found", "This library's catalog doesn't sign in with a PIN.")
+    if not _pin_ip_limiter.allow(_client_ip(request), "library_patron_pin"):
+        return _rate_limited()
+    now = datetime.now(timezone.utc)
+    patron = library_patron_pins.patron_for_card(db, catalog.org.organization_id, body.card_number)
+    result = library_patron_pins.check(db, patron, body.pin, now)
+    if not result.ok:
+        db.commit()  # the wrong PIN stays counted
+        return _pin_refused(result, now)
+    patron.last_signed_in_at = now
+    db.commit()
+    response = JSONResponse(content={"patron": _patron_out(patron, library_time.today(db, catalog.org.organization_id))})
+    response.headers["Cache-Control"] = "no-store"
+    set_session_cookie(response, patron, org_slug, via="pin")
+    return response
+
+
+@router.put(_BASE + "/pin", summary="Choose my PIN")
+def choose_pin(
+    org_slug: str,
+    body: PatronPinBody,
+    ctx: PatronContext = Depends(current_patron),
+    db: Session = Depends(get_admin_db),
+):
+    """Set the signed-in patron's PIN, where the library lets patrons sign in
+    with one. Changing a PIN when signed in with it needs the current one;
+    signed in with a link it doesn't, which is how a forgotten PIN is
+    replaced. Every other session of theirs ends; this one carries on."""
+    if not ctx.may.pins:
+        raise _error(404, "not_found", "This library's catalog doesn't sign in with a PIN.")
+    problem = library_patron_pins.pin_problem(body.new_pin)
+    if problem:
+        raise _error(422, "invalid_pin", problem)
+    patron = ctx.patron
+    now = datetime.now(timezone.utc)
+    via = signed_in_with(ctx.payload)
+    if patron.pin_hash is not None and via == "pin":
+        if not body.current_pin:
+            raise _error(422, "current_pin_required", "Enter your current PIN.")
+        result = library_patron_pins.check(db, patron, body.current_pin, now)
+        if not result.ok:
+            db.commit()  # the wrong PIN stays counted
+            return _pin_refused(result, now, wrong="That is not your current PIN.")
+    library_patron_pins.set_pin(patron, body.new_pin, now)
+    db.commit()
+    response = JSONResponse(content={"patron": _patron_out(patron, library_time.today(db, ctx.org.organization_id))})
+    response.headers["Cache-Control"] = "no-store"
+    set_session_cookie(response, patron, org_slug, auth_time=ctx.payload.get("auth_time"), via=via)
     return response
 
 

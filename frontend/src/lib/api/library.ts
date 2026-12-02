@@ -354,6 +354,11 @@ export interface LibraryPatron extends LibraryPatronSummary {
   notes: string | null;
   /** How long a renewal adds: the category's registration period, if any. */
   category_registration_months: number | null;
+  /** They have a PIN, for the public catalog and self-check machines (never the PIN itself). */
+  pin_set: boolean;
+  pin_set_at: string | null;
+  /** After too many wrong PINs: locked until then. */
+  pin_locked_until: string | null;
   created_at: string | null;
   updated_at: string | null;
 }
@@ -1076,6 +1081,8 @@ export interface LibrarySettings {
   marc_org_code: string | null;
   /** Registered patrons may sign in to the public catalog and see their loans, holds and requests. */
   catalog_accounts_enabled: boolean;
+  /** With accounts on: they may sign in with their card number and PIN, and choose their PIN there. */
+  catalog_pins_enabled: boolean;
   /** With accounts on: they may renew loans there. */
   catalog_renewals_enabled: boolean;
   /** With accounts on: they may place and cancel holds there. */
@@ -1263,6 +1270,20 @@ export function renewLibraryPatron(orgId: string, patronId: string): Promise<Lib
 
 export function deleteLibraryPatron(orgId: string, patronId: string): Promise<{ message: string }> {
   return apiFetch(`${lib(orgId)}/patrons/${patronId}`, { method: 'DELETE' });
+}
+
+/** Give the patron the PIN they chose (unlocks it, and signs them out of the public catalog). */
+export function setLibraryPatronPin(orgId: string, patronId: string, pin: string): Promise<LibraryPatron> {
+  return apiFetch(`${lib(orgId)}/patrons/${patronId}/pin`, json('PUT', { pin }));
+}
+
+export function removeLibraryPatronPin(orgId: string, patronId: string): Promise<LibraryPatron> {
+  return apiFetch(`${lib(orgId)}/patrons/${patronId}/pin`, { method: 'DELETE' });
+}
+
+/** Let the patron try their PIN again now, after too many wrong ones. */
+export function unlockLibraryPatronPin(orgId: string, patronId: string): Promise<LibraryPatron> {
+  return apiFetch(`${lib(orgId)}/patrons/${patronId}/pin/unlock`, { method: 'POST' });
 }
 
 const blocks = (orgId: string, patronId: string) => `${lib(orgId)}/patrons/${patronId}/blocks`;

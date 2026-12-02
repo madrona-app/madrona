@@ -5,7 +5,8 @@ lending exists. Patrons are personal data, so their routes take their own
 permissions, not the cataloguing ones, and require the Library app:
 
   list, get, see blocks          -> library.patrons.view
-  register, change, renew, block -> library.patrons.edit
+  register, change, renew, block,
+  set, remove or unlock a PIN    -> library.patrons.edit
   delete                         -> library.patrons.delete
 
 Patrons are not in the search index: staff find them here, by name, card
@@ -22,10 +23,18 @@ is for staff; its message is what the patron is told. Lifting ends it at
 once and keeps it as the patron's record; deleting it is for one put on by
 mistake.
 
+A PIN is what the patron types with their card number to sign in to the
+public catalog or at a self-check machine (services/library_patron_pins.py).
+Staff set one the patron chooses at the desk, remove it, or unlock it after
+too many wrong ones; never see it. Setting or removing one signs the patron
+out of the catalog.
+
 Routes (all under /api/organizations/{org_id}/library):
   GET/POST          /patrons
   GET/PATCH/DELETE  /patrons/{patron_id}
   POST              /patrons/{patron_id}/renew
+  PUT/DELETE        /patrons/{patron_id}/pin
+  POST              /patrons/{patron_id}/pin/unlock
   GET/POST          /patrons/{patron_id}/blocks
   PATCH/DELETE      /patrons/{patron_id}/blocks/{block_id}
   POST              /patrons/{patron_id}/blocks/{block_id}/lift
@@ -56,6 +65,7 @@ from app.fastapi_app.schemas.library import (
     LibraryPatronCreate,
     LibraryPatronListResponse,
     LibraryPatronOut,
+    LibraryPatronPinSet,
     LibraryPatronUpdate,
 )
 from app.models import LibraryPatron, LibraryPatronBlock, LibraryPatronCategory, User
@@ -64,6 +74,7 @@ from app.services import (
     library_fines,
     library_holds,
     library_loans,
+    library_patron_pins,
     library_patron_sessions,
     library_patrons,
     library_requests,
@@ -113,6 +124,9 @@ def _full(patron: LibraryPatron, today: date) -> dict:
         "rules_accepted_on": _iso(patron.rules_accepted_on),
         "notes": patron.notes,
         "category_registration_months": category.registration_months if category else None,
+        "pin_set": patron.pin_hash is not None,
+        "pin_set_at": _iso(patron.pin_set_at),
+        "pin_locked_until": _iso(library_patron_pins.locked_until(patron, datetime.now(timezone.utc))),
         "created_at": _iso(patron.created_at),
         "updated_at": _iso(patron.updated_at),
     }
@@ -326,6 +340,61 @@ def renew_patron(
         )
     patron.expires_on = library_patrons.renewed_until(patron, category.registration_months, library_time.today(db, org_id))
     _touch(patron, auth)
+    _commit(db)
+    db.expire_all()
+    return _full(_get(db, org_id, patron_id), library_time.today(db, org_id))
+
+
+@router.put(_BASE + "/{patron_id}/pin", response_model=LibraryPatronOut, summary="Set a patron's PIN")
+def set_patron_pin(
+    org_id: UUID,
+    patron_id: UUID,
+    body: LibraryPatronPinSet,
+    auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_PATRONS_EDIT)),
+    db: Session = Depends(get_db),
+):
+    """Give the patron the PIN they chose, in place of any they had. It
+    unlocks the PIN, and signs them out of the public catalog."""
+    patron = _get(db, org_id, patron_id)
+    problem = library_patron_pins.pin_problem(body.pin)
+    if problem:
+        raise HTTPException(status_code=422, detail=problem)
+    library_patron_pins.set_pin(patron, body.pin, datetime.now(timezone.utc))
+    _touch(patron, auth)
+    _commit(db)
+    db.expire_all()
+    return _full(_get(db, org_id, patron_id), library_time.today(db, org_id))
+
+
+@router.delete(_BASE + "/{patron_id}/pin", response_model=LibraryPatronOut, summary="Remove a patron's PIN")
+def remove_patron_pin(
+    org_id: UUID,
+    patron_id: UUID,
+    auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_PATRONS_EDIT)),
+    db: Session = Depends(get_db),
+):
+    """Take the patron's PIN away, and sign them out of the public catalog.
+    Until they have another, they sign in there by link only."""
+    patron = _get(db, org_id, patron_id)
+    if patron.pin_hash is None:
+        raise HTTPException(status_code=409, detail="This patron has no PIN")
+    library_patron_pins.clear_pin(patron)
+    _touch(patron, auth)
+    _commit(db)
+    db.expire_all()
+    return _full(_get(db, org_id, patron_id), library_time.today(db, org_id))
+
+
+@router.post(_BASE + "/{patron_id}/pin/unlock", response_model=LibraryPatronOut, summary="Unlock a patron's PIN")
+def unlock_patron_pin(
+    org_id: UUID,
+    patron_id: UUID,
+    auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_PATRONS_EDIT)),
+    db: Session = Depends(get_db),
+):
+    """Let the patron try their PIN again now, after too many wrong ones."""
+    patron = _get(db, org_id, patron_id)
+    library_patron_pins.unlock(patron)
     _commit(db)
     db.expire_all()
     return _full(_get(db, org_id, patron_id), library_time.today(db, org_id))

@@ -41,6 +41,7 @@ export function useLibraryPatronSession(orgSlug: string | undefined) {
     note: state.note,
     closed: state.closed,
     patron: state.patron,
+    signedInWith: state.signed_in_with ?? null,
     refresh,
   };
 }

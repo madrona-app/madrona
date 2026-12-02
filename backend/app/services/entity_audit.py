@@ -84,8 +84,8 @@ TRACKED_ENTITIES: dict[str, dict[str, str]] = {
     # public catalog is not a change to the patron.
     "LibraryPatron": {
         "display_key": "card_number", "display_label": "Patron", "entity_type": "library_patron",
-        "mask_fields": "family_name,given_names,email,phone,address,affiliation,research_topic,notes",
-        "exclude_fields": "session_version,last_signed_in_at",
+        "mask_fields": "family_name,given_names,email,phone,address,affiliation,research_topic,notes,pin_hash",
+        "exclude_fields": "session_version,last_signed_in_at,pin_set_at,pin_failures,pin_locked_until",
     },
     # Insurance and indemnity ("insurance" matches the staff workspace route)
     "InsurancePolicy": {"display_key": "policy_number", "entity_type": "insurance"},
@@ -1744,6 +1744,11 @@ def _get_all_fields(obj: Any, session: Session | None = None) -> list[tuple[str,
     return [(f, MASKED_VALUE if f in masked else v) for f, v in fields if f not in excluded]
 
 
+# Columns whose name would read wrongly in a summary. A patron's PIN is kept
+# only as a hash, and is masked: a summary says the PIN changed.
+_SUMMARY_FIELD_NAMES = {"pin_hash": "PIN"}
+
+
 def _generate_summary(change_type: str, entity_type: str, changed_fields: list[str] | None) -> str:
     """Generate a human-readable summary of the change."""
     if change_type == "created":
@@ -1751,6 +1756,7 @@ def _generate_summary(change_type: str, entity_type: str, changed_fields: list[s
     elif change_type == "deleted":
         return f"Deleted {entity_type.replace('_', ' ')}"
     elif change_type == "updated" and changed_fields:
+        changed_fields = [_SUMMARY_FIELD_NAMES.get(name, name) for name in changed_fields]
         field_count = len(changed_fields)
         if field_count == 1:
             return f"Updated {changed_fields[0]}"

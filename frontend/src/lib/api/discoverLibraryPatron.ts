@@ -1,5 +1,6 @@
 /**
- * Library patrons in the public catalog: sign-in by emailed link; what they
+ * Library patrons in the public catalog: sign-in by emailed link or with a
+ * card number and PIN, and choosing a PIN; what they
  * have on loan, renewing it; their holds, placing and cancelling them; and
  * requesting copies to use in the reading room.
  *
@@ -20,6 +21,8 @@ const PatronSchema = z.object({
   blocked_until: z.string().nullable(),
   /** What the library tells the patron about a block. */
   block_message: z.string().nullable(),
+  /** They have a PIN (never the PIN itself). */
+  has_pin: z.boolean().default(false),
 });
 export type LibraryPatronIdentity = z.infer<typeof PatronSchema>;
 
@@ -33,10 +36,16 @@ const ClosedSchema = z.object({
 export type LibraryClosedDays = z.infer<typeof ClosedSchema>;
 export const NO_CLOSED_DAYS: LibraryClosedDays = { weekdays: [], closures: [] };
 
-const FeaturesSchema = z.object({ renewals: z.boolean(), holds: z.boolean(), requests: z.boolean() });
+const FeaturesSchema = z.object({
+  /** Sign in with a card number and PIN, and choose a PIN. */
+  pins: z.boolean().default(false),
+  renewals: z.boolean(),
+  holds: z.boolean(),
+  requests: z.boolean(),
+});
 /** What signed-in patrons may do in the catalog, as the library allows. */
 export type LibraryPatronFeatures = z.infer<typeof FeaturesSchema>;
-export const NO_FEATURES: LibraryPatronFeatures = { renewals: false, holds: false, requests: false };
+export const NO_FEATURES: LibraryPatronFeatures = { pins: false, renewals: false, holds: false, requests: false };
 
 const SessionSchema = z.object({
   enabled: z.boolean(),
@@ -44,7 +53,10 @@ const SessionSchema = z.object({
   note: z.string().nullable(),
   closed: ClosedSchema.optional(),
   patron: PatronSchema.nullable(),
+  signed_in_with: z.enum(['link', 'pin']).nullable().optional(),
 });
+/** How a patron signed in: an emailed link, or their card number and PIN. */
+export type LibraryPatronSignedInWith = 'link' | 'pin';
 export interface LibraryPatronSessionState {
   /** False when the library doesn't let patrons sign in to the catalog (API 404). */
   enabled: boolean;
@@ -53,6 +65,7 @@ export interface LibraryPatronSessionState {
   note: string | null;
   closed: LibraryClosedDays;
   patron: LibraryPatronIdentity | null;
+  signed_in_with?: LibraryPatronSignedInWith | null;
 }
 
 const RequestSchema = z.object({
@@ -192,6 +205,24 @@ export async function requestLibraryPatronSignInLink(orgSlug: string, email: str
 export async function exchangeLibraryPatronSignInLink(orgSlug: string, token: string): Promise<LibraryPatronIdentity> {
   const data = await apiFetch(`${base(orgSlug)}/sign-in/exchange`, {
     method: 'POST', body: JSON.stringify({ token }), skipAuth: true,
+  });
+  return validate(z.object({ patron: PatronSchema }), data).patron;
+}
+
+/** Sign in with a card number and PIN (where the library allows it). */
+export async function signInWithLibraryPatronPin(orgSlug: string, cardNumber: string, pin: string): Promise<LibraryPatronIdentity> {
+  const data = await apiFetch(`${base(orgSlug)}/sign-in/pin`, {
+    method: 'POST', body: JSON.stringify({ card_number: cardNumber, pin }), skipAuth: true,
+  });
+  return validate(z.object({ patron: PatronSchema }), data).patron;
+}
+
+/** Choose my PIN. The current one is needed when signed in with a PIN. */
+export async function chooseMyLibraryPatronPin(
+  orgSlug: string, newPin: string, currentPin?: string | null,
+): Promise<LibraryPatronIdentity> {
+  const data = await apiFetch(`${base(orgSlug)}/pin`, {
+    method: 'PUT', body: JSON.stringify({ new_pin: newPin, current_pin: currentPin || null }), skipAuth: true,
   });
   return validate(z.object({ patron: PatronSchema }), data).patron;
 }

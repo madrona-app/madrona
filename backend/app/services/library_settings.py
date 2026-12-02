@@ -22,10 +22,11 @@ def marc_org_code(db: Session, org_id: UUID) -> str | None:
 
 @dataclass(frozen=True)
 class CatalogAccounts:
-    """What signed-in patrons may do in the public catalog. Renewals, holds
-    and requests count only while accounts are on."""
+    """What patrons may do in the public catalog. Signing in with a PIN,
+    renewals, holds and requests count only while accounts are on."""
 
     accounts: bool = False
+    pins: bool = False
     renewals: bool = False
     holds: bool = False
     requests: bool = False
@@ -36,6 +37,7 @@ class CatalogAccounts:
             return cls()
         return cls(
             accounts=True,
+            pins=bool(row.catalog_pins_enabled),
             renewals=bool(row.catalog_renewals_enabled),
             holds=bool(row.catalog_holds_enabled),
             requests=bool(row.catalog_requests_enabled),

@@ -17,7 +17,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeftRight, Ban, BookOpenCheck, Bookmark, Coins, Contact, GraduationCap, History, IdCard, Mail, RefreshCw, StickyNote, UserRound } from 'lucide-react';
+import { ArrowLeftRight, Ban, BookOpenCheck, Bookmark, Coins, Contact, GraduationCap, History, IdCard, KeyRound, Mail, RefreshCw, StickyNote, UserRound } from 'lucide-react';
 import {
   EditableField,
   EditableSelect,
@@ -34,6 +34,7 @@ import { MadronaLoader } from '../../../components/ui/MadronaLoader';
 import PatronBlocks from '../../../components/library/PatronBlocks';
 import PatronHolds from '../../../components/library/PatronHolds';
 import PatronNotices from '../../../components/library/PatronNotices';
+import PatronPin from '../../../components/library/PatronPin';
 import PatronCharges from '../../../components/library/PatronCharges';
 import PatronLoans from '../../../components/library/PatronLoans';
 import PatronRequests from '../../../components/library/PatronRequests';
@@ -96,7 +97,11 @@ function LibraryPatronWorkspace() {
   const sections = usePatronSections({ orgId, patronId, isEditing, setIsEditing, canEdit, hasUnsavedChanges, save });
   const { expandedSections, getSectionOrder, toggleSection, handleToggleMode, handleEnterEditMode } = sections;
   const chosen = categoryOf(formData.category_id);
-  const summaries = useSectionSummaries(formData, chosen?.name ?? patron?.category_name ?? undefined);
+  const formSummaries = useSectionSummaries(formData, chosen?.name ?? patron?.category_name ?? undefined);
+  const summaries: Record<string, string | undefined> = {
+    ...formSummaries,
+    pin: patron ? (patron.pin_locked_until ? 'Locked after wrong PINs' : patron.pin_set ? 'Set' : 'None') : undefined,
+  };
 
   // Said after registering, which opens the new patron's page: a moment
   // after it appears, so screen readers notice the change.
@@ -299,6 +304,14 @@ function LibraryPatronWorkspace() {
             })}
           </div>
         ))}
+        {!isCreate && patron && section('pin', 'PIN', <KeyRound size={18} />, (
+          <PatronPin
+            orgId={orgId}
+            patron={patron}
+            canEdit={canEdit}
+            onChanged={(p) => queryClient.setQueryData(['library-patron', orgId, p.patron_id], p)}
+          />
+        ))}
         {section('notes', 'Staff notes', <StickyNote size={18} />, (
           field('notes', 'Notes', { multiline: true, helpText: 'For staff only; never shown to the patron.' })
         ), !formData.notes && !isEditing)}
@@ -375,6 +388,7 @@ function LibraryPatronWorkspace() {
             contact: { email: formData.email, phone: formData.phone, address: formData.address },
             research: { affiliation: formData.affiliation, research_topic: formData.research_topic },
             registration: { registered_on: formData.registered_on },
+            pin: { exists: true },
             notes: { notes: formData.notes },
             blocks: { exists: true },
             loans: { exists: true },
