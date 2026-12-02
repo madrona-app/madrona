@@ -13,7 +13,11 @@
  * reading room there, and what they are told when they request.
  *
  * The hold shelf: how many days the library is open that a copy put aside
- * for a hold waits to be collected. Backend: routers/library_settings.py.
+ * for a hold waits to be collected.
+ *
+ * Notices to patrons by email: when a copy is ready to collect, before a
+ * loan is due, after it was due (up to three), and what each ends with.
+ * Backend: routers/library_settings.py.
  */
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { useParams } from 'react-router-dom';
@@ -380,6 +384,172 @@ function HoldShelfForm({ orgId, days, canManage }: { orgId: string; days: number
   );
 }
 
+type NoticeFlags = Pick<LibrarySettings,
+  'notices_hold_ready' | 'notices_due_soon_days' | 'notices_overdue_days' | 'notices_footer'>;
+
+const OVERDUE_ORDINALS = ['First', 'Second', 'Third'];
+
+/** Notices to patrons. Mounted once the settings have loaded. */
+function NoticesForm({ orgId, saved, canManage }: { orgId: string; saved: NoticeFlags; canManage: boolean }) {
+  const id = useId();
+  const queryClient = useQueryClient();
+  const soonRef = useRef<HTMLInputElement>(null);
+  const overdueRefs = useRef<(HTMLInputElement | null)[]>([]);
+  const [ready, setReady] = useState(saved.notices_hold_ready);
+  const [soon, setSoon] = useState(saved.notices_due_soon_days ? String(saved.notices_due_soon_days) : '');
+  const [overdue, setOverdue] = useState<string[]>(
+    [0, 1, 2].map((i) => (saved.notices_overdue_days[i] ? String(saved.notices_overdue_days[i]) : '')),
+  );
+  const [footer, setFooter] = useState(saved.notices_footer ?? '');
+  const [errors, setErrors] = useState<{ soon?: string; overdue?: string }>({});
+  const [failure, setFailure] = useState('');
+  const [status, setStatus] = useState('');
+
+  const mutation = useMutation({
+    mutationFn: (body: Partial<LibrarySettings>) => updateLibrarySettings(orgId, body),
+    onSuccess: (next) => {
+      queryClient.setQueryData(librarySettingsQueryKey(orgId), next);
+      setOverdue([0, 1, 2].map((i) => (next.notices_overdue_days[i] ? String(next.notices_overdue_days[i]) : '')));
+      setFooter(next.notices_footer ?? '');
+      setFailure('');
+      const on = [
+        next.notices_hold_ready && 'when a copy is ready to collect',
+        next.notices_due_soon_days && `${next.notices_due_soon_days} day${next.notices_due_soon_days === 1 ? '' : 's'} before a loan is due`,
+        next.notices_overdue_days.length > 0 && `${next.notices_overdue_days.join(', ')} days after a loan was due`,
+      ].filter(Boolean);
+      setStatus(on.length ? `Saved. Patrons are emailed ${on.join('; ')}.` : 'Saved. No notices are sent.');
+    },
+    onError: (err) => {
+      setStatus('');
+      setFailure(`The notice settings could not be saved: ${getFriendlyErrorMessage(err)}`);
+    },
+  });
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (mutation.isPending) return;
+    const found: { soon?: string; overdue?: string } = {};
+    const soonDays = soon.trim() ? Number(soon) : null;
+    if (soonDays !== null && (!Number.isInteger(soonDays) || soonDays < 1 || soonDays > 14)) {
+      found.soon = 'Enter a whole number of days, from 1 to 14, or leave it empty.';
+    }
+    const days = overdue.map((d) => d.trim()).filter(Boolean).map(Number);
+    if (days.some((d) => !Number.isInteger(d) || d < 1 || d > 365)) {
+      found.overdue = 'Enter whole numbers of days, from 1 to 365, or leave them empty.';
+    } else if (new Set(days).size !== days.length) {
+      found.overdue = 'Choose a different day for each overdue notice.';
+    }
+    setErrors(found);
+    setStatus('');
+    if (found.soon) { soonRef.current?.focus(); return; }
+    if (found.overdue) { overdueRefs.current.find((el) => el && el.value.trim())?.focus(); return; }
+    mutation.mutate({
+      notices_hold_ready: ready,
+      notices_due_soon_days: soonDays,
+      notices_overdue_days: days,
+      notices_footer: footer.trim() || null,
+    });
+  };
+
+  return (
+    <>
+      <form onSubmit={submit} noValidate className="space-y-5">
+        <p className="text-sm text-archive">
+          Notices go by email to the address on the patron&apos;s record, one email for a patron&apos;s notices of one
+          kind, between 7 in the morning and 9 at night, library time. Patrons with no email address are listed on the
+          Notices page for the desk to tell another way. Each notice is off until it is turned on here.
+        </p>
+        <div className="flex items-start gap-2">
+          <input
+            id={`${id}-ready`}
+            type="checkbox"
+            checked={ready}
+            onChange={(e) => setReady(e.target.checked)}
+            disabled={!canManage}
+            aria-describedby={`${id}-ready-hint`}
+            className="mt-1"
+          />
+          <div>
+            <label htmlFor={`${id}-ready`} className="text-sm font-medium text-ink">When a copy is ready to collect</label>
+            <p id={`${id}-ready-hint`} className="text-xs text-archive">Once, when a copy is put aside for the patron&apos;s hold, with the last day to collect it.</p>
+          </div>
+        </div>
+        <div>
+          <label htmlFor={`${id}-soon`} className="block text-sm font-medium text-ink mb-1">Days before a loan is due (optional)</label>
+          <input
+            id={`${id}-soon`}
+            ref={soonRef}
+            type="number"
+            min={1}
+            max={14}
+            value={soon}
+            onChange={(e) => setSoon(e.target.value)}
+            readOnly={!canManage}
+            aria-invalid={errors.soon ? true : undefined}
+            aria-describedby={`${id}-soon-hint${errors.soon ? ` ${id}-soon-error` : ''}`}
+            className={fieldClass}
+          />
+          <p id={`${id}-soon-hint`} className="text-xs text-archive mt-1">
+            Empty: no reminder. Not for loans counted in hours, nor for a loan lent after the reminder would go.
+          </p>
+          {errors.soon && <p id={`${id}-soon-error`} className="text-sm text-semantic-error mt-1">{errors.soon}</p>}
+        </div>
+        <fieldset aria-describedby={`${id}-overdue-hint${errors.overdue ? ` ${id}-overdue-error` : ''}`}>
+          <legend className="text-sm font-medium text-ink mb-1">Overdue notices: days after the due day (optional)</legend>
+          <p id={`${id}-overdue-hint`} className="text-xs text-archive mb-2">
+            Up to three, one email each. A loan already past more than one of them gets only the latest.
+          </p>
+          <div className="flex flex-wrap gap-4">
+            {OVERDUE_ORDINALS.map((label, i) => (
+              <div key={label}>
+                <label htmlFor={`${id}-overdue-${i}`} className="block text-sm text-ink mb-1">{label}</label>
+                <input
+                  id={`${id}-overdue-${i}`}
+                  ref={(el) => { overdueRefs.current[i] = el; }}
+                  type="number"
+                  min={1}
+                  max={365}
+                  value={overdue[i]}
+                  onChange={(e) => setOverdue((o) => o.map((v, j) => (j === i ? e.target.value : v)))}
+                  readOnly={!canManage}
+                  aria-invalid={errors.overdue ? true : undefined}
+                  className={`${fieldClass} w-28`}
+                />
+              </div>
+            ))}
+          </div>
+          {errors.overdue && <p id={`${id}-overdue-error`} className="text-sm text-semantic-error mt-1">{errors.overdue}</p>}
+        </fieldset>
+        <div>
+          <label htmlFor={`${id}-footer`} className="block text-sm font-medium text-ink mb-1">What every notice ends with (optional)</label>
+          <textarea
+            id={`${id}-footer`}
+            rows={3}
+            maxLength={2000}
+            value={footer}
+            onChange={(e) => setFooter(e.target.value)}
+            readOnly={!canManage}
+            aria-describedby={`${id}-footer-hint`}
+            className={textareaClass}
+          />
+          <p id={`${id}-footer-hint`} className="text-xs text-archive mt-1">For example, the library&apos;s opening hours, address and telephone.</p>
+        </div>
+        {failure && <p role="alert" className="text-sm text-semantic-error">{failure}</p>}
+        {canManage ? (
+          <button type="submit" className={`btn-primary text-sm min-h-[44px] ${focusRing}`} aria-disabled={mutation.isPending || undefined}>
+            {mutation.isPending ? 'Saving…' : 'Save notice settings'}
+          </button>
+        ) : (
+          <p className="text-sm text-accessible-gray">Changing this requires permission to manage organization settings.</p>
+        )}
+      </form>
+      <div role="status" aria-live="polite" className="text-sm text-semantic-success min-h-[1.25rem]">
+        {status}
+      </div>
+    </>
+  );
+}
+
 export default function LibrarySettingsPage() {
   const { orgId = '' } = useParams<{ orgId: string }>();
   const id = useId();
@@ -448,6 +618,26 @@ export default function LibrarySettingsPage() {
             <HoldShelfForm
               orgId={orgId}
               days={settings.data.hold_pickup_days ?? 7}
+              canManage={hasPermission('org.manage_settings')}
+            />
+          )}
+        </div>
+      </section>
+
+      <section aria-labelledby={`${id}-notices`} className="bg-parchment rounded-lg border border-lichen shadow-sm">
+        <div className="px-6 py-4 border-b border-lichen">
+          <h2 id={`${id}-notices`} className="text-lg font-semibold text-ink">Notices to patrons</h2>
+        </div>
+        <div className="px-6 py-5 space-y-3">
+          {settings.data && (
+            <NoticesForm
+              orgId={orgId}
+              saved={{
+                notices_hold_ready: !!settings.data.notices_hold_ready,
+                notices_due_soon_days: settings.data.notices_due_soon_days ?? null,
+                notices_overdue_days: settings.data.notices_overdue_days ?? [],
+                notices_footer: settings.data.notices_footer ?? null,
+              }}
               canManage={hasPermission('org.manage_settings')}
             />
           )}

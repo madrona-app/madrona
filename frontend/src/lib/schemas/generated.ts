@@ -7417,6 +7417,48 @@ export const LibraryNameUpdateSchema = z.object({
 
 export type LibraryNameUpdate = z.infer<typeof LibraryNameUpdateSchema>;
 
+export const LibraryNoticeOutSchema = z.object({
+  notice_id: z.string(),
+  patron: LibraryRequestPatronOutSchema.nullable().optional(),
+  kind: z.enum(['hold_ready', 'due_soon', 'overdue']),
+  kind_label: z.string(),
+  stage: z.number().optional(),
+  title: z.string().nullable().optional(),
+  item_label: z.string().nullable().optional(),
+  about_on: z.string(),
+  status: z.enum(['queued', 'sent', 'failed', 'no_address']),
+  status_label: z.string(),
+  attempts: z.number().optional(),
+  last_error: z.string().nullable().optional(),
+  created_at: z.string(),
+  sent_at: z.string().nullable().optional(),
+  loan_id: z.string().nullable().optional(),
+  hold_id: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryNoticeOut = z.infer<typeof LibraryNoticeOutSchema>;
+
+export const LibraryNoticeListResponseSchema = z.object({
+  items: z.array(LibraryNoticeOutSchema),
+  total: z.number(),
+  limit: z.number(),
+  offset: z.number(),
+  email_enabled: z.boolean(),
+  notices_on: z.boolean(),
+}).passthrough();
+
+export type LibraryNoticeListResponse = z.infer<typeof LibraryNoticeListResponseSchema>;
+
+export const LibraryNoticeSendOutSchema = z.object({
+  sent: z.number(),
+  failed: z.number(),
+  no_address: z.number(),
+  more: z.boolean().optional(),
+  skipped: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryNoticeSendOut = z.infer<typeof LibraryNoticeSendOutSchema>;
+
 export const LibraryRequestUseOutSchema = z.object({
   use_id: z.string(),
   issued_at: z.string(),
@@ -7839,6 +7881,10 @@ export const LibrarySettingsOutSchema = z.object({
   catalog_requests_enabled: z.boolean().optional(),
   catalog_requests_note: z.string().nullable().optional(),
   hold_pickup_days: z.number().optional(),
+  notices_hold_ready: z.boolean().optional(),
+  notices_due_soon_days: z.number().nullable().optional(),
+  notices_overdue_days: z.array(z.number()).optional(),
+  notices_footer: z.string().nullable().optional(),
 }).passthrough();
 
 export type LibrarySettingsOut = z.infer<typeof LibrarySettingsOutSchema>;
@@ -7851,6 +7897,10 @@ export const LibrarySettingsUpdateSchema = z.object({
   catalog_requests_enabled: z.boolean().nullable().optional(),
   catalog_requests_note: z.string().nullable().optional(),
   hold_pickup_days: z.number().nullable().optional(),
+  notices_hold_ready: z.boolean().nullable().optional(),
+  notices_due_soon_days: z.number().nullable().optional(),
+  notices_overdue_days: z.array(z.number()).nullable().optional(),
+  notices_footer: z.string().nullable().optional(),
 }).passthrough();
 
 export type LibrarySettingsUpdate = z.infer<typeof LibrarySettingsUpdateSchema>;

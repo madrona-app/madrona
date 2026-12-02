@@ -510,6 +510,7 @@ class TestRecordSettingsAndPages:
         assert client.get(url).get_json() == {
             "marc_org_code": None, "catalog_accounts_enabled": False, "catalog_renewals_enabled": False, "catalog_holds_enabled": False, "catalog_requests_enabled": False,
             "catalog_requests_note": None, "hold_pickup_days": 7,
+            "notices_hold_ready": False, "notices_due_soon_days": None, "notices_overdue_days": [], "notices_footer": None,
         }
         client.put(url, json={"marc_org_code": "XxLib"})
         r = client.put(url, json={
@@ -519,6 +520,7 @@ class TestRecordSettingsAndPages:
             "marc_org_code": "XxLib", "catalog_accounts_enabled": True, "catalog_renewals_enabled": False,
             "catalog_holds_enabled": False, "catalog_requests_enabled": True, "catalog_requests_note": "Ready next day.",
             "hold_pickup_days": 7,
+            "notices_hold_ready": False, "notices_due_soon_days": None, "notices_overdue_days": [], "notices_footer": None,
         }
         assert client.put(url, json={}).get_json()["catalog_requests_enabled"] is True
         assert client.put(url, json={"catalog_requests_enabled": None}).status_code == 422

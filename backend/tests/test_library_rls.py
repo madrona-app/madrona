@@ -55,6 +55,7 @@ _TABLES = [
     ("library.loans", "loan_id", "loan_id"),
     ("library.closures", "closure_id", "closure_id"),
     ("library.holds", "hold_id", "hold_id"),
+    ("library.notices", "notice_id", "notice_id"),
 ]
 
 
@@ -74,6 +75,7 @@ def _seed(session, *, name, slug):
         LibraryLoanType,
         LibraryMaterialType,
         LibraryName,
+        LibraryNotice,
         LibraryPatron,
         LibraryPatronBlock,
         LibraryPatronCategory,
@@ -182,6 +184,11 @@ def _seed(session, *, name, slug):
                        notes=f"{name} hold")
     session.add(hold)
     session.flush()
+    notice = LibraryNotice(organization_id=org.organization_id, patron_id=patron.patron_id, kind="due_soon",
+                           loan_id=lent.loan_id, about_on=date(2026, 12, 20), title=f"{name} book",
+                           batch_id=uuid4(), status="no_address")
+    session.add(notice)
+    session.flush()
     return SimpleNamespace(
         org_id=org.organization_id,
         record_id=record.bib_record_id,
@@ -203,6 +210,7 @@ def _seed(session, *, name, slug):
         loan_id=lent.loan_id,
         closure_id=closure.closure_id,
         hold_id=hold.hold_id,
+        notice_id=notice.notice_id,
         title=record.title,
         token=generate_access_token(
             user_id=str(user.user_id), email=user.email,
@@ -549,11 +557,21 @@ class TestApiUnderRls:
             rls_db_session.execute(text(f"SET ROLE {_RLS_TEST_ROLE}"))
         assert texts == ["Beta provenance"]
 
+    def test_notices_are_only_own_orgs(self, rls_client, tenants):
+        alpha, beta = tenants
+        as_alpha = AuthenticatedClient(rls_client, alpha.token)
+        listed = as_alpha.get(f"/api/organizations/{alpha.org_id}/library/notices")
+        assert listed.status_code == 200, listed.text[:300]
+        assert [n["title"] for n in listed.get_json()["items"]] == ["Alpha book"]
+        assert as_alpha.get(f"/api/organizations/{alpha.org_id}/library/notices?patron_id={beta.patron_id}").get_json()["items"] == []
+        assert as_alpha.get(f"/api/organizations/{beta.org_id}/library/notices").status_code == 403
+
     def test_settings_are_each_organizations_own(self, rls_client, rls_db_session, tenants):
         alpha, beta = tenants
         as_alpha = AuthenticatedClient(rls_client, alpha.token)
         assert as_alpha.get(f"/api/organizations/{alpha.org_id}/library/settings").get_json() == {
             "marc_org_code": "XxAlpha", "catalog_accounts_enabled": False, "catalog_renewals_enabled": False, "catalog_holds_enabled": False, "catalog_requests_enabled": False, "catalog_requests_note": None, "hold_pickup_days": 7,
+            "notices_hold_ready": False, "notices_due_soon_days": None, "notices_overdue_days": [], "notices_footer": None,
         }
         assert as_alpha.get(f"/api/organizations/{beta.org_id}/library/settings").status_code == 403
 

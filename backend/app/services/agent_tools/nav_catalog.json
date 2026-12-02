@@ -1322,6 +1322,28 @@
       "appKey": "library"
     },
     {
+      "id": "library:library-notices",
+      "product": "library",
+      "label": "Notices",
+      "pathPattern": "/organizations/:orgId/library/notices",
+      "breadcrumb": [
+        "Notices"
+      ],
+      "keywords": [
+        "courtesy notices",
+        "due date reminders",
+        "hold pickup notices",
+        "library",
+        "notices",
+        "overdue notices",
+        "overdues",
+        "patron emails",
+        "reminders"
+      ],
+      "permission": "library.circulation.view",
+      "appKey": "library"
+    },
+    {
       "id": "library:library-patrons",
       "product": "library",
       "label": "Patrons",

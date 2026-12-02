@@ -17,7 +17,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeftRight, Ban, BookOpenCheck, Bookmark, Contact, GraduationCap, History, IdCard, RefreshCw, StickyNote, UserRound } from 'lucide-react';
+import { ArrowLeftRight, Ban, BookOpenCheck, Bookmark, Contact, GraduationCap, History, IdCard, Mail, RefreshCw, StickyNote, UserRound } from 'lucide-react';
 import {
   EditableField,
   EditableSelect,
@@ -33,6 +33,7 @@ import ConfirmDialog from '../../../components/ConfirmDialog';
 import { MadronaLoader } from '../../../components/ui/MadronaLoader';
 import PatronBlocks from '../../../components/library/PatronBlocks';
 import PatronHolds from '../../../components/library/PatronHolds';
+import PatronNotices from '../../../components/library/PatronNotices';
 import PatronLoans from '../../../components/library/PatronLoans';
 import PatronRequests from '../../../components/library/PatronRequests';
 import { formatPeriod } from '../../../components/library/libraryListKinds';
@@ -316,6 +317,9 @@ function LibraryPatronWorkspace() {
             {seesCirculation && section('requests', 'Reading-room requests', <BookOpenCheck size={18} />, (
               <PatronRequests orgId={orgId} patronId={patron.patron_id} canPlace={actsOnCirculation} />
             ))}
+            {seesCirculation && section('notices', 'Notices', <Mail size={18} />, (
+              <PatronNotices orgId={orgId} patronId={patron.patron_id} hasEmail={!!patron.email} />
+            ))}
             {useNewLayout && <SectionGroupDivider label="Admin" icon={History} />}
             {section('history', 'Change history', <History size={18} />, (
               <RecordAuditHistory organizationId={orgId} entityType="library_patron" entityId={patron.patron_id} title="Change history" />
@@ -355,7 +359,7 @@ function LibraryPatronWorkspace() {
         <RecordDetailPageWrapper
           object={null}
           media={[]}
-          sectionIds={ALL_SECTION_IDS.filter((id) => seesCirculation || !['loans', 'holds', 'requests'].includes(id))}
+          sectionIds={ALL_SECTION_IDS.filter((id) => seesCirculation || !['loans', 'holds', 'requests', 'notices'].includes(id))}
           sectionGroups={SECTION_GROUP_DEFS}
           sectionData={{
             identity: { family_name: formData.family_name, card_number: formData.card_number },

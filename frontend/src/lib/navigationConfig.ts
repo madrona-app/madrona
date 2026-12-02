@@ -1,6 +1,7 @@
 import {
   CalendarDays,
   Bookmark,
+  Mail,
   ArrowLeftRight,
   Workflow,
   History,
@@ -616,6 +617,14 @@ export const products: Product[] = [
         label: 'Holds',
         path: '/organizations/:orgId/library/holds',
         icon: Bookmark,
+        requiresPermission: 'library.circulation.view',
+      },
+      // Emails to patrons about their loans and holds.
+      {
+        id: 'library-notices',
+        label: 'Notices',
+        path: '/organizations/:orgId/library/notices',
+        icon: Mail,
         requiresPermission: 'library.circulation.view',
       },
       // The library's own authority files and shelving locations: not
