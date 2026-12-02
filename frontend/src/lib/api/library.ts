@@ -1344,6 +1344,8 @@ export interface LibraryLoan {
   loan_policy: { id: string; name: string; max_renewals: number } | null;
   loaned_at: string;
   loaned_by: string | null;
+  /** The self-check machine it was lent at, when not by staff. */
+  lent_at_self_check?: string | null;
   due_at: string;
   /** Open and past its due date. */
   overdue: boolean;
@@ -1351,6 +1353,8 @@ export interface LibraryLoan {
   last_renewed_at: string | null;
   returned_at: string | null;
   returned_by: string | null;
+  /** The self-check machine it was checked in at, when not by staff. */
+  returned_at_self_check?: string | null;
   /** Checking in only: the copy was put aside for this hold; it goes to the
    * hold shelf, not back on the shelf. */
   put_aside_for?: LibraryHold | null;
@@ -2015,4 +2019,89 @@ export function addCopiedRecord(
   allowDuplicate = false,
 ): Promise<CopyCatalogAdded> {
   return apiFetch(`${lib(orgId)}/copy-catalog/records`, json('POST', { marc, allow_duplicate: allowDuplicate }));
+}
+
+// ---------------------------------------------------------------------------
+// Self-check machines (backend: routers/library_self_check.py, app/sip2/)
+// ---------------------------------------------------------------------------
+
+export type SelfCheckEncoding = 'utf-8' | 'cp850' | 'latin-1';
+export const SELF_CHECK_ENCODINGS: { value: SelfCheckEncoding; label: string }[] = [
+  { value: 'utf-8', label: 'UTF-8' },
+  { value: 'cp850', label: 'IBM 850 (older 3M and Bibliotheca machines)' },
+  { value: 'latin-1', label: 'Latin-1 (ISO 8859-1)' },
+];
+
+export interface LibrarySelfCheckAccount {
+  self_check_account_id: string;
+  name: string;
+  /** Made by Madrona; what the machine signs in with. */
+  login: string;
+  /** How the library is named to the machine (SIP2 AO); null: the default. */
+  institution_id: string | null;
+  /** What the machine is told the library is called, now. */
+  institution_sent: string;
+  may_lend: boolean;
+  may_take_returns: boolean;
+  may_take_payments: boolean;
+  requires_pin: boolean;
+  shares_contact: boolean;
+  encoding: SelfCheckEncoding;
+  /** Addresses or networks it may sign in from; empty: anywhere. */
+  allowed_networks: string[];
+  is_active: boolean;
+  last_signed_in_at: string | null;
+  last_signed_in_from: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export type LibrarySelfCheckInput = Partial<{
+  name: string;
+  institution_id: string | null;
+  may_lend: boolean;
+  may_take_returns: boolean;
+  may_take_payments: boolean;
+  requires_pin: boolean;
+  shares_contact: boolean;
+  encoding: SelfCheckEncoding;
+  allowed_networks: string[];
+  is_active: boolean;
+}>;
+
+export interface LibrarySelfCheckServer {
+  /** Where machines connect ("host:port"), if the server says. */
+  address: string | null;
+  port: number;
+  tls: boolean;
+}
+
+export const librarySelfCheckQueryKey = (orgId: string) => ['library-self-check', orgId] as const;
+
+export function getLibrarySelfCheckAccounts(
+  orgId: string,
+): Promise<{ items: LibrarySelfCheckAccount[]; server: LibrarySelfCheckServer }> {
+  return apiFetch(`${lib(orgId)}/self-check`);
+}
+
+/** Add an account. The answer has its password: the only time it is seen. */
+export function addLibrarySelfCheckAccount(
+  orgId: string, body: LibrarySelfCheckInput & { name: string },
+): Promise<LibrarySelfCheckAccount & { password: string }> {
+  return apiFetch(`${lib(orgId)}/self-check`, json('POST', body));
+}
+
+export function updateLibrarySelfCheckAccount(
+  orgId: string, accountId: string, body: LibrarySelfCheckInput,
+): Promise<LibrarySelfCheckAccount> {
+  return apiFetch(`${lib(orgId)}/self-check/${accountId}`, json('PATCH', body));
+}
+
+/** A new password, seen once; the old one stops working at once. */
+export function newLibrarySelfCheckPassword(orgId: string, accountId: string): Promise<{ login: string; password: string }> {
+  return apiFetch(`${lib(orgId)}/self-check/${accountId}/password`, { method: 'POST' });
+}
+
+export function removeLibrarySelfCheckAccount(orgId: string, accountId: string): Promise<{ message: string }> {
+  return apiFetch(`${lib(orgId)}/self-check/${accountId}`, { method: 'DELETE' });
 }

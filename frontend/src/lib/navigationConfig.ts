@@ -682,6 +682,14 @@ export const products: Product[] = [
         icon: CalendarDays,
         requiresPermission: 'library.circulation.view',
       },
+      // Self-check machines, payment kiosks and proxy servers (SIP2).
+      {
+        id: 'library-self-check',
+        label: 'Self-check',
+        path: '/organizations/:orgId/library/self-check',
+        icon: ScanBarcode,
+        requiresPermission: 'library.circulation.manage',
+      },
       {
         id: 'library-settings',
         label: 'Settings',

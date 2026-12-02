@@ -28,6 +28,11 @@ services:
     image: ${MADRONA_REGISTRY:-ghcr.io/madrona-app}/madrona-backend:${MADRONA_VERSION:-latest}
     pull_policy: always
 
+  sip2:
+    # The SIP2 server, for self-check machines; also the backend's image.
+    image: ${MADRONA_REGISTRY:-ghcr.io/madrona-app}/madrona-backend:${MADRONA_VERSION:-latest}
+    pull_policy: always
+
   frontend:
     image: ${MADRONA_REGISTRY:-ghcr.io/madrona-app}/madrona-frontend:${MADRONA_VERSION:-latest}
     pull_policy: always

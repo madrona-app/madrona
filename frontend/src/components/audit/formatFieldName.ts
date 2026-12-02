@@ -1,9 +1,11 @@
 /**
- * Fields whose name, title-cased, would read wrongly. A patron's PIN is kept
- * only as a hash, and its history says just that the PIN changed.
+ * Fields whose name, title-cased, would read wrongly. A patron's PIN and a
+ * self-check machine's password are kept only as hashes, and their history
+ * says just that they changed.
  */
 const FIELD_NAMES: Record<string, string> = {
   pin_hash: 'PIN',
+  password_hash: 'Password',
 };
 
 /**

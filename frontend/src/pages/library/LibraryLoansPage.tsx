@@ -366,6 +366,12 @@ export default function LibraryLoansPage() {
                       {loan.returned_at ? formatDateShort(loan.returned_at) : dueText(loan)}
                       {loan.overdue && <span className="block text-sm font-medium text-semantic-error">Overdue</span>}
                       {loan.fine_so_far && <span className="block text-sm text-archive">{fineSoFarText(loan.fine_so_far)}</span>}
+                      {loan.lent_at_self_check && (
+                        <span className="block text-sm text-archive">Lent at {loan.lent_at_self_check}</span>
+                      )}
+                      {loan.returned_at && loan.returned_at_self_check && (
+                        <span className="block text-sm text-archive">Checked in at {loan.returned_at_self_check}</span>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-ink">
                       {loan.loan_policy ? `${loan.renewals} of ${loan.loan_policy.max_renewals}` : loan.renewals}

@@ -329,17 +329,7 @@ def _loads():
 
 def _patron_problem(patron: LibraryPatron, today: date, verb: str = "request items") -> str | None:
     """Why the patron can't ``verb`` ("renew loans") today, said to them."""
-    if library_patrons.is_expired(patron, today):
-        return (
-            f"Your registration ended on {patron.expires_on.isoformat()}. "
-            f"Ask the library to renew it, then you can {verb} again."
-        )
-    block = library_patrons.block_in_force(patron, today)
-    if block is not None:
-        until = f" until {block.ends_on.isoformat()}" if block.ends_on else ""
-        text = f"You can't {verb}{until}."
-        return f"{text} {block.message}" if block.message else f"{text} Please contact the library."
-    return None
+    return library_patrons.problem_told_to_patron(patron, today, verb)
 
 
 def _stopped(db: Session, ctx: PatronContext, today: date, verb: str) -> str | None:

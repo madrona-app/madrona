@@ -90,27 +90,43 @@ def check_out(
     today: date,
     zone: ZoneInfo,
     calendar: Calendar,
+    to_patron: bool = False,
 ) -> LibraryLoan:
-    """Lend ``item`` to ``patron``, or raise ``LoanRefused`` saying why not."""
-    problem = _patron_problem(patron, today, "borrowing", "borrow") or library_fines.owing_problem(
-        db, org_id, patron, "borrow",
-    )
+    """Lend ``item`` to ``patron``, or raise ``LoanRefused`` saying why not.
+    ``to_patron``: said to the patron, borrowing at a self-check machine,
+    who is told what to do and never another patron's name or a policy's."""
+    if to_patron:
+        problem = library_patrons.problem_told_to_patron(patron, today, "borrow")
+    else:
+        problem = _patron_problem(patron, today, "borrowing", "borrow")
+    problem = problem or library_fines.owing_problem(db, org_id, patron, "borrow", online=to_patron)
     if problem:
         raise LoanRefused(problem)
     held = library_holds.ready_hold_on(db, org_id, item.item_id)
     if held is not None and held.patron_id != patron.patron_id:
+        if to_patron:
+            raise LoanRefused("This item is being kept for someone else. Please take it to the desk.")
         for_whom = library_patrons.display_name(held.patron) if held.patron is not None else "another patron"
         raise LoanRefused(
             f"This copy is on the hold shelf for {for_whom}, to collect by {held.pickup_by.isoformat()}."
         )
     if item.status != "available" and held is None:
+        if to_patron:
+            raise LoanRefused("This item can't be borrowed now. Please take it to the desk.")
         label = library_items.STATUS_LABELS.get(item.status, item.status)
         raise LoanRefused(f"This copy is “{label}”, so it can't be lent now.")
     resolution = rules.resolve(db, org_id, item, patron)
     if not resolution.loanable:
-        raise LoanRefused(resolution.reason)
+        raise LoanRefused(
+            "This item can't be borrowed. Please ask at the desk." if to_patron else resolution.reason
+        )
     policy = resolution.policy
     if policy.max_loans is not None and open_loans_under(db, org_id, patron.patron_id, policy.loan_policy_id) >= policy.max_loans:
+        if to_patron:
+            raise LoanRefused(
+                f"You have {policy.max_loans} item{'s' if policy.max_loans != 1 else ''} like this "
+                "on loan already, as many as the library lends at once."
+            )
         raise LoanRefused(
             f"{library_patrons.display_name(patron)} has {policy.max_loans} "
             f"loan{'s' if policy.max_loans != 1 else ''} under “{policy.name}” already, the most it allows."

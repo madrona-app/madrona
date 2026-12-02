@@ -75,6 +75,7 @@ const SYNONYMS: Record<string, string[]> = {
   'library-holds': ['holds', 'reserves', 'reservations', 'hold shelf', 'holds queue', 'pickup', 'pick up', 'pull list', 'holds to pull', 'waiting list', 'requests to borrow'],
   'library-fines': ['fines', 'fees', 'charges', 'overdue fines', 'payments', 'take a payment', 'waive', 'cash up', 'takings', 'money owed', 'balance'],
   'library-notices': ['notices', 'overdue notices', 'courtesy notices', 'due date reminders', 'reminders', 'hold pickup notices', 'patron emails', 'overdues'],
+  'library-self-check': ['self-check', 'self check', 'self-service', 'kiosk', 'sip2', 'sip', 'ezproxy', 'payment kiosk', 'returns machine', 'automated materials handling', 'rfid'],
   'library-calendar': ['closed days', 'holidays', 'opening days', 'closures', 'library calendar', 'due dates', 'bank holidays'],
   'library-patrons': ['readers', 'researchers', 'borrowers', 'registration', 'library card', 'patron category', 'reader registration'],
   'library-requests': ['requests', 'call slips', 'paging list', 'pull list', 'retrieval', 'reading room desk', 'circulation', 'special collections', 'reading room statistics', 'user days', 'checkouts', 'sign-in register', 'sign in', 'visitor log', 'user hours'],

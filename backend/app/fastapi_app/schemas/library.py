@@ -1341,6 +1341,8 @@ class LibraryLoanOut(BaseModel):
     loan_policy: LibraryLoanPolicyRef | None = None
     loaned_at: str
     loaned_by: str | None = None
+    # The self-check machine it was lent at, when not by staff.
+    lent_at_self_check: str | None = None
     due_at: str
     # Open and past its due date.
     overdue: bool = False
@@ -1348,6 +1350,7 @@ class LibraryLoanOut(BaseModel):
     last_renewed_at: str | None = None
     returned_at: str | None = None
     returned_by: str | None = None
+    returned_at_self_check: str | None = None
     # Checking in only: the copy was put aside for this hold, and goes to
     # the hold shelf rather than back on the shelf.
     put_aside_for: "LibraryHoldOut | None" = None
@@ -2209,3 +2212,91 @@ class LibraryCalendarDaysResponse(BaseModel):
 
 class LibraryMoveDueDatesOut(BaseModel):
     moved: int
+
+
+# ============================================================================
+# Self-check machines (SIP2)
+# ============================================================================
+
+SelfCheckEncoding = Literal["utf-8", "cp850", "latin-1"]
+
+
+class _SelfCheckFields(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, max_length=200)
+    # How the library is named to the machine (SIP2 AO); empty: its MARC
+    # organization code, else its web address name.
+    institution_id: str | None = Field(default=None, max_length=64)
+    may_lend: bool | None = None
+    may_take_returns: bool | None = None
+    may_take_payments: bool | None = None
+    requires_pin: bool | None = None
+    shares_contact: bool | None = None
+    encoding: SelfCheckEncoding | None = None
+    # Addresses or networks it may sign in from; empty: anywhere.
+    allowed_networks: list[str] | None = Field(default=None, max_length=50)
+    is_active: bool | None = None
+
+    @field_validator("name", "institution_id", mode="before")
+    @classmethod
+    def _strip(cls, value):
+        return _blank_to_none(value)
+
+    @field_validator("institution_id")
+    @classmethod
+    def _no_separator(cls, value):
+        if value is not None and "|" in value:
+            raise ValueError("The name given to machines can't contain |")
+        return value
+
+
+class LibrarySelfCheckCreate(_SelfCheckFields):
+    name: str = Field(..., min_length=1, max_length=200)
+
+
+class LibrarySelfCheckUpdate(_SelfCheckFields):
+    """Only the fields sent are changed."""
+
+
+class LibrarySelfCheckOut(BaseModel):
+    self_check_account_id: str
+    name: str
+    login: str
+    institution_id: str | None = None
+    # What machines are told the library is called (AO), now.
+    institution_sent: str
+    may_lend: bool
+    may_take_returns: bool
+    may_take_payments: bool
+    requires_pin: bool
+    shares_contact: bool
+    encoding: SelfCheckEncoding
+    allowed_networks: list[str]
+    is_active: bool
+    last_signed_in_at: str | None = None
+    last_signed_in_from: str | None = None
+    created_at: str | None = None
+    updated_at: str | None = None
+
+
+class LibrarySelfCheckCreated(LibrarySelfCheckOut):
+    # Shown this once; only its hash is kept.
+    password: str
+
+
+class LibrarySelfCheckPassword(BaseModel):
+    login: str
+    password: str
+
+
+class LibrarySelfCheckServer(BaseModel):
+    # Where machines connect ("host:port"), if the server says; else only the port.
+    address: str | None = None
+    port: int
+    tls: bool
+
+
+class LibrarySelfCheckListResponse(BaseModel):
+    items: list[LibrarySelfCheckOut]
+    server: LibrarySelfCheckServer

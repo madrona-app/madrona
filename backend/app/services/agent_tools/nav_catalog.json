@@ -1423,6 +1423,33 @@
       "appKey": "library"
     },
     {
+      "id": "library:library-self-check",
+      "product": "library",
+      "label": "Self-check",
+      "pathPattern": "/organizations/:orgId/library/self-check",
+      "breadcrumb": [
+        "Self-check"
+      ],
+      "keywords": [
+        "automated materials handling",
+        "check",
+        "ezproxy",
+        "kiosk",
+        "library",
+        "payment kiosk",
+        "returns machine",
+        "rfid",
+        "self",
+        "self check",
+        "self-check",
+        "self-service",
+        "sip",
+        "sip2"
+      ],
+      "permission": "library.circulation.manage",
+      "appKey": "library"
+    },
+    {
       "id": "library:library-settings",
       "product": "library",
       "label": "Settings",

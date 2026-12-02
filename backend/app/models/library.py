@@ -1110,10 +1110,24 @@ class LibraryLoan(Base):
     last_renewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     returned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     returned_by_id: Mapped[uuid.UUID | None] = _user_fk("returned_by")
+    # Lent, or taken back, at a self-check machine rather than by staff
+    # (app/sip2/). Deleting the machine's account clears it.
+    lent_at_self_check_id: Mapped[uuid.UUID | None] = _fk(
+        f"{SCHEMA}.self_check_accounts.self_check_account_id", ondelete="SET NULL", nullable=True,
+    )
+    returned_at_self_check_id: Mapped[uuid.UUID | None] = _fk(
+        f"{SCHEMA}.self_check_accounts.self_check_account_id", ondelete="SET NULL", nullable=True,
+    )
 
     patron: Mapped["LibraryPatron | None"] = relationship("LibraryPatron")
     item: Mapped["BibItem | None"] = relationship("BibItem")
     loan_policy: Mapped["LibraryLoanPolicy | None"] = relationship("LibraryLoanPolicy")
+    lent_at_self_check: Mapped["LibrarySelfCheckAccount | None"] = relationship(
+        "LibrarySelfCheckAccount", foreign_keys=[lent_at_self_check_id],
+    )
+    returned_at_self_check: Mapped["LibrarySelfCheckAccount | None"] = relationship(
+        "LibrarySelfCheckAccount", foreign_keys=[returned_at_self_check_id],
+    )
 
     __table_args__ = (
         CheckConstraint("due_at > loaned_at", name="check_loans_due_after_loaned"),
@@ -1871,6 +1885,67 @@ class LibrarySettings(Base):
     )
 
 
+#: The character sets a self-check machine may speak.
+LIBRARY_SELF_CHECK_ENCODINGS = ("utf-8", "cp850", "latin-1")
+
+
+class LibrarySelfCheckAccount(Base):
+    """A self-check machine, or another SIP2 client (a payment kiosk, a
+    proxy server checking patrons), and what it may do (app/sip2/).
+
+    It signs in with ``login`` and a password the library is shown once;
+    only the password's hash is kept. ``login`` is made by Madrona and is
+    unique on the server, since a machine signs in before it says which
+    library it is. A machine may sign in only from ``allowed_networks``
+    (addresses or networks; empty: from anywhere).
+
+    What it may do: ``may_lend`` lend and renew (and keep a card, which
+    blocks the patron), ``may_take_returns`` check copies in,
+    ``may_take_payments`` take payments towards what patrons owe. Patron
+    details go to it only when ``requires_pin`` is off or the patron's PIN
+    was given and right, and their address, email and telephone only when
+    ``shares_contact`` is on. ``institution_id`` is how the library is named
+    to it (SIP2 field AO; empty: the library's MARC organization code, else
+    its web address name). ``encoding`` is the character set it speaks.
+    """
+
+    __tablename__ = "self_check_accounts"
+
+    self_check_account_id: Mapped[uuid.UUID] = uuid_pk()
+    organization_id: Mapped[uuid.UUID] = _org_fk()
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    login: Mapped[str] = mapped_column(String(64), nullable=False)
+    password_hash: Mapped[str] = mapped_column(String(100), nullable=False)
+    institution_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    may_lend: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=text("true"))
+    may_take_returns: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=text("true"))
+    may_take_payments: Mapped[bool] = _flag()
+    requires_pin: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=text("true"))
+    shares_contact: Mapped[bool] = _flag()
+    encoding: Mapped[str] = mapped_column(String(16), nullable=False, default="utf-8", server_default=text("'utf-8'"))
+    allowed_networks: Mapped[list[str]] = mapped_column(
+        ARRAY(String(64)), nullable=False, default=list, server_default=text("'{}'::varchar[]"),
+    )
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=text("true"))
+    last_signed_in_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_signed_in_from: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = timestamp_now()
+    created_by_id: Mapped[uuid.UUID | None] = _user_fk("created_by")
+    updated_at: Mapped[datetime] = timestamp_now()
+    updated_by_id: Mapped[uuid.UUID | None] = _user_fk("updated_by")
+
+    __table_args__ = (
+        CheckConstraint(
+            "encoding IN (" + ", ".join(f"'{e}'" for e in LIBRARY_SELF_CHECK_ENCODINGS) + ")",
+            name="check_self_check_accounts_encoding",
+        ),
+        CheckConstraint("login ~ '^[a-z0-9]{6,64}$'", name="check_self_check_accounts_login"),
+        Index("uq_self_check_accounts_login", text("lower(login)"), unique=True),
+        Index("uq_self_check_accounts_org_name", "organization_id", text("lower(name)"), unique=True),
+        {"schema": SCHEMA},
+    )
+
+
 __all__ = [
     "BIB_COPY_NOTE_PRIVATE_BY_DEFAULT",
     "BIB_COPY_NOTE_TYPES",
@@ -1934,4 +2009,6 @@ __all__ = [
     "LibrarySubject",
     "LibraryVisit",
     "ShelvingLocation",
+    "LIBRARY_SELF_CHECK_ENCODINGS",
+    "LibrarySelfCheckAccount",
 ]

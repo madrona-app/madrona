@@ -21,6 +21,10 @@ could fill, and a copy checked in is put aside for the next hold it can
 fill, which the response names (``put_aside_for``): it goes to the hold
 shelf, not back on the shelf.
 
+Lending and taking back are the same steps a self-check machine takes
+(services/library_desk.py, app/sip2/); a loan made or ended at one names it
+(``lent_at_self_check``, ``returned_at_self_check``).
+
 Routes (all under /api/organizations/{org_id}/library/loans):
   GET    ""                  list (open, overdue, returned; patron, copy, q, pages)
   POST   ""                  check out
@@ -57,7 +61,7 @@ from app.fastapi_app.schemas.library import (
 )
 from app.models import BibHolding, BibItem, BibRecord, LibraryCharge, LibraryLoan, LibraryLoanPolicy, LibraryPatron, User
 from app.permissions import Permission
-from app.services import library_calendar, library_fines, library_holds, library_loans, library_time
+from app.services import library_calendar, library_desk, library_fines, library_loans, library_time
 from app.services.api_security import escape_ilike
 from app.services.library_locations import location_paths
 from app.services.validation_utils import parse_uuid_or_raise
@@ -66,7 +70,7 @@ router = APIRouter(tags=["library"])
 
 _BASE = "/api/organizations/{org_id}/library/loans"
 _APP = "library"
-_ON_LOAN = "This copy is on loan already; check it in first"
+_ON_LOAN = library_desk.ON_LOAN
 
 _VIEW = require_app_permission(_APP, Permission.LIBRARY_CIRCULATION_VIEW)
 _EDIT = require_app_permission(_APP, Permission.LIBRARY_CIRCULATION_EDIT)
@@ -87,6 +91,8 @@ def _loads():
         selectinload(LibraryLoan.patron).selectinload(LibraryPatron.blocks),
         selectinload(LibraryLoan.item).selectinload(BibItem.holding).selectinload(BibHolding.record),
         selectinload(LibraryLoan.loan_policy).selectinload(LibraryLoanPolicy.fine_policy),
+        selectinload(LibraryLoan.lent_at_self_check),
+        selectinload(LibraryLoan.returned_at_self_check),
     )
 
 
@@ -144,12 +150,16 @@ def _serialize(loan: LibraryLoan, paths: dict, names: dict, now: datetime, today
         if policy is not None else None,
         "loaned_at": loan.loaned_at.isoformat(),
         "loaned_by": names.get(loan.loaned_by_id),
+        "lent_at_self_check": loan.lent_at_self_check.name if loan.lent_at_self_check is not None else None,
         "due_at": loan.due_at.isoformat(),
         "overdue": library_loans.is_overdue(loan, now),
         "renewals": loan.renewals,
         "last_renewed_at": _iso(loan.last_renewed_at),
         "returned_at": _iso(loan.returned_at),
         "returned_by": names.get(loan.returned_by_id),
+        "returned_at_self_check": (
+            loan.returned_at_self_check.name if loan.returned_at_self_check is not None else None
+        ),
         "fine_so_far": fines.so_far(loan),
     }
 
@@ -174,14 +184,6 @@ def _get(db: Session, org_id: UUID, loan_id: UUID, *, lock: bool = False) -> Lib
 def _one(db: Session, org_id: UUID, loan_id: UUID, **extra) -> dict:
     db.expire_all()
     return {**_many(db, org_id, [_get(db, org_id, loan_id)])[0], **extra}
-
-
-def _shelf_terms(db: Session, org_id: UUID) -> dict:
-    return {
-        "today": library_time.today(db, org_id),
-        "calendar": library_calendar.load(db, org_id),
-        "days": library_holds.pickup_days(db, org_id),
-    }
 
 
 def _find_item(db: Session, org_id: UUID, item_id: str | None, barcode: str | None) -> BibItem:
@@ -264,36 +266,16 @@ def check_out(org_id: UUID, body: LibraryLoanCreate, auth: AuthContext = Depends
     if patron is None:
         raise HTTPException(status_code=400, detail=missing)
     item = _find_item(db, org_id, body.item_id, body.barcode)
-    # Two desks lending one copy: the second waits here, then finds it out.
-    db.query(BibItem.item_id).filter(BibItem.item_id == item.item_id).with_for_update().one()
-    db.refresh(item)
-    # Limits count this patron's loans: one desk at a time per patron.
-    db.query(LibraryPatron.patron_id).filter(LibraryPatron.patron_id == patron.patron_id).with_for_update().one()
-    if library_loans.item_on_loan(db, org_id, item.item_id):
-        raise HTTPException(status_code=409, detail=_ON_LOAN)
-    now = _now()
-    terms = _shelf_terms(db, org_id)
     try:
-        loan = library_loans.check_out(
-            db, org_id, patron, item, user_id=auth.user_id, now=now,
-            today=terms["today"], zone=library_time.zone(db, org_id), calendar=terms["calendar"],
-        )
+        lent = library_desk.lend(db, org_id, patron, item, user_id=auth.user_id, now=_now())
     except library_loans.LoanRefused as exc:
         raise _refused(exc) from None
-    db.add(loan)
-    item.updated_by_id = auth.user_id
-    item.updated_at = now
-    try:
-        db.flush()
     except IntegrityError as exc:
         db.rollback()
         raise integrity_http_error(exc, _ON_LOAN) from None
-    _, other = library_holds.fill(db, org_id, patron, item, loan, user_id=auth.user_id, now=now, **terms)
-    if other is not None:
-        other.item.updated_by_id = auth.user_id
-        other.item.updated_at = now
     db.commit()
-    return _one(db, org_id, loan.loan_id, other_copy_now=shelving_out(db, org_id, other) if other else None)
+    other = lent.other
+    return _one(db, org_id, lent.loan.loan_id, other_copy_now=shelving_out(db, org_id, other) if other else None)
 
 
 @router.post(_BASE + "/check-in", response_model=LibraryLoanOut, summary="Check a copy in")
@@ -310,22 +292,12 @@ def check_in_copy(org_id: UUID, body: LibraryLoanCheckIn, auth: AuthContext = De
 
 def _close(db: Session, org_id: UUID, loan_id: UUID, auth: AuthContext) -> dict:
     loan = _get(db, org_id, loan_id, lock=True)
-    if loan.item is not None:
-        db.query(BibItem.item_id).filter(BibItem.item_id == loan.item_id).with_for_update().one()
-    now = _now()
     try:
-        charge = library_loans.check_in(
-            db, org_id, loan, user_id=auth.user_id, now=now,
-            zone=library_time.zone(db, org_id), calendar=library_calendar.load(db, org_id),
-        )
+        back = library_desk.take_back(db, org_id, loan, user_id=auth.user_id, now=_now())
     except library_loans.LoanRefused as exc:
         raise _refused(exc) from None
-    charged = charge_out(charge, library_fines.terms(db, org_id).currency)
-    hold = None
-    if loan.item is not None:
-        loan.item.updated_by_id = auth.user_id
-        loan.item.updated_at = now
-        hold = library_holds.put_aside(db, org_id, loan.item, user_id=auth.user_id, now=now, **_shelf_terms(db, org_id))
+    charged = charge_out(back.charge, library_fines.terms(db, org_id).currency)
+    hold = back.hold
     db.commit()
     return _one(
         db, org_id, loan_id, put_aside_for=hold_out(db, org_id, hold.hold_id) if hold else None, charged=charged,

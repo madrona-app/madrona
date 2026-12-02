@@ -82,8 +82,9 @@ export default function PatronPin({ orgId, patron, canEdit, onChanged }: {
         </p>
       )}
       <p className="text-sm text-archive">
-        With their card number, a PIN signs the patron in to the online catalog, where the library allows it. The patron
-        chooses it; staff never see it. Setting or removing one signs them out of the online catalog.
+        With their card number, a PIN signs the patron in to the online catalog, where the library allows it, and lets
+        them borrow at self-check machines that ask for one. The patron chooses it; staff never see it. Setting or
+        removing one signs them out of the online catalog.
       </p>
       <p role="status" aria-live="polite" className="sr-only">{said}</p>
       {failure && <p role="alert" className="text-sm text-semantic-error">{failure}</p>}

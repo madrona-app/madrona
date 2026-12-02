@@ -60,6 +60,7 @@ _TABLES = [
     ("library.fine_policies", "fine_policy_id", "fine_policy_id"),
     ("library.charges", "charge_id", "charge_id"),
     ("library.charge_actions", "action_id", "action_id"),
+    ("library.self_check_accounts", "self_check_account_id", "self_check_account_id"),
 ]
 
 
@@ -88,6 +89,7 @@ def _seed(session, *, name, slug):
         LibraryPatronCategory,
         LibraryRequest,
         LibraryRequestUse,
+        LibrarySelfCheckAccount,
         LibrarySettings,
         LibraryVisit,
         LibrarySubject,
@@ -207,6 +209,9 @@ def _seed(session, *, name, slug):
     paid = LibraryChargeAction(organization_id=org.organization_id, charge_id=charge.charge_id, kind="payment",
                                amount=Decimal("1.00"), method="cash", batch_id=uuid4(), created_at=now)
     session.add(paid)
+    machine = LibrarySelfCheckAccount(organization_id=org.organization_id, name=f"{name} machine",
+                                      login=f"sc{slug.replace('-', '')[:10]}rls", password_hash="x")
+    session.add(machine)
     session.flush()
     return SimpleNamespace(
         org_id=org.organization_id,
@@ -233,6 +238,7 @@ def _seed(session, *, name, slug):
         fine_policy_id=fine_policy.fine_policy_id,
         charge_id=charge.charge_id,
         action_id=paid.action_id,
+        self_check_account_id=machine.self_check_account_id,
         title=record.title,
         token=generate_access_token(
             user_id=str(user.user_id), email=user.email,
@@ -606,6 +612,17 @@ class TestApiUnderRls:
         assert paid.status_code == 422
         assert [p["name"] for p in as_alpha.get(f"{own}/fine-policies").get_json()["items"]] == ["Alpha fines"]
         assert as_alpha.get(f"/api/organizations/{beta.org_id}/library/fines/charges").status_code == 403
+
+    def test_self_check_accounts_are_only_own_orgs(self, rls_client, tenants):
+        alpha, beta = tenants
+        as_alpha = AuthenticatedClient(rls_client, alpha.token)
+        own = f"/api/organizations/{alpha.org_id}/library/self-check"
+        listed = as_alpha.get(own)
+        assert listed.status_code == 200, listed.text[:300]
+        assert [a["name"] for a in listed.get_json()["items"]] == ["Alpha machine"]
+        assert as_alpha.patch(f"{own}/{beta.self_check_account_id}", json={"name": "Mine"}).status_code == 404
+        assert as_alpha.post(f"{own}/{beta.self_check_account_id}/password").status_code == 404
+        assert as_alpha.delete(f"{own}/{beta.self_check_account_id}").status_code == 404
 
     def test_settings_are_each_organizations_own(self, rls_client, rls_db_session, tenants):
         alpha, beta = tenants

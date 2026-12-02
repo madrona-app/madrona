@@ -7404,12 +7404,14 @@ export const LibraryLoanOutSchema = z.object({
   loan_policy: LibraryLoanPolicyRefSchema.nullable().optional(),
   loaned_at: z.string(),
   loaned_by: z.string().nullable().optional(),
+  lent_at_self_check: z.string().nullable().optional(),
   due_at: z.string(),
   overdue: z.boolean().optional(),
   renewals: z.number().optional(),
   last_renewed_at: z.string().nullable().optional(),
   returned_at: z.string().nullable().optional(),
   returned_by: z.string().nullable().optional(),
+  returned_at_self_check: z.string().nullable().optional(),
   put_aside_for: LibraryHoldOutSchema.nullable().optional(),
   other_copy_now: LibraryHoldShelvingOutSchema.nullable().optional(),
   fine_so_far: LibraryLoanFineOutSchema.nullable().optional(),
@@ -8076,6 +8078,118 @@ export const LibraryRequestUpdateSchema = z.object({
 }).passthrough();
 
 export type LibraryRequestUpdate = z.infer<typeof LibraryRequestUpdateSchema>;
+
+export const _SelfCheckFieldsSchema = z.object({
+  name: z.string().nullable().optional(),
+  institution_id: z.string().nullable().optional(),
+  may_lend: z.boolean().nullable().optional(),
+  may_take_returns: z.boolean().nullable().optional(),
+  may_take_payments: z.boolean().nullable().optional(),
+  requires_pin: z.boolean().nullable().optional(),
+  shares_contact: z.boolean().nullable().optional(),
+  encoding: z.enum(['utf-8', 'cp850', 'latin-1']).nullable().optional(),
+  allowed_networks: z.array(z.string()).nullable().optional(),
+  is_active: z.boolean().nullable().optional(),
+}).passthrough();
+
+export type _SelfCheckFields = z.infer<typeof _SelfCheckFieldsSchema>;
+
+export const LibrarySelfCheckCreateSchema = z.object({
+  name: z.string(),
+  institution_id: z.string().nullable().optional(),
+  may_lend: z.boolean().nullable().optional(),
+  may_take_returns: z.boolean().nullable().optional(),
+  may_take_payments: z.boolean().nullable().optional(),
+  requires_pin: z.boolean().nullable().optional(),
+  shares_contact: z.boolean().nullable().optional(),
+  encoding: z.enum(['utf-8', 'cp850', 'latin-1']).nullable().optional(),
+  allowed_networks: z.array(z.string()).nullable().optional(),
+  is_active: z.boolean().nullable().optional(),
+}).passthrough();
+
+export type LibrarySelfCheckCreate = z.infer<typeof LibrarySelfCheckCreateSchema>;
+
+export const LibrarySelfCheckOutSchema = z.object({
+  self_check_account_id: z.string(),
+  name: z.string(),
+  login: z.string(),
+  institution_id: z.string().nullable().optional(),
+  institution_sent: z.string(),
+  may_lend: z.boolean(),
+  may_take_returns: z.boolean(),
+  may_take_payments: z.boolean(),
+  requires_pin: z.boolean(),
+  shares_contact: z.boolean(),
+  encoding: z.enum(['utf-8', 'cp850', 'latin-1']),
+  allowed_networks: z.array(z.string()),
+  is_active: z.boolean(),
+  last_signed_in_at: z.string().nullable().optional(),
+  last_signed_in_from: z.string().nullable().optional(),
+  created_at: z.string().nullable().optional(),
+  updated_at: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibrarySelfCheckOut = z.infer<typeof LibrarySelfCheckOutSchema>;
+
+export const LibrarySelfCheckCreatedSchema = z.object({
+  self_check_account_id: z.string(),
+  name: z.string(),
+  login: z.string(),
+  institution_id: z.string().nullable().optional(),
+  institution_sent: z.string(),
+  may_lend: z.boolean(),
+  may_take_returns: z.boolean(),
+  may_take_payments: z.boolean(),
+  requires_pin: z.boolean(),
+  shares_contact: z.boolean(),
+  encoding: z.enum(['utf-8', 'cp850', 'latin-1']),
+  allowed_networks: z.array(z.string()),
+  is_active: z.boolean(),
+  last_signed_in_at: z.string().nullable().optional(),
+  last_signed_in_from: z.string().nullable().optional(),
+  created_at: z.string().nullable().optional(),
+  updated_at: z.string().nullable().optional(),
+  password: z.string(),
+}).passthrough();
+
+export type LibrarySelfCheckCreated = z.infer<typeof LibrarySelfCheckCreatedSchema>;
+
+export const LibrarySelfCheckServerSchema = z.object({
+  address: z.string().nullable().optional(),
+  port: z.number(),
+  tls: z.boolean(),
+}).passthrough();
+
+export type LibrarySelfCheckServer = z.infer<typeof LibrarySelfCheckServerSchema>;
+
+export const LibrarySelfCheckListResponseSchema = z.object({
+  items: z.array(LibrarySelfCheckOutSchema),
+  server: LibrarySelfCheckServerSchema,
+}).passthrough();
+
+export type LibrarySelfCheckListResponse = z.infer<typeof LibrarySelfCheckListResponseSchema>;
+
+export const LibrarySelfCheckPasswordSchema = z.object({
+  login: z.string(),
+  password: z.string(),
+}).passthrough();
+
+export type LibrarySelfCheckPassword = z.infer<typeof LibrarySelfCheckPasswordSchema>;
+
+export const LibrarySelfCheckUpdateSchema = z.object({
+  name: z.string().nullable().optional(),
+  institution_id: z.string().nullable().optional(),
+  may_lend: z.boolean().nullable().optional(),
+  may_take_returns: z.boolean().nullable().optional(),
+  may_take_payments: z.boolean().nullable().optional(),
+  requires_pin: z.boolean().nullable().optional(),
+  shares_contact: z.boolean().nullable().optional(),
+  encoding: z.enum(['utf-8', 'cp850', 'latin-1']).nullable().optional(),
+  allowed_networks: z.array(z.string()).nullable().optional(),
+  is_active: z.boolean().nullable().optional(),
+}).passthrough();
+
+export type LibrarySelfCheckUpdate = z.infer<typeof LibrarySelfCheckUpdateSchema>;
 
 export const LibrarySettingsOutSchema = z.object({
   marc_org_code: z.string().nullable().optional(),

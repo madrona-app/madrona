@@ -206,6 +206,19 @@ class Settings(BaseSettings):
     library_copy_catalog_sources: str = Field(default="loc,openlibrary", alias="LIBRARY_COPY_CATALOG_SOURCES")
     library_copy_catalog_timeout_seconds: float = Field(default=15.0, alias="LIBRARY_COPY_CATALOG_TIMEOUT_SECONDS")
 
+    # Library self-check machines and other SIP2 clients (app/sip2/): the
+    # server is its own process (python -m app.sip2; the "sip2" service in
+    # docker-compose.yml). With a certificate and key it speaks TLS only.
+    # A connection quiet for sip2_idle_seconds is closed. sip2_public_address
+    # is what the Self-check page tells staff to connect to ("host:port");
+    # empty, it says to use this server's address and the port.
+    sip2_host: str = Field(default="0.0.0.0", alias="SIP2_HOST")
+    sip2_port: int = Field(default=6001, alias="SIP2_PORT")
+    sip2_tls_cert_file: str = Field(default="", alias="SIP2_TLS_CERT_FILE")
+    sip2_tls_key_file: str = Field(default="", alias="SIP2_TLS_KEY_FILE")
+    sip2_idle_seconds: int = Field(default=600, alias="SIP2_IDLE_SECONDS")
+    sip2_public_address: str = Field(default="", alias="SIP2_PUBLIC_ADDRESS")
+
     # HTTP Cache Headers (seconds)
     cache_control_private_seconds: int = Field(default=300, alias="CACHE_CONTROL_PRIVATE_SECONDS")  # 5 min
     cache_control_public_seconds: int = Field(default=3600, alias="CACHE_CONTROL_PUBLIC_SECONDS")  # 1 hour

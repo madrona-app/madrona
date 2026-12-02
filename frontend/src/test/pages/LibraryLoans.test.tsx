@@ -199,6 +199,24 @@ describe('LibraryLoansPage', () => {
     expect(within(table).queryByRole('link', { name: 'Okafor, Ada' })).not.toBeInTheDocument();
   });
 
+  it('names the self-check machine a loan was made or ended at', async () => {
+    lib.getLibraryLoans.mockResolvedValue({
+      items: [
+        loan('l7', { loaned_by: null, lent_at_self_check: 'Front door' }),
+        loan('l8', {
+          item: item('Herbal'), returned_at: '2026-12-05T15:00:00Z', returned_at_self_check: 'Returns chute',
+          lent_at_self_check: null,
+        }),
+      ],
+      total: 2, limit: 20, offset: 0,
+    });
+    renderAt('/organizations/org-1/library/loans');
+    const rows = within(await screen.findByRole('table')).getAllByRole('row');
+    expect(rows[1]).toHaveTextContent('Lent at Front door');
+    expect(rows[2]).toHaveTextContent('Checked in at Returns chute');
+    expect(rows[2]).not.toHaveTextContent('Lent at');
+  });
+
   it('says when nothing is overdue, and why loans could not load', async () => {
     renderAt('/organizations/org-1/library/loans');
     fireEvent.change(await screen.findByLabelText('Show'), { target: { value: 'returned' } });
