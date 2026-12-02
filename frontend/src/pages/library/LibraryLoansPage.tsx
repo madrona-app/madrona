@@ -32,6 +32,7 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
 import { copyLabel } from '../../components/library/libraryRequests';
 import { holdShelfNotice, shelvingNotice } from '../../components/library/holdText';
+import { finedText, fineSoFarText } from '../../components/library/fineText';
 
 const LIMIT = 25;
 const focusRing = 'focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
@@ -167,6 +168,11 @@ function dueText(loan: LibraryLoan): string {
   return `${formatDateShort(loan.due_at)}${hourly ? `, ${formatTime(loan.due_at)}` : ''}`;
 }
 
+/** Back after it was due. (``overdue`` is for open loans only.) */
+function cameBackLate(loan: LibraryLoan): boolean {
+  return !!loan.returned_at && new Date(loan.returned_at) > new Date(loan.due_at);
+}
+
 export default function LibraryLoansPage() {
   const { orgId } = useParams<{ orgId: string }>();
   const [params] = useSearchParams();
@@ -221,11 +227,16 @@ export default function LibraryLoansPage() {
     void refresh();
     if (shown) void queryClient.invalidateQueries({ queryKey: ['library-holds', orgId] });
   };
-  /** A copy back that a hold wants goes to the hold shelf: said where the desk can see it. */
+  /** A copy back that a hold wants goes to the hold shelf, and a fine
+   * charged is for the desk to tell the patron: both said where the desk can
+   * see them. */
   const backFor = (loan: LibraryLoan, message: string) => {
     const hold = loan.put_aside_for;
-    if (!hold) return done(message);
-    const shown = `${copyLabel(loan.item)}: ${holdShelfNotice(hold)}`;
+    const shown = [
+      loan.charged ? finedText(loan.charged) : '',
+      hold ? `${copyLabel(loan.item)}: ${holdShelfNotice(hold)}` : '',
+    ].filter(Boolean).join(' ');
+    if (!shown) return done(message);
     done(`${message} ${shown}`, shown);
   };
   const act = async (work: () => Promise<LibraryLoan>, message: (loan: LibraryLoan) => string) => {
@@ -293,7 +304,7 @@ export default function LibraryLoansPage() {
               done(other ? `${message} ${other}` : message, other);
             }}
           />
-          <CheckIn orgId={orgId} onBack={(loan) => backFor(loan, `Checked in: ${copyLabel(loan.item)}${loan.overdue ? ' (it was overdue)' : ''}.`)} />
+          <CheckIn orgId={orgId} onBack={(loan) => backFor(loan, `Checked in: ${copyLabel(loan.item)}${cameBackLate(loan) ? ' (it was overdue)' : ''}.`)} />
         </div>
       )}
 
@@ -354,6 +365,7 @@ export default function LibraryLoansPage() {
                     <td className="px-4 py-3 text-ink">
                       {loan.returned_at ? formatDateShort(loan.returned_at) : dueText(loan)}
                       {loan.overdue && <span className="block text-sm font-medium text-semantic-error">Overdue</span>}
+                      {loan.fine_so_far && <span className="block text-sm text-archive">{fineSoFarText(loan.fine_so_far)}</span>}
                     </td>
                     <td className="px-4 py-3 text-ink">
                       {loan.loan_policy ? `${loan.renewals} of ${loan.loan_policy.max_renewals}` : loan.renewals}
@@ -364,7 +376,7 @@ export default function LibraryLoansPage() {
                           <div className="flex flex-wrap gap-2">
                             <button
                               type="button"
-                              onClick={() => void act(() => renewLibraryLoan(orgId, loan.loan_id), (l) => `Renewed: ${copyLabel(l.item)}, due ${dueText(l)}.`)}
+                              onClick={() => void act(() => renewLibraryLoan(orgId, loan.loan_id), (l) => `Renewed: ${copyLabel(l.item)}, due ${dueText(l)}.${l.charged ? ` ${finedText(l.charged)}` : ''}`)}
                               aria-label={`Renew ${copy}`}
                               className={`btn btn-secondary min-h-[44px] ${focusRing}`}
                             >

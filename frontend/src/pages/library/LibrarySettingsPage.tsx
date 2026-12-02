@@ -17,6 +17,9 @@
  *
  * Notices to patrons by email: when a copy is ready to collect, before a
  * loan is due, after it was due (up to three), and what each ends with.
+ *
+ * Fines: the currency fines and charges are in, and the most a patron may
+ * owe before they can't borrow, renew or place holds.
  * Backend: routers/library_settings.py.
  */
 import { useId, useRef, useState, type FormEvent } from 'react';
@@ -34,6 +37,7 @@ import {
 } from '../../lib/api/library';
 import { usePermissions } from '../../hooks/usePermissions';
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
+import { formatMoney, parseMoney } from '../../components/library/fineText';
 
 const focusRing = 'focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
 const fieldClass =
@@ -550,6 +554,113 @@ function NoticesForm({ orgId, saved, canManage }: { orgId: string; saved: Notice
   );
 }
 
+function FinesForm({ orgId, saved, canManage }: {
+  orgId: string; saved: { currency: string; fines_limit: string | null }; canManage: boolean;
+}) {
+  const id = useId();
+  const queryClient = useQueryClient();
+  const currencyRef = useRef<HTMLInputElement>(null);
+  const limitRef = useRef<HTMLInputElement>(null);
+  const [currency, setCurrency] = useState(saved.currency);
+  const [limit, setLimit] = useState(saved.fines_limit ?? '');
+  const [errors, setErrors] = useState<{ currency?: string; limit?: string }>({});
+  const [failure, setFailure] = useState('');
+  const [status, setStatus] = useState('');
+
+  const mutation = useMutation({
+    mutationFn: (body: Partial<LibrarySettings>) => updateLibrarySettings(orgId, body),
+    onSuccess: (next) => {
+      queryClient.setQueryData(librarySettingsQueryKey(orgId), next);
+      setCurrency(next.currency);
+      setLimit(next.fines_limit ?? '');
+      setFailure('');
+      setStatus(next.fines_limit
+        ? `Saved. Patrons who owe ${formatMoney(next.fines_limit, next.currency)} or more can't borrow, renew or place holds.`
+        : `Saved. Fines are in ${next.currency}, and what a patron owes never stops them borrowing.`);
+    },
+    onError: (err) => {
+      setStatus('');
+      setFailure(`The fine settings could not be saved: ${getFriendlyErrorMessage(err)}`);
+    },
+  });
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (mutation.isPending) return;
+    const found: { currency?: string; limit?: string } = {};
+    const code = currency.trim().toUpperCase();
+    if (!/^[A-Z]{3}$/.test(code)) found.currency = 'Enter the currency’s three-letter code, such as USD, GBP or EUR.';
+    const amount = limit.trim() ? parseMoney(limit) : null;
+    if (limit.trim() && !amount) found.limit = 'Enter an amount more than 0, such as 10.00, or leave it empty for no limit.';
+    setErrors(found);
+    setStatus('');
+    if (found.currency) { currencyRef.current?.focus(); return; }
+    if (found.limit) { limitRef.current?.focus(); return; }
+    mutation.mutate({ currency: code, fines_limit: amount });
+  };
+
+  return (
+    <>
+      <form onSubmit={submit} noValidate className="space-y-5">
+        <p className="text-sm text-archive">
+          What loans are fined is set by fine policies, on the Circulation rules page. Fines are charged when a late copy
+          is checked in or renewed. Payments are taken, and other charges added, on the patron&apos;s page; the Fines page
+          lists what is owed and what came in.
+        </p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label htmlFor={`${id}-currency`} className="block text-sm font-medium text-ink mb-1">Currency</label>
+            <input
+              id={`${id}-currency`}
+              ref={currencyRef}
+              value={currency}
+              maxLength={3}
+              onChange={(e) => setCurrency(e.target.value)}
+              readOnly={!canManage}
+              autoComplete="off"
+              aria-invalid={errors.currency ? true : undefined}
+              aria-describedby={`${id}-currency-hint${errors.currency ? ` ${id}-currency-error` : ''}`}
+              className={`${fieldClass} uppercase`}
+            />
+            <p id={`${id}-currency-hint`} className="text-xs text-archive mt-1">Its three-letter code: USD, GBP, EUR, CAD.</p>
+            {errors.currency && <p id={`${id}-currency-error`} className="text-sm text-semantic-error mt-1">{errors.currency}</p>}
+          </div>
+          <div>
+            <label htmlFor={`${id}-limit`} className="block text-sm font-medium text-ink mb-1">Most a patron may owe (optional)</label>
+            <input
+              id={`${id}-limit`}
+              ref={limitRef}
+              inputMode="decimal"
+              value={limit}
+              onChange={(e) => setLimit(e.target.value)}
+              readOnly={!canManage}
+              aria-invalid={errors.limit ? true : undefined}
+              aria-describedby={`${id}-limit-hint${errors.limit ? ` ${id}-limit-error` : ''}`}
+              className={fieldClass}
+            />
+            <p id={`${id}-limit-hint`} className="text-xs text-archive mt-1">
+              Owing this or more, they can&apos;t borrow, renew or place holds until they pay it down. They can always
+              return. Empty: no limit.
+            </p>
+            {errors.limit && <p id={`${id}-limit-error`} className="text-sm text-semantic-error mt-1">{errors.limit}</p>}
+          </div>
+        </div>
+        {failure && <p role="alert" className="text-sm text-semantic-error">{failure}</p>}
+        {canManage ? (
+          <button type="submit" className={`btn-primary text-sm min-h-[44px] ${focusRing}`} aria-disabled={mutation.isPending || undefined}>
+            {mutation.isPending ? 'Saving…' : 'Save fine settings'}
+          </button>
+        ) : (
+          <p className="text-sm text-accessible-gray">Changing this requires permission to manage organization settings.</p>
+        )}
+      </form>
+      <div role="status" aria-live="polite" className="text-sm text-semantic-success min-h-[1.25rem]">
+        {status}
+      </div>
+    </>
+  );
+}
+
 export default function LibrarySettingsPage() {
   const { orgId = '' } = useParams<{ orgId: string }>();
   const id = useId();
@@ -638,6 +749,21 @@ export default function LibrarySettingsPage() {
                 notices_overdue_days: settings.data.notices_overdue_days ?? [],
                 notices_footer: settings.data.notices_footer ?? null,
               }}
+              canManage={hasPermission('org.manage_settings')}
+            />
+          )}
+        </div>
+      </section>
+
+      <section aria-labelledby={`${id}-fines`} className="bg-parchment rounded-lg border border-lichen shadow-sm">
+        <div className="px-6 py-4 border-b border-lichen">
+          <h2 id={`${id}-fines`} className="text-lg font-semibold text-ink">Fines</h2>
+        </div>
+        <div className="px-6 py-5 space-y-3">
+          {settings.data && (
+            <FinesForm
+              orgId={orgId}
+              saved={{ currency: settings.data.currency ?? 'USD', fines_limit: settings.data.fines_limit ?? null }}
               canManage={hasPermission('org.manage_settings')}
             />
           )}

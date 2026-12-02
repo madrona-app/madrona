@@ -6,6 +6,7 @@ export const patronSessionKey = (orgSlug: string) => ['library-patron-session', 
 export const myRequestsKey = (orgSlug: string) => ['library-patron-requests', orgSlug] as const;
 export const myLoansKey = (orgSlug: string) => ['library-patron-loans', orgSlug] as const;
 export const myHoldsKey = (orgSlug: string) => ['library-patron-holds', orgSlug] as const;
+export const myChargesKey = (orgSlug: string) => ['library-patron-charges', orgSlug] as const;
 
 /**
  * Whether this library lets patrons sign in to its public catalog, what they

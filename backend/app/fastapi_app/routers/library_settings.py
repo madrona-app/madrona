@@ -19,6 +19,9 @@ Notices to patrons by email (services/library_notices.py): when a copy is
 ready to collect, before a loan is due, after it was due; and what each ends
 with. Each off until the library turns it on.
 
+Fines (services/library_fines.py): the currency fines and charges are in,
+and what a patron may owe before they can't borrow, renew or place holds.
+
 PUT changes only the settings sent.
 """
 
@@ -66,6 +69,8 @@ def _out(row: LibrarySettings | None) -> dict:
         "notices_due_soon_days": row.notices_due_soon_days if row else None,
         "notices_overdue_days": sorted(row.notices_overdue_days or []) if row else [],
         "notices_footer": row.notices_footer if row else None,
+        "currency": row.currency if row and row.currency else "USD",
+        "fines_limit": str(row.fines_limit) if row and row.fines_limit is not None else None,
     }
 
 
@@ -96,6 +101,8 @@ def update_library_settings(
             raise HTTPException(status_code=422, detail=f"Say whether {what} are on in the catalog")
     if "notices_hold_ready" in changes and changes["notices_hold_ready"] is None:
         raise HTTPException(status_code=422, detail="Say whether copies ready to collect are notified")
+    if "currency" in changes and changes["currency"] is None:
+        raise HTTPException(status_code=422, detail="Say what currency fines and charges are in")
     if "hold_pickup_days" in changes and changes["hold_pickup_days"] is None:
         raise HTTPException(status_code=422, detail="Say how many days copies wait on the hold shelf")
     changed = {key for key, value in changes.items() if getattr(row, key) != value}
@@ -110,6 +117,9 @@ def update_library_settings(
     if "marc_org_code" in changed:
         logger.info("Library MARC organization code for org %s set to %r by user %s",
                     org_id, row.marc_org_code, auth.user_id)
+    if changed & {"currency", "fines_limit"}:
+        logger.info("Library fines for org %s now in %s, limit %s, by user %s",
+                    org_id, row.currency, row.fines_limit, auth.user_id)
     for flag, what in _CATALOG_FLAGS.items():
         if flag in changed:
             logger.info("Library catalog %s for org %s turned %s by user %s",

@@ -179,6 +179,7 @@ ENTITY_TYPE_PERMISSIONS: dict[str, Permission] = {
     "library_patron_category": Permission.LIBRARY_VIEW,
     "library_patron": Permission.LIBRARY_PATRONS_VIEW,
     "library_loan_policy": Permission.LIBRARY_CIRCULATION_VIEW,
+    "library_fine_policy": Permission.LIBRARY_CIRCULATION_VIEW,
     "library_circulation_rule": Permission.LIBRARY_CIRCULATION_VIEW,
     "library_closure": Permission.LIBRARY_CIRCULATION_VIEW,
     "research_visit": Permission.USE_REQUESTS_VIEW,

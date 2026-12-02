@@ -11,6 +11,7 @@ design.
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -56,6 +57,9 @@ _TABLES = [
     ("library.closures", "closure_id", "closure_id"),
     ("library.holds", "hold_id", "hold_id"),
     ("library.notices", "notice_id", "notice_id"),
+    ("library.fine_policies", "fine_policy_id", "fine_policy_id"),
+    ("library.charges", "charge_id", "charge_id"),
+    ("library.charge_actions", "action_id", "action_id"),
 ]
 
 
@@ -69,7 +73,10 @@ def _seed(session, *, name, slug):
         BibRecordMedia,
         BibRecordName,
         BibRecordSubject,
+        LibraryCharge,
+        LibraryChargeAction,
         LibraryClosure,
+        LibraryFinePolicy,
         LibraryHold,
         LibraryLoan,
         LibraryLoanType,
@@ -188,6 +195,18 @@ def _seed(session, *, name, slug):
                            loan_id=lent.loan_id, about_on=date(2026, 12, 20), title=f"{name} book",
                            batch_id=uuid4(), status="no_address")
     session.add(notice)
+    fine_policy = LibraryFinePolicy(organization_id=org.organization_id, name=f"{name} fines",
+                                    overdue_fine=Decimal("0.25"))
+    session.add(fine_policy)
+    # A charge, part paid.
+    charge = LibraryCharge(organization_id=org.organization_id, patron_id=patron.patron_id, kind="manual",
+                           description=f"{name} card", amount=Decimal("3.00"), outstanding=Decimal("2.00"),
+                           created_at=now)
+    session.add(charge)
+    session.flush()
+    paid = LibraryChargeAction(organization_id=org.organization_id, charge_id=charge.charge_id, kind="payment",
+                               amount=Decimal("1.00"), method="cash", batch_id=uuid4(), created_at=now)
+    session.add(paid)
     session.flush()
     return SimpleNamespace(
         org_id=org.organization_id,
@@ -211,6 +230,9 @@ def _seed(session, *, name, slug):
         closure_id=closure.closure_id,
         hold_id=hold.hold_id,
         notice_id=notice.notice_id,
+        fine_policy_id=fine_policy.fine_policy_id,
+        charge_id=charge.charge_id,
+        action_id=paid.action_id,
         title=record.title,
         token=generate_access_token(
             user_id=str(user.user_id), email=user.email,
@@ -566,12 +588,32 @@ class TestApiUnderRls:
         assert as_alpha.get(f"/api/organizations/{alpha.org_id}/library/notices?patron_id={beta.patron_id}").get_json()["items"] == []
         assert as_alpha.get(f"/api/organizations/{beta.org_id}/library/notices").status_code == 403
 
+    def test_charges_are_only_own_orgs(self, rls_client, tenants):
+        alpha, beta = tenants
+        as_alpha = AuthenticatedClient(rls_client, alpha.token)
+        own = f"/api/organizations/{alpha.org_id}/library"
+        listed = as_alpha.get(f"{own}/fines/charges?status=all")
+        assert listed.status_code == 200, listed.text[:300]
+        body = listed.get_json()
+        assert [c["description"] for c in body["items"]] == ["Alpha card"] and body["outstanding_total"] == "2.00"
+        assert as_alpha.get(f"{own}/fines/charges/{beta.charge_id}").status_code == 404
+        report = as_alpha.get(f"{own}/fines/transactions").get_json()
+        assert report["total"] == 1 and report["totals"]["payments"] == "1.00"
+        # Paying another library's charge, naming one's own patron: refused.
+        paid = as_alpha.post(f"{own}/fines/pay", json={
+            "patron_id": str(alpha.patron_id), "charge_ids": [str(beta.charge_id)], "amount": "1", "method": "cash",
+        })
+        assert paid.status_code == 422
+        assert [p["name"] for p in as_alpha.get(f"{own}/fine-policies").get_json()["items"]] == ["Alpha fines"]
+        assert as_alpha.get(f"/api/organizations/{beta.org_id}/library/fines/charges").status_code == 403
+
     def test_settings_are_each_organizations_own(self, rls_client, rls_db_session, tenants):
         alpha, beta = tenants
         as_alpha = AuthenticatedClient(rls_client, alpha.token)
         assert as_alpha.get(f"/api/organizations/{alpha.org_id}/library/settings").get_json() == {
             "marc_org_code": "XxAlpha", "catalog_accounts_enabled": False, "catalog_renewals_enabled": False, "catalog_holds_enabled": False, "catalog_requests_enabled": False, "catalog_requests_note": None, "hold_pickup_days": 7,
             "notices_hold_ready": False, "notices_due_soon_days": None, "notices_overdue_days": [], "notices_footer": None,
+            "currency": "USD", "fines_limit": None,
         }
         assert as_alpha.get(f"/api/organizations/{beta.org_id}/library/settings").status_code == 403
 

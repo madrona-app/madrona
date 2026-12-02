@@ -39,6 +39,7 @@ vi.mock('../../lib/api/discoverLibraryPatron', async (importOriginal) => {
     getMyLibraryHolds: vi.fn(),
     placeMyLibraryHold: vi.fn(),
     cancelMyLibraryHold: vi.fn(),
+    getMyLibraryCharges: vi.fn(),
   };
 });
 
@@ -132,6 +133,7 @@ beforeEach(() => {
   patrons.getMyLibraryLoans.mockResolvedValue({ patron: ADA, cannot_renew: null, loans: [] });
   patrons.getMyLibraryHolds.mockResolvedValue({ patron: ADA, cannot_hold: null, pickup_days: 7, open: [], closed: [] });
   patrons.getMyLibraryRequests.mockResolvedValue({ patron: ADA, open: [], closed: [] });
+  patrons.getMyLibraryCharges.mockResolvedValue({ currency: 'USD', balance: '0.00', limit: null, charges: [] });
 });
 afterEach(() => window.localStorage.clear());
 
@@ -494,5 +496,39 @@ describe('placing a hold from a record', () => {
     renderAt('/c/lib/library/r1');
     expect(await screen.findByText("You can't place holds or request items. Please see the librarian")).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /hold|Request/i })).not.toBeInTheDocument();
+  });
+});
+
+describe('charges on the account page', () => {
+  it('says nothing when nothing is owed', async () => {
+    signedIn(ADA, OPEN_DAILY, EVERYTHING);
+    renderAt('/c/lib/library/patron/account');
+    await screen.findByRole('heading', { name: 'My account' });
+    await waitFor(() => expect(patrons.getMyLibraryCharges).toHaveBeenCalledWith('lib'));
+    expect(screen.queryByRole('region', { name: 'What you owe' })).not.toBeInTheDocument();
+  });
+
+  it('lists what is owed, to pay at the library, and why renewing is stopped', async () => {
+    signedIn(ADA, OPEN_DAILY, EVERYTHING);
+    patrons.getMyLibraryLoans.mockResolvedValue({
+      patron: ADA, cannot_renew: 'You owe the library £5.50. Please pay at the library before you renew loans.', loans: [loan('l1')],
+    });
+    patrons.getMyLibraryCharges.mockResolvedValue({
+      currency: 'GBP', balance: '5.50', limit: '5.00',
+      charges: [
+        { charge_id: 'c1', kind: 'overdue', label: 'Overdue fine', description: '5 days overdue', title: 'Letters home',
+          copy: 'v.1', charged_on: '2026-11-28', amount: '1.25', outstanding: '0.50' },
+        { charge_id: 'c2', kind: 'manual', label: 'Charge', description: 'Replacement card', title: null, copy: null,
+          charged_on: '2026-11-30', amount: '5.00', outstanding: '5.00' },
+      ],
+    });
+    const { container } = renderAt('/c/lib/library/patron/account');
+    const owed = await screen.findByRole('region', { name: 'What you owe' });
+    expect(owed).toHaveTextContent('You owe the library £5.50. Please pay at the library.');
+    const items = within(owed).getAllByRole('listitem');
+    expect(items[0]).toHaveTextContent(/Overdue fine: 5 days overdue.*Letters home, v\.1.*Charged Nov 28, 2026.*£0\.50.*of £1\.25/);
+    expect(items[1]).toHaveTextContent(/Charge: Replacement card.*£5\.00$/);
+    expect(screen.getByText(/before you renew loans/)).toBeInTheDocument();
+    expect((await checkA11y(container)).violations).toEqual([]);
   });
 });

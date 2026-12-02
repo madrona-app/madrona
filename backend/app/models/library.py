@@ -52,6 +52,12 @@ How a copy may be lent is a ``LibraryLoanPolicy``, named and reused, which
 loan type and material type (services/library_circulation_rules.py). A
 ``LibraryLoan`` is a copy a patron has borrowed, until it comes back.
 
+A loan policy may name a ``LibraryFinePolicy``: what a loan under it is
+fined for each day or hour it is overdue. A ``LibraryCharge`` is money a
+patron owes (an overdue fine, or a charge staff add), and each
+``LibraryChargeAction`` reduces one: a payment, a waiver, or a cancellation
+of a charge made in error (services/library_fines.py).
+
 The library is closed on the weekdays it always closes
 (``LibrarySettings.closed_weekdays``) and during its ``LibraryClosure``
 periods, once or every year; loans due on a closed day move as their policy
@@ -62,6 +68,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import date, datetime, timezone
+from decimal import Decimal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import (
@@ -72,6 +79,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    Numeric,
     SmallInteger,
     String,
     Text,
@@ -139,6 +147,8 @@ BIB_ITEM_MEDIA_USAGE_TYPES = ("binding", "bookplate", "inscription", "condition"
 # and hyphens, "DLC", "NjP") or an ISIL (ISO 15511: up to 16 letters, digits,
 # hyphens, solidi and colons, "DE-101"). Case is kept: "NjP" is written so.
 MARC_ORG_CODE_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9:/-]{0,15}$"
+# An ISO 4217 currency code: "USD", "GBP", "EUR".
+CURRENCY_CODE_PATTERN = r"^[A-Z]{3}$"
 
 
 def _in_list(column: str, values: tuple[str, ...]) -> str:
@@ -882,6 +892,57 @@ LOAN_PERIOD_UNITS = ("hours", "days", "weeks", "months")
 # or as it falls (services/library_calendar.py).
 CLOSED_DAY_DUE_RULES = ("next_open_day", "previous_open_day", "keep")
 
+# Money: up to 99,999,999.99 in the library's currency
+# (LibrarySettings.currency).
+MONEY = Numeric(10, 2)
+# Overdue fines are charged for each day, or each hour, a loan is overdue.
+LIBRARY_FINE_UNITS = ("day", "hour")
+
+
+class LibraryFinePolicy(Base):
+    """What a loan is fined while it is overdue, named and reused: "Adult
+    books, 0.25 a day, at most 5.00". Loan policies name one
+    (``LibraryLoanPolicy.fine_policy_id``).
+
+    A loan is fined ``overdue_fine`` for each ``overdue_fine_unit`` (day or
+    hour) it is overdue. One back within ``grace_period`` of those units is
+    not fined at all; one later is fined for all of them. A loan's overdue
+    fines together come to no more than ``max_overdue_fine`` (empty: no
+    limit). Time the library is closed (services/library_calendar.py) is not
+    counted unless ``count_closed_days``. How it is counted, and when a fine
+    is charged, is services/library_fines.py.
+    """
+
+    __tablename__ = "fine_policies"
+
+    fine_policy_id: Mapped[uuid.UUID] = uuid_pk()
+    organization_id: Mapped[uuid.UUID] = _org_fk()
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    overdue_fine: Mapped[Decimal] = mapped_column(MONEY, nullable=False)
+    overdue_fine_unit: Mapped[str] = mapped_column(
+        String(10), nullable=False, default="day", server_default=text("'day'"),
+    )
+    grace_period: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
+    max_overdue_fine: Mapped[Decimal | None] = mapped_column(MONEY, nullable=True)
+    count_closed_days: Mapped[bool] = _flag()
+
+    created_at: Mapped[datetime] = timestamp_now()
+    updated_at: Mapped[datetime] = timestamp_now()
+    created_by_id: Mapped[uuid.UUID | None] = _user_fk("created_by")
+    updated_by_id: Mapped[uuid.UUID | None] = _user_fk("updated_by")
+
+    __table_args__ = (
+        CheckConstraint("overdue_fine > 0", name="check_fine_policies_overdue_fine"),
+        CheckConstraint(_in_list("overdue_fine_unit", LIBRARY_FINE_UNITS), name="check_fine_policies_unit"),
+        CheckConstraint("grace_period BETWEEN 0 AND 1000", name="check_fine_policies_grace_period"),
+        CheckConstraint(
+            "max_overdue_fine IS NULL OR max_overdue_fine > 0", name="check_fine_policies_max_overdue_fine",
+        ),
+        Index("uq_fine_policies_org_name", "organization_id", text("lower(name)"), unique=True),
+        {"schema": SCHEMA},
+    )
+
 
 class LibraryLoanPolicy(Base):
     """How a copy may be lent, named and reused: "Standard loan, 3 weeks,
@@ -894,10 +955,9 @@ class LibraryLoanPolicy(Base):
     copies under it at once (empty: no limit). A loan that would fall due on
     a day the library is closed moves as ``closed_day_due`` says: to the end
     of the next open day, of the last open day before, or not at all.
-    ``holds_allowed``: patrons may place holds on copies lent under it. No
-    policy charges fines:
-    lending without fines is the default, and fines will be a separate
-    policy when they come.
+    ``holds_allowed``: patrons may place holds on copies lent under it.
+    ``fine_policy_id``: what a loan under it is fined while overdue; with
+    none, loans under it are never fined, which is the default.
 
     Circulation rules choose a policy (``LibraryCirculationRule``).
     """
@@ -918,11 +978,17 @@ class LibraryLoanPolicy(Base):
     )
     # Patrons may place holds on copies lent under it.
     holds_allowed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=text("true"))
+    # No ON DELETE: a fine policy a loan policy names can't be deleted.
+    fine_policy_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{SCHEMA}.fine_policies.fine_policy_id"), nullable=True,
+    )
 
     created_at: Mapped[datetime] = timestamp_now()
     updated_at: Mapped[datetime] = timestamp_now()
     created_by_id: Mapped[uuid.UUID | None] = _user_fk("created_by")
     updated_by_id: Mapped[uuid.UUID | None] = _user_fk("updated_by")
+
+    fine_policy: Mapped["LibraryFinePolicy | None"] = relationship("LibraryFinePolicy")
 
     __table_args__ = (
         CheckConstraint(_in_list("closed_day_due", CLOSED_DAY_DUE_RULES), name="check_loan_policies_closed_day_due"),
@@ -1225,6 +1291,128 @@ class LibraryNotice(Base):
         Index("ix_notices_org_created", "organization_id", "created_at"),
         Index("ix_notices_patron", "patron_id", postgresql_where=text("patron_id IS NOT NULL")),
         Index("ix_notices_batch", "batch_id"),
+        {"schema": SCHEMA},
+    )
+
+
+# ============================================================================
+# Fines and fees
+# ============================================================================
+
+# What a charge is for: an overdue fine (services/library_fines.py), or one
+# staff add by hand (a lost card, a damaged copy, photocopies).
+LIBRARY_CHARGE_KINDS = ("overdue", "manual")
+# What brings a charge down: money paid; a waiver, the library forgiving
+# it; a cancellation, the charge made in error.
+LIBRARY_CHARGE_ACTION_KINDS = ("payment", "waiver", "cancellation")
+LIBRARY_PAYMENT_METHODS = ("cash", "card", "cheque", "other")
+
+
+class LibraryCharge(Base):
+    """Money a patron owes the library: ``amount`` charged, ``outstanding``
+    still owed. Payments, waivers and cancellations (``LibraryChargeAction``)
+    bring it down, never below nothing; once nothing is owed it is settled.
+
+    An overdue fine (``kind`` ``overdue``) is about one loan and the due date
+    it missed (``due_at``), counted until the copy came back or the loan was
+    renewed (``overdue_until``): ``overdue_units`` days or hours. One is
+    charged per loan and due date (a unique index), so a renewed loan can be
+    fined again for its new due date. A ``manual`` charge says what it is
+    for (``description``), and may be about a copy.
+
+    ``title`` and ``item_label`` say what it was about as it was when
+    charged, so the ledger still reads after a record changes. Charges are
+    never deleted: the ledger is the record of what was owed and paid, kept
+    out of the audit history like loans. Deleting the patron clears them
+    from it; a patron who owes anything can't be deleted.
+    """
+
+    __tablename__ = "charges"
+
+    charge_id: Mapped[uuid.UUID] = uuid_pk()
+    organization_id: Mapped[uuid.UUID] = _org_fk()
+    patron_id: Mapped[uuid.UUID | None] = _fk(f"{SCHEMA}.patrons.patron_id", ondelete="SET NULL", nullable=True)
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    amount: Mapped[Decimal] = mapped_column(MONEY, nullable=False)
+    outstanding: Mapped[Decimal] = mapped_column(MONEY, nullable=False)
+    loan_id: Mapped[uuid.UUID | None] = _fk(f"{SCHEMA}.loans.loan_id", ondelete="SET NULL", nullable=True)
+    item_id: Mapped[uuid.UUID | None] = _fk(f"{SCHEMA}.bib_items.item_id", ondelete="SET NULL", nullable=True)
+    title: Mapped[str | None] = mapped_column(Text, nullable=True)
+    item_label: Mapped[str | None] = mapped_column(Text, nullable=True)
+    due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    overdue_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    overdue_units: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    overdue_unit: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    created_at: Mapped[datetime] = timestamp_now()
+    created_by_id: Mapped[uuid.UUID | None] = _user_fk("created_by")
+
+    patron: Mapped["LibraryPatron | None"] = relationship("LibraryPatron")
+    loan: Mapped["LibraryLoan | None"] = relationship("LibraryLoan")
+    item: Mapped["BibItem | None"] = relationship("BibItem")
+    actions: Mapped[list["LibraryChargeAction"]] = relationship(
+        "LibraryChargeAction", back_populates="charge",
+        order_by="(LibraryChargeAction.created_at, LibraryChargeAction.action_id)",
+    )
+
+    __table_args__ = (
+        CheckConstraint(_in_list("kind", LIBRARY_CHARGE_KINDS), name="check_charges_kind"),
+        CheckConstraint("amount > 0", name="check_charges_amount"),
+        CheckConstraint("outstanding >= 0 AND outstanding <= amount", name="check_charges_outstanding"),
+        CheckConstraint(
+            "(kind = 'overdue' AND due_at IS NOT NULL AND overdue_until > due_at AND overdue_units >= 1 AND "
+            f"{_in_list('overdue_unit', LIBRARY_FINE_UNITS)}) OR "
+            "(kind <> 'overdue' AND due_at IS NULL AND overdue_until IS NULL AND overdue_units IS NULL "
+            "AND overdue_unit IS NULL)",
+            name="check_charges_overdue",
+        ),
+        # One overdue fine per loan and due date.
+        Index(
+            "uq_charges_overdue", "loan_id", "due_at", unique=True,
+            postgresql_where=text("kind = 'overdue' AND loan_id IS NOT NULL"),
+        ),
+        Index("ix_charges_org_created", "organization_id", "created_at"),
+        Index("ix_charges_patron", "patron_id", postgresql_where=text("patron_id IS NOT NULL")),
+        {"schema": SCHEMA},
+    )
+
+
+class LibraryChargeAction(Base):
+    """One thing done to a charge that brings it down: a ``payment``
+    (``method``, and the receipt or transaction ``reference`` if any), a
+    ``waiver`` or a ``cancellation`` (each with a ``note`` saying why). One
+    payment, waiver or cancellation over several charges is a row for each,
+    sharing a ``batch_id``. Never changed or deleted.
+    """
+
+    __tablename__ = "charge_actions"
+
+    action_id: Mapped[uuid.UUID] = uuid_pk()
+    organization_id: Mapped[uuid.UUID] = _org_fk()
+    charge_id: Mapped[uuid.UUID] = _fk(f"{SCHEMA}.charges.charge_id", ondelete="CASCADE")
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    amount: Mapped[Decimal] = mapped_column(MONEY, nullable=False)
+    method: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    reference: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    batch_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    created_at: Mapped[datetime] = timestamp_now()
+    created_by_id: Mapped[uuid.UUID | None] = _user_fk("created_by")
+
+    charge: Mapped["LibraryCharge"] = relationship("LibraryCharge", back_populates="actions")
+
+    __table_args__ = (
+        CheckConstraint(_in_list("kind", LIBRARY_CHARGE_ACTION_KINDS), name="check_charge_actions_kind"),
+        CheckConstraint("amount > 0", name="check_charge_actions_amount"),
+        CheckConstraint(
+            f"(kind = 'payment' AND {_in_list('method', LIBRARY_PAYMENT_METHODS)}) "
+            "OR (kind <> 'payment' AND method IS NULL AND reference IS NULL)",
+            name="check_charge_actions_method",
+        ),
+        CheckConstraint("kind = 'payment' OR note IS NOT NULL", name="check_charge_actions_note"),
+        Index("ix_charge_actions_org_created", "organization_id", "created_at"),
+        Index("ix_charge_actions_charge", "charge_id"),
+        Index("ix_charge_actions_batch", "batch_id"),
         {"schema": SCHEMA},
     )
 
@@ -1612,6 +1800,10 @@ class LibrarySettings(Base):
     ``notices_overdue_days``, up to three days after the due day, one notice
     each. ``notices_footer`` ends every notice: the library's hours, address,
     telephone.
+
+    ``currency`` is what the library's fines and charges are in (ISO 4217).
+    A patron who owes ``fines_limit`` or more can't borrow, renew or place
+    holds until they pay it down (empty: what they owe never stops them).
     """
 
     __tablename__ = "library_settings"
@@ -1635,6 +1827,8 @@ class LibrarySettings(Base):
         ARRAY(SmallInteger), nullable=False, default=list, server_default=text("'{}'::smallint[]"),
     )
     notices_footer: Mapped[str | None] = mapped_column(Text, nullable=True)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False, default="USD", server_default=text("'USD'"))
+    fines_limit: Mapped[Decimal | None] = mapped_column(MONEY, nullable=True)
     updated_at: Mapped[datetime] = timestamp_now()
     updated_by: Mapped[uuid.UUID | None] = _user_fk("updated_by")
 
@@ -1657,6 +1851,8 @@ class LibrarySettings(Base):
             "AND 1 <= ALL(notices_overdue_days) AND 365 >= ALL(notices_overdue_days)",
             name="check_library_settings_notices_overdue_days",
         ),
+        CheckConstraint(f"currency ~ '{CURRENCY_CODE_PATTERN}'", name="check_library_settings_currency"),
+        CheckConstraint("fines_limit IS NULL OR fines_limit > 0", name="check_library_settings_fines_limit"),
         {"schema": SCHEMA},
     )
 
@@ -1673,6 +1869,11 @@ __all__ = [
     "BIB_RECORD_MEDIA_USAGE_TYPES",
     "BIB_RECORD_TYPES",
     "CLOSED_DAY_DUE_RULES",
+    "CURRENCY_CODE_PATTERN",
+    "LIBRARY_CHARGE_ACTION_KINDS",
+    "LIBRARY_CHARGE_KINDS",
+    "LIBRARY_FINE_UNITS",
+    "LIBRARY_PAYMENT_METHODS",
     "LIBRARY_HOLD_CLOSED_STATUSES",
     "LIBRARY_HOLD_OPEN_STATUSES",
     "LIBRARY_HOLD_STATUSES",
@@ -1697,8 +1898,11 @@ __all__ = [
     "BibRecordName",
     "BibRecordSubject",
     "BibRecordTombstone",
+    "LibraryCharge",
+    "LibraryChargeAction",
     "LibraryCirculationRule",
     "LibraryClosure",
+    "LibraryFinePolicy",
     "LibraryHold",
     "LibraryLoan",
     "LibraryLoanPolicy",
