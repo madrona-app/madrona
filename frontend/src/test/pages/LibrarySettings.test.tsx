@@ -17,7 +17,8 @@ vi.mock('../../lib/api/library', async (importOriginal) => {
 const lib = vi.mocked(libraryApi);
 
 const settings = (code: string | null, extra: Partial<libraryApi.LibrarySettings> = {}): libraryApi.LibrarySettings => ({
-  marc_org_code: code, catalog_accounts_enabled: false, catalog_renewals_enabled: false, catalog_holds_enabled: false,
+  marc_org_code: code, catalog_accounts_enabled: false, catalog_pins_enabled: false, catalog_renewals_enabled: false,
+  catalog_holds_enabled: false,
   catalog_requests_enabled: false, catalog_requests_note: null, hold_pickup_days: 7, ...extra,
 });
 const codeSection = () => screen.getByRole('region', { name: 'MARC organization code' });
@@ -114,7 +115,7 @@ describe('LibrarySettingsPage', () => {
   it('turns on patron accounts, then what patrons may do there, with what they are told', async () => {
     lib.getLibrarySettings.mockResolvedValue(settings('DLC'));
     lib.updateLibrarySettings.mockResolvedValue(settings('DLC', {
-      catalog_accounts_enabled: true, catalog_holds_enabled: true, catalog_requests_enabled: true,
+      catalog_accounts_enabled: true, catalog_pins_enabled: true, catalog_holds_enabled: true, catalog_requests_enabled: true,
       catalog_requests_note: 'Ready next day.',
     }));
     renderPage();
@@ -128,6 +129,9 @@ describe('LibrarySettingsPage', () => {
     fireEvent.click(box);
     expect(holds).toBeEnabled();
     fireEvent.click(holds);
+    const pins = within(doings).getByRole('checkbox', { name: 'Sign in with their card number and PIN' });
+    expect(pins).toHaveAccessibleDescription(/Five wrong PINs in a row lock it for 15 minutes/);
+    fireEvent.click(pins);
     fireEvent.click(within(doings).getByRole('checkbox', { name: 'Request copies to use in the reading room' }));
     fireEvent.change(within(requestsSection()).getByLabelText('What patrons are told when they request (optional)'), {
       target: { value: '  Ready next day. ' },
@@ -135,11 +139,11 @@ describe('LibrarySettingsPage', () => {
     expect((await checkA11y(section)).violations).toEqual([]);
     fireEvent.click(within(requestsSection()).getByRole('button', { name: 'Save catalog account settings' }));
     await waitFor(() => expect(lib.updateLibrarySettings).toHaveBeenCalledWith('org-1', {
-      catalog_accounts_enabled: true, catalog_renewals_enabled: false, catalog_holds_enabled: true,
+      catalog_accounts_enabled: true, catalog_pins_enabled: true, catalog_renewals_enabled: false, catalog_holds_enabled: true,
       catalog_requests_enabled: true, catalog_requests_note: 'Ready next day.',
     }));
     expect(await within(requestsSection()).findByRole('status')).toHaveTextContent(
-      'Registered patrons can sign in to the public catalog, see their account, place holds and request items.',
+      'Registered patrons can sign in to the public catalog, see their account, use a PIN, place holds and request items.',
     );
     // The code form is untouched.
     expect(within(codeSection()).getByRole('textbox')).toHaveValue('DLC');
@@ -160,7 +164,7 @@ describe('LibrarySettingsPage', () => {
     }));
     renderPage();
     const boxes = await within(await screen.findByRole('region', { name: ACCOUNTS })).findAllByRole('checkbox');
-    expect(boxes.map((b) => (b as HTMLInputElement).checked)).toEqual([true, false, false, true]);
+    expect(boxes.map((b) => (b as HTMLInputElement).checked)).toEqual([true, false, false, false, true]);
     for (const box of boxes) expect(box).toBeDisabled();
     expect(within(requestsSection()).getByRole('textbox')).toHaveAttribute('readonly');
     expect(within(requestsSection()).queryByRole('button')).not.toBeInTheDocument();

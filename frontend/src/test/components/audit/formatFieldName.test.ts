@@ -30,4 +30,8 @@ describe('formatFieldName', () => {
     // The regex replaces "_" with " " — the test makes the implementation explicit
     expect(formatFieldName('_leading')).toBe(' Leading');
   });
+
+  it('names a patron PIN change plainly, never as a hash', () => {
+    expect(formatFieldName('pin_hash')).toBe('PIN');
+  });
 });

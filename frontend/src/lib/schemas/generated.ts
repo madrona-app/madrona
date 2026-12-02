@@ -7916,11 +7916,20 @@ export const LibraryPatronOutSchema = z.object({
   rules_accepted_on: z.string().nullable().optional(),
   notes: z.string().nullable().optional(),
   category_registration_months: z.number().nullable().optional(),
+  pin_set: z.boolean().optional(),
+  pin_set_at: z.string().nullable().optional(),
+  pin_locked_until: z.string().nullable().optional(),
   created_at: z.string().nullable().optional(),
   updated_at: z.string().nullable().optional(),
 }).passthrough();
 
 export type LibraryPatronOut = z.infer<typeof LibraryPatronOutSchema>;
+
+export const LibraryPatronPinSetSchema = z.object({
+  pin: z.string(),
+}).passthrough();
+
+export type LibraryPatronPinSet = z.infer<typeof LibraryPatronPinSetSchema>;
 
 export const LibraryPatronUpdateSchema = z.object({
   card_number: z.string().nullable().optional(),
@@ -8071,6 +8080,7 @@ export type LibraryRequestUpdate = z.infer<typeof LibraryRequestUpdateSchema>;
 export const LibrarySettingsOutSchema = z.object({
   marc_org_code: z.string().nullable().optional(),
   catalog_accounts_enabled: z.boolean().optional(),
+  catalog_pins_enabled: z.boolean().optional(),
   catalog_renewals_enabled: z.boolean().optional(),
   catalog_holds_enabled: z.boolean().optional(),
   catalog_requests_enabled: z.boolean().optional(),
@@ -8089,6 +8099,7 @@ export type LibrarySettingsOut = z.infer<typeof LibrarySettingsOutSchema>;
 export const LibrarySettingsUpdateSchema = z.object({
   marc_org_code: z.string().nullable().optional(),
   catalog_accounts_enabled: z.boolean().nullable().optional(),
+  catalog_pins_enabled: z.boolean().nullable().optional(),
   catalog_renewals_enabled: z.boolean().nullable().optional(),
   catalog_holds_enabled: z.boolean().nullable().optional(),
   catalog_requests_enabled: z.boolean().nullable().optional(),

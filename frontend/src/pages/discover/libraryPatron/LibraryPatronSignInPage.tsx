@@ -1,18 +1,30 @@
 /**
- * LibraryPatronSignInPage — a registered patron asks for a sign-in link.
+ * LibraryPatronSignInPage — a registered patron signs in: with their card
+ * number and PIN where the library allows it, or by asking for a sign-in
+ * link.
  *
  * Route: /c/:orgSlug/library/patron/sign-in
  *
  * The link goes to the email on their patron record. The confirmation is the
  * same whether or not the address is a patron's (the API answers the same),
- * announced in a polite live region while focus stays on the form.
+ * announced in a polite live region while focus stays on the form. A wrong
+ * card number and a wrong PIN are refused alike.
  */
 import { useRef, useState, type FormEvent } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '../../../lib/apiClient';
-import { requestLibraryPatronSignInLink, type LibraryPatronFeatures } from '../../../lib/api/discoverLibraryPatron';
+import {
+  requestLibraryPatronSignInLink,
+  signInWithLibraryPatronPin,
+  type LibraryPatronFeatures,
+} from '../../../lib/api/discoverLibraryPatron';
 import { PatronPageLayout } from './PatronPageLayout';
-import { PATRON_LINK_CLASS, patronDoings, patronPath } from './patronText';
+import { patronSessionKey } from './useLibraryPatronSession';
+import { PATRON_LINK_CLASS, patronDoings, patronPath, takeReturn } from './patronText';
+
+const inputClass =
+  'min-h-[44px] px-3 py-2 rounded border border-archive bg-parchment-warm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
 
 export default function LibraryPatronSignInPage() {
   const { orgSlug = '' } = useParams<{ orgSlug: string }>();
@@ -24,8 +36,110 @@ export default function LibraryPatronSignInPage() {
           <p className="text-ink mb-4">Signed in as {patron.display_name}.</p>
           <Link to={patronPath(orgSlug, 'account')} className={PATRON_LINK_CLASS}>Go to my account</Link>
         </>
-      ) : <SignInForm orgSlug={orgSlug} features={features} />}
+      ) : (
+        <>
+          <h1 className="font-serif text-3xl font-light text-ink mb-4">Sign in to your library account</h1>
+          {features.pins && <PinSignInForm orgSlug={orgSlug} features={features} />}
+          <SignInForm orgSlug={orgSlug} features={features} />
+          <p className="mt-8">
+            <Link to={`/c/${orgSlug}/library`} className={PATRON_LINK_CLASS}>Back to the library catalog</Link>
+          </p>
+        </>
+      )}
     </PatronPageLayout>
+  );
+}
+
+function PinSignInForm({ orgSlug, features }: { orgSlug: string; features: LibraryPatronFeatures }) {
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const [card, setCard] = useState('');
+  const [pin, setPin] = useState('');
+  const [fieldError, setFieldError] = useState('');
+  const [failure, setFailure] = useState('');
+  const [sending, setSending] = useState(false);
+  const cardRef = useRef<HTMLInputElement>(null);
+  const pinRef = useRef<HTMLInputElement>(null);
+  const doings = patronDoings(features);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (sending) return;
+    setFailure('');
+    if (!card.trim() || !pin) {
+      setFieldError(!card.trim() ? 'Enter the number on your library card.' : 'Enter your PIN.');
+      (!card.trim() ? cardRef : pinRef).current?.focus();
+      return;
+    }
+    setFieldError('');
+    setSending(true);
+    try {
+      await signInWithLibraryPatronPin(orgSlug, card.trim(), pin);
+      await queryClient.invalidateQueries({ queryKey: patronSessionKey(orgSlug) });
+      navigate(takeReturn(orgSlug) ?? patronPath(orgSlug, 'account'));
+    } catch (err) {
+      setPin('');
+      setFailure(err instanceof ApiError && err.status === 429
+        ? 'Too many tries from here. Wait 15 minutes, then try again.'
+        : err instanceof ApiError && err.status === 400
+          ? err.message
+          : 'You could not be signed in. Try again in a moment.');
+      pinRef.current?.focus();
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <section aria-labelledby="patron-pin-sign-in" className="mb-10">
+      <h2 id="patron-pin-sign-in" className="text-lg font-semibold text-forest mb-2">With your card and PIN</h2>
+      <p className="text-ink mb-4 max-w-prose">
+        See what you have on loan, your holds and your requests{doings ? `, and ${doings}` : ''}. No PIN yet? Sign in
+        with an emailed link below and choose one, or ask the library.
+      </p>
+      <form onSubmit={(e) => void submit(e)} noValidate className="max-w-md flex flex-col gap-4">
+        <div className="flex flex-col gap-1">
+          <label htmlFor="patron-sign-in-card" className="text-sm font-medium text-ink">Library card number</label>
+          <input
+            ref={cardRef}
+            id="patron-sign-in-card"
+            name="card_number"
+            autoComplete="username"
+            required
+            aria-required="true"
+            value={card}
+            onChange={(e) => setCard(e.target.value)}
+            aria-invalid={fieldError && !card.trim() ? true : undefined}
+            aria-describedby={fieldError ? 'patron-sign-in-pin-error' : undefined}
+            className={inputClass}
+          />
+        </div>
+        <div className="flex flex-col gap-1">
+          <label htmlFor="patron-sign-in-pin" className="text-sm font-medium text-ink">PIN</label>
+          <input
+            ref={pinRef}
+            id="patron-sign-in-pin"
+            name="pin"
+            type="password"
+            autoComplete="current-password"
+            required
+            aria-required="true"
+            value={pin}
+            onChange={(e) => setPin(e.target.value)}
+            aria-invalid={fieldError && card.trim() && !pin ? true : undefined}
+            aria-describedby={fieldError ? 'patron-sign-in-pin-error' : undefined}
+            className={inputClass}
+          />
+          {fieldError && <p id="patron-sign-in-pin-error" className="text-sm text-semantic-error">{fieldError}</p>}
+        </div>
+        <div>
+          <button type="submit" className="btn-primary min-h-[44px]" aria-disabled={sending || undefined}>
+            {sending ? 'Signing in…' : 'Sign in'}
+          </button>
+        </div>
+        {failure && <p role="alert" className="text-sm text-semantic-error">{failure}</p>}
+      </form>
+    </section>
   );
 }
 
@@ -65,14 +179,24 @@ function SignInForm({ orgSlug, features }: { orgSlug: string; features: LibraryP
   };
 
   return (
-    <>
-      <h1 className="font-serif text-3xl font-light text-ink mb-4">Sign in to your library account</h1>
-      <p className="text-ink mb-6 max-w-prose">
-        If the library has registered you, you can see what you have on loan, your holds and your requests
-        {doings ? `, and ${doings}` : ''}. Enter the email address the library has for you and we will email you a
-        link that signs you in. The link works once and expires after 15 minutes. There is no password. Not registered
-        yet? Ask the library.
-      </p>
+    <section aria-labelledby={features.pins ? 'patron-link-sign-in' : undefined}>
+      {features.pins ? (
+        <>
+          <h2 id="patron-link-sign-in" className="text-lg font-semibold text-forest mb-2">With a link sent to your email</h2>
+          <p className="text-ink mb-4 max-w-prose">
+            Enter the email address the library has for you and we will email you a link that signs you in. The link
+            works once and expires after 15 minutes. Signed in, you can choose a new PIN. Not registered yet? Ask the
+            library.
+          </p>
+        </>
+      ) : (
+        <p className="text-ink mb-6 max-w-prose">
+          If the library has registered you, you can see what you have on loan, your holds and your requests
+          {doings ? `, and ${doings}` : ''}. Enter the email address the library has for you and we will email you a
+          link that signs you in. The link works once and expires after 15 minutes. There is no password. Not
+          registered yet? Ask the library.
+        </p>
+      )}
       <form onSubmit={(e) => void submit(e)} noValidate className="max-w-md flex flex-col gap-4">
         <div className="flex flex-col gap-1">
           <label htmlFor="patron-sign-in-email" className="text-sm font-medium text-ink">Email address</label>
@@ -89,7 +213,7 @@ function SignInForm({ orgSlug, features }: { orgSlug: string; features: LibraryP
             onChange={(e) => setEmail(e.target.value)}
             aria-invalid={fieldError ? true : undefined}
             aria-describedby={fieldError ? 'patron-sign-in-email-error' : undefined}
-            className="min-h-[44px] px-3 py-2 rounded border border-archive bg-parchment-warm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2"
+            className={inputClass}
           />
           {fieldError && <p id="patron-sign-in-email-error" className="text-sm text-semantic-error">{fieldError}</p>}
         </div>
@@ -101,9 +225,6 @@ function SignInForm({ orgSlug, features }: { orgSlug: string; features: LibraryP
         <p role="status" aria-live="polite" className="text-sm text-ink min-h-[1.25rem]">{status}</p>
         {failure && <p role="alert" className="text-sm text-semantic-error">{failure}</p>}
       </form>
-      <p className="mt-8">
-        <Link to={`/c/${orgSlug}/library`} className={PATRON_LINK_CLASS}>Back to the library catalog</Link>
-      </p>
-    </>
+    </section>
   );
 }

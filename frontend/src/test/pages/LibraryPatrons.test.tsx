@@ -44,6 +44,9 @@ vi.mock('../../lib/api/library', async (importOriginal) => {
     getLibraryPatronBlocks: vi.fn(),
     getLibraryLoans: vi.fn(),
     getLibraryCharges: vi.fn(),
+    setLibraryPatronPin: vi.fn(),
+    removeLibraryPatronPin: vi.fn(),
+    unlockLibraryPatronPin: vi.fn(),
   };
 });
 
@@ -80,7 +83,8 @@ const JANE: LibraryPatron = {
   }),
   phone: null, address: '1 High Street', affiliation: 'A university', research_topic: 'Ship plans',
   identity_checked_on: '2026-01-05', rules_accepted_on: null, notes: 'Prefers mornings',
-  category_registration_months: 12, created_at: null, updated_at: null,
+  category_registration_months: 12, pin_set: false, pin_set_at: null, pin_locked_until: null,
+  created_at: null, updated_at: null,
 };
 
 function renderAt(path: string) {
@@ -288,6 +292,61 @@ describe('LibraryPatronPage', { timeout: 15_000 }, () => {
     lib.getLibraryPatron.mockResolvedValue({ ...JANE, blocked: true });
     renderAt('/organizations/org-1/library/patrons/p1');
     expect(await screen.findByText(/Blocked: Smith, Jane can.t place requests, be handed anything or borrow/)).toBeInTheDocument();
+  });
+
+  it('sets the PIN the patron chooses, never showing it, and removes it', async () => {
+    lib.setLibraryPatronPin.mockResolvedValue({ ...JANE, pin_set: true, pin_set_at: '2026-12-06T15:00:00Z' });
+    lib.removeLibraryPatronPin.mockResolvedValue({ ...JANE });
+    const { container } = renderAt('/organizations/org-1/library/patrons/p1');
+    expect(await screen.findByRole('heading', { level: 1, name: /Smith, Jane/ })).toBeInTheDocument();
+    openSection('pin');
+    expect(screen.getByText('No PIN.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Set a PIN' }));
+    const form = screen.getByRole('form', { name: 'Set a PIN' });
+    fireEvent.change(within(form).getByLabelText('New PIN'), { target: { value: '12' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Save PIN' }));
+    expect(within(form).getByRole('alert')).toHaveTextContent('A PIN has at least 4 characters.');
+    fireEvent.change(within(form).getByLabelText('New PIN'), { target: { value: '1357' } });
+    fireEvent.change(within(form).getByLabelText('The PIN again'), { target: { value: '1358' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Save PIN' }));
+    expect(within(form).getByRole('alert')).toHaveTextContent('The two PINs are not the same.');
+    expect(lib.setLibraryPatronPin).not.toHaveBeenCalled();
+    fireEvent.change(within(form).getByLabelText('The PIN again'), { target: { value: '1357' } });
+    expect(within(form).getByLabelText('New PIN')).toHaveAttribute('type', 'password');
+    expect((await checkA11y(container)).violations).toEqual([]);
+    fireEvent.click(within(form).getByRole('button', { name: 'Save PIN' }));
+    await waitFor(() => expect(lib.setLibraryPatronPin).toHaveBeenCalledWith('org-1', 'p1', '1357'));
+    expect(await screen.findByText(/Has a PIN, set/)).toBeInTheDocument();
+    expect(screen.queryByRole('form', { name: 'Set a PIN' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove PIN' }));
+    await waitFor(() => expect(lib.removeLibraryPatronPin).toHaveBeenCalledWith('org-1', 'p1'));
+    expect(await screen.findByText('No PIN.')).toBeInTheDocument();
+  });
+
+  it('says when too many wrong PINs locked it, and unlocks it', async () => {
+    const locked = { ...JANE, pin_set: true, pin_set_at: '2026-12-01T10:00:00Z', pin_locked_until: '2026-12-06T15:15:00Z' };
+    lib.getLibraryPatron.mockResolvedValue(locked);
+    lib.unlockLibraryPatronPin.mockResolvedValue({ ...locked, pin_locked_until: null });
+    renderAt('/organizations/org-1/library/patrons/p1');
+    expect(await screen.findByRole('heading', { level: 1, name: /Smith, Jane/ })).toBeInTheDocument();
+    openSection('pin');
+    expect(screen.getByText(/Locked after too many wrong PINs, until/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Unlock PIN' }));
+    await waitFor(() => expect(lib.unlockLibraryPatronPin).toHaveBeenCalledWith('org-1', 'p1'));
+    await waitFor(() => expect(screen.queryByText(/Locked after too many wrong PINs/)).not.toBeInTheDocument());
+    expect(screen.getByRole('button', { name: 'Change PIN' })).toBeInTheDocument();
+  });
+
+  it('shows whether there is a PIN, without changing it, to someone who may only look', async () => {
+    grant(['library.patrons.view']);
+    lib.getLibraryPatron.mockResolvedValue({ ...JANE, pin_set: true, pin_set_at: '2026-12-01T10:00:00Z' });
+    renderAt('/organizations/org-1/library/patrons/p1');
+    expect(await screen.findByRole('heading', { level: 1, name: /Smith, Jane/ })).toBeInTheDocument();
+    openSection('pin');
+    expect(screen.getByText(/Has a PIN, set/)).toBeInTheDocument();
+    for (const name of ['Set a PIN', 'Change PIN', 'Remove PIN', 'Unlock PIN']) {
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+    }
   });
 
   it('says why a patron could not be loaded', async () => {

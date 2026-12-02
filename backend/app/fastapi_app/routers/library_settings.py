@@ -10,8 +10,9 @@ datestamp (seeds/seed_library_triggers.py) and harvesters collect them all
 again.
 
 Patron accounts in the public catalog: whether registered patrons may sign
-in to it and see their loans, holds and requests, and, with that on, renew
-loans, place holds and request copies for the reading room there
+in to it and see their loans, holds and requests, and, with that on, sign
+in with their card number and PIN and choose their PIN, renew loans, place
+holds and request copies for the reading room there
 (routers/discover_library_patron.py); what they are told when they request.
 Each off until the library turns it on.
 
@@ -53,6 +54,7 @@ _PATH = "/api/organizations/{org_id}/library/settings"
 # changes.
 _CATALOG_FLAGS = {
     "catalog_accounts_enabled": "patron accounts",
+    "catalog_pins_enabled": "PINs",
     "catalog_renewals_enabled": "renewals",
     "catalog_holds_enabled": "holds",
     "catalog_requests_enabled": "requests",

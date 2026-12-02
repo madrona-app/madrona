@@ -2,9 +2,10 @@
 email that carries a link.
 
 A patron registered by the library signs in with a one-time link sent to the
-email on their patron record; nothing else identifies them, and there is no
-password. Signed in, they can request copies to use in the reading room and
-see their own requests (routers/discover_library_patron.py).
+email on their patron record or, where the library lets them, with their card
+number and PIN (services/library_patron_pins.py). Signed in, they can see and
+manage what they have from the library (routers/discover_library_patron.py).
+The session says which way they signed in.
 
 Identity separation
 -------------------
@@ -74,13 +75,27 @@ def _cookie_secure() -> bool:
     return not (settings.is_development or settings.is_testing)
 
 
-def set_session_cookie(response, patron: LibraryPatron, org_slug: str, auth_time: int | None = None) -> None:
+#: How a patron signed in: an emailed link, or their card number and PIN.
+SIGNED_IN_WITH = ("link", "pin")
+
+
+def signed_in_with(payload: dict) -> str:
+    """How the session in ``payload`` was signed in to (sessions from before
+    PINs were all by link)."""
+    via = payload.get("via")
+    return via if via in SIGNED_IN_WITH else "link"
+
+
+def set_session_cookie(
+    response, patron: LibraryPatron, org_slug: str, auth_time: int | None = None, via: str = "link",
+) -> None:
     token = generate_library_patron_session(
         patron_id=str(patron.patron_id),
         organization_id=str(patron.organization_id),
         session_version=patron.session_version,
         auth_time=auth_time if auth_time is not None else int(time.time()),
         expires_minutes=SESSION_IDLE_MINUTES,
+        via=via,
     )
     response.set_cookie(
         key=PATRON_SESSION_COOKIE,

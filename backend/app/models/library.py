@@ -784,6 +784,15 @@ class LibraryPatron(Base):
     session_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
     last_signed_in_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
+    # A PIN, typed with the card number to sign in to the public catalog or
+    # at a self-check machine (services/library_patron_pins.py). Only its
+    # hash is kept. Wrong PINs in a row are counted, and enough of them lock
+    # it until ``pin_locked_until``.
+    pin_hash: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    pin_set_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    pin_failures: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0, server_default=text("0"))
+    pin_locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
     created_at: Mapped[datetime] = timestamp_now()
     updated_at: Mapped[datetime] = timestamp_now()
     created_by_id: Mapped[uuid.UUID | None] = _user_fk("created_by")
@@ -796,6 +805,8 @@ class LibraryPatron(Base):
     )
 
     __table_args__ = (
+        CheckConstraint("(pin_hash IS NULL) = (pin_set_at IS NULL)", name="check_patrons_pin_set_at"),
+        CheckConstraint("pin_failures >= 0", name="check_patrons_pin_failures"),
         CheckConstraint(
             "expires_on IS NULL OR expires_on >= registered_on",
             name="check_patrons_expires_after_registered",
@@ -1783,7 +1794,9 @@ class LibrarySettings(Base):
     ``catalog_holds_enabled`` place and cancel holds, and
     ``catalog_requests_enabled`` request copies to use in the reading room;
     each is off until the library turns it on, and does nothing while
-    accounts are off. ``catalog_requests_note`` is what they are told when
+    accounts are off. ``catalog_pins_enabled`` lets them sign in with their
+    card number and PIN as well as by link, and choose their own PIN there
+    (services/library_patron_pins.py). ``catalog_requests_note`` is what they are told when
     they request: when copies are fetched, how long they are kept at the
     desk.
 
@@ -1816,6 +1829,7 @@ class LibrarySettings(Base):
     catalog_renewals_enabled: Mapped[bool] = _flag()
     catalog_holds_enabled: Mapped[bool] = _flag()
     catalog_requests_enabled: Mapped[bool] = _flag()
+    catalog_pins_enabled: Mapped[bool] = _flag()
     catalog_requests_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     closed_weekdays: Mapped[list[int]] = mapped_column(
         ARRAY(SmallInteger), nullable=False, default=list, server_default=text("'{}'::smallint[]"),

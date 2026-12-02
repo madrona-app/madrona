@@ -161,9 +161,15 @@ const textareaClass =
   'w-full px-3 py-2 border border-lichen rounded-lg bg-parchment text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2 focus-visible:border-bark';
 
 type CatalogFlags = Pick<LibrarySettings,
-  'catalog_accounts_enabled' | 'catalog_renewals_enabled' | 'catalog_holds_enabled' | 'catalog_requests_enabled'>;
+  | 'catalog_accounts_enabled' | 'catalog_pins_enabled' | 'catalog_renewals_enabled' | 'catalog_holds_enabled'
+  | 'catalog_requests_enabled'>;
 
 const DOINGS: { key: Exclude<keyof CatalogFlags, 'catalog_accounts_enabled'>; label: string; description: string }[] = [
+  {
+    key: 'catalog_pins_enabled',
+    label: 'Sign in with their card number and PIN',
+    description: 'As well as by emailed link, and choose their own PIN once signed in. Staff can set one on the patron’s page. Five wrong PINs in a row lock it for 15 minutes.',
+  },
   {
     key: 'catalog_renewals_enabled',
     label: 'Renew their loans',
@@ -184,6 +190,7 @@ const DOINGS: { key: Exclude<keyof CatalogFlags, 'catalog_accounts_enabled'>; la
 function savedText(next: CatalogFlags): string {
   if (!next.catalog_accounts_enabled) return 'Saved. Patrons cannot sign in to the public catalog.';
   const doings = [
+    next.catalog_pins_enabled && 'use a PIN',
     next.catalog_renewals_enabled && 'renew loans',
     next.catalog_holds_enabled && 'place holds',
     next.catalog_requests_enabled && 'request items',
@@ -236,8 +243,8 @@ function CatalogAccountsForm({ orgId, saved, note, canManage }: {
         <div className="text-sm text-archive space-y-2">
           <p>
             Patrons the library has registered sign in to the public catalog with a link emailed to the address on
-            their patron record (there is no password). There they see what they have on loan and when it is due,
-            their holds and their reading-room requests.
+            their patron record or, if you allow it below, with their card number and PIN. There they see what they
+            have on loan and when it is due, their holds and their reading-room requests.
           </p>
           <p>
             Only patrons whose registration is current and who aren&apos;t blocked can renew, hold or request. The
@@ -709,6 +716,7 @@ export default function LibrarySettingsPage() {
               orgId={orgId}
               saved={{
                 catalog_accounts_enabled: !!settings.data.catalog_accounts_enabled,
+                catalog_pins_enabled: !!settings.data.catalog_pins_enabled,
                 catalog_renewals_enabled: !!settings.data.catalog_renewals_enabled,
                 catalog_holds_enabled: !!settings.data.catalog_holds_enabled,
                 catalog_requests_enabled: !!settings.data.catalog_requests_enabled,

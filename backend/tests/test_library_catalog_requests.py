@@ -161,10 +161,11 @@ class TestSwitches:
         assert res.status_code == 200
         assert res.json == {
             "enabled": True,
-            "features": {"renewals": False, "holds": False, "requests": True},
+            "features": {"pins": False, "renewals": False, "holds": False, "requests": True},
             "note": "Requests before noon are ready the same day.",
             "closed": {"weekdays": [], "closures": []},
             "patron": None,
+            "signed_in_with": None,
         }
         assert res.headers["cache-control"] == "no-store"
 
@@ -249,6 +250,7 @@ class TestSessions:
         assert patron == {
             "display_name": "Okafor, Ada", "card_number": "R-1", "registration_current": True,
             "registration_ends": None, "blocked": False, "blocked_until": None, "block_message": None,
+            "has_pin": False,
         }
         db_session.add(LibraryPatronBlock(organization_id=lib.oid, patron_id=lib.ada.patron_id,
                                           reason="Tore a map", message="Please see the librarian",
@@ -508,7 +510,7 @@ class TestRecordSettingsAndPages:
         db_session.commit()
         url = f"/api/organizations/{org.organization_id}/library/settings"
         assert client.get(url).get_json() == {
-            "marc_org_code": None, "catalog_accounts_enabled": False, "catalog_renewals_enabled": False, "catalog_holds_enabled": False, "catalog_requests_enabled": False,
+            "marc_org_code": None, "catalog_accounts_enabled": False, "catalog_pins_enabled": False, "catalog_renewals_enabled": False, "catalog_holds_enabled": False, "catalog_requests_enabled": False,
             "catalog_requests_note": None, "hold_pickup_days": 7,
             "notices_hold_ready": False, "notices_due_soon_days": None, "notices_overdue_days": [], "notices_footer": None,
             "currency": "USD", "fines_limit": None,
@@ -518,7 +520,7 @@ class TestRecordSettingsAndPages:
             "catalog_accounts_enabled": True, "catalog_requests_enabled": True, "catalog_requests_note": "  Ready next day. ",
         })
         assert r.get_json() == {
-            "marc_org_code": "XxLib", "catalog_accounts_enabled": True, "catalog_renewals_enabled": False,
+            "marc_org_code": "XxLib", "catalog_accounts_enabled": True, "catalog_pins_enabled": False, "catalog_renewals_enabled": False,
             "catalog_holds_enabled": False, "catalog_requests_enabled": True, "catalog_requests_note": "Ready next day.",
             "hold_pickup_days": 7,
             "notices_hold_ready": False, "notices_due_soon_days": None, "notices_overdue_days": [], "notices_footer": None,

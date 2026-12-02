@@ -83,7 +83,7 @@ const TAKINGS: LibraryTransactionList = {
 };
 
 const SETTINGS: LibrarySettings = {
-  marc_org_code: null, catalog_accounts_enabled: false, catalog_renewals_enabled: false, catalog_holds_enabled: false,
+  marc_org_code: null, catalog_accounts_enabled: false, catalog_pins_enabled: false, catalog_renewals_enabled: false, catalog_holds_enabled: false,
   catalog_requests_enabled: false, catalog_requests_note: null, hold_pickup_days: 7,
   notices_hold_ready: false, notices_due_soon_days: null, notices_overdue_days: [], notices_footer: null,
   currency: 'USD', fines_limit: null,
