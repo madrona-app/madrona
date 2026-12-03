@@ -140,6 +140,7 @@ import {
   LibraryPatronPage,
   LibraryPatronCategoriesPage,
   LibraryPatronLoadPage,
+  LibraryMovePage,
   LibraryRequestsPage,
   LibraryPagingListPage,
   LibraryReadingRoomStatsPage,
@@ -643,6 +644,7 @@ export function AppRoutes() {
           <Route path="/organizations/:orgId/library/fines" element={<LibraryFinesPage />} />
           <Route path="/organizations/:orgId/library/self-check" element={<LibrarySelfCheckPage />} />
           <Route path="/organizations/:orgId/library/import" element={<LibraryImportPage />} />
+          <Route path="/organizations/:orgId/library/move" element={<LibraryMovePage />} />
           <Route path="/organizations/:orgId/library/copy" element={<LibraryCopyCatalogPage />} />
           <Route path="/organizations/:orgId/library/settings" element={<LibrarySettingsPage />} />
           <Route path="/organizations/:orgId/library/:recordId" element={<RemountOnParams><LibraryRecordPage /></RemountOnParams>} />

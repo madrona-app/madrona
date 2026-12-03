@@ -1379,6 +1379,25 @@
       "appKey": "library"
     },
     {
+      "id": "library:library-move",
+      "product": "library",
+      "label": "Move from another system",
+      "pathPattern": "/organizations/:orgId/library/move",
+      "breadcrumb": [
+        "Move from another system"
+      ],
+      "keywords": [
+        "another",
+        "from",
+        "library",
+        "move",
+        "move from another system",
+        "system"
+      ],
+      "permission": "library.create",
+      "appKey": "library"
+    },
+    {
       "id": "library:library-names",
       "product": "library",
       "label": "Names",

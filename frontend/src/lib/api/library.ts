@@ -2840,3 +2840,82 @@ export async function printLibraryNoticeLetters(
   const pad = (n: number) => String(n).padStart(2, '0');
   return { blob, filename: `notices-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.pdf` };
 }
+
+// ---------------------------------------------------------------------------
+// Moving from another system: copies and open loans (routers/library_loads.py)
+// ---------------------------------------------------------------------------
+
+/** Rows one load takes: a larger file is previewed whole, then loaded in parts of this many. */
+export const LOAD_PART_ROWS = 5000;
+
+export interface LibraryLoadLine {
+  /** The line of the file the row starts on; the header is line 1. */
+  line: number;
+  message: string;
+}
+
+export interface LibraryCopyLoad {
+  dry_run: boolean;
+  /** Copies' rows in the file; those added; those whose barcode a copy here has, left alone. */
+  rows: number;
+  create: number;
+  skip: number;
+  new_holdings: number;
+  ignored_columns: string[];
+  /** The first 200 problems, by line; any stops the load. */
+  problems: LibraryLoadLine[];
+  problems_total: number;
+  /** Counts of the copies added, to set beside the old system's own. */
+  matched_by: { key: string; label: string; copies: number }[];
+  by_location: { location: string | null; copies: number }[];
+  by_status: { status: string; label: string; copies: number }[];
+  withdrawn: number;
+  /** The first 200 copies added. */
+  copies: { line: number; barcode: string; title: string; location: string | null; matched_by: string }[];
+}
+
+export interface LibraryLoanLoad {
+  dry_run: boolean;
+  /** Loans' rows in the file; those lent; those on loan here to the patron already, left alone. */
+  rows: number;
+  create: number;
+  skip: number;
+  overdue: number;
+  without_policy: number;
+  ignored_columns: string[];
+  problems: LibraryLoadLine[];
+  problems_total: number;
+  /** Loans that load, with something to know about them. */
+  warnings: LibraryLoadLine[];
+  warnings_total: number;
+  /** policy null: loans no circulation rule lends, loaded without a policy. */
+  by_policy: { policy: string | null; loans: number }[];
+  /** The first 200 loans lent. */
+  loans: {
+    line: number; card_number: string; patron: string; barcode: string; title: string;
+    loaned_at: string; due_at: string; policy: string | null;
+  }[];
+}
+
+function loadForm(file: File, dryRun: boolean) {
+  const form = new FormData();
+  form.append('file', file);
+  form.append('dry_run', dryRun ? 'true' : 'false');
+  return form;
+}
+
+export function previewCopyLoad(orgId: string, file: File): Promise<LibraryCopyLoad> {
+  return apiFetch(`${lib(orgId)}/items/load`, { method: 'POST', body: loadForm(file, true) });
+}
+
+export function runCopyLoad(orgId: string, file: File): Promise<LibraryCopyLoad> {
+  return apiFetch(`${lib(orgId)}/items/load`, { method: 'POST', body: loadForm(file, false) });
+}
+
+export function previewLoanLoad(orgId: string, file: File): Promise<LibraryLoanLoad> {
+  return apiFetch(`${lib(orgId)}/loans/load`, { method: 'POST', body: loadForm(file, true) });
+}
+
+export function runLoanLoad(orgId: string, file: File): Promise<LibraryLoanLoad> {
+  return apiFetch(`${lib(orgId)}/loans/load`, { method: 'POST', body: loadForm(file, false) });
+}

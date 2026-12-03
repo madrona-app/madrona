@@ -44,7 +44,6 @@ from __future__ import annotations
 
 import csv
 import io
-import re
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 from uuid import UUID
@@ -53,7 +52,7 @@ from sqlalchemy.orm import Session
 
 from app.fastapi_app.schemas.library import EMAIL_PATTERN
 from app.models import LibraryPatron, LibraryPatronCategory
-from app.services import library_patron_sessions, library_patrons, library_time
+from app.services import library_csv, library_patron_sessions, library_patrons, library_time
 from app.services.library_csv import escape as _escape
 from app.services.library_csv import unescape as _unescape
 
@@ -61,8 +60,6 @@ MAX_BYTES = 10 * 1024 * 1024
 MAX_ROWS = 20_000
 # How many problems, and how many patrons' changes, a plan lists.
 MAX_LISTED = 200
-
-_DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 # Madrona's columns, in the order ``write`` gives them: field, header label,
 # longest value (None: a date, or the category).
@@ -108,8 +105,7 @@ class LoadRefused(ValueError):
     """The file can't be read at all: not text, no header, no card numbers."""
 
 
-def _key(header: str) -> str:
-    return re.sub(r"[\s_\-.]+", "", header.strip().lower())
+_key = library_csv.header_key
 
 
 _KNOWN = {**{_key(name): name for name, _, _ in FIELDS}, **{_key(label): name for name, label, _ in FIELDS}, **ALIASES}
@@ -169,20 +165,13 @@ def _name(row: Row) -> str:
 
 
 def _text(data: bytes) -> str:
-    if len(data) > MAX_BYTES:
-        raise LoadRefused(f"The file is larger than {MAX_BYTES // (1024 * 1024)} MB: load it in parts.")
     try:
-        return data.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        raise LoadRefused(
-            "The file isn't UTF-8 text. Save it from the spreadsheet as “CSV UTF-8” and load it again."
-        ) from None
+        return library_csv.read_text(data, MAX_BYTES)
+    except library_csv.FileRefused as exc:
+        raise LoadRefused(str(exc)) from None
 
 
-def _delimiter(first_line: str) -> str:
-    counts = {d: first_line.count(d) for d in (",", ";", "\t")}
-    best = max(counts, key=lambda d: counts[d])
-    return best if counts[best] else ","
+_delimiter = library_csv.delimiter
 
 
 def _categories(db: Session, org_id: UUID) -> dict[str, LibraryPatronCategory]:
@@ -197,13 +186,7 @@ def _categories(db: Session, org_id: UUID) -> dict[str, LibraryPatronCategory]:
     return found
 
 
-def _day(value: str) -> date | None:
-    if not _DAY.match(value):
-        return None
-    try:
-        return date.fromisoformat(value)
-    except ValueError:
-        return None
+_day = library_csv.day
 
 
 def plan(db: Session, org_id: UUID, data: bytes, *, existing: str = "update") -> Plan:

@@ -734,6 +734,14 @@ export const products: Product[] = [
         icon: ScanBarcode,
         requiresPermission: 'library.circulation.manage',
       },
+      // Moving here from another system: records, patrons, copies, open loans.
+      {
+        id: 'library-move',
+        label: 'Move from another system',
+        path: '/organizations/:orgId/library/move',
+        icon: Truck,
+        requiresPermission: 'library.create',
+      },
       {
         id: 'library-settings',
         label: 'Settings',

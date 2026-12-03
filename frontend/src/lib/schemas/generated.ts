@@ -7379,6 +7379,64 @@ export const LibraryConnectionsOutSchema = z.object({
 
 export type LibraryConnectionsOut = z.infer<typeof LibraryConnectionsOutSchema>;
 
+export const LibraryCopyLoadCopySchema = z.object({
+  line: z.number(),
+  barcode: z.string(),
+  title: z.string(),
+  location: z.string().nullable().optional(),
+  matched_by: z.string(),
+}).passthrough();
+
+export type LibraryCopyLoadCopy = z.infer<typeof LibraryCopyLoadCopySchema>;
+
+export const LibraryCopyLoadMatchedSchema = z.object({
+  key: z.string(),
+  label: z.string(),
+  copies: z.number(),
+}).passthrough();
+
+export type LibraryCopyLoadMatched = z.infer<typeof LibraryCopyLoadMatchedSchema>;
+
+export const LibraryLoadLineSchema = z.object({
+  line: z.number(),
+  message: z.string(),
+}).passthrough();
+
+export type LibraryLoadLine = z.infer<typeof LibraryLoadLineSchema>;
+
+export const LibraryCopyLoadPlaceSchema = z.object({
+  location: z.string().nullable().optional(),
+  copies: z.number(),
+}).passthrough();
+
+export type LibraryCopyLoadPlace = z.infer<typeof LibraryCopyLoadPlaceSchema>;
+
+export const LibraryCopyLoadStatusSchema = z.object({
+  status: z.string(),
+  label: z.string(),
+  copies: z.number(),
+}).passthrough();
+
+export type LibraryCopyLoadStatus = z.infer<typeof LibraryCopyLoadStatusSchema>;
+
+export const LibraryCopyLoadOutSchema = z.object({
+  dry_run: z.boolean(),
+  rows: z.number(),
+  create: z.number(),
+  skip: z.number(),
+  new_holdings: z.number(),
+  ignored_columns: z.array(z.string()).optional(),
+  problems: z.array(LibraryLoadLineSchema).optional(),
+  problems_total: z.number().optional(),
+  matched_by: z.array(LibraryCopyLoadMatchedSchema).optional(),
+  by_location: z.array(LibraryCopyLoadPlaceSchema).optional(),
+  by_status: z.array(LibraryCopyLoadStatusSchema).optional(),
+  withdrawn: z.number().optional(),
+  copies: z.array(LibraryCopyLoadCopySchema).optional(),
+}).passthrough();
+
+export type LibraryCopyLoadOut = z.infer<typeof LibraryCopyLoadOutSchema>;
+
 export const LibraryCoverFoundSchema = z.object({
   result: z.string(),
   media_id: z.string().nullable().optional(),
@@ -7989,6 +8047,44 @@ export const LibraryLoanListResponseSchema = z.object({
 }).passthrough();
 
 export type LibraryLoanListResponse = z.infer<typeof LibraryLoanListResponseSchema>;
+
+export const LibraryLoanLoadLoanSchema = z.object({
+  line: z.number(),
+  card_number: z.string(),
+  patron: z.string(),
+  barcode: z.string(),
+  title: z.string(),
+  loaned_at: z.string(),
+  due_at: z.string(),
+  policy: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryLoanLoadLoan = z.infer<typeof LibraryLoanLoadLoanSchema>;
+
+export const LibraryLoanLoadPolicySchema = z.object({
+  policy: z.string().nullable().optional(),
+  loans: z.number(),
+}).passthrough();
+
+export type LibraryLoanLoadPolicy = z.infer<typeof LibraryLoanLoadPolicySchema>;
+
+export const LibraryLoanLoadOutSchema = z.object({
+  dry_run: z.boolean(),
+  rows: z.number(),
+  create: z.number(),
+  skip: z.number(),
+  overdue: z.number(),
+  without_policy: z.number(),
+  ignored_columns: z.array(z.string()).optional(),
+  problems: z.array(LibraryLoadLineSchema).optional(),
+  problems_total: z.number().optional(),
+  warnings: z.array(LibraryLoadLineSchema).optional(),
+  warnings_total: z.number().optional(),
+  by_policy: z.array(LibraryLoanLoadPolicySchema).optional(),
+  loans: z.array(LibraryLoanLoadLoanSchema).optional(),
+}).passthrough();
+
+export type LibraryLoanLoadOut = z.infer<typeof LibraryLoanLoadOutSchema>;
 
 export const _LoanPolicyFieldsSchema = z.object({
   name: z.string().nullable().optional(),

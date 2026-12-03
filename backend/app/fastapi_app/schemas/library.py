@@ -2998,3 +2998,99 @@ class LibraryNoticeLettersPrint(BaseModel):
     """Print these letters (by batch), or every letter waiting."""
     batch_ids: list[str] | None = Field(default=None, max_length=500)
     page: Literal["letter", "a4"] = "letter"
+
+
+# ============================================================================
+# Copies and open loans loaded from another system
+# (services/library_copy_load.py, services/library_loan_load.py)
+# ============================================================================
+
+class LibraryLoadLine(BaseModel):
+    # The line of the file the row starts on; the header is line 1.
+    line: int
+    message: str
+
+
+class LibraryCopyLoadMatched(BaseModel):
+    key: str
+    label: str
+    copies: int
+
+
+class LibraryCopyLoadPlace(BaseModel):
+    # The location's path; None: copies loaded with no location.
+    location: str | None = None
+    copies: int
+
+
+class LibraryCopyLoadStatus(BaseModel):
+    status: str
+    label: str
+    copies: int
+
+
+class LibraryCopyLoadCopy(BaseModel):
+    line: int
+    barcode: str
+    title: str
+    location: str | None = None
+    # Which identifier found its record.
+    matched_by: str
+
+
+class LibraryCopyLoadOut(BaseModel):
+    """What loading a file of copies would do (dry_run), or did."""
+    dry_run: bool
+    # Copies' rows in the file; those added; those whose barcode a copy here has, left alone.
+    rows: int
+    create: int
+    skip: int
+    new_holdings: int
+    ignored_columns: list[str] = []
+    # The first 200 problems, and how many there are; any stops the load.
+    problems: list[LibraryLoadLine] = []
+    problems_total: int = 0
+    # Counts of the copies added, to set beside the old system's.
+    matched_by: list[LibraryCopyLoadMatched] = []
+    by_location: list[LibraryCopyLoadPlace] = []
+    by_status: list[LibraryCopyLoadStatus] = []
+    withdrawn: int = 0
+    # The first 200 copies added.
+    copies: list[LibraryCopyLoadCopy] = []
+
+
+class LibraryLoanLoadPolicy(BaseModel):
+    # None: loans no rule lends, loaded without a policy.
+    policy: str | None = None
+    loans: int
+
+
+class LibraryLoanLoadLoan(BaseModel):
+    line: int
+    card_number: str
+    patron: str
+    barcode: str
+    title: str
+    loaned_at: datetime
+    due_at: datetime
+    policy: str | None = None
+
+
+class LibraryLoanLoadOut(BaseModel):
+    """What loading a file of open loans would do (dry_run), or did."""
+    dry_run: bool
+    # Loans' rows in the file; those lent; those on loan here to the patron already, left alone.
+    rows: int
+    create: int
+    skip: int
+    overdue: int
+    without_policy: int
+    ignored_columns: list[str] = []
+    problems: list[LibraryLoadLine] = []
+    problems_total: int = 0
+    # Loans that load, with something to know about them.
+    warnings: list[LibraryLoadLine] = []
+    warnings_total: int = 0
+    by_policy: list[LibraryLoanLoadPolicy] = []
+    # The first 200 loans lent.
+    loans: list[LibraryLoanLoadLoan] = []
