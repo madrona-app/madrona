@@ -462,6 +462,9 @@ class TestLending:
         renewed = _checkout(lib, "P-1", "G-1", "2468", renew_policy="Y")
         assert renewed.fixed[:2] == "1Y" and renewed.get("AF").startswith("Renewed. Due back")
         assert _loan(lib, lib.copies.g1).renewals == 1
+        from app.models import LibraryLoanRenewal
+
+        assert [r.via for r in lib.db.query(LibraryLoanRenewal).all()] == ["self_check"]
 
     def test_a_cancelled_checkout_goes_straight_back(self, lib):
         _signed_in(lib)
@@ -486,7 +489,15 @@ class TestLending:
         _checkout(lib, "P-1", "G-1", "2468")
         renewed = _send(lib, f"29NN{DATE}{BLANK_DATE}AOx|AAP-1|AD2468|ABG-1|")
         assert renewed.code == "30" and renewed.fixed[:2] == "1Y"
-        assert renewed.get("AH") == sip_datetime(_loan(lib, lib.copies.g1).due_at, ZONE)
+        loan = _loan(lib, lib.copies.g1)
+        assert renewed.get("AH") == sip_datetime(loan.due_at, ZONE)
+        # Recorded as renewed at this machine (counted in the statistics).
+        from app.models import LibraryLoanRenewal
+
+        renewal = lib.db.query(LibraryLoanRenewal).filter(LibraryLoanRenewal.loan_id == loan.loan_id).one()
+        assert (renewal.via, renewal.self_check_account_id, renewal.renewed_by_id, renewal.due_after) == (
+            "self_check", lib.account.self_check_account_id, None, loan.due_at,
+        )
         not_theirs = _send(lib, f"29NN{DATE}{BLANK_DATE}AOx|AAP-2|AD1357|ABG-1|")
         assert not_theirs.get("AF") == "You don't have this item on loan."
 
@@ -516,6 +527,7 @@ class TestReturns:
         assert (answer.get("AJ"), answer.get("CS"), answer.get("AF")) == ("Field guide", "QH1", "Thank you.")
         loan = _loan(lib, lib.copies.g1)
         assert loan.returned_at is not None and loan.returned_at_self_check_id == lib.account.self_check_account_id
+        assert (loan.lent_via, loan.returned_via) == ("self_check", "self_check")
         assert _desk(lib, "get", f"/loans/{loan.loan_id}")["returned_at_self_check"] == "Front door"
 
     def test_late_it_is_fined(self, lib):

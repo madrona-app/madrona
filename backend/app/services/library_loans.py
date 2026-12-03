@@ -44,7 +44,9 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import exists
 from sqlalchemy.orm import Session
 
-from app.models import BibHolding, BibItem, LibraryCharge, LibraryLoan, LibraryLoanPolicy, LibraryPatron
+from app.models import (
+    BibHolding, BibItem, LibraryCharge, LibraryLoan, LibraryLoanPolicy, LibraryLoanRenewal, LibraryPatron,
+)
 from app.services import library_circulation_rules as rules
 from app.services import library_fines, library_holds, library_items, library_patrons
 from app.services.library_calendar import Calendar
@@ -191,17 +193,30 @@ def renewal_problem(
 
 def renew(
     db: Session, org_id: UUID, loan: LibraryLoan, *, now: datetime, today: date, zone: ZoneInfo, calendar: Calendar,
-    online: bool = False, user_id: UUID | None = None,
+    online: bool = False, user_id: UUID | None = None, self_check_id: UUID | None = None,
 ) -> LibraryCharge | None:
     """Renew an open loan, or raise ``LoanRefused`` saying why not
     (``online``: to the patron, see ``renewal_problem``). An overdue loan is
     fined first, under the policy it was lent under; the fine, if any, is
-    returned."""
+    returned. The renewal is recorded (``LibraryLoanRenewal``): at the
+    self-check machine ``self_check_id``, else by the patron in the catalog
+    when ``online``, else by staff at the desk."""
     problem, policy = renewal_problem(db, org_id, loan, today=today, online=online)
     if problem:
         raise LoanRefused(problem)
     charge = library_fines.charge_overdue(db, org_id, loan, until=now, user_id=user_id, zone=zone, calendar=calendar)
+    due_before = loan.due_at
     loan.due_at = max(rules.due_at(policy, now, zone, calendar), loan.due_at)
+    db.add(LibraryLoanRenewal(
+        organization_id=org_id,
+        loan_id=loan.loan_id,
+        renewed_at=now,
+        via="self_check" if self_check_id is not None else "catalog" if online else "desk",
+        renewed_by_id=user_id,
+        self_check_account_id=self_check_id,
+        due_before=due_before,
+        due_after=loan.due_at,
+    ))
     loan.renewals += 1
     loan.last_renewed_at = now
     loan.loan_policy_id = policy.loan_policy_id

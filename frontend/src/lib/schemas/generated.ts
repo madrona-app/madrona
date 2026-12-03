@@ -7053,6 +7053,44 @@ export const LibraryChargeWaiveSchema = z.object({
 
 export type LibraryChargeWaive = z.infer<typeof LibraryChargeWaiveSchema>;
 
+export const LibraryCirculationCountsSchema = z.object({
+  loans: z.number().optional(),
+  renewals: z.number().optional(),
+  circulation: z.number().optional(),
+  active_borrowers: z.number().optional(),
+}).passthrough();
+
+export type LibraryCirculationCounts = z.infer<typeof LibraryCirculationCountsSchema>;
+
+export const LibraryCirculationChannelSchema = z.object({
+  loans: z.number().optional(),
+  renewals: z.number().optional(),
+  circulation: z.number().optional(),
+  active_borrowers: z.number().optional(),
+  via: z.enum(['desk', 'self_check', 'catalog']),
+  machine_id: z.string().nullable().optional(),
+  label: z.string(),
+  returns: z.number().optional(),
+}).passthrough();
+
+export type LibraryCirculationChannel = z.infer<typeof LibraryCirculationChannelSchema>;
+
+export const LibraryCirculationGroupSchema = z.object({
+  loans: z.number().optional(),
+  renewals: z.number().optional(),
+  circulation: z.number().optional(),
+  active_borrowers: z.number().optional(),
+  label: z.string(),
+  id: z.string().nullable().optional(),
+  month: z.string().nullable().optional(),
+  record_type: z.string().nullable().optional(),
+  associated: z.boolean().nullable().optional(),
+  copy_deleted: z.boolean().nullable().optional(),
+  patron_deleted: z.boolean().nullable().optional(),
+}).passthrough();
+
+export type LibraryCirculationGroup = z.infer<typeof LibraryCirculationGroupSchema>;
+
 export const _NamedSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -7158,6 +7196,53 @@ export const LibraryCirculationRuleUpdateSchema = z.object({
 }).passthrough();
 
 export type LibraryCirculationRuleUpdate = z.infer<typeof LibraryCirculationRuleUpdateSchema>;
+
+export const LibraryCirculationTotalsSchema = z.object({
+  loans: z.number().optional(),
+  renewals: z.number().optional(),
+  circulation: z.number().optional(),
+  active_borrowers: z.number().optional(),
+  returns: z.number().optional(),
+  returned_late: z.number().optional(),
+  declared_lost: z.number().optional(),
+  declared_lost_automatically: z.number().optional(),
+  found: z.number().optional(),
+  holds_placed: z.number().optional(),
+  holds_filled: z.number().optional(),
+  holds_cancelled: z.number().optional(),
+  holds_expired: z.number().optional(),
+  new_registrations: z.number().optional(),
+}).passthrough();
+
+export type LibraryCirculationTotals = z.infer<typeof LibraryCirculationTotalsSchema>;
+
+export const LibraryCirculationTitleSchema = z.object({
+  bib_record_id: z.string(),
+  title: z.string(),
+  label: z.string(),
+  loans: z.number(),
+  renewals: z.number(),
+  active_borrowers: z.number(),
+}).passthrough();
+
+export type LibraryCirculationTitle = z.infer<typeof LibraryCirculationTitleSchema>;
+
+export const LibraryCirculationStatisticsSchema = z.object({
+  start: z.string(),
+  end: z.string(),
+  timezone: z.string(),
+  totals: LibraryCirculationTotalsSchema,
+  by_month: z.array(LibraryCirculationGroupSchema),
+  by_record_type: z.array(LibraryCirculationGroupSchema),
+  by_material_type: z.array(LibraryCirculationGroupSchema),
+  by_loan_type: z.array(LibraryCirculationGroupSchema),
+  by_category: z.array(LibraryCirculationGroupSchema),
+  by_location: z.array(LibraryCirculationGroupSchema),
+  by_channel: z.array(LibraryCirculationChannelSchema),
+  most_borrowed: z.array(LibraryCirculationTitleSchema),
+}).passthrough();
+
+export type LibraryCirculationStatistics = z.infer<typeof LibraryCirculationStatisticsSchema>;
 
 export const LibraryClosedWeekdaysUpdateSchema = z.object({
   closed_weekdays: z.array(z.number()),

@@ -405,7 +405,7 @@ class Handler:
         try:
             charge = library_loans.renew(
                 ctx.db, ctx.org_id, loan, now=ctx.now, today=ctx.today(), zone=ctx.zone(),
-                calendar=ctx.calendar(), online=True,
+                calendar=ctx.calendar(), online=True, self_check_id=ctx.account.self_check_account_id,
             )
         except library_loans.LoanRefused as exc:
             return reply.refused(str(exc))
@@ -462,7 +462,7 @@ class Handler:
             try:
                 library_loans.renew(
                     ctx.db, ctx.org_id, loan, now=ctx.now, today=ctx.today(), zone=ctx.zone(),
-                    calendar=ctx.calendar(), online=True,
+                    calendar=ctx.calendar(), online=True, self_check_id=ctx.account.self_check_account_id,
                 )
             except library_loans.LoanRefused as exc:
                 unrenewed.append(label)

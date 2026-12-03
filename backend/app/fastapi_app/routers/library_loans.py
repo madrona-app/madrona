@@ -3,7 +3,7 @@
 A loan says which patron borrowed which copy, so its routes take the
 circulation permissions, and require the Library app:
 
-  list, get                                -> library.circulation.view
+  list, get, statistics                    -> library.circulation.view
   check out, renew, check in, declare lost -> library.circulation.edit
 
 The patron is given by id or card number and the copy by id or barcode, so a
@@ -36,6 +36,7 @@ found: the response says what was refunded (``found``).
 
 Routes (all under /api/organizations/{org_id}/library/loans):
   GET    ""                  list (open, overdue, returned; patron, copy, q, pages)
+  GET    /statistics         loans, renewals and returns in a period (format=csv for a file)
   POST   ""                  check out
   POST   /check-in           check a copy in by barcode or id
   GET    /{loan_id}
@@ -51,6 +52,7 @@ from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import Response
 from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
@@ -64,6 +66,7 @@ from app.fastapi_app.integrity_errors import integrity_http_error
 from app.fastapi_app.routers.library_requests import _item_out, _patron_out
 from app.fastapi_app.routers.library_holds import hold_out, shelving_out
 from app.fastapi_app.schemas.library import (
+    LibraryCirculationStatistics,
     LibraryLoanCheckIn,
     LibraryLoanCreate,
     LibraryLoanListResponse,
@@ -71,7 +74,16 @@ from app.fastapi_app.schemas.library import (
 )
 from app.models import BibHolding, BibItem, BibRecord, LibraryCharge, LibraryLoan, LibraryLoanPolicy, LibraryPatron, User
 from app.permissions import Permission
-from app.services import library_calendar, library_desk, library_fines, library_loans, library_lost, library_time
+from app.services import (
+    library_calendar,
+    library_circulation_stats,
+    library_csv,
+    library_desk,
+    library_fines,
+    library_loans,
+    library_lost,
+    library_time,
+)
 from app.services.api_security import escape_ilike
 from app.services.library_locations import location_paths
 from app.services.validation_utils import parse_uuid_or_raise
@@ -378,6 +390,38 @@ def _close(db: Session, org_id: UUID, loan_id: UUID, auth: AuthContext) -> dict:
     return _one(
         db, org_id, loan_id, put_aside_for=hold_out(db, org_id, hold.hold_id) if hold else None, charged=charged,
     )
+
+
+# A decade is more than any report asks for, and keeps one query bounded.
+_LONGEST_PERIOD_DAYS = 3660
+
+
+@router.get(_BASE + "/statistics", response_model=LibraryCirculationStatistics, summary="Circulation statistics")
+def circulation_statistics(
+    org_id: UUID,
+    start: date = Query(..., description="First day of the period"),
+    end: date = Query(..., description="Last day of the period"),
+    format: Literal["json", "csv"] = Query("json", description="csv: the same figures as a file, a row each"),
+    auth: AuthContext = Depends(_VIEW),
+    db: Session = Depends(get_db),
+):
+    """Loans, renewals, returns, lost copies, holds and active borrowers for
+    a period, by month, by the copy's record type, material type, loan type
+    and location, by patron category and by where (desk, each self-check
+    machine, catalog), with the most borrowed titles. Days run midnight to
+    midnight in the organization's time zone."""
+    if end < start:
+        raise HTTPException(status_code=422, detail="The period cannot end before it starts")
+    if (end - start).days >= _LONGEST_PERIOD_DAYS:
+        raise HTTPException(status_code=422, detail="Choose a period of ten years or less")
+    stats = library_circulation_stats.statistics(db, org_id, start, end, library_time.zone_name(db, org_id))
+    if format == "csv":
+        return Response(
+            content=library_csv.BOM + library_circulation_stats.to_csv(stats),
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="circulation-{start}-to-{end}.csv"'},
+        )
+    return stats
 
 
 @router.get(_BASE + "/{loan_id}", response_model=LibraryLoanOut, summary="Get a loan")

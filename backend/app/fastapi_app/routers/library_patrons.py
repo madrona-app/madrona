@@ -81,6 +81,7 @@ from app.fastapi_app.schemas.library import (
 from app.models import LibraryPatron, LibraryPatronBlock, LibraryPatronCategory, User
 from app.permissions import Permission
 from app.services import (
+    library_csv,
     library_fines,
     library_holds,
     library_loans,
@@ -275,7 +276,7 @@ def export_patrons(
     today = library_time.today(db, org_id)
     patrons = _by_name(_filtered(db, org_id, q, category_id, status, today)).all()
     return Response(
-        content="\ufeff" + library_patron_load.write(patrons),
+        content=library_csv.BOM + library_patron_load.write(patrons),
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="patrons-{today.isoformat()}.csv"'},
     )

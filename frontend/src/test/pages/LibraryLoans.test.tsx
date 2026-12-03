@@ -97,6 +97,7 @@ describe('LibraryLoansPage', () => {
     expect(atlas).toHaveTextContent('Blocked: can\'t renew');
     expect(atlas).not.toHaveTextContent('Overdue');
     expect(screen.getByRole('link', { name: 'Circulation rules' })).toHaveAttribute('href', '/organizations/org-1/library/circulation-rules');
+    expect(screen.getByRole('link', { name: 'Statistics' })).toHaveAttribute('href', '/organizations/org-1/library/loans/statistics');
     expect((await checkA11y(container)).violations).toEqual([]);
 
     fireEvent.change(screen.getByLabelText('Show'), { target: { value: 'overdue' } });

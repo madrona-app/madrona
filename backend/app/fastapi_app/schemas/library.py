@@ -1501,6 +1501,74 @@ class LibraryLoanListResponse(BaseModel):
     offset: int
 
 
+class LibraryCirculationCounts(BaseModel):
+    """Loans, renewals, the two together, and the patrons who borrowed or
+    renewed, each once."""
+    loans: int = 0
+    renewals: int = 0
+    circulation: int = 0
+    active_borrowers: int = 0
+
+
+class LibraryCirculationGroup(LibraryCirculationCounts):
+    # What the group is: a month (YYYY-MM), a type, category or location's
+    # name, "A deleted copy", "A deleted patron", "No …".
+    label: str
+    id: str | None = None
+    month: str | None = None
+    record_type: str | None = None
+    associated: bool | None = None
+    copy_deleted: bool | None = None
+    patron_deleted: bool | None = None
+
+
+class LibraryCirculationChannel(LibraryCirculationCounts):
+    """Where: the desk, a self-check machine (each by name), the catalog."""
+    via: Literal["desk", "self_check", "catalog"]
+    machine_id: str | None = None
+    label: str
+    returns: int = 0
+
+
+class LibraryCirculationTitle(BaseModel):
+    bib_record_id: str
+    title: str
+    label: str
+    loans: int
+    renewals: int
+    active_borrowers: int
+
+
+class LibraryCirculationTotals(LibraryCirculationCounts):
+    returns: int = 0
+    returned_late: int = 0
+    declared_lost: int = 0
+    declared_lost_automatically: int = 0
+    found: int = 0
+    holds_placed: int = 0
+    holds_filled: int = 0
+    holds_cancelled: int = 0
+    holds_expired: int = 0
+    new_registrations: int = 0
+
+
+class LibraryCirculationStatistics(BaseModel):
+    """Circulation statistics for a period (services/library_circulation_stats.py)."""
+    start: str
+    end: str
+    # Days are counted midnight to midnight in this time zone.
+    timezone: str
+    totals: LibraryCirculationTotals
+    by_month: list[LibraryCirculationGroup]
+    by_record_type: list[LibraryCirculationGroup]
+    by_material_type: list[LibraryCirculationGroup]
+    by_loan_type: list[LibraryCirculationGroup]
+    by_category: list[LibraryCirculationGroup]
+    by_location: list[LibraryCirculationGroup]
+    by_channel: list[LibraryCirculationChannel]
+    most_borrowed: list[LibraryCirculationTitle]
+
+
 class LibraryPagingListResponse(BaseModel):
     """Requests waiting to be fetched, in shelf order."""
 

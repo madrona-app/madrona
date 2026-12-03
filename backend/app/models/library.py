@@ -1115,6 +1115,14 @@ class LibraryCirculationRule(Base):
     )
 
 
+# How a loan was lent, renewed or taken back: by staff at the desk, at a
+# self-check machine (app/sip2/), or, renewing only, by the patron in the
+# public catalog. Kept on the loan and its renewals themselves, so the
+# statistics still say so after a machine's account is removed.
+LIBRARY_LOAN_CHANNELS = ("desk", "self_check")
+LIBRARY_RENEWAL_CHANNELS = ("desk", "self_check", "catalog")
+
+
 class LibraryLoan(Base):
     """A copy lent to a patron, from check-out until it is checked in, or
     declared lost.
@@ -1130,6 +1138,10 @@ class LibraryLoan(Base):
     ``lost_automatically`` when it was still out its fine policy's
     ``lost_after_days`` after its due day. If the copy turns up and is
     checked in, the loan says when (``found_at``).
+
+    ``lent_via`` says where it was lent, and ``returned_via`` where it was
+    checked in (empty while it is out, and for a loan declared lost); each
+    renewal is a ``LibraryLoanRenewal``.
 
     Like requests, a loan is its own record of who borrowed what, kept out of
     the audit history. Deleting the patron, or the copy, clears them from
@@ -1168,6 +1180,8 @@ class LibraryLoan(Base):
     found_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     found_by_id: Mapped[uuid.UUID | None] = _user_fk("found_by")
     lost_automatically: Mapped[bool] = _flag()
+    lent_via: Mapped[str] = mapped_column(String(20), nullable=False, default="desk", server_default=text("'desk'"))
+    returned_via: Mapped[str | None] = mapped_column(String(20), nullable=True)
 
     patron: Mapped["LibraryPatron | None"] = relationship("LibraryPatron")
     item: Mapped["BibItem | None"] = relationship("BibItem")
@@ -1186,6 +1200,12 @@ class LibraryLoan(Base):
         CheckConstraint("lost_at IS NULL OR lost_at = returned_at", name="check_loans_lost"),
         CheckConstraint("found_at IS NULL OR (lost_at IS NOT NULL AND found_at >= lost_at)", name="check_loans_found"),
         CheckConstraint("NOT lost_automatically OR lost_at IS NOT NULL", name="check_loans_lost_automatically"),
+        CheckConstraint(_in_list("lent_via", LIBRARY_LOAN_CHANNELS), name="check_loans_lent_via"),
+        CheckConstraint(
+            f"returned_via IS NULL OR ({_in_list('returned_via', LIBRARY_LOAN_CHANNELS)} "
+            "AND returned_at IS NOT NULL AND lost_at IS NULL)",
+            name="check_loans_returned_via",
+        ),
         # A copy's loan declared lost and not yet found: one at a time.
         Index(
             "uq_loans_lost_item", "item_id", unique=True,
@@ -1199,6 +1219,40 @@ class LibraryLoan(Base):
         Index("ix_loans_patron_open", "patron_id", postgresql_where=text("returned_at IS NULL AND patron_id IS NOT NULL")),
         Index("ix_loans_org_due_open", "organization_id", "due_at", postgresql_where=text("returned_at IS NULL")),
         Index("ix_loans_org_loaned", "organization_id", "loaned_at"),
+        {"schema": SCHEMA},
+    )
+
+
+class LibraryLoanRenewal(Base):
+    """One renewal of a loan: when, ``via`` what (staff at the desk, a
+    self-check machine, the patron in the public catalog), by whom or at
+    which machine, and the due date it moved from and to. Counted by the
+    circulation statistics (services/library_circulation_stats.py); never
+    changed. Deleting the loan takes its renewals.
+    """
+
+    __tablename__ = "loan_renewals"
+
+    renewal_id: Mapped[uuid.UUID] = uuid_pk()
+    organization_id: Mapped[uuid.UUID] = _org_fk()
+    loan_id: Mapped[uuid.UUID] = _fk(f"{SCHEMA}.loans.loan_id", ondelete="CASCADE")
+    renewed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    via: Mapped[str] = mapped_column(String(20), nullable=False)
+    renewed_by_id: Mapped[uuid.UUID | None] = _user_fk("renewed_by")
+    self_check_account_id: Mapped[uuid.UUID | None] = _fk(
+        f"{SCHEMA}.self_check_accounts.self_check_account_id", ondelete="SET NULL", nullable=True,
+    )
+    due_before: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    due_after: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+    loan: Mapped["LibraryLoan"] = relationship("LibraryLoan")
+
+    __table_args__ = (
+        CheckConstraint(_in_list("via", LIBRARY_RENEWAL_CHANNELS), name="check_loan_renewals_via"),
+        CheckConstraint("via = 'self_check' OR self_check_account_id IS NULL", name="check_loan_renewals_machine"),
+        CheckConstraint("due_after >= due_before", name="check_loan_renewals_due"),
+        Index("ix_loan_renewals_org_renewed", "organization_id", "renewed_at"),
+        Index("ix_loan_renewals_loan", "loan_id"),
         {"schema": SCHEMA},
     )
 
@@ -2057,6 +2111,8 @@ __all__ = [
     "LIBRARY_FINE_UNITS",
     "LIBRARY_PAYMENT_METHODS",
     "LIBRARY_ACTION_METHODS",
+    "LIBRARY_LOAN_CHANNELS",
+    "LIBRARY_RENEWAL_CHANNELS",
     "LIBRARY_HOLD_CLOSED_STATUSES",
     "LIBRARY_HOLD_OPEN_STATUSES",
     "LIBRARY_HOLD_STATUSES",
@@ -2088,6 +2144,7 @@ __all__ = [
     "LibraryFinePolicy",
     "LibraryHold",
     "LibraryLoan",
+    "LibraryLoanRenewal",
     "LibraryLoanPolicy",
     "LibraryLoanType",
     "LibraryMaterialType",

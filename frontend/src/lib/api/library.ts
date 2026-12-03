@@ -1944,6 +1944,74 @@ export function getReadingRoomStatistics(orgId: string, start: string, end: stri
   return apiFetch(`${lib(orgId)}/requests/statistics${buildQueryString({ start, end })}`);
 }
 
+/** Loans, renewals, the two together, and the patrons who borrowed or renewed, each once. */
+export interface CirculationCounts {
+  loans: number;
+  renewals: number;
+  circulation: number;
+  active_borrowers: number;
+}
+
+/** A month (YYYY-MM), a type, category or location, a deleted copy or patron, or none. */
+export interface CirculationGroup extends CirculationCounts {
+  label: string;
+  id?: string | null;
+  month?: string | null;
+  record_type?: string | null;
+  associated?: boolean | null;
+  copy_deleted?: boolean | null;
+  patron_deleted?: boolean | null;
+}
+
+/** Where: the desk, each self-check machine by name, the catalog. */
+export interface CirculationChannel extends CirculationCounts {
+  via: 'desk' | 'self_check' | 'catalog';
+  machine_id: string | null;
+  label: string;
+  returns: number;
+}
+
+export interface CirculationStatistics {
+  start: string;
+  end: string;
+  /** Days are counted midnight to midnight in this time zone. */
+  timezone: string;
+  totals: CirculationCounts & {
+    returns: number;
+    returned_late: number;
+    declared_lost: number;
+    declared_lost_automatically: number;
+    found: number;
+    holds_placed: number;
+    holds_filled: number;
+    holds_cancelled: number;
+    holds_expired: number;
+    new_registrations: number;
+  };
+  by_month: CirculationGroup[];
+  by_record_type: CirculationGroup[];
+  by_material_type: CirculationGroup[];
+  by_loan_type: CirculationGroup[];
+  by_category: CirculationGroup[];
+  by_location: CirculationGroup[];
+  by_channel: CirculationChannel[];
+  most_borrowed: { bib_record_id: string; title: string; label: string; loans: number; renewals: number; active_borrowers: number }[];
+}
+
+export function getCirculationStatistics(orgId: string, start: string, end: string): Promise<CirculationStatistics> {
+  return apiFetch(`${lib(orgId)}/loans/statistics${buildQueryString({ start, end })}`);
+}
+
+/** The same figures as a CSV file, a row each: section, group, measure, value. */
+export async function downloadCirculationStatistics(
+  orgId: string, start: string, end: string,
+): Promise<{ blob: Blob; filename: string }> {
+  const result = await apiFetch<Blob | string>(`${lib(orgId)}/loans/statistics${buildQueryString({ start, end, format: 'csv' })}`);
+  // Spreadsheets read a CSV file as UTF-8 only with a byte-order mark.
+  const blob = result instanceof Blob ? result : new Blob([`\ufeff${result}`], { type: 'text/csv;charset=utf-8' });
+  return { blob, filename: `circulation-${start}-to-${end}.csv` };
+}
+
 /** Requests waiting to be fetched, in shelf order. */
 export function getLibraryPagingList(
   orgId: string,

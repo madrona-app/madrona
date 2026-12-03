@@ -35,9 +35,9 @@ email address, dates (YYYY-MM-DD) and a registration that doesn't end
 before it starts, the category. If any row is wrong, nothing is loaded:
 the plan lists the problems by line, to put right and load again.
 
-A cell a spreadsheet would take for a formula (starting =, +, -, @, a tab
-or a carriage return) is written with a ' before it, and that ' is taken
-off when the file is read back.
+A cell a spreadsheet would take for a formula is written with a ' before
+it, and that ' is taken off when the file is read back
+(services/library_csv.py).
 """
 
 from __future__ import annotations
@@ -54,6 +54,8 @@ from sqlalchemy.orm import Session
 from app.fastapi_app.schemas.library import EMAIL_PATTERN
 from app.models import LibraryPatron, LibraryPatronCategory
 from app.services import library_patron_sessions, library_patrons, library_time
+from app.services.library_csv import escape as _escape
+from app.services.library_csv import unescape as _unescape
 
 MAX_BYTES = 10 * 1024 * 1024
 MAX_ROWS = 20_000
@@ -61,7 +63,6 @@ MAX_ROWS = 20_000
 MAX_LISTED = 200
 
 _DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-_FORMULA = ("=", "+", "-", "@", "\t", "\r")
 
 # Madrona's columns, in the order ``write`` gives them: field, header label,
 # longest value (None: a date, or the category).
@@ -112,20 +113,6 @@ def _key(header: str) -> str:
 
 
 _KNOWN = {**{_key(name): name for name, _, _ in FIELDS}, **{_key(label): name for name, label, _ in FIELDS}, **ALIASES}
-
-
-def _unescape(cell: str) -> str:
-    """A cell as typed: trimmed, and without the ' written before a formula."""
-    cell = cell.strip()
-    if len(cell) > 1 and cell[0] == "'" and cell[1] in _FORMULA:
-        return cell[1:]
-    return cell
-
-
-def _escape(value: str) -> str:
-    if value and value[0] in _FORMULA:
-        return "'" + value
-    return value
 
 
 @dataclass

@@ -74,6 +74,7 @@ def lend(
         today=terms["today"], zone=library_time.zone(db, org_id), calendar=terms["calendar"], to_patron=to_patron,
     )
     loan.lent_at_self_check_id = self_check_id
+    loan.lent_via = "self_check" if self_check_id is not None else "desk"
     db.add(loan)
     item.updated_by_id = user_id
     item.updated_at = now
@@ -112,6 +113,7 @@ def take_back(
         zone=library_time.zone(db, org_id), calendar=library_calendar.load(db, org_id),
     )
     loan.returned_at_self_check_id = self_check_id
+    loan.returned_via = "self_check" if self_check_id is not None else "desk"
     hold = None
     if loan.item is not None:
         loan.item.updated_by_id = user_id

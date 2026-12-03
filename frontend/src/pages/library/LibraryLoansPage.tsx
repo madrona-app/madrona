@@ -18,7 +18,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeftRight, Scale } from 'lucide-react';
+import { ArrowLeftRight, BarChart3, Scale } from 'lucide-react';
 import {
   checkInLibraryCopy,
   checkInLibraryLoan,
@@ -298,10 +298,16 @@ export default function LibraryLoansPage() {
             </div>
           </div>
           {hasPermission('library.circulation.view') && (
-            <Link to={`${base}/circulation-rules`} className={`btn btn-tertiary flex items-center gap-2 min-h-[44px] ${focusRing}`}>
-              <Scale size={18} aria-hidden="true" />
-              Circulation rules
-            </Link>
+            <div className="flex flex-wrap gap-3">
+              <Link to={`${base}/loans/statistics`} className={`btn btn-tertiary flex items-center gap-2 min-h-[44px] ${focusRing}`}>
+                <BarChart3 size={18} aria-hidden="true" />
+                Statistics
+              </Link>
+              <Link to={`${base}/circulation-rules`} className={`btn btn-tertiary flex items-center gap-2 min-h-[44px] ${focusRing}`}>
+                <Scale size={18} aria-hidden="true" />
+                Circulation rules
+              </Link>
+            </div>
           )}
         </div>
         <p className="text-sm text-archive leading-relaxed">
