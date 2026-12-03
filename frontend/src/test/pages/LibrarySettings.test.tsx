@@ -12,9 +12,16 @@ vi.mock('../../hooks/usePermissions', () => ({
 }));
 vi.mock('../../lib/api/library', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../lib/api/library')>();
-  return { ...actual, getLibrarySettings: vi.fn(), updateLibrarySettings: vi.fn() };
+  return { ...actual, getLibrarySettings: vi.fn(), updateLibrarySettings: vi.fn(), getLibraryConnections: vi.fn() };
 });
 const lib = vi.mocked(libraryApi);
+const CONNECTIONS: libraryApi.LibraryConnections = {
+  catalog_public: true, catalog_url: 'https://lib.example.org/c/town/library',
+  oai_pmh_url: 'https://lib.example.org/api/discover/town/library/oai',
+  sru_url: 'https://lib.example.org/api/discover/town/library/sru',
+  z3950: { address: null, port: 210, database: 'town' },
+};
+const connectionsSection = () => screen.getByRole('region', { name: 'Connections' });
 
 const settings = (code: string | null, extra: Partial<libraryApi.LibrarySettings> = {}): libraryApi.LibrarySettings => ({
   marc_org_code: code, catalog_accounts_enabled: false, catalog_pins_enabled: false, catalog_renewals_enabled: false,
@@ -42,6 +49,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   permissions.manage = true;
   lib.getLibrarySettings.mockResolvedValue(settings(null));
+  lib.getLibraryConnections.mockResolvedValue(CONNECTIONS);
 });
 
 describe('LibrarySettingsPage', () => {
@@ -174,5 +182,55 @@ describe('LibrarySettingsPage', () => {
     lib.getLibrarySettings.mockRejectedValue(new Error('Network down'));
     renderPage();
     expect(await screen.findByRole('alert')).toHaveTextContent('The settings could not be loaded');
+  });
+
+  describe('connections', () => {
+    const writeText = vi.fn();
+    beforeEach(() => {
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+      writeText.mockResolvedValue(undefined);
+    });
+
+    it('gives out where other library systems reach the catalog, and copies each', async () => {
+      const { container } = renderPage();
+      const section = await screen.findByRole('region', { name: 'Connections' });
+      expect(await within(section).findByText('https://lib.example.org/api/discover/town/library/sru')).toBeInTheDocument();
+      expect(within(section).getByText('https://lib.example.org/c/town/library')).toBeInTheDocument();
+      expect(within(section).getByText('https://lib.example.org/api/discover/town/library/oai')).toBeInTheDocument();
+      expect(within(section).getByText(/This server.s address, port/)).toHaveTextContent("This server's address, port 210");
+      expect(within(section).getByText('town')).toBeInTheDocument();
+      expect(within(section).queryByText(/public catalog is off/)).not.toBeInTheDocument();
+      expect(lib.getLibraryConnections).toHaveBeenCalledWith('org-1');
+      expect((await checkA11y(container)).violations).toEqual([]);
+
+      fireEvent.click(within(section).getByRole('button', { name: 'Copy the SRU address' }));
+      await waitFor(() => expect(writeText).toHaveBeenCalledWith('https://lib.example.org/api/discover/town/library/sru'));
+      expect(await within(section).findByRole('status')).toHaveTextContent('Copied the SRU address.');
+      fireEvent.click(within(section).getByRole('button', { name: 'Copy the Z39.50 database' }));
+      await waitFor(() => expect(writeText).toHaveBeenLastCalledWith('town'));
+    });
+
+    it('warns while the catalog is off, gives the Z39.50 host when set, and says when copying fails', async () => {
+      lib.getLibraryConnections.mockResolvedValue({
+        ...CONNECTIONS, catalog_public: false, z3950: { address: 'z.example.org:2210', port: 210, database: 'town' },
+      });
+      writeText.mockRejectedValue(new Error('denied'));
+      renderPage();
+      const section = await screen.findByRole('region', { name: 'Connections' });
+      expect(await within(section).findByText(/public catalog is off, so none of these answers yet/)).toBeInTheDocument();
+      expect(within(section).queryByText(/This server.s address/)).not.toBeInTheDocument();
+      fireEvent.click(within(section).getByRole('button', { name: 'Copy the Z39.50 host and port' }));
+      expect(await within(section).findByRole('status'))
+        .toHaveTextContent('The Z39.50 host and port could not be copied: select it and copy it instead.');
+      expect(writeText).toHaveBeenCalledWith('z.example.org:2210');
+    });
+
+    it('says when they could not be loaded', async () => {
+      lib.getLibraryConnections.mockRejectedValue(new Error('Network down'));
+      renderPage();
+      expect(await within(await screen.findByRole('region', { name: 'Connections' })).findByRole('alert'))
+        .toHaveTextContent('The connections could not be loaded: Network down');
+      expect(connectionsSection()).toBeInTheDocument();
+    });
   });
 });

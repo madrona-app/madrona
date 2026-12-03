@@ -20,11 +20,18 @@ vi.mock('../../lib/api/library', async (importOriginal) => {
     sendLibraryNotices: vi.fn(),
     getLibraryPatron: vi.fn(),
     getLibrarySettings: vi.fn(),
+    getLibraryConnections: vi.fn(),
     updateLibrarySettings: vi.fn(),
   };
 });
 
 const lib = vi.mocked(libraryApi);
+const CONNECTIONS: libraryApi.LibraryConnections = {
+  catalog_public: true, catalog_url: 'https://lib.example.org/c/town/library',
+  oai_pmh_url: 'https://lib.example.org/api/discover/town/library/oai',
+  sru_url: 'https://lib.example.org/api/discover/town/library/sru',
+  z3950: { address: null, port: 210, database: 'town' },
+};
 const perms = vi.mocked(usePermissionsHook.usePermissions);
 
 function grant(keys: string[] | 'all') {
@@ -81,6 +88,7 @@ beforeEach(() => {
   grant('all');
   lib.getLibraryNotices.mockResolvedValue(LIST);
   lib.getLibrarySettings.mockResolvedValue(SETTINGS);
+  lib.getLibraryConnections.mockResolvedValue(CONNECTIONS);
 });
 
 describe('LibraryNoticesPage', () => {

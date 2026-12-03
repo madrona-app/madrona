@@ -7276,6 +7276,24 @@ export const LibraryClosureUpdateSchema = z.object({
 
 export type LibraryClosureUpdate = z.infer<typeof LibraryClosureUpdateSchema>;
 
+export const LibraryZ3950ConnectionSchema = z.object({
+  address: z.string().nullable().optional(),
+  port: z.number(),
+  database: z.string(),
+}).passthrough();
+
+export type LibraryZ3950Connection = z.infer<typeof LibraryZ3950ConnectionSchema>;
+
+export const LibraryConnectionsOutSchema = z.object({
+  catalog_public: z.boolean(),
+  catalog_url: z.string(),
+  oai_pmh_url: z.string(),
+  sru_url: z.string(),
+  z3950: LibraryZ3950ConnectionSchema,
+}).passthrough();
+
+export type LibraryConnectionsOut = z.infer<typeof LibraryConnectionsOutSchema>;
+
 export const _FinePolicyFieldsSchema = z.object({
   name: z.string().nullable().optional(),
   description: z.string().nullable().optional(),

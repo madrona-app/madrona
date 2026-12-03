@@ -1148,6 +1148,29 @@ export function getLibrarySettings(orgId: string): Promise<LibrarySettings> {
   return apiFetch(`${lib(orgId)}/settings`);
 }
 
+/** Where other library systems (interlibrary loan, union catalogs,
+ * cataloging clients) reach the public catalog: Library > Settings >
+ * Connections. */
+export interface LibraryConnections {
+  /** The public catalog is on; while it is off, none of these answers. */
+  catalog_public: boolean;
+  /** The public catalog's page. */
+  catalog_url: string;
+  /** OAI-PMH, for harvesting records (marc21, oai_dc). */
+  oai_pmh_url: string;
+  /** SRU, for searching over HTTP with CQL. */
+  sru_url: string;
+  /** Z39.50, for searching: "host:port" when set, else this server's
+   * address and the port; the database is the portal's name. */
+  z3950: { address: string | null; port: number; database: string };
+}
+
+export const libraryConnectionsQueryKey = (orgId: string | undefined) => ['library-connections', orgId];
+
+export function getLibraryConnections(orgId: string): Promise<LibraryConnections> {
+  return apiFetch(`${lib(orgId)}/connections`);
+}
+
 /** Only the settings sent are changed. */
 export function updateLibrarySettings(orgId: string, body: Partial<LibrarySettings>): Promise<LibrarySettings> {
   return apiFetch(`${lib(orgId)}/settings`, json('PUT', body));

@@ -33,6 +33,11 @@ services:
     image: ${MADRONA_REGISTRY:-ghcr.io/madrona-app}/madrona-backend:${MADRONA_VERSION:-latest}
     pull_policy: always
 
+  z3950:
+    # The Z39.50 server, for other library systems; also the backend's image.
+    image: ${MADRONA_REGISTRY:-ghcr.io/madrona-app}/madrona-backend:${MADRONA_VERSION:-latest}
+    pull_policy: always
+
   frontend:
     image: ${MADRONA_REGISTRY:-ghcr.io/madrona-app}/madrona-frontend:${MADRONA_VERSION:-latest}
     pull_policy: always

@@ -200,6 +200,12 @@ services:
       SIP2_TLS_CERT_FILE: ${SIP2_TLS_CERT_FILE:-}
       SIP2_TLS_KEY_FILE: ${SIP2_TLS_KEY_FILE:-}
       SIP2_IDLE_SECONDS: ${SIP2_IDLE_SECONDS:-600}
+      # The z3950 service's settings, as for SIP2; the library settings give
+      # out where it is reached.
+      Z3950_PORT: ${Z3950_PORT:-2100}
+      Z3950_HOST_PORT: ${Z3950_HOST_PORT:-210}
+      Z3950_PUBLIC_ADDRESS: ${Z3950_PUBLIC_ADDRESS:-}
+      Z3950_IDLE_SECONDS: ${Z3950_IDLE_SECONDS:-600}
     depends_on:
       postgres:
         condition: service_healthy
@@ -308,8 +314,6 @@ services:
     networks:
       - madrona-network
 
-  # Object storage: SeaweedFS, serving the S3 API the backend uses. The tag is
-  # pinned so an upstream release cannot change the stack underneath you.
   sip2:
     # Library self-check machines, payment kiosks and proxy servers speak
     # SIP2 (backend/app/sip2/). Off unless asked for:
@@ -350,6 +354,45 @@ services:
     networks:
       - madrona-network
 
+  z3950:
+    # Other library systems (interlibrary loan, union catalogs, cataloging
+    # clients) search the public catalog over Z39.50 (backend/app/z3950/).
+    # Read-only, and only what the public catalog shows; each library is the
+    # database named by its portal slug. Off unless asked for:
+    #
+    #   docker compose --profile z3950 up -d z3950
+    #
+    # Z39.50's usual port is 210: the host's Z3950_HOST_PORT (210) goes to
+    # the container's Z3950_PORT (2100).
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: madrona-backend:latest
+    container_name: madrona-z3950
+    profiles: ["z3950"]
+    environment:
+      <<: *worker-environment
+      Z3950_PORT: ${Z3950_PORT:-2100}
+      Z3950_IDLE_SECONDS: ${Z3950_IDLE_SECONDS:-600}
+    command: python -m app.z3950
+    ports:
+      - "${Z3950_HOST_PORT:-210}:${Z3950_PORT:-2100}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # The image's own check polls the API; this one sees the port answer.
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import os, socket; socket.create_connection(('127.0.0.1', int(os.environ['Z3950_PORT'])), 3).close()\""]
+      interval: 60s
+      timeout: 10s
+      start_period: 30s
+      retries: 3
+    restart: unless-stopped
+    networks:
+      - madrona-network
+
+  # Object storage: SeaweedFS, serving the S3 API the backend uses. The tag is
+  # pinned so an upstream release cannot change the stack underneath you.
   seaweedfs:
     image: chrislusf/seaweedfs:4.48
     container_name: madrona-seaweedfs

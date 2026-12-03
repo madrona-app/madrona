@@ -1,7 +1,8 @@
 """The library's settings (FastAPI).
 
-  GET /api/organizations/{org_id}/library/settings   library.view or org.manage_settings
-  PUT /api/organizations/{org_id}/library/settings   org.manage_settings
+  GET /api/organizations/{org_id}/library/settings      library.view or org.manage_settings
+  PUT /api/organizations/{org_id}/library/settings      org.manage_settings
+  GET /api/organizations/{org_id}/library/connections   library.view or org.manage_settings
 
 The library's MARC organization code (or ISIL) names it in the MARC it
 exports and harvesters collect (services/marc_crosswalk.to_marc). Changing it
@@ -29,6 +30,12 @@ a hold closes, it stops naming the patron; null, never. By default, at the
 next run.
 
 PUT changes only the settings sent.
+
+Connections: where other library systems (interlibrary loan, union
+catalogs, cataloging clients) reach the public catalog, for staff to give
+out: its page, OAI-PMH for harvesting (services/library_oai.py), SRU
+(services/library_sru.py) and Z39.50 (app/z3950/) for searching; and
+whether the catalog is public, without which none of them answers.
 """
 
 from __future__ import annotations
@@ -40,11 +47,12 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.database import get_db
 from app.fastapi_app.dependencies.apps import require_app_permission
 from app.fastapi_app.dependencies.auth import AuthContext
-from app.fastapi_app.schemas.library import LibrarySettingsOut, LibrarySettingsUpdate
-from app.models import LibrarySettings
+from app.fastapi_app.schemas.library import LibraryConnectionsOut, LibrarySettingsOut, LibrarySettingsUpdate
+from app.models import LibrarySettings, Organization
 from app.permissions import Permission
 from app.services import library_privacy
 
@@ -54,6 +62,7 @@ router = APIRouter(tags=["library"])
 
 _APP = "library"
 _PATH = "/api/organizations/{org_id}/library/settings"
+_CONNECTIONS = "/api/organizations/{org_id}/library/connections"
 
 
 # What patrons may do in the public catalog, and how each is said when it
@@ -148,3 +157,31 @@ def update_library_settings(
             logger.info("Library catalog %s for org %s turned %s by user %s",
                         what, org_id, "on" if getattr(row, flag) else "off", auth.user_id)
     return _out(row)
+
+
+@router.get(_CONNECTIONS, response_model=LibraryConnectionsOut,
+            summary="Where other library systems reach the public catalog")
+def get_library_connections(
+    org_id: UUID,
+    auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_VIEW, Permission.ORG_MANAGE_SETTINGS)),
+    db: Session = Depends(get_db),
+):
+    from app.services.discovery_service import get_library_catalog_org
+
+    slug = db.query(Organization.slug).filter(Organization.organization_id == org_id).scalar()
+    if slug is None:
+        raise HTTPException(status_code=404, detail="Organization not found")
+    settings = get_settings()
+    base = settings.app_base_url.rstrip("/")
+    api = f"{base}/api/discover/{slug}/library"
+    return {
+        "catalog_public": get_library_catalog_org(db, slug) is not None,
+        "catalog_url": f"{base}/c/{slug}/library",
+        "oai_pmh_url": f"{api}/oai",
+        "sru_url": f"{api}/sru",
+        "z3950": {
+            "address": settings.z3950_public_address.strip() or None,
+            "port": settings.z3950_host_port,
+            "database": slug,
+        },
+    }

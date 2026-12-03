@@ -219,6 +219,19 @@ class Settings(BaseSettings):
     sip2_idle_seconds: int = Field(default=600, alias="SIP2_IDLE_SECONDS")
     sip2_public_address: str = Field(default="", alias="SIP2_PUBLIC_ADDRESS")
 
+    # Other library systems searching the public catalog over Z39.50
+    # (app/z3950/): its own process (python -m app.z3950; the "z3950"
+    # service in docker-compose.yml), read-only, the public catalog only.
+    # Z39.50's usual port is 210; the container listens on z3950_port and
+    # the host's z3950_host_port goes to it. The library settings tell staff
+    # what to give out (routers/library_settings.py): z3950_public_address
+    # ("host:port") when set, else this server's address and z3950_host_port.
+    z3950_host: str = Field(default="0.0.0.0", alias="Z3950_HOST")
+    z3950_port: int = Field(default=2100, alias="Z3950_PORT")
+    z3950_host_port: int = Field(default=210, alias="Z3950_HOST_PORT")
+    z3950_idle_seconds: int = Field(default=600, alias="Z3950_IDLE_SECONDS")
+    z3950_public_address: str = Field(default="", alias="Z3950_PUBLIC_ADDRESS")
+
     # HTTP Cache Headers (seconds)
     cache_control_private_seconds: int = Field(default=300, alias="CACHE_CONTROL_PRIVATE_SECONDS")  # 5 min
     cache_control_public_seconds: int = Field(default=3600, alias="CACHE_CONTROL_PUBLIC_SECONDS")  # 1 hour

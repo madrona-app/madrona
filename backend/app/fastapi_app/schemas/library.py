@@ -2069,6 +2069,25 @@ class LibrarySettingsUpdate(BaseModel):
         return value
 
 
+class LibraryZ3950Connection(BaseModel):
+    """Where Z39.50 clients connect: ``address`` ("host:port") when the
+    server's runner has said, else this server's address and ``port``; the
+    database is the portal's name."""
+    address: str | None
+    port: int
+    database: str
+
+
+class LibraryConnectionsOut(BaseModel):
+    """Where other library systems reach the public catalog. None of these
+    answers while ``catalog_public`` is false."""
+    catalog_public: bool
+    catalog_url: str
+    oai_pmh_url: str
+    sru_url: str
+    z3950: LibraryZ3950Connection
+
+
 class LibrarySettingsOut(BaseModel):
     marc_org_code: str | None
     catalog_accounts_enabled: bool = False

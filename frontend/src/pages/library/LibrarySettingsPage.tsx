@@ -23,15 +23,21 @@
  *
  * Privacy: when a loan that has ended, or a hold that has closed, stops
  * naming the patron: within the hour, after some days, or never.
+ *
+ * Connections: where other library systems reach the public catalog, to give
+ * them: its page, OAI-PMH, SRU and Z39.50; and a warning while the catalog
+ * isn't public, when none of them answers.
  * Backend: routers/library_settings.py, services/library_privacy.py.
  */
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Settings } from 'lucide-react';
+import { Copy, Settings } from 'lucide-react';
 import { getFriendlyErrorMessage } from '../../lib/apiClient';
 import {
+  getLibraryConnections,
   getLibrarySettings,
+  libraryConnectionsQueryKey,
   librarySettingsQueryKey,
   MARC_ORG_CODE_HINT,
   MARC_ORG_CODE_PATTERN,
@@ -814,6 +820,113 @@ function FinesForm({ orgId, saved, canManage }: {
   );
 }
 
+/** A value to give out, and a button that copies it. */
+function CopyValue({ value, what, onCopied }: { value: string; what: string; onCopied: (message: string) => void }) {
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(value);
+      onCopied(`Copied the ${what}.`);
+    } catch {
+      onCopied(`The ${what} could not be copied: select it and copy it instead.`);
+    }
+  }
+  return (
+    <div className="flex items-start gap-2">
+      <code className="min-w-0 break-all px-2 py-1 rounded bg-lichen/20 text-sm text-ink font-mono select-all">{value}</code>
+      <button
+        type="button"
+        onClick={copy}
+        aria-label={`Copy the ${what}`}
+        className={`shrink-0 inline-flex items-center gap-1 px-2 py-1 text-xs text-bark border border-lichen rounded hover:bg-lichen/20 ${focusRing}`}
+      >
+        <Copy size={14} aria-hidden="true" />
+        Copy
+      </button>
+    </div>
+  );
+}
+
+/** Where other library systems reach the public catalog. Read only: the
+ * addresses come from where Madrona runs, and the catalog's switch is the
+ * portal's. */
+function Connections({ orgId }: { orgId: string }) {
+  const [status, setStatus] = useState('');
+  const connections = useQuery({
+    queryKey: libraryConnectionsQueryKey(orgId),
+    queryFn: () => getLibraryConnections(orgId),
+    enabled: !!orgId,
+  });
+  if (connections.isLoading) return <MadronaLoader />;
+  if (connections.isError || !connections.data) {
+    return (
+      <p role="alert" className="text-sm text-semantic-error">
+        The connections could not be loaded: {getFriendlyErrorMessage(connections.error)}
+      </p>
+    );
+  }
+  const c = connections.data;
+  return (
+    <>
+      <p className="text-sm text-accessible-gray">
+        Other library systems (interlibrary loan, union catalogs, cataloging clients) can search the public catalog and
+        collect its records. Give them these. They see only what the public catalog shows.
+      </p>
+      {!c.catalog_public && (
+        <p className="p-3 rounded-lg bg-semantic-warning/10 border border-semantic-warning/30 text-sm text-ink">
+          The public catalog is off, so none of these answers yet. It is turned on in the portal&apos;s settings
+          (Discover), where the Library catalog is switched on.
+        </p>
+      )}
+      <dl className="space-y-4">
+        <div>
+          <dt className="text-sm font-medium text-ink mb-1">The public catalog</dt>
+          <dd><CopyValue value={c.catalog_url} what="public catalog's address" onCopied={setStatus} /></dd>
+        </div>
+        <div>
+          <dt className="text-sm font-medium text-ink mb-1">OAI-PMH, for harvesting records</dt>
+          <dd className="space-y-1">
+            <CopyValue value={c.oai_pmh_url} what="OAI-PMH address" onCopied={setStatus} />
+            <p className="text-xs text-archive">Records as MARC 21 (marc21) or Dublin Core (oai_dc).</p>
+          </dd>
+        </div>
+        <div>
+          <dt className="text-sm font-medium text-ink mb-1">SRU, for searching</dt>
+          <dd className="space-y-1">
+            <CopyValue value={c.sru_url} what="SRU address" onCopied={setStatus} />
+            <p className="text-xs text-archive">Versions 1.1 and 1.2, with CQL; records as MARCXML or Dublin Core.</p>
+          </dd>
+        </div>
+        <div>
+          <dt className="text-sm font-medium text-ink mb-1">Z39.50, for searching</dt>
+          <dd className="space-y-2">
+            <div className="text-sm text-ink">
+              <span className="block text-xs text-archive">Host and port</span>
+              {c.z3950.address ? (
+                <CopyValue value={c.z3950.address} what="Z39.50 host and port" onCopied={setStatus} />
+              ) : (
+                <>
+                  This server&apos;s address, port <strong className="font-mono">{c.z3950.port}</strong>
+                </>
+              )}
+            </div>
+            <div className="text-sm text-ink">
+              <span className="block text-xs text-archive">Database</span>
+              <CopyValue value={c.z3950.database} what="Z39.50 database" onCopied={setStatus} />
+            </div>
+            <p className="text-xs text-archive">
+              Bib-1 searches; records as MARC 21 (UTF-8), MARCXML or SUTRS. The Z39.50 server runs apart from the rest
+              of Madrona; whoever runs Madrona starts it (the z3950 service).
+            </p>
+          </dd>
+        </div>
+      </dl>
+      <div role="status" aria-live="polite" className="text-sm text-ink min-h-[1.25rem]">
+        {status}
+      </div>
+    </>
+  );
+}
+
 export default function LibrarySettingsPage() {
   const { orgId = '' } = useParams<{ orgId: string }>();
   const id = useId();
@@ -937,6 +1050,15 @@ export default function LibrarySettingsPage() {
               canManage={hasPermission('org.manage_settings')}
             />
           )}
+        </div>
+      </section>
+
+      <section aria-labelledby={`${id}-connections`} className="bg-parchment rounded-lg border border-lichen shadow-sm">
+        <div className="px-6 py-4 border-b border-lichen">
+          <h2 id={`${id}-connections`} className="text-lg font-semibold text-ink">Connections</h2>
+        </div>
+        <div className="px-6 py-5 space-y-3">
+          <Connections orgId={orgId} />
         </div>
       </section>
     </div>
