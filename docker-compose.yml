@@ -25,6 +25,8 @@ x-worker-environment: &worker-environment
       SES_NOTIFICATIONS_FROM: ${SES_NOTIFICATIONS_FROM:-}
       SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      # Library covers by ISBN, which the worker fetches (services/library_covers.py).
+      LIBRARY_COVERS_SOURCE: ${LIBRARY_COVERS_SOURCE-openlibrary}
       # AWS credentials for S3 and MediaConvert
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-madrona-s3}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-madrona-s3-changeme}
@@ -194,6 +196,8 @@ services:
       # Library copy cataloging. "-" not ":-": an empty value turns it off.
       LIBRARY_COPY_CATALOG_SOURCES: ${LIBRARY_COPY_CATALOG_SOURCES-loc,openlibrary}
       LIBRARY_COPY_CATALOG_TIMEOUT_SECONDS: ${LIBRARY_COPY_CATALOG_TIMEOUT_SECONDS:-15}
+      # Library covers by ISBN. "-" not ":-": an empty value turns it off.
+      LIBRARY_COVERS_SOURCE: ${LIBRARY_COVERS_SOURCE-openlibrary}
       # The sip2 service's settings, which Library > Self-check describes.
       SIP2_PORT: ${SIP2_PORT:-6001}
       SIP2_PUBLIC_ADDRESS: ${SIP2_PUBLIC_ADDRESS:-}

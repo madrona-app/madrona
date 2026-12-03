@@ -27,6 +27,9 @@
  * Connections: where other library systems reach the public catalog, to give
  * them: its page, OAI-PMH, SRU and Z39.50; and a warning while the catalog
  * isn't public, when none of them answers.
+ *
+ * Covers: how many records have an ISBN and a cover, and a run in the
+ * background looking covers up by ISBN for those without (services/library_covers.py).
  * Backend: routers/library_settings.py, services/library_privacy.py.
  */
 import { useId, useRef, useState, type FormEvent } from 'react';
@@ -35,6 +38,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, Settings } from 'lucide-react';
 import { getFriendlyErrorMessage } from '../../lib/apiClient';
 import {
+  getLibraryCovers,
+  libraryCoversQueryKey,
+  startLibraryCoverRun,
   getLibraryConnections,
   getLibrarySettings,
   libraryConnectionsQueryKey,
@@ -47,6 +53,7 @@ import {
 import { usePermissions } from '../../hooks/usePermissions';
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
 import { formatMoney, parseMoney } from '../../components/library/fineText';
+import { formatNumber } from '@/lib/formatters';
 
 const focusRing = 'focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
 const fieldClass =
@@ -927,6 +934,68 @@ function Connections({ orgId }: { orgId: string }) {
   );
 }
 
+/** Covers by ISBN: how far the catalog has got, and a run for the rest. */
+function Covers({ orgId, canRun }: { orgId: string; canRun: boolean }) {
+  const queryClient = useQueryClient();
+  const [said, setSaid] = useState('');
+  const covers = useQuery({ queryKey: libraryCoversQueryKey(orgId), queryFn: () => getLibraryCovers(orgId), enabled: !!orgId });
+  const run = useMutation({
+    mutationFn: () => startLibraryCoverRun(orgId),
+    onSuccess: (r) => {
+      setSaid(r.queued
+        ? 'Looking covers up in the background. Come back later to see how far it has got.'
+        : 'Every record with an ISBN has a cover, or was looked up lately.');
+      void queryClient.invalidateQueries({ queryKey: libraryCoversQueryKey(orgId) });
+    },
+    onError: (err) => setSaid(`Covers could not be looked up: ${getFriendlyErrorMessage(err)}`),
+  });
+  if (covers.isLoading) return <MadronaLoader />;
+  if (covers.isError || !covers.data) {
+    return (
+      <p role="alert" className="text-sm text-semantic-error">
+        Covers could not be loaded: {getFriendlyErrorMessage(covers.error)}
+      </p>
+    );
+  }
+  const c = covers.data;
+  if (!c.enabled) {
+    return (
+      <p className="text-sm text-accessible-gray">
+        Covers by ISBN are turned off on this server. Add covers to a record from the media library instead.
+      </p>
+    );
+  }
+  return (
+    <>
+      <p className="text-sm text-accessible-gray">
+        Records with an ISBN and no cover can get one from {c.source}. Madrona fetches each cover once and keeps it with
+        the record&apos;s media; only the ISBN is sent, and readers&apos; browsers never ask {c.source} for anything.
+      </p>
+      <p className="text-sm text-ink">
+        {formatNumber(c.with_cover)} {c.with_cover === 1 ? 'record has' : 'records have'} a cover.{' '}
+        {formatNumber(c.with_isbn)} {c.with_isbn === 1 ? 'has' : 'have'} an ISBN; {formatNumber(c.to_check)}{' '}
+        without a cover {c.to_check === 1 ? 'is' : 'are'} still to look up.
+      </p>
+      {canRun && (
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={() => run.mutate()}
+            disabled={run.isPending || c.to_check === 0}
+            className={`px-3 py-2 text-sm border border-lichen rounded-lg text-ink hover:bg-lichen/20 disabled:opacity-60 ${focusRing}`}
+          >
+            Look up covers
+          </button>
+          <span className="text-xs text-archive">
+            Up to {formatNumber(c.per_run)} records a run, a few seconds apart, as {c.source} asks.
+          </span>
+        </div>
+      )}
+      <div role="status" aria-live="polite" className="text-sm text-ink min-h-[1.25rem]">{said}</div>
+    </>
+  );
+}
+
 export default function LibrarySettingsPage() {
   const { orgId = '' } = useParams<{ orgId: string }>();
   const id = useId();
@@ -1050,6 +1119,15 @@ export default function LibrarySettingsPage() {
               canManage={hasPermission('org.manage_settings')}
             />
           )}
+        </div>
+      </section>
+
+      <section aria-labelledby={`${id}-covers`} className="bg-parchment rounded-lg border border-lichen shadow-sm">
+        <div className="px-6 py-4 border-b border-lichen">
+          <h2 id={`${id}-covers`} className="text-lg font-semibold text-ink">Covers</h2>
+        </div>
+        <div className="px-6 py-5 space-y-3">
+          <Covers orgId={orgId} canRun={hasPermission('library.edit')} />
         </div>
       </section>
 

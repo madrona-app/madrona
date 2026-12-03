@@ -2224,6 +2224,25 @@ class LibraryInventoryScan(Base):
     )
 
 
+class LibraryCoverCheck(Base):
+    """When a record was last looked up for a cover by its ISBN and none was
+    found (services/library_covers.py), kept apart from the record so the
+    lookup is neither in its history nor a change harvesters collect."""
+
+    __tablename__ = "cover_checks"
+
+    bib_record_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{SCHEMA}.bib_records.bib_record_id", ondelete="CASCADE"), primary_key=True,
+    )
+    organization_id: Mapped[uuid.UUID] = _org_fk()
+    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+    __table_args__ = (
+        Index("ix_cover_checks_org", "organization_id"),
+        {"schema": SCHEMA},
+    )
+
+
 __all__ = [
     "BIB_COPY_NOTE_PRIVATE_BY_DEFAULT",
     "BIB_COPY_NOTE_TYPES",
@@ -2299,4 +2318,5 @@ __all__ = [
     "LIBRARY_INVENTORY_STATUSES",
     "LibraryInventory",
     "LibraryInventoryScan",
+    "LibraryCoverCheck",
 ]

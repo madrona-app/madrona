@@ -311,7 +311,7 @@ function LibraryRecordWorkspace() {
               />
             ))}
             {section('media', 'Covers and pages', <Image size={18} />, (
-              <LibraryMedia orgId={orgId} target={{ kind: 'record', recordId: record.bib_record_id }} canEdit={canEditCopies} title="Covers and pages" />
+              <LibraryMedia orgId={orgId} target={{ kind: 'record', recordId: record.bib_record_id }} canEdit={canEditCopies} title="Covers and pages" isbn={record.isbn} />
             ))}
 
             {useNewLayout && <SectionGroupDivider label="Admin" icon={History} />}

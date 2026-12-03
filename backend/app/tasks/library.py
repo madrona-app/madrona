@@ -80,3 +80,24 @@ def anonymize_library_loans_task() -> dict[str, Any]:
     if totals["loans"] or totals["holds"] or totals["failed"]:
         logger.info("Library loans and holds anonymized: %s", totals)
     return totals
+
+
+@celery_app.task(
+    base=SystemTask,
+    name="app.tasks.library.fetch_library_covers",
+    soft_time_limit=1500,
+    time_limit=1800,
+)
+def fetch_library_covers_task(org_id: str, user_id: str | None = None) -> dict[str, Any]:
+    """Covers by ISBN for one library's records still without one: at most
+    services/library_covers.PER_RUN, one lookup every few seconds."""
+    from uuid import UUID
+
+    from app.services import library_covers
+    from app.tasks.rls_helpers import admin_db_session
+
+    # As the owner: every query names the organization.
+    with admin_db_session() as db:
+        totals = library_covers.fetch_missing(db, UUID(org_id), user_id=UUID(user_id) if user_id else None)
+    logger.info("Library covers for org %s: %s", org_id, totals)
+    return totals

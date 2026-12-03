@@ -2717,3 +2717,37 @@ export function batchEditLibraryItems(
 ): Promise<LibraryBatchResult> {
   return apiFetch(`${lib(orgId)}/items/batch`, json('POST', { select, changes, apply }));
 }
+
+// ---------------------------------------------------------------------------
+// Covers by ISBN (backend: routers/library_covers.py, services/library_covers.py)
+// ---------------------------------------------------------------------------
+
+export interface LibraryCovers {
+  /** Covers by ISBN are on for this server. */
+  enabled: boolean;
+  source: string;
+  /** Records looked up in one run. */
+  per_run: number;
+  with_isbn: number;
+  with_cover: number;
+  /** With an ISBN, no cover, and not looked up lately. */
+  to_check: number;
+}
+
+export type LibraryCoverResult = 'added' | 'has_cover' | 'no_isbn' | 'not_found';
+
+export const libraryCoversQueryKey = (orgId: string | undefined) => ['library-covers', orgId];
+
+export function getLibraryCovers(orgId: string): Promise<LibraryCovers> {
+  return apiFetch(`${lib(orgId)}/covers`);
+}
+
+export function startLibraryCoverRun(orgId: string): Promise<{ queued: boolean; to_check: number }> {
+  return apiFetch(`${lib(orgId)}/covers/fetch`, { method: 'POST' });
+}
+
+export function findLibraryRecordCover(
+  orgId: string, recordId: string,
+): Promise<{ result: LibraryCoverResult; media_id: string | null }> {
+  return apiFetch(`${lib(orgId)}/records/${recordId}/cover`, { method: 'POST' });
+}

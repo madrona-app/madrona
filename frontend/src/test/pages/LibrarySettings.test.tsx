@@ -8,13 +8,16 @@ import { checkA11y } from '../a11y';
 
 const permissions = { manage: true };
 vi.mock('../../hooks/usePermissions', () => ({
-  usePermissions: () => ({ hasPermission: (key: string) => key === 'org.manage_settings' && permissions.manage }),
+  usePermissions: () => ({
+    hasPermission: (key: string) => (key === 'org.manage_settings' || key === 'library.edit') && permissions.manage,
+  }),
 }));
 vi.mock('../../lib/api/library', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../lib/api/library')>();
-  return { ...actual, getLibrarySettings: vi.fn(), updateLibrarySettings: vi.fn(), getLibraryConnections: vi.fn() };
+  return { ...actual, getLibrarySettings: vi.fn(), updateLibrarySettings: vi.fn(), getLibraryConnections: vi.fn(), getLibraryCovers: vi.fn(), startLibraryCoverRun: vi.fn() };
 });
 const lib = vi.mocked(libraryApi);
+const COVERS: libraryApi.LibraryCovers = { enabled: true, source: 'Open Library', per_run: 300, with_isbn: 120, with_cover: 80, to_check: 30 };
 const CONNECTIONS: libraryApi.LibraryConnections = {
   catalog_public: true, catalog_url: 'https://lib.example.org/c/town/library',
   oai_pmh_url: 'https://lib.example.org/api/discover/town/library/oai',
@@ -50,6 +53,7 @@ beforeEach(() => {
   permissions.manage = true;
   lib.getLibrarySettings.mockResolvedValue(settings(null));
   lib.getLibraryConnections.mockResolvedValue(CONNECTIONS);
+  lib.getLibraryCovers.mockResolvedValue(COVERS);
 });
 
 describe('LibrarySettingsPage', () => {
@@ -231,6 +235,40 @@ describe('LibrarySettingsPage', () => {
       expect(await within(await screen.findByRole('region', { name: 'Connections' })).findByRole('alert'))
         .toHaveTextContent('The connections could not be loaded: Network down');
       expect(connectionsSection()).toBeInTheDocument();
+    });
+  });
+
+  describe('covers', () => {
+    it('says how far the catalog has got, and starts a run', async () => {
+      lib.startLibraryCoverRun.mockResolvedValue({ queued: true, to_check: 30 });
+      const { container } = renderPage();
+      const section = await screen.findByRole('region', { name: 'Covers' });
+      expect(await within(section).findByText(/80 records have a cover\. 120 have an ISBN; 30 without a cover are still to look up\./))
+        .toBeInTheDocument();
+      expect(within(section).getByText(/only the ISBN is sent/)).toBeInTheDocument();
+      expect((await checkA11y(container)).violations).toEqual([]);
+      fireEvent.click(within(section).getByRole('button', { name: 'Look up covers' }));
+      await waitFor(() => expect(lib.startLibraryCoverRun).toHaveBeenCalledWith('org-1'));
+      expect(await within(section).findByRole('status')).toHaveTextContent('Looking covers up in the background');
+    });
+
+    it('nothing to look up, turned off, and no permission to run', async () => {
+      lib.getLibraryCovers.mockResolvedValue({ ...COVERS, to_check: 0 });
+      const { unmount } = renderPage();
+      const section = await screen.findByRole('region', { name: 'Covers' });
+      expect(await within(section).findByRole('button', { name: 'Look up covers' })).toBeDisabled();
+      unmount();
+      lib.getLibraryCovers.mockResolvedValue({ ...COVERS, enabled: false });
+      const off = renderPage();
+      expect(await within(await screen.findByRole('region', { name: 'Covers' }))
+        .findByText(/turned off on this server/)).toBeInTheDocument();
+      off.unmount();
+      lib.getLibraryCovers.mockResolvedValue(COVERS);
+      permissions.manage = false;
+      renderPage();
+      const readOnly = await screen.findByRole('region', { name: 'Covers' });
+      expect(await within(readOnly).findByText(/80 records have a cover/)).toBeInTheDocument();
+      expect(within(readOnly).queryByRole('button', { name: 'Look up covers' })).not.toBeInTheDocument();
     });
   });
 });

@@ -205,6 +205,10 @@ class Settings(BaseSettings):
     # outbound internet. Open Library can take several seconds to answer.
     library_copy_catalog_sources: str = Field(default="loc,openlibrary", alias="LIBRARY_COPY_CATALOG_SOURCES")
     library_copy_catalog_timeout_seconds: float = Field(default=15.0, alias="LIBRARY_COPY_CATALOG_TIMEOUT_SECONDS")
+    # Covers for records by ISBN (services/library_covers.py): "openlibrary"
+    # (the Open Library Covers API) or empty, off. The server fetches each
+    # cover once and keeps it; only the ISBN is sent.
+    library_covers_source: str = Field(default="openlibrary", alias="LIBRARY_COVERS_SOURCE")
 
     # Library self-check machines and other SIP2 clients (app/sip2/): the
     # server is its own process (python -m app.sip2; the "sip2" service in

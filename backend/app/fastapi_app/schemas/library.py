@@ -2895,3 +2895,29 @@ class LibraryBatchResult(BaseModel):
     unchanged: int
     refused: int
     applied: bool
+
+
+# ============================================================================
+# Covers by ISBN (services/library_covers.py)
+# ============================================================================
+
+class LibraryCoversOut(BaseModel):
+    enabled: bool
+    source: str
+    # Records looked up in one run.
+    per_run: int
+    with_isbn: int
+    with_cover: int
+    # With an ISBN, no cover, and not looked up lately.
+    to_check: int
+
+
+class LibraryCoversQueued(BaseModel):
+    queued: bool
+    to_check: int
+
+
+class LibraryCoverFound(BaseModel):
+    # added, has_cover, no_isbn, not_found
+    result: str
+    media_id: str | None = None

@@ -7375,6 +7375,31 @@ export const LibraryConnectionsOutSchema = z.object({
 
 export type LibraryConnectionsOut = z.infer<typeof LibraryConnectionsOutSchema>;
 
+export const LibraryCoverFoundSchema = z.object({
+  result: z.string(),
+  media_id: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryCoverFound = z.infer<typeof LibraryCoverFoundSchema>;
+
+export const LibraryCoversOutSchema = z.object({
+  enabled: z.boolean(),
+  source: z.string(),
+  per_run: z.number(),
+  with_isbn: z.number(),
+  with_cover: z.number(),
+  to_check: z.number(),
+}).passthrough();
+
+export type LibraryCoversOut = z.infer<typeof LibraryCoversOutSchema>;
+
+export const LibraryCoversQueuedSchema = z.object({
+  queued: z.boolean(),
+  to_check: z.number(),
+}).passthrough();
+
+export type LibraryCoversQueued = z.infer<typeof LibraryCoversQueuedSchema>;
+
 export const _FinePolicyFieldsSchema = z.object({
   name: z.string().nullable().optional(),
   description: z.string().nullable().optional(),

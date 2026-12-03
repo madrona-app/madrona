@@ -156,6 +156,7 @@ def create_app() -> FastAPI:
     from app.fastapi_app.routers.library_inventory import router as library_inventory_router
     from app.fastapi_app.routers.library_labels import router as library_labels_router
     from app.fastapi_app.routers.library_batch import router as library_batch_router
+    from app.fastapi_app.routers.library_covers import router as library_covers_router
     from app.fastapi_app.routers.collections_procedure_value import router as procedure_value_router
     from app.fastapi_app.routers.media_collections import router as media_collections_router
     from app.fastapi_app.routers.media_tags import router as media_tags_router
@@ -307,6 +308,7 @@ def create_app() -> FastAPI:
     app.include_router(library_inventory_router)
     app.include_router(library_labels_router)
     app.include_router(library_batch_router)
+    app.include_router(library_covers_router)
     app.include_router(procedure_value_router)
     app.include_router(media_collections_router)
     app.include_router(media_tags_router)
