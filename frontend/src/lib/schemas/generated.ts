@@ -7086,7 +7086,6 @@ export const LibraryCirculationGroupSchema = z.object({
   record_type: z.string().nullable().optional(),
   associated: z.boolean().nullable().optional(),
   copy_deleted: z.boolean().nullable().optional(),
-  patron_deleted: z.boolean().nullable().optional(),
 }).passthrough();
 
 export type LibraryCirculationGroup = z.infer<typeof LibraryCirculationGroupSchema>;
@@ -7402,6 +7401,7 @@ export const LibraryHoldOutSchema = z.object({
   hold_id: z.string(),
   status: z.enum(['waiting', 'ready', 'fulfilled', 'cancelled', 'expired']),
   patron: LibraryRequestPatronOutSchema.nullable().optional(),
+  anonymized: z.boolean().optional(),
   record: LibraryHoldRecordOutSchema.nullable().optional(),
   item: LibraryRequestItemOutSchema.nullable().optional(),
   item_level: z.boolean().optional(),
@@ -7589,6 +7589,7 @@ export const LibraryLoanOutSchema = z.object({
   returned_at_self_check: z.string().nullable().optional(),
   lost_at: z.string().nullable().optional(),
   lost_automatically: z.boolean().optional(),
+  anonymized: z.boolean().optional(),
   lost_on: z.string().nullable().optional(),
   found_at: z.string().nullable().optional(),
   found_by: z.string().nullable().optional(),
@@ -7800,6 +7801,7 @@ export type LibraryNameUpdate = z.infer<typeof LibraryNameUpdateSchema>;
 export const LibraryNoticeOutSchema = z.object({
   notice_id: z.string(),
   patron: LibraryRequestPatronOutSchema.nullable().optional(),
+  anonymized: z.boolean().optional(),
   kind: z.enum(['hold_ready', 'due_soon', 'overdue', 'lost']),
   kind_label: z.string(),
   stage: z.number().optional(),
@@ -8422,6 +8424,7 @@ export const LibrarySettingsOutSchema = z.object({
   notices_footer: z.string().nullable().optional(),
   currency: z.string().optional(),
   fines_limit: z.string().nullable().optional(),
+  anonymize_after_days: z.number().nullable().optional(),
 }).passthrough();
 
 export type LibrarySettingsOut = z.infer<typeof LibrarySettingsOutSchema>;
@@ -8442,6 +8445,7 @@ export const LibrarySettingsUpdateSchema = z.object({
   notices_footer: z.string().nullable().optional(),
   currency: z.string().nullable().optional(),
   fines_limit: z.any().nullable().optional(),
+  anonymize_after_days: z.number().nullable().optional(),
 }).passthrough();
 
 export type LibrarySettingsUpdate = z.infer<typeof LibrarySettingsUpdateSchema>;

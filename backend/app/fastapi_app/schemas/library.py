@@ -1426,6 +1426,8 @@ class LibraryLoanOut(BaseModel):
     # Declared lost by the schedule, its fine policy's days after it was
     # due, not by staff.
     lost_automatically: bool = False
+    # No longer naming the patron (services/library_privacy.py).
+    anonymized: bool = False
     # Open loans whose fine policy says so: the day it will be declared lost
     # automatically.
     lost_on: str | None = None
@@ -1512,14 +1514,13 @@ class LibraryCirculationCounts(BaseModel):
 
 class LibraryCirculationGroup(LibraryCirculationCounts):
     # What the group is: a month (YYYY-MM), a type, category or location's
-    # name, "A deleted copy", "A deleted patron", "No …".
+    # name, "A deleted copy", "No …".
     label: str
     id: str | None = None
     month: str | None = None
     record_type: str | None = None
     associated: bool | None = None
     copy_deleted: bool | None = None
-    patron_deleted: bool | None = None
 
 
 class LibraryCirculationChannel(LibraryCirculationCounts):
@@ -1877,6 +1878,8 @@ class LibraryHoldOut(BaseModel):
     # Cleared once the patron, or the record, is deleted; the hold stays for
     # the statistics.
     patron: LibraryRequestPatronOut | None = None
+    # No longer naming the patron (services/library_privacy.py).
+    anonymized: bool = False
     record: LibraryHoldRecordOut | None = None
     # The copy asked for, for a hold on one copy, or the copy put aside.
     item: LibraryRequestItemOut | None = None
@@ -1980,6 +1983,9 @@ class LibrarySettingsUpdate(BaseModel):
     # before they can't borrow, renew or place holds (empty: no limit).
     currency: str | None = None
     fines_limit: Decimal | None = None
+    # How many days after a loan ends, or a hold closes, it stops naming the
+    # patron: 0, at the next run; empty (null), never.
+    anonymize_after_days: int | None = Field(default=None, ge=0, le=3650)
 
     @field_validator("currency", mode="before")
     @classmethod
@@ -2049,6 +2055,8 @@ class LibrarySettingsOut(BaseModel):
     notices_footer: str | None = None
     currency: str = "USD"
     fines_limit: str | None = None
+    # Null: loans and holds keep naming the patron.
+    anonymize_after_days: int | None = 0
 
 
 # ============================================================================
@@ -2062,6 +2070,8 @@ NoticeStatus = Literal["queued", "sent", "failed", "no_address"]
 class LibraryNoticeOut(BaseModel):
     notice_id: str
     patron: LibraryRequestPatronOut | None = None
+    # About a loan or hold that no longer names the patron.
+    anonymized: bool = False
     kind: NoticeKind
     kind_label: str
     # Overdue: which of the library's notices, 1 to 3; otherwise 0.

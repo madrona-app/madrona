@@ -16,14 +16,17 @@ time zone, midnight to midnight:
   those **declared lost** in the period (by staff, or automatically) and
   lost copies **found** in it are counted apart.
 - **Active borrowers**: each patron once who borrowed or renewed in the
-  period. A patron who has been deleted is no longer known: each of their
-  past loans counts as its own borrower.
+  period, told apart by the code each loan keeps for its patron
+  (``borrower_key``, services/library_privacy.py), so a loan that no longer
+  names its patron still counts them once. A loan with neither (lent before
+  loans kept the code, its patron since deleted) counts as its own borrower.
 - **Holds** placed in the period, and filled, cancelled or expired in it.
 - **New registrations**: patrons whose registration started in the period.
 
 Loans, renewals and active borrowers are broken down by month; by the
-record type, material type, loan type and shelving location of the copy,
-and the category of the patron, as they are now; and, with returns, by
+record type, material type, loan type and shelving location of the copy as
+it is now; by the patron's category when the copy was lent; and, with
+returns, by
 where they were made: the desk, each self-check machine, the catalog. The
 most borrowed titles are the ten lent most often.
 
@@ -64,7 +67,6 @@ RECORD_TYPE_LABELS = {
     "audio": "Audio", "video": "Video", "manuscript": "Manuscript", "other": "Other",
 }
 DELETED_COPY = "A deleted copy"
-DELETED_PATRON = "A deleted patron"
 
 
 def _local_day(column, tz: str):
@@ -80,16 +82,18 @@ def _channel_label(via: str, machine_name: str | None) -> str:
 
 def statistics(db: Session, org_id: UUID, start: date, end: date, tz: str) -> dict:
     L, RN = LibraryLoan, LibraryLoanRenewal
-    # A deleted patron is cleared from their loans: each such loan stands for
-    # its own borrower.
-    borrower = func.coalesce(cast(L.patron_id, String), func.concat("loan:", cast(L.loan_id, String)))
+    # The code each loan keeps for its patron; a loan with no code and no
+    # patron stands for its own borrower.
+    borrower = func.coalesce(
+        L.borrower_key, cast(L.patron_id, String), func.concat("loan:", cast(L.loan_id, String)),
+    )
 
     lent_day = _local_day(L.loaned_at, tz)
     lent = select(
         literal("loan").label("kind"),
         lent_day.label("day"),
         L.loan_id.label("loan_id"),
-        L.patron_id.label("patron_id"),
+        L.patron_category_id.label("category_id"),
         L.item_id.label("item_id"),
         borrower.label("borrower"),
         L.lent_via.label("via"),
@@ -99,7 +103,7 @@ def statistics(db: Session, org_id: UUID, start: date, end: date, tz: str) -> di
     renewed = select(
         literal("renewal").label("kind"),
         renewed_day.label("day"),
-        L.loan_id, L.patron_id, L.item_id, borrower.label("borrower"),
+        L.loan_id, L.patron_category_id, L.item_id, borrower.label("borrower"),
         RN.via.label("via"),
         RN.self_check_account_id.label("machine_id"),
     ).join(L, L.loan_id == RN.loan_id).where(RN.organization_id == org_id, renewed_day >= start, renewed_day <= end)
@@ -193,24 +197,21 @@ def statistics(db: Session, org_id: UUID, start: date, end: date, tz: str) -> di
         (
             {
                 "id": str(r.category_id) if r.category_id else None,
-                "label": DELETED_PATRON if r.patron_deleted else (r.name or "No category"),
+                "label": r.name or "No category",
                 "associated": bool(r.associated),
-                "patron_deleted": bool(r.patron_deleted),
                 **counts(r),
             }
             for r in db.execute(
                 select(
                     C.patron_category_id.label("category_id"), C.name.label("name"),
-                    func.coalesce(C.associated, False).label("associated"),
-                    (events.c.patron_id.is_(None)).label("patron_deleted"), *measures,
+                    func.coalesce(C.associated, False).label("associated"), *measures,
                 )
                 .select_from(events)
-                .outerjoin(P, P.patron_id == events.c.patron_id)
-                .outerjoin(C, C.patron_category_id == P.category_id)
-                .group_by(C.patron_category_id, C.name, C.associated, events.c.patron_id.is_(None))
+                .outerjoin(C, C.patron_category_id == events.c.category_id)
+                .group_by(C.patron_category_id, C.name, C.associated)
             )
         ),
-        key=lambda g: (g["patron_deleted"], g["id"] is None, g["label"].lower()),
+        key=lambda g: (g["id"] is None, g["label"].lower()),
     )
 
     shelved = func.coalesce(IT.location_id, H.location_id)

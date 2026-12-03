@@ -217,6 +217,8 @@ def _serialize(loan: LibraryLoan, paths: dict, names: dict, now: datetime, today
         ),
         "lost_at": _iso(loan.lost_at),
         "lost_automatically": loan.lost_automatically,
+        # No longer naming the patron (services/library_privacy.py).
+        "anonymized": loan.anonymized_at is not None,
         "lost_on": _iso(library_lost.lost_on(loan, fines.zone)),
         "found_at": _iso(loan.found_at),
         "found_by": names.get(loan.found_by_id),

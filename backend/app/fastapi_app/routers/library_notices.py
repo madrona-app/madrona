@@ -66,6 +66,10 @@ def _out(n: LibraryNotice, today) -> dict:
         "sent_at": _iso(n.sent_at),
         "loan_id": None if n.loan_id is None else str(n.loan_id),
         "hold_id": None if n.hold_id is None else str(n.hold_id),
+        # About a loan or hold that no longer names the patron.
+        "anonymized": n.patron_id is None and any(
+            x is not None and x.anonymized_at is not None for x in (n.loan, n.hold)
+        ),
     }
 
 
@@ -89,7 +93,10 @@ def list_notices(
         query = query.filter(LibraryNotice.kind == kind)
     total = query.count()
     rows = (
-        query.options(selectinload(LibraryNotice.patron).selectinload(LibraryPatron.blocks))
+        query.options(
+            selectinload(LibraryNotice.patron).selectinload(LibraryPatron.blocks),
+            selectinload(LibraryNotice.loan), selectinload(LibraryNotice.hold),
+        )
         .order_by(LibraryNotice.created_at.desc(), LibraryNotice.about_on, LibraryNotice.notice_id)
         .offset(offset).limit(limit).all()
     )

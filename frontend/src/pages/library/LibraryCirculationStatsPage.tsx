@@ -190,7 +190,7 @@ function Report({ orgId, stats }: { orgId: string; stats: CirculationStatistics 
             title="By patron category"
             heading="Category"
             groups={stats.by_category}
-            extra={{ heading: 'Counted as', cell: (g) => (g.patron_deleted ? '—' : userKind(g.associated ?? false)) }}
+            extra={{ heading: 'Counted as', cell: (g) => userKind(g.associated ?? false) }}
           />
 
           <Section title="Most borrowed">
@@ -354,9 +354,9 @@ export default function LibraryCirculationStatsPage() {
 
       <p className="text-sm text-archive leading-relaxed">
         A loan declared lost is not a return; it is counted among those declared lost. Copies are counted by their
-        record type, material type, loan type and shelving location as they are now, and patrons in their category as
-        it is now; a deleted patron’s loans each count as one borrower. Renewals are counted from when Madrona began
-        recording each one; earlier renewals are not in these figures.
+        record type, material type, loan type and shelving location as they are now, and patrons in their category when
+        they borrowed. Borrowers are still counted, each once, after loans stop naming them. Renewals are counted from
+        when Madrona began recording each one; earlier renewals are not in these figures.
       </p>
     </div>
   );

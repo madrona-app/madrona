@@ -1131,6 +1131,8 @@ export interface LibrarySettings {
   currency: string;
   /** A patron who owes this much or more can't borrow, renew or place holds; null: no limit. */
   fines_limit: string | null;
+  /** Days after a loan ends, or a hold closes, that it stops naming the patron: 0, within the hour; null, never. */
+  anonymize_after_days?: number | null;
 }
 
 /** models.library.MARC_ORG_CODE_PATTERN: a MARC organization code ("DLC",
@@ -1435,6 +1437,8 @@ export interface LibraryLoan {
   lost_at?: string | null;
   /** Declared lost by the schedule, its fine policy's days after it was due. */
   lost_automatically?: boolean;
+  /** No longer naming the patron (the library's privacy setting). */
+  anonymized?: boolean;
   /** Open loans whose fine policy says so: the day (YYYY-MM-DD) it will be
    * declared lost automatically. */
   lost_on?: string | null;
@@ -1547,8 +1551,10 @@ export type HoldStatusFilter = 'open' | 'waiting' | 'ready' | 'closed' | 'all';
 export interface LibraryHold {
   hold_id: string;
   status: LibraryHoldStatus;
-  /** Null once the patron (or the record) has been deleted. */
+  /** Null once the patron (or the record) has been deleted, or the closed hold no longer names them. */
   patron: LibraryRequestPatron | null;
+  /** No longer naming the patron (the library's privacy setting). */
+  anonymized?: boolean;
   record: { bib_record_id: string; title: string; statement_of_responsibility: string | null } | null;
   /** The copy asked for, for a hold on one copy, or the copy put aside. */
   item: LibraryRequestItem | null;
@@ -1642,8 +1648,10 @@ export type LibraryNoticeStatus = 'queued' | 'sent' | 'failed' | 'no_address';
 
 export interface LibraryNotice {
   notice_id: string;
-  /** Null once the patron has been deleted. */
+  /** Null once the patron has been deleted, or the loan or hold it was about no longer names them. */
   patron: LibraryRequestPatron | null;
+  /** About a loan or hold that no longer names the patron. */
+  anonymized?: boolean;
   kind: LibraryNoticeKind;
   kind_label: string;
   /** Overdue: which of the library's notices, 1 to 3; otherwise 0. */
@@ -1960,7 +1968,6 @@ export interface CirculationGroup extends CirculationCounts {
   record_type?: string | null;
   associated?: boolean | null;
   copy_deleted?: boolean | null;
-  patron_deleted?: boolean | null;
 }
 
 /** Where: the desk, each self-check machine by name, the catalog. */

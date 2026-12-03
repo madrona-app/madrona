@@ -1143,6 +1143,12 @@ class LibraryLoan(Base):
     checked in (empty while it is out, and for a loan declared lost); each
     renewal is a ``LibraryLoanRenewal``.
 
+    A loan that has ended stops naming its patron as the library's settings
+    say (``anonymized_at``; services/library_privacy.py). For statistics it
+    keeps the patron's category when lent (``patron_category_id``) and
+    ``borrower_key``, a code that tells one patron's loans from another's
+    without saying whose.
+
     Like requests, a loan is its own record of who borrowed what, kept out of
     the audit history. Deleting the patron, or the copy, clears them from
     their past loans, which stay for the statistics; a patron, or a copy,
@@ -1182,6 +1188,11 @@ class LibraryLoan(Base):
     lost_automatically: Mapped[bool] = _flag()
     lent_via: Mapped[str] = mapped_column(String(20), nullable=False, default="desk", server_default=text("'desk'"))
     returned_via: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    patron_category_id: Mapped[uuid.UUID | None] = _fk(
+        f"{SCHEMA}.patron_categories.patron_category_id", ondelete="SET NULL", nullable=True,
+    )
+    borrower_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    anonymized_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     patron: Mapped["LibraryPatron | None"] = relationship("LibraryPatron")
     item: Mapped["BibItem | None"] = relationship("BibItem")
@@ -1205,6 +1216,14 @@ class LibraryLoan(Base):
             f"returned_via IS NULL OR ({_in_list('returned_via', LIBRARY_LOAN_CHANNELS)} "
             "AND returned_at IS NOT NULL AND lost_at IS NULL)",
             name="check_loans_returned_via",
+        ),
+        CheckConstraint(
+            "anonymized_at IS NULL OR (patron_id IS NULL AND returned_at IS NOT NULL)", name="check_loans_anonymized",
+        ),
+        # Loans still naming their patron, for the run that anonymizes them.
+        Index(
+            "ix_loans_org_named_returned", "organization_id", "returned_at",
+            postgresql_where=text("patron_id IS NOT NULL AND returned_at IS NOT NULL"),
         ),
         # A copy's loan declared lost and not yet found: one at a time.
         Index(
@@ -1284,6 +1303,7 @@ class LibraryHold(Base):
     Like loans, a hold is its own record, kept out of the audit history.
     Deleting the patron, the record or the copy clears them from closed
     holds; while a hold is open they cannot be deleted (the API says so).
+    A closed hold stops naming its patron as loans do (``anonymized_at``).
     """
 
     __tablename__ = "holds"
@@ -1317,12 +1337,16 @@ class LibraryHold(Base):
     loan_id: Mapped[uuid.UUID | None] = _fk(f"{SCHEMA}.loans.loan_id", ondelete="SET NULL", nullable=True)
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     closed_by_id: Mapped[uuid.UUID | None] = _user_fk("closed_by")
+    anonymized_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     patron: Mapped["LibraryPatron | None"] = relationship("LibraryPatron")
     record: Mapped["BibRecord | None"] = relationship("BibRecord")
     item: Mapped["BibItem | None"] = relationship("BibItem")
 
     __table_args__ = (
+        CheckConstraint(
+            "anonymized_at IS NULL OR (patron_id IS NULL AND closed_at IS NOT NULL)", name="check_holds_anonymized",
+        ),
         CheckConstraint(_in_list("status", LIBRARY_HOLD_STATUSES), name="check_holds_status"),
         CheckConstraint(
             f"({_in_list('status', LIBRARY_HOLD_CLOSED_STATUSES)}) = (closed_at IS NOT NULL)",
@@ -1975,6 +1999,10 @@ class LibrarySettings(Base):
     ``currency`` is what the library's fines and charges are in (ISO 4217).
     A patron who owes ``fines_limit`` or more can't borrow, renew or place
     holds until they pay it down (empty: what they owe never stops them).
+
+    ``anonymize_after_days``: how long after a loan ends, or a hold closes,
+    it stops naming the patron (services/library_privacy.py); 0, as soon as
+    the next run comes; empty, never, the patron keeps their history.
     """
 
     __tablename__ = "library_settings"
@@ -2002,6 +2030,9 @@ class LibrarySettings(Base):
     notices_footer: Mapped[str | None] = mapped_column(Text, nullable=True)
     currency: Mapped[str] = mapped_column(String(3), nullable=False, default="USD", server_default=text("'USD'"))
     fines_limit: Mapped[Decimal | None] = mapped_column(MONEY, nullable=True)
+    anonymize_after_days: Mapped[int | None] = mapped_column(
+        SmallInteger, nullable=True, default=0, server_default=text("0"),
+    )
     updated_at: Mapped[datetime] = timestamp_now()
     updated_by: Mapped[uuid.UUID | None] = _user_fk("updated_by")
 
@@ -2015,6 +2046,10 @@ class LibrarySettings(Base):
             name="check_library_settings_closed_weekdays",
         ),
         CheckConstraint("hold_pickup_days BETWEEN 1 AND 60", name="check_library_settings_hold_pickup_days"),
+        CheckConstraint(
+            "anonymize_after_days IS NULL OR anonymize_after_days BETWEEN 0 AND 3650",
+            name="check_library_settings_anonymize_after_days",
+        ),
         CheckConstraint(
             "notices_due_soon_days IS NULL OR notices_due_soon_days BETWEEN 1 AND 14",
             name="check_library_settings_notices_due_soon_days",

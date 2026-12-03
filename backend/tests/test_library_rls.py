@@ -630,7 +630,7 @@ class TestApiUnderRls:
         assert as_alpha.get(f"/api/organizations/{alpha.org_id}/library/settings").get_json() == {
             "marc_org_code": "XxAlpha", "catalog_accounts_enabled": False, "catalog_pins_enabled": False, "catalog_renewals_enabled": False, "catalog_holds_enabled": False, "catalog_requests_enabled": False, "catalog_requests_note": None, "hold_pickup_days": 7,
             "notices_hold_ready": False, "notices_due_soon_days": None, "notices_overdue_days": [], "notices_lost": False, "notices_footer": None,
-            "currency": "USD", "fines_limit": None,
+            "currency": "USD", "fines_limit": None, "anonymize_after_days": 0,
         }
         assert as_alpha.get(f"/api/organizations/{beta.org_id}/library/settings").status_code == 403
 

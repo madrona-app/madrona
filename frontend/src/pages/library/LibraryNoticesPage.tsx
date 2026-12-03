@@ -233,7 +233,7 @@ export default function LibraryNoticesPage() {
                 <tr key={n.notice_id} className="align-top">
                   <th scope="row" className="px-4 py-3 text-left font-medium text-ink">{noticeName(n)}</th>
                   <td className="px-4 py-3 text-ink">
-                    {!n.patron ? <span className="text-archive">A deleted patron</span> : (
+                    {!n.patron ? <span className="text-archive">{n.anonymized ? 'Patron not kept' : 'A deleted patron'}</span> : (
                       <>
                         {canSeePatrons ? (
                           <Link to={`${base}/patrons/${n.patron.patron_id}`} className={`text-bark hover:text-copper-dark rounded ${focusRing}`}>

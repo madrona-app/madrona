@@ -207,6 +207,13 @@ celery_app.conf.beat_schedule = {
         'schedule': crontab(minute=5),
         'options': {'queue': 'default'},
     },
+    # Library loans that have ended stop naming the patron, as each library's
+    # settings say (services/library_privacy.py).
+    'anonymize-library-loans': {
+        'task': 'app.tasks.library.anonymize_library_loans',
+        'schedule': crontab(minute=15),
+        'options': {'queue': 'default'},
+    },
     # SLA deadline checking — evaluate policies and send escalation notifications
     'check-sla-deadlines': {
         'task': 'app.tasks.sla.check_sla_deadlines',

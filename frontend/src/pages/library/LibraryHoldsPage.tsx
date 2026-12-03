@@ -96,7 +96,7 @@ function PutAside({ orgId, onAside }: { orgId: string; onAside: (hold: LibraryHo
 }
 
 function PatronCell({ hold, base, canSeePatrons }: { hold: LibraryHold; base: string; canSeePatrons: boolean }) {
-  if (!hold.patron) return <span className="text-archive">A deleted patron</span>;
+  if (!hold.patron) return <span className="text-archive">{hold.anonymized ? 'Patron not kept' : 'A deleted patron'}</span>;
   return (
     <>
       {canSeePatrons ? (

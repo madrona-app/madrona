@@ -102,7 +102,7 @@ const SETTINGS: LibrarySettings = {
   marc_org_code: null, catalog_accounts_enabled: false, catalog_pins_enabled: false, catalog_renewals_enabled: false, catalog_holds_enabled: false,
   catalog_requests_enabled: false, catalog_requests_note: null, hold_pickup_days: 7,
   notices_hold_ready: false, notices_due_soon_days: null, notices_overdue_days: [], notices_footer: null,
-  currency: 'USD', fines_limit: null,
+  currency: 'USD', fines_limit: null, anonymize_after_days: 0,
 };
 
 function renderAt(path: string) {
@@ -449,6 +449,49 @@ describe('PatronCharges', () => {
     expect(await screen.findByText('Owes nothing.')).toBeInTheDocument();
     expect(await screen.findByText('Nothing owed.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Take a payment' })).not.toBeInTheDocument();
+  });
+});
+
+describe('privacy settings', () => {
+  it('chooses when loans stop naming the patron: within the hour, after days, or never', async () => {
+    lib.updateLibrarySettings.mockImplementation(async (_org, body) => ({ ...SETTINGS, ...body }));
+    const { container } = renderAt('/organizations/org-1/library/settings');
+    const section = await screen.findByRole('region', { name: 'Privacy' });
+    expect(await within(section).findByRole('radio', { name: 'Within the hour after it ends' })).toBeChecked();
+    expect(section).toHaveTextContent('a code that tells one borrower from another without saying who');
+    fireEvent.click(within(section).getByRole('radio', { name: 'A number of days after it ends' }));
+    const days = within(section).getByLabelText('Days after it ends');
+    fireEvent.change(days, { target: { value: 'soon' } });
+    fireEvent.click(within(section).getByRole('button', { name: 'Save privacy setting' }));
+    expect(await within(section).findByText('Enter a whole number of days, 1 to 3650.')).toBeInTheDocument();
+    expect(days).toHaveFocus();
+    expect(lib.updateLibrarySettings).not.toHaveBeenCalled();
+    fireEvent.change(days, { target: { value: '30' } });
+    expect((await checkA11y(container)).violations).toEqual([]);
+    fireEvent.click(within(section).getByRole('button', { name: 'Save privacy setting' }));
+    await waitFor(() => expect(lib.updateLibrarySettings).toHaveBeenCalledWith('org-1', { anonymize_after_days: 30 }));
+    expect(await within(section).findByText('Saved. Loans and holds stop naming the patron 30 days after they end.')).toBeInTheDocument();
+
+    fireEvent.click(within(section).getByRole('radio', { name: 'Never: keep each patron’s history' }));
+    fireEvent.click(within(section).getByRole('button', { name: 'Save privacy setting' }));
+    await waitFor(() => expect(lib.updateLibrarySettings).toHaveBeenLastCalledWith('org-1', { anonymize_after_days: null }));
+    expect(await within(section).findByText('Saved. Loans and holds keep naming the patron: each patron’s history is kept.')).toBeInTheDocument();
+
+    fireEvent.click(within(section).getByRole('radio', { name: 'Within the hour after it ends' }));
+    fireEvent.click(within(section).getByRole('button', { name: 'Save privacy setting' }));
+    await waitFor(() => expect(lib.updateLibrarySettings).toHaveBeenLastCalledWith('org-1', { anonymize_after_days: 0 }));
+    expect(await within(section).findByText('Saved. Loans and holds stop naming the patron within the hour after they end.')).toBeInTheDocument();
+  });
+
+  it('shows a saved choice, read-only without permission to manage settings', async () => {
+    grant(['library.view']);
+    lib.getLibrarySettings.mockResolvedValue({ ...SETTINGS, anonymize_after_days: null });
+    renderAt('/organizations/org-1/library/settings');
+    const section = await screen.findByRole('region', { name: 'Privacy' });
+    const never = await within(section).findByRole('radio', { name: 'Never: keep each patron’s history' });
+    expect(never).toBeChecked();
+    expect(never).toBeDisabled();
+    expect(within(section).queryByRole('button', { name: 'Save privacy setting' })).not.toBeInTheDocument();
   });
 });
 

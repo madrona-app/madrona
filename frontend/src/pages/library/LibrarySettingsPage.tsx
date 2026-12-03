@@ -20,7 +20,10 @@
  *
  * Fines: the currency fines and charges are in, and the most a patron may
  * owe before they can't borrow, renew or place holds.
- * Backend: routers/library_settings.py.
+ *
+ * Privacy: when a loan that has ended, or a hold that has closed, stops
+ * naming the patron: within the hour, after some days, or never.
+ * Backend: routers/library_settings.py, services/library_privacy.py.
  */
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { useParams } from 'react-router-dom';
@@ -582,6 +585,128 @@ function NoticesForm({ orgId, saved, canManage }: { orgId: string; saved: Notice
   );
 }
 
+type Forget = 'soon' | 'days' | 'never';
+
+/** "within the hour after they end", "30 days after they end", or null for never. */
+function forgetText(days: number | null): string | null {
+  if (days === null) return null;
+  return days === 0 ? 'within the hour after they end' : `${days} ${days === 1 ? 'day' : 'days'} after they end`;
+}
+
+function PrivacyForm({ orgId, saved, canManage }: { orgId: string; saved: number | null; canManage: boolean }) {
+  const id = useId();
+  const queryClient = useQueryClient();
+  const daysRef = useRef<HTMLInputElement>(null);
+  const [forget, setForget] = useState<Forget>(saved === null ? 'never' : saved === 0 ? 'soon' : 'days');
+  const [days, setDays] = useState(saved && saved > 0 ? String(saved) : '30');
+  const [error, setError] = useState('');
+  const [failure, setFailure] = useState('');
+  const [status, setStatus] = useState('');
+
+  const mutation = useMutation({
+    mutationFn: (body: Partial<LibrarySettings>) => updateLibrarySettings(orgId, body),
+    onSuccess: (next) => {
+      queryClient.setQueryData(librarySettingsQueryKey(orgId), next);
+      setFailure('');
+      const when = forgetText(next.anonymize_after_days ?? null);
+      setStatus(when
+        ? `Saved. Loans and holds stop naming the patron ${when}.`
+        : 'Saved. Loans and holds keep naming the patron: each patron’s history is kept.');
+    },
+    onError: (err) => {
+      setStatus('');
+      setFailure(`The privacy setting could not be saved: ${getFriendlyErrorMessage(err)}`);
+    },
+  });
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (mutation.isPending) return;
+    setStatus('');
+    if (forget === 'days') {
+      const n = Number(days.trim());
+      if (!/^\d+$/.test(days.trim()) || n < 1 || n > 3650) {
+        setError('Enter a whole number of days, 1 to 3650.');
+        daysRef.current?.focus();
+        return;
+      }
+      setError('');
+      mutation.mutate({ anonymize_after_days: n });
+      return;
+    }
+    setError('');
+    mutation.mutate({ anonymize_after_days: forget === 'soon' ? 0 : null });
+  };
+
+  const options: [Forget, string][] = [
+    ['soon', 'Within the hour after it ends'],
+    ['days', 'A number of days after it ends'],
+    ['never', 'Never: keep each patron’s history'],
+  ];
+  return (
+    <>
+      <form onSubmit={submit} noValidate className="space-y-5">
+        <p className="text-sm text-archive">
+          What a patron borrowed is private. A loan that has ended, and a hold that has closed, can stop naming the
+          patron. The statistics still count it: what was lent, when and where, the patron&apos;s category when they
+          borrowed, and a code that tells one borrower from another without saying who. A loan with a charge still owed,
+          or money owed back, keeps the patron until it is settled, and a copy declared lost until it is found. Charges
+          keep naming the patron, as the library&apos;s accounts, and reading-room requests are kept for the security of
+          the collection.
+        </p>
+        <fieldset>
+          <legend className="text-sm font-medium text-ink mb-2">When a loan or hold stops naming the patron</legend>
+          <div className="space-y-2">
+            {options.map(([value, label]) => (
+              <div key={value} className="flex items-center gap-2">
+                <input
+                  type="radio"
+                  id={`${id}-forget-${value}`}
+                  name={`${id}-forget`}
+                  value={value}
+                  checked={forget === value}
+                  onChange={() => { setForget(value); setError(''); setStatus(''); }}
+                  disabled={!canManage}
+                  className="h-4 w-4"
+                />
+                <label htmlFor={`${id}-forget-${value}`} className="text-sm text-ink">{label}</label>
+              </div>
+            ))}
+          </div>
+        </fieldset>
+        {forget === 'days' && (
+          <div className="max-w-xs">
+            <label htmlFor={`${id}-days`} className="block text-sm font-medium text-ink mb-1">Days after it ends</label>
+            <input
+              id={`${id}-days`}
+              ref={daysRef}
+              inputMode="numeric"
+              value={days}
+              onChange={(e) => setDays(e.target.value)}
+              readOnly={!canManage}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? `${id}-days-error` : undefined}
+              className={fieldClass}
+            />
+            {error && <p id={`${id}-days-error`} className="text-sm text-semantic-error mt-1">{error}</p>}
+          </div>
+        )}
+        {failure && <p role="alert" className="text-sm text-semantic-error">{failure}</p>}
+        {canManage ? (
+          <button type="submit" className={`btn-primary text-sm min-h-[44px] ${focusRing}`} aria-disabled={mutation.isPending || undefined}>
+            {mutation.isPending ? 'Saving…' : 'Save privacy setting'}
+          </button>
+        ) : (
+          <p className="text-sm text-accessible-gray">Changing this requires permission to manage organization settings.</p>
+        )}
+      </form>
+      <div role="status" aria-live="polite" className="text-sm text-semantic-success min-h-[1.25rem]">
+        {status}
+      </div>
+    </>
+  );
+}
+
 function FinesForm({ orgId, saved, canManage }: {
   orgId: string; saved: { currency: string; fines_limit: string | null }; canManage: boolean;
 }) {
@@ -794,6 +919,21 @@ export default function LibrarySettingsPage() {
             <FinesForm
               orgId={orgId}
               saved={{ currency: settings.data.currency ?? 'USD', fines_limit: settings.data.fines_limit ?? null }}
+              canManage={hasPermission('org.manage_settings')}
+            />
+          )}
+        </div>
+      </section>
+
+      <section aria-labelledby={`${id}-privacy`} className="bg-parchment rounded-lg border border-lichen shadow-sm">
+        <div className="px-6 py-4 border-b border-lichen">
+          <h2 id={`${id}-privacy`} className="text-lg font-semibold text-ink">Privacy</h2>
+        </div>
+        <div className="px-6 py-5 space-y-3">
+          {settings.data && (
+            <PrivacyForm
+              orgId={orgId}
+              saved={settings.data.anonymize_after_days === undefined ? 0 : settings.data.anonymize_after_days}
               canManage={hasPermission('org.manage_settings')}
             />
           )}

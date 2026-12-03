@@ -24,6 +24,10 @@ on.
 Fines (services/library_fines.py): the currency fines and charges are in,
 and what a patron may owe before they can't borrow, renew or place holds.
 
+Privacy (services/library_privacy.py): how many days after a loan ends, or
+a hold closes, it stops naming the patron; null, never. By default, at the
+next run.
+
 PUT changes only the settings sent.
 """
 
@@ -42,6 +46,7 @@ from app.fastapi_app.dependencies.auth import AuthContext
 from app.fastapi_app.schemas.library import LibrarySettingsOut, LibrarySettingsUpdate
 from app.models import LibrarySettings
 from app.permissions import Permission
+from app.services import library_privacy
 
 logger = logging.getLogger(__name__)
 
@@ -75,6 +80,7 @@ def _out(row: LibrarySettings | None) -> dict:
         "notices_footer": row.notices_footer if row else None,
         "currency": row.currency if row and row.currency else "USD",
         "fines_limit": str(row.fines_limit) if row and row.fines_limit is not None else None,
+        "anonymize_after_days": row.anonymize_after_days if row else library_privacy.DEFAULT_AFTER_DAYS,
     }
 
 
@@ -97,8 +103,15 @@ def update_library_settings(
     row = db.query(LibrarySettings).filter(LibrarySettings.organization_id == org_id).first()
     existing = row is not None
     if row is None:
-        row = LibrarySettings(organization_id=org_id, catalog_requests_enabled=False)
+        row = LibrarySettings(
+            organization_id=org_id, catalog_requests_enabled=False,
+            anonymize_after_days=library_privacy.DEFAULT_AFTER_DAYS,
+        )
         db.add(row)
+        # Written with its defaults first, so that a setting sent as null
+        # ("never") is a change from them, not an empty value the insert
+        # would fill with the default.
+        db.flush()
     changes = body.model_dump(exclude_unset=True)
     for flag, what in _CATALOG_FLAGS.items():
         if flag in changes and changes[flag] is None:
@@ -123,6 +136,10 @@ def update_library_settings(
     if "marc_org_code" in changed:
         logger.info("Library MARC organization code for org %s set to %r by user %s",
                     org_id, row.marc_org_code, auth.user_id)
+    if "anonymize_after_days" in changed:
+        logger.info("Library loans for org %s now stop naming the patron %s, by user %s", org_id,
+                    "never" if row.anonymize_after_days is None else f"{row.anonymize_after_days} days after",
+                    auth.user_id)
     if changed & {"currency", "fines_limit"}:
         logger.info("Library fines for org %s now in %s, limit %s, by user %s",
                     org_id, row.currency, row.fines_limit, auth.user_id)

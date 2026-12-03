@@ -99,6 +99,14 @@ describe('LibraryNoticesPage', () => {
     expect((await checkA11y(container)).violations).toEqual([]);
   });
 
+  it('says when a notice is about a loan that no longer names its patron', async () => {
+    lib.getLibraryNotices.mockResolvedValue({ ...LIST, items: [notice('n8', { patron: null, anonymized: true }), notice('n9', { patron: null })], total: 2 });
+    renderAt('/organizations/org-1/library/notices');
+    const rows = within(await screen.findByRole('table')).getAllByRole('row').slice(1);
+    expect(rows[0]).toHaveTextContent('Patron not kept');
+    expect(rows[1]).toHaveTextContent('A deleted patron');
+  });
+
   it('shows the notices asked for', async () => {
     renderAt('/organizations/org-1/library/notices?patron=p2');
     await screen.findByRole('table');

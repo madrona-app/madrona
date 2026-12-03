@@ -9,8 +9,11 @@ Invariants under test:
     lost (automatically too) and found, holds placed, filled, cancelled and
     expired, active borrowers and new registrations are counted by the
     library's days, midnight to midnight in its own time zone;
-  * a loan declared lost is not a return; a deleted patron's loans each count
-    as their own borrower; a deleted copy's loans are counted apart;
+  * a loan declared lost is not a return; borrowers are told apart by the
+    code each loan keeps, so a loan that no longer names its patron still
+    counts them once; one with no code and no patron counts as its own
+    borrower; patrons count in their category when they borrowed; a deleted
+    copy's loans are counted apart;
   * the breakdowns by month, record type, material type, loan type, shelving
     location, patron category and where (each machine by name, a removed one
     still a machine) add up, and the most borrowed titles are the ones lent
@@ -119,9 +122,14 @@ def _loan(lib, item, patron, at, *, via="desk", machine=None, due=None, returned
           returned_machine=None, lost=False, automatically=False, found=None):
     from app.models import LibraryLoan
 
+    from app.services.library_privacy import borrower_key
+
     loan = LibraryLoan(
         organization_id=lib.oid, item_id=item.item_id if item is not None else None,
         patron_id=patron.patron_id if patron is not None else None,
+        # As lending makes them.
+        patron_category_id=patron.category_id if patron is not None else None,
+        borrower_key=borrower_key(lib.oid, patron.patron_id) if patron is not None else None,
         loaned_at=at, due_at=due or at + timedelta(weeks=3), lent_via=via,
         lent_at_self_check_id=machine.self_check_account_id if machine is not None else None,
         returned_at=returned, lost_at=returned if lost else None, lost_automatically=automatically,
@@ -291,9 +299,10 @@ class TestStatistics:
             ("Children", 1, 0, 1, 1), ("Main stacks", 4, 1, 5, 4), ("No shelving location", 1, 2, 3, 1),
             ("A deleted copy", 1, 0, 1, 1),
         ]
+        # By the category when lent: a deleted patron's loan from before
+        # loans kept it has none.
         assert [_counts(g, *keys, "associated") for g in out["by_category"]] == [
-            ("Adult", 2, 3, 5, 1, False), ("Staff", 2, 0, 2, 1, True), ("No category", 2, 0, 2, 1, False),
-            ("A deleted patron", 1, 0, 1, 1, False),
+            ("Adult", 2, 3, 5, 1, False), ("Staff", 2, 0, 2, 1, True), ("No category", 3, 0, 3, 2, False),
         ]
         assert [_counts(g, "via", "label", "loans", "renewals", "returns") for g in out["by_channel"]] == [
             ("desk", "Desk", 5, 1, 4),
@@ -302,6 +311,12 @@ class TestStatistics:
             ("catalog", "Catalog", 0, 1, 0),
         ]
         assert out["by_channel"][1]["machine_id"] == str(lib.machine.self_check_account_id)
+        # Every returned loan stops naming its patron: the figures stay.
+        from app.services import library_privacy
+
+        library_privacy.anonymize(lib.db, lib.oid, now=datetime.now(timezone.utc))
+        again = _stats(lib).get_json()
+        assert again == out
         assert [_counts(g, "title", "loans", "renewals", "active_borrowers") for g in out["most_borrowed"]] == [
             ("Field guide", 3, 1, 4), ("River audio", 2, 0, 2), ("Braille reader", 1, 2, 1),
         ]

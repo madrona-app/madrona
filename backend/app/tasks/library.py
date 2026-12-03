@@ -10,6 +10,11 @@ that declares loans lost after some days, it declares lost the loans still
 out that long after their due day (services/library_lost.py). Not tied to
 email: a loan is lost whether or not the patron can be told. A miss heals
 on the next run.
+
+``anonymize_library_loans`` runs every hour: for every library, whether or
+not the Library app is on, the loans that have ended and the holds that
+have closed stop naming the patron as the library's settings say
+(services/library_privacy.py). A miss heals on the next run.
 """
 import logging
 from typing import Any
@@ -56,4 +61,22 @@ def age_library_loans_task() -> dict[str, Any]:
         totals = library_lost.run_scheduled(db)
     if totals["declared"] or totals["failed"]:
         logger.info("Library loans declared lost automatically: %s", totals)
+    return totals
+
+
+@celery_app.task(
+    base=SystemTask,
+    name="app.tasks.library.anonymize_library_loans",
+    soft_time_limit=240,
+    time_limit=300,
+)
+def anonymize_library_loans_task() -> dict[str, Any]:
+    from app.services import library_privacy
+    from app.tasks.rls_helpers import admin_db_session
+
+    # Across libraries, as the owner: every query names its organization.
+    with admin_db_session() as db:
+        totals = library_privacy.run_scheduled(db)
+    if totals["loans"] or totals["holds"] or totals["failed"]:
+        logger.info("Library loans and holds anonymized: %s", totals)
     return totals

@@ -334,6 +334,20 @@ describe('LibraryLoansPage', () => {
     expect(rows[2]).not.toHaveTextContent('Lent at');
   });
 
+  it('says when a loan no longer names its patron, apart from a deleted patron', async () => {
+    lib.getLibraryLoans.mockResolvedValue({
+      items: [
+        loan('l8', { item: item('Atlas'), patron: null, anonymized: true, returned_at: '2026-12-01T10:00:00Z' }),
+        loan('l9', { item: item('Herbal'), patron: null, returned_at: '2026-12-01T10:00:00Z' }),
+      ],
+      total: 2, limit: 25, offset: 0,
+    });
+    renderAt('/organizations/org-1/library/loans');
+    const table = await screen.findByRole('table');
+    expect(within(table).getByRole('rowheader', { name: /Atlas/ }).closest('tr')).toHaveTextContent('Patron not kept');
+    expect(within(table).getByRole('rowheader', { name: /Herbal/ }).closest('tr')).toHaveTextContent('A deleted patron');
+  });
+
   it('says when nothing is overdue, and why loans could not load', async () => {
     renderAt('/organizations/org-1/library/loans');
     fireEvent.change(await screen.findByLabelText('Show'), { target: { value: 'returned' } });

@@ -389,7 +389,7 @@ export default function LibraryLoansPage() {
                       {loan.loan_policy && <span className="block text-sm text-archive">{loan.loan_policy.name}</span>}
                     </th>
                     <td className="px-4 py-3 text-ink">
-                      {!loan.patron ? <span className="text-archive">A deleted patron</span> : canSeePatrons ? (
+                      {!loan.patron ? <span className="text-archive">{loan.anonymized ? 'Patron not kept' : 'A deleted patron'}</span> : canSeePatrons ? (
                         <Link to={`${base}/patrons/${loan.patron.patron_id}`} className={`text-bark hover:text-copper-dark rounded ${focusRing}`}>{loan.patron.display_name}</Link>
                       ) : loan.patron.display_name}
                       {loan.patron?.card_number && <span className="block text-sm text-archive">Card {loan.patron.card_number}</span>}

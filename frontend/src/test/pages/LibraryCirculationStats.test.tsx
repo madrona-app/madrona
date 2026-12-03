@@ -34,7 +34,7 @@ const STATS: CirculationStatistics = {
   by_category: [
     group('Adult', 2, 3, 1, { id: 'c1', associated: false }),
     group('Staff', 2, 0, 1, { id: 'c2', associated: true }),
-    group('A deleted patron', 1, 0, 1, { patron_deleted: true }),
+    group('No category', 3, 0, 2, { associated: false }),
   ],
   by_channel: [
     { via: 'desk', machine_id: null, label: 'Desk', loans: 5, renewals: 1, circulation: 6, active_borrowers: 3, returns: 4 },
@@ -90,7 +90,7 @@ describe('LibraryCirculationStatsPage', () => {
     expect(rowsOf('By record type')).toEqual([['Book', '3', '1', '4', '4'], ['A deleted copy', '1', '0', '1', '1']]);
     expect(rowsOf('By patron category')).toEqual([
       ['Adult', 'External', '2', '3', '5', '1'], ['Staff', 'Internal', '2', '0', '2', '1'],
-      ['A deleted patron', '—', '1', '0', '1', '1'],
+      ['No category', 'External', '3', '0', '3', '2'],
     ]);
     expect(within(screen.getByRole('region', { name: 'Most borrowed' })).getByRole('link', { name: 'Field guide' }))
       .toHaveAttribute('href', '/organizations/org-1/library/r1');
