@@ -379,18 +379,24 @@ _SECTIONS = (
 )
 
 
+def figures(stats: dict):
+    """``stats``, a figure at a time: (section, group, measure, value)."""
+    yield "Period", "", "First day", stats["start"]
+    yield "Period", "", "Last day", stats["end"]
+    yield "Period", "", "Time zone", stats["timezone"]
+    for key, label in _TOTALS:
+        yield "Totals", "", label, stats["totals"][key]
+    for key, section, measures in _SECTIONS:
+        for group in stats[key]:
+            for measure, measure_label in measures:
+                yield section, group["label"], measure_label, group[measure]
+
+
 def to_csv(stats: dict) -> str:
     """``stats`` as CSV, a row a figure: Section, Group, Measure, Value."""
     buffer = io.StringIO()
     writer = csv.writer(buffer, lineterminator="\r\n")
     writer.writerow(["Section", "Group", "Measure", "Value"])
-    writer.writerow(["Period", "", "First day", stats["start"]])
-    writer.writerow(["Period", "", "Last day", stats["end"]])
-    writer.writerow(["Period", "", "Time zone", stats["timezone"]])
-    for key, label in _TOTALS:
-        writer.writerow(["Totals", "", label, stats["totals"][key]])
-    for key, section, measures in _SECTIONS:
-        for group in stats[key]:
-            for measure, measure_label in measures:
-                writer.writerow([section, library_csv.escape(group["label"]), measure_label, group[measure]])
+    for section, group, measure, value in figures(stats):
+        writer.writerow([section, library_csv.escape(group), measure, value])
     return buffer.getvalue()

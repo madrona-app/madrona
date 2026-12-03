@@ -7,7 +7,7 @@ from __future__ import annotations
 import re
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -1551,6 +1551,36 @@ class LibraryCirculationTotals(LibraryCirculationCounts):
     holds_cancelled: int = 0
     holds_expired: int = 0
     new_registrations: int = 0
+
+
+class LibraryReportDefinitionOut(BaseModel):
+    key: str
+    title: str
+    description: str
+    # The permission running it takes.
+    permission: str
+    # What it takes: period, location, min_days, kinds.
+    params: list[str]
+
+
+class LibraryReportListResponse(BaseModel):
+    items: list[LibraryReportDefinitionOut]
+
+
+class LibraryReportColumn(BaseModel):
+    field: str
+    label: str
+
+
+class LibraryReportOut(BaseModel):
+    """A report: its first 500 rows on screen, and how many there are."""
+    key: str
+    title: str
+    subtitle: str
+    columns: list[LibraryReportColumn]
+    rows: list[dict[str, Any]]
+    total: int
+    note: str | None = None
 
 
 class LibraryCirculationStatistics(BaseModel):

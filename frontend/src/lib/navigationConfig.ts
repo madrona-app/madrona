@@ -2,6 +2,7 @@ import {
   CalendarDays,
   Bookmark,
   Mail,
+  FileBarChart,
   Coins,
   ArrowLeftRight,
   Workflow,
@@ -635,6 +636,15 @@ export const products: Product[] = [
         path: '/organizations/:orgId/library/notices',
         icon: Mail,
         requiresPermission: 'library.circulation.view',
+      },
+      // Ready-made reports: copies and records for anyone in the app, loans
+      // and patrons with the circulation permission (each report says).
+      {
+        id: 'library-reports',
+        label: 'Reports',
+        path: '/organizations/:orgId/library/reports',
+        icon: FileBarChart,
+        requiresPermission: 'library.view',
       },
       // The library's own authority files and shelving locations: not
       // Collections' people, subjects or storage locations.

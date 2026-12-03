@@ -2019,6 +2019,70 @@ export async function downloadCirculationStatistics(
   return { blob, filename: `circulation-${start}-to-${end}.csv` };
 }
 
+// ---------------------------------------------------------------------------
+// Ready-made reports (backend: routers/library_reports.py, services/library_reports.py)
+// ---------------------------------------------------------------------------
+
+export type LibraryReportParam = 'period' | 'location' | 'min_days' | 'kinds';
+export type LibraryReportFormat = 'csv' | 'excel' | 'pdf' | 'html';
+export type LibraryReportKind = 'missing' | 'lost' | 'damaged' | 'withdrawn';
+
+export interface LibraryReportDefinition {
+  key: string;
+  title: string;
+  description: string;
+  /** The permission running it takes. */
+  permission: string;
+  params: LibraryReportParam[];
+}
+
+export interface LibraryReport {
+  key: string;
+  title: string;
+  /** What the table is: the period, the location, "now". */
+  subtitle: string;
+  columns: { field: string; label: string }[];
+  /** The first 500; ``total`` says how many there are. */
+  rows: Record<string, string | number | null>[];
+  total: number;
+  note: string | null;
+}
+
+export interface LibraryReportParams {
+  start?: string;
+  end?: string;
+  location_id?: string;
+  min_days?: number;
+  kinds?: LibraryReportKind[];
+}
+
+export function getLibraryReports(orgId: string): Promise<{ items: LibraryReportDefinition[] }> {
+  return apiFetch(`${lib(orgId)}/reports`);
+}
+
+export function getLibraryReport(orgId: string, key: string, params: LibraryReportParams): Promise<LibraryReport> {
+  return apiFetch(`${lib(orgId)}/reports/${key}${buildQueryString(params)}`);
+}
+
+const REPORT_TYPES: Record<LibraryReportFormat, [string, string]> = {
+  csv: ['csv', 'text/csv;charset=utf-8'],
+  excel: ['xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+  pdf: ['pdf', 'application/pdf'],
+  html: ['html', 'text/html;charset=utf-8'],
+};
+
+/** A report as a file: every row. */
+export async function downloadLibraryReport(
+  orgId: string, key: string, format: LibraryReportFormat, params: LibraryReportParams,
+): Promise<{ blob: Blob; filename: string }> {
+  const result = await apiFetch<Blob | string>(`${lib(orgId)}/reports/${key}${buildQueryString({ ...params, format })}`);
+  const [ext, type] = REPORT_TYPES[format];
+  const blob = result instanceof Blob ? result : new Blob([format === 'csv' ? `\ufeff${result}` : result], { type });
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return { blob, filename: `${key}-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.${ext}` };
+}
+
 /** Requests waiting to be fetched, in shelf order. */
 export function getLibraryPagingList(
   orgId: string,

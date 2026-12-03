@@ -8262,6 +8262,41 @@ export const LibraryReadingRoomStatisticsSchema = z.object({
 
 export type LibraryReadingRoomStatistics = z.infer<typeof LibraryReadingRoomStatisticsSchema>;
 
+export const LibraryReportColumnSchema = z.object({
+  field: z.string(),
+  label: z.string(),
+}).passthrough();
+
+export type LibraryReportColumn = z.infer<typeof LibraryReportColumnSchema>;
+
+export const LibraryReportDefinitionOutSchema = z.object({
+  key: z.string(),
+  title: z.string(),
+  description: z.string(),
+  permission: z.string(),
+  params: z.array(z.string()),
+}).passthrough();
+
+export type LibraryReportDefinitionOut = z.infer<typeof LibraryReportDefinitionOutSchema>;
+
+export const LibraryReportListResponseSchema = z.object({
+  items: z.array(LibraryReportDefinitionOutSchema),
+}).passthrough();
+
+export type LibraryReportListResponse = z.infer<typeof LibraryReportListResponseSchema>;
+
+export const LibraryReportOutSchema = z.object({
+  key: z.string(),
+  title: z.string(),
+  subtitle: z.string(),
+  columns: z.array(LibraryReportColumnSchema),
+  rows: z.array(z.record(z.string(), z.any())),
+  total: z.number(),
+  note: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryReportOut = z.infer<typeof LibraryReportOutSchema>;
+
 export const LibraryRequestCancelSchema = z.object({
   reason: z.string().nullable().optional(),
   not_on_shelf: z.boolean().optional(),

@@ -1391,6 +1391,21 @@
       "appKey": "library"
     },
     {
+      "id": "library:library-reports",
+      "product": "library",
+      "label": "Reports",
+      "pathPattern": "/organizations/:orgId/library/reports",
+      "breadcrumb": [
+        "Reports"
+      ],
+      "keywords": [
+        "library",
+        "reports"
+      ],
+      "permission": "library.view",
+      "appKey": "library"
+    },
+    {
       "id": "library:library-requests",
       "product": "library",
       "label": "Reading room",
