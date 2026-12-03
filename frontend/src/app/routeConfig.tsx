@@ -149,6 +149,8 @@ import {
   LibraryLoansPage,
   LibraryCirculationStatsPage,
   LibraryReportsPage,
+  LibraryInventoriesPage,
+  LibraryInventoryPage,
   LibraryHoldsPage,
   LibraryNoticesPage,
   LibraryFinesPage,
@@ -628,6 +630,8 @@ export function AppRoutes() {
           <Route path="/organizations/:orgId/library/loans" element={<LibraryLoansPage />} />
           <Route path="/organizations/:orgId/library/loans/statistics" element={<LibraryCirculationStatsPage />} />
           <Route path="/organizations/:orgId/library/reports" element={<LibraryReportsPage />} />
+          <Route path="/organizations/:orgId/library/inventory" element={<LibraryInventoriesPage />} />
+          <Route path="/organizations/:orgId/library/inventory/:inventoryId" element={<RemountOnParams><LibraryInventoryPage /></RemountOnParams>} />
           <Route path="/organizations/:orgId/library/holds" element={<LibraryHoldsPage />} />
           <Route path="/organizations/:orgId/library/notices" element={<LibraryNoticesPage />} />
           <Route path="/organizations/:orgId/library/fines" element={<LibraryFinesPage />} />

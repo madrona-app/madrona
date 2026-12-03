@@ -286,8 +286,8 @@ class TestFiles:
         assert r.headers["content-type"].startswith("text/csv")
         assert f'filename="overdue-{lib.today.isoformat()}.csv"' in r.headers["content-disposition"]
         text = r.content.decode("utf-8")
-        assert text.startswith("﻿")
-        rows = list(csv.reader(io.StringIO(text.lstrip("﻿"))))
+        assert text.startswith("\ufeff")
+        rows = list(csv.reader(io.StringIO(text.lstrip("\ufeff"))))
         assert rows[0] == ["Patron", "Card number", "Category", "Title", "Copy", "Location", "Due", "Days overdue",
                            "Fine if back now"]
         assert rows[1][:2] == ["Okafor, Ada", "P-1"] and rows[1][7] == "2"
@@ -298,7 +298,7 @@ class TestFiles:
 
     def test_an_empty_report_still_has_its_header_and_formulas_are_escaped(self, lib):
         rows = list(csv.reader(io.StringIO(_report(lib, "copies-added", format="csv", start="2001-01-01",
-                                                   end="2001-01-31").content.decode().lstrip("﻿"))))
+                                                   end="2001-01-31").content.decode().lstrip("\ufeff"))))
         assert rows == [["Added", "Title", "Barcode", "Copy", "Location", "Material type", "Loan type"]]
         from app.models import BibRecord
 
@@ -306,7 +306,7 @@ class TestFiles:
             {"title": "=HYPERLINK(\"x\")"},
         )
         lib.db.commit()
-        rows = list(csv.reader(io.StringIO(_report(lib, "missing", format="csv").content.decode().lstrip("﻿"))))
+        rows = list(csv.reader(io.StringIO(_report(lib, "missing", format="csv").content.decode().lstrip("\ufeff"))))
         assert rows[2][2] == "'=HYPERLINK(\"x\")"
 
     def test_files_have_every_row_and_column(self):

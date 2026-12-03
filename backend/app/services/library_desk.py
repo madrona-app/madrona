@@ -78,6 +78,7 @@ def lend(
     db.add(loan)
     item.updated_by_id = user_id
     item.updated_at = now
+    item.last_seen_at = now
     db.flush()
     _, other = library_holds.fill(db, org_id, patron, item, loan, user_id=user_id, now=now, **terms)
     if other is not None:
@@ -118,6 +119,7 @@ def take_back(
     if loan.item is not None:
         loan.item.updated_by_id = user_id
         loan.item.updated_at = now
+        loan.item.last_seen_at = now
         hold = library_holds.put_aside(db, org_id, loan.item, user_id=user_id, now=now, **shelf_terms(db, org_id))
     return TakenBack(loan, charge, hold)
 
@@ -138,5 +140,6 @@ def take_back_lost(db: Session, org_id: UUID, loan: LibraryLoan, *, user_id: UUI
     found = library_lost.find(db, org_id, loan, user_id=user_id, now=now, zone=library_time.zone(db, org_id))
     hold = None
     if loan.item is not None:
+        loan.item.last_seen_at = now
         hold = library_holds.put_aside(db, org_id, loan.item, user_id=user_id, now=now, **shelf_terms(db, org_id))
     return FoundBack(found, hold)

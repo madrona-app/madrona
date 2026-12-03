@@ -2613,3 +2613,131 @@ class LibrarySelfCheckServer(BaseModel):
 class LibrarySelfCheckListResponse(BaseModel):
     items: list[LibrarySelfCheckOut]
     server: LibrarySelfCheckServer
+
+
+# ============================================================================
+# Inventories (services/library_inventory.py)
+# ============================================================================
+
+class LibraryInventoryCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    location_id: str
+    call_number_from: str | None = Field(default=None, max_length=100)
+    call_number_to: str | None = Field(default=None, max_length=100)
+    notes: str | None = Field(default=None, max_length=4000)
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def _name_required(cls, value):
+        value = _blank_to_none(value)
+        if value is None:
+            raise ValueError("Give the inventory a name, such as Reading Room, spring")
+        return value
+
+    @field_validator("call_number_from", "call_number_to", "notes", mode="before")
+    @classmethod
+    def _blank(cls, value):
+        return _blank_to_none(value)
+
+
+class LibraryInventoryScanRequest(BaseModel):
+    """Barcodes in the order they were read: one, as scanned at the shelf, or
+    a handheld scanner's file of them."""
+    barcodes: list[str] = Field(min_length=1, max_length=1000)
+
+
+class LibraryInventoryMarkMissing(BaseModel):
+    item_ids: list[str] = Field(min_length=1, max_length=5000)
+
+
+class LibraryInventoryCounts(BaseModel):
+    scanned: int
+    copies: int
+    by_outcome: dict[str, int]
+    misplaced: int
+    out_of_order: int
+
+
+class LibraryInventoryOut(BaseModel):
+    inventory_id: str
+    name: str
+    location_id: str
+    location: str
+    call_number_from: str | None = None
+    call_number_to: str | None = None
+    notes: str | None = None
+    status: str
+    marked_missing: int
+    started_at: datetime
+    started_by: str | None = None
+    closed_at: datetime | None = None
+    closed_by: str | None = None
+    scanned: int
+
+
+class LibraryInventoryListResponse(BaseModel):
+    items: list[LibraryInventoryOut]
+
+
+class LibraryInventoryScanOut(BaseModel):
+    scan_id: str
+    barcode: str
+    outcome: str
+    outcome_label: str
+    item_status: str | None = None
+    misplaced: bool
+    belongs_at: str | None = None
+    out_of_order: bool
+    scanned_at: datetime
+    item_id: str | None = None
+    title: str | None = None
+    call_number: str | None = None
+    copy_label: str | None = None
+    location: str | None = None
+
+
+class LibraryInventoryDetail(LibraryInventoryOut):
+    counts: LibraryInventoryCounts
+    # Copies that belong here and haven't been seen yet.
+    not_seen: int
+    # The latest scans, newest first.
+    recent: list[LibraryInventoryScanOut]
+
+
+class LibraryInventoryScanResponse(BaseModel):
+    scans: list[LibraryInventoryScanOut]
+    counts: LibraryInventoryCounts
+
+
+class LibraryInventoryResultRow(BaseModel):
+    item_id: str | None = None
+    barcode: str | None = None
+    title: str | None = None
+    call_number: str | None = None
+    copy_label: str | None = None
+    location: str | None = None
+    status: str | None = None
+    outcome_label: str | None = None
+    item_status: str | None = None
+    belongs_at: str | None = None
+    scanned_at: datetime | None = None
+
+
+class LibraryInventoryResultList(BaseModel):
+    key: str
+    label: str
+    total: int
+    rows: list[LibraryInventoryResultRow]
+
+
+class LibraryInventoryResults(BaseModel):
+    lists: list[LibraryInventoryResultList]
+    # Rows shown in each list; the CSV has them all.
+    shown: int
+
+
+class LibraryInventoryMarked(BaseModel):
+    marked: int
+    # Chosen, but seen meanwhile (or not this inventory's to mark).
+    skipped: int
+    not_seen: int

@@ -7531,6 +7531,151 @@ export const LibraryHoldUpdateSchema = z.object({
 
 export type LibraryHoldUpdate = z.infer<typeof LibraryHoldUpdateSchema>;
 
+export const LibraryInventoryCountsSchema = z.object({
+  scanned: z.number(),
+  copies: z.number(),
+  by_outcome: z.record(z.string(), z.number()),
+  misplaced: z.number(),
+  out_of_order: z.number(),
+}).passthrough();
+
+export type LibraryInventoryCounts = z.infer<typeof LibraryInventoryCountsSchema>;
+
+export const LibraryInventoryCreateSchema = z.object({
+  name: z.string(),
+  location_id: z.string(),
+  call_number_from: z.string().nullable().optional(),
+  call_number_to: z.string().nullable().optional(),
+  notes: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryInventoryCreate = z.infer<typeof LibraryInventoryCreateSchema>;
+
+export const LibraryInventoryOutSchema = z.object({
+  inventory_id: z.string(),
+  name: z.string(),
+  location_id: z.string(),
+  location: z.string(),
+  call_number_from: z.string().nullable().optional(),
+  call_number_to: z.string().nullable().optional(),
+  notes: z.string().nullable().optional(),
+  status: z.string(),
+  marked_missing: z.number(),
+  started_at: z.string(),
+  started_by: z.string().nullable().optional(),
+  closed_at: z.string().nullable().optional(),
+  closed_by: z.string().nullable().optional(),
+  scanned: z.number(),
+}).passthrough();
+
+export type LibraryInventoryOut = z.infer<typeof LibraryInventoryOutSchema>;
+
+export const LibraryInventoryScanOutSchema = z.object({
+  scan_id: z.string(),
+  barcode: z.string(),
+  outcome: z.string(),
+  outcome_label: z.string(),
+  item_status: z.string().nullable().optional(),
+  misplaced: z.boolean(),
+  belongs_at: z.string().nullable().optional(),
+  out_of_order: z.boolean(),
+  scanned_at: z.string(),
+  item_id: z.string().nullable().optional(),
+  title: z.string().nullable().optional(),
+  call_number: z.string().nullable().optional(),
+  copy_label: z.string().nullable().optional(),
+  location: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryInventoryScanOut = z.infer<typeof LibraryInventoryScanOutSchema>;
+
+export const LibraryInventoryDetailSchema = z.object({
+  inventory_id: z.string(),
+  name: z.string(),
+  location_id: z.string(),
+  location: z.string(),
+  call_number_from: z.string().nullable().optional(),
+  call_number_to: z.string().nullable().optional(),
+  notes: z.string().nullable().optional(),
+  status: z.string(),
+  marked_missing: z.number(),
+  started_at: z.string(),
+  started_by: z.string().nullable().optional(),
+  closed_at: z.string().nullable().optional(),
+  closed_by: z.string().nullable().optional(),
+  scanned: z.number(),
+  counts: LibraryInventoryCountsSchema,
+  not_seen: z.number(),
+  recent: z.array(LibraryInventoryScanOutSchema),
+}).passthrough();
+
+export type LibraryInventoryDetail = z.infer<typeof LibraryInventoryDetailSchema>;
+
+export const LibraryInventoryListResponseSchema = z.object({
+  items: z.array(LibraryInventoryOutSchema),
+}).passthrough();
+
+export type LibraryInventoryListResponse = z.infer<typeof LibraryInventoryListResponseSchema>;
+
+export const LibraryInventoryMarkMissingSchema = z.object({
+  item_ids: z.array(z.string()),
+}).passthrough();
+
+export type LibraryInventoryMarkMissing = z.infer<typeof LibraryInventoryMarkMissingSchema>;
+
+export const LibraryInventoryMarkedSchema = z.object({
+  marked: z.number(),
+  skipped: z.number(),
+  not_seen: z.number(),
+}).passthrough();
+
+export type LibraryInventoryMarked = z.infer<typeof LibraryInventoryMarkedSchema>;
+
+export const LibraryInventoryResultRowSchema = z.object({
+  item_id: z.string().nullable().optional(),
+  barcode: z.string().nullable().optional(),
+  title: z.string().nullable().optional(),
+  call_number: z.string().nullable().optional(),
+  copy_label: z.string().nullable().optional(),
+  location: z.string().nullable().optional(),
+  status: z.string().nullable().optional(),
+  outcome_label: z.string().nullable().optional(),
+  item_status: z.string().nullable().optional(),
+  belongs_at: z.string().nullable().optional(),
+  scanned_at: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryInventoryResultRow = z.infer<typeof LibraryInventoryResultRowSchema>;
+
+export const LibraryInventoryResultListSchema = z.object({
+  key: z.string(),
+  label: z.string(),
+  total: z.number(),
+  rows: z.array(LibraryInventoryResultRowSchema),
+}).passthrough();
+
+export type LibraryInventoryResultList = z.infer<typeof LibraryInventoryResultListSchema>;
+
+export const LibraryInventoryResultsSchema = z.object({
+  lists: z.array(LibraryInventoryResultListSchema),
+  shown: z.number(),
+}).passthrough();
+
+export type LibraryInventoryResults = z.infer<typeof LibraryInventoryResultsSchema>;
+
+export const LibraryInventoryScanRequestSchema = z.object({
+  barcodes: z.array(z.string()),
+}).passthrough();
+
+export type LibraryInventoryScanRequest = z.infer<typeof LibraryInventoryScanRequestSchema>;
+
+export const LibraryInventoryScanResponseSchema = z.object({
+  scans: z.array(LibraryInventoryScanOutSchema),
+  counts: LibraryInventoryCountsSchema,
+}).passthrough();
+
+export type LibraryInventoryScanResponse = z.infer<typeof LibraryInventoryScanResponseSchema>;
+
 export const LibraryLoanCreateSchema = z.object({
   patron_id: z.string().nullable().optional(),
   card_number: z.string().nullable().optional(),

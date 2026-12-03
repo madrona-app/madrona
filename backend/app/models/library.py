@@ -342,6 +342,11 @@ class BibItem(Base):
     ``temporary_location_id`` is where it is for now (on display, at the
     bindery, on a reserve shelf). services/library_holdings.py works out the
     effective values.
+
+    ``last_seen_at``: when staff last had the copy in hand: lent, taken
+    back, put aside for a hold, handed out or back in the reading room, or
+    scanned in an inventory (services/library_inventory.py). Unknown for
+    copies not handled since it was recorded.
     """
 
     __tablename__ = "bib_items"
@@ -396,6 +401,8 @@ class BibItem(Base):
     restricted: Mapped[bool] = _flag()
     restricted_on: Mapped[date | None] = mapped_column(Date, nullable=True)
     restricted_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
+
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     created_at: Mapped[datetime] = timestamp_now()
     created_by_id: Mapped[uuid.UUID | None] = _user_fk("created_by")
@@ -2126,6 +2133,97 @@ class LibrarySelfCheckAccount(Base):
     )
 
 
+# ============================================================================
+# Inventory
+# ============================================================================
+
+# What a scan in an inventory found (services/library_inventory.py).
+LIBRARY_INVENTORY_OUTCOMES = (
+    "shelf",       # on the shelf, as its status says
+    "on_loan",     # on loan: never checked in
+    "status",      # its status puts it elsewhere: paged, in use, on the hold shelf, in transit, in processing
+    "found",       # was missing: on the shelf again
+    "lost",        # declared lost: to be taken back at the desk, which settles its charges
+    "withdrawn",   # withdrawn from the collection
+    "unknown",     # no copy has this barcode
+    "again",       # scanned already in this inventory
+)
+LIBRARY_INVENTORY_STATUSES = ("open", "closed")
+
+
+class LibraryInventory(Base):
+    """An inventory (stocktaking) of a shelving location and those inside it,
+    from ``call_number_from`` to ``call_number_to`` when given (shelf order:
+    services/library_call_numbers.py).
+
+    Staff scan what is there; each scan says what the copy is doing
+    (``LibraryInventoryScan``). What should be there and was not seen is
+    what services/library_inventory.py lists, and staff may mark it missing
+    (``marked_missing`` counts how many were). Once ``closed``, nothing more
+    is scanned or marked.
+    """
+
+    __tablename__ = "inventories"
+
+    inventory_id: Mapped[uuid.UUID] = uuid_pk()
+    organization_id: Mapped[uuid.UUID] = _org_fk()
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    location_id: Mapped[uuid.UUID] = _fk(f"{SCHEMA}.shelving_locations.location_id", ondelete="RESTRICT")
+    call_number_from: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    call_number_to: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="open", server_default="open")
+    marked_missing: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    started_by_id: Mapped[uuid.UUID | None] = _user_fk("started_by")
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    closed_by_id: Mapped[uuid.UUID | None] = _user_fk("closed_by")
+
+    location: Mapped["ShelvingLocation"] = relationship("ShelvingLocation", foreign_keys=[location_id])
+
+    __table_args__ = (
+        CheckConstraint(_in_list("status", LIBRARY_INVENTORY_STATUSES), name="check_inventories_status"),
+        CheckConstraint("(status = 'closed') = (closed_at IS NOT NULL)", name="check_inventories_closed"),
+        CheckConstraint("marked_missing >= 0", name="check_inventories_marked_missing"),
+        Index("ix_inventories_org_started", "organization_id", "started_at"),
+        {"schema": SCHEMA},
+    )
+
+
+class LibraryInventoryScan(Base):
+    """One barcode scanned in an inventory, and what it found: ``outcome``
+    (LIBRARY_INVENTORY_OUTCOMES); ``misplaced``, shelved outside the
+    inventory's location or call numbers (``belongs_at`` says where, as it
+    was then); ``out_of_order``, before the copy scanned on the shelf just
+    before it; ``item_status``, the copy's status when scanned. A copy that
+    is deleted later leaves its scan, without the copy.
+    """
+
+    __tablename__ = "inventory_scans"
+
+    scan_id: Mapped[uuid.UUID] = uuid_pk()
+    organization_id: Mapped[uuid.UUID] = _org_fk()
+    inventory_id: Mapped[uuid.UUID] = _fk(f"{SCHEMA}.inventories.inventory_id", ondelete="CASCADE")
+    barcode: Mapped[str] = mapped_column(String(100), nullable=False)
+    item_id: Mapped[uuid.UUID | None] = _fk(f"{SCHEMA}.bib_items.item_id", ondelete="SET NULL", nullable=True)
+    outcome: Mapped[str] = mapped_column(String(20), nullable=False)
+    item_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    misplaced: Mapped[bool] = _flag()
+    belongs_at: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    out_of_order: Mapped[bool] = _flag()
+    scanned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    scanned_by_id: Mapped[uuid.UUID | None] = _user_fk("scanned_by")
+
+    item: Mapped["BibItem | None"] = relationship("BibItem")
+
+    __table_args__ = (
+        CheckConstraint(_in_list("outcome", LIBRARY_INVENTORY_OUTCOMES), name="check_inventory_scans_outcome"),
+        Index("ix_inventory_scans_inventory", "inventory_id", "scanned_at"),
+        Index("ix_inventory_scans_item", "item_id"),
+        {"schema": SCHEMA},
+    )
+
+
 __all__ = [
     "BIB_COPY_NOTE_PRIVATE_BY_DEFAULT",
     "BIB_COPY_NOTE_TYPES",
@@ -2197,4 +2295,8 @@ __all__ = [
     "ShelvingLocation",
     "LIBRARY_SELF_CHECK_ENCODINGS",
     "LibrarySelfCheckAccount",
+    "LIBRARY_INVENTORY_OUTCOMES",
+    "LIBRARY_INVENTORY_STATUSES",
+    "LibraryInventory",
+    "LibraryInventoryScan",
 ]

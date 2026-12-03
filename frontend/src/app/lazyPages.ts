@@ -105,6 +105,8 @@ export const LibraryCalendarPage = React.lazy(() => import('../pages/library/Lib
 export const LibraryLoansPage = React.lazy(() => import('../pages/library/LibraryLoansPage'));
 export const LibraryCirculationStatsPage = React.lazy(() => import('../pages/library/LibraryCirculationStatsPage'));
 export const LibraryReportsPage = React.lazy(() => import('../pages/library/LibraryReportsPage'));
+export const LibraryInventoriesPage = React.lazy(() => import('../pages/library/LibraryInventoriesPage'));
+export const LibraryInventoryPage = React.lazy(() => import('../pages/library/LibraryInventoryPage'));
 export const LibraryHoldsPage = React.lazy(() => import('../pages/library/LibraryHoldsPage'));
 export const LibraryNoticesPage = React.lazy(() => import('../pages/library/LibraryNoticesPage'));
 export const LibraryFinesPage = React.lazy(() => import('../pages/library/LibraryFinesPage'));

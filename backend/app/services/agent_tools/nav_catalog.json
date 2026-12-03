@@ -1289,6 +1289,21 @@
       "appKey": "library"
     },
     {
+      "id": "library:library-inventory",
+      "product": "library",
+      "label": "Inventory",
+      "pathPattern": "/organizations/:orgId/library/inventory",
+      "breadcrumb": [
+        "Inventory"
+      ],
+      "keywords": [
+        "inventory",
+        "library"
+      ],
+      "permission": "library.view",
+      "appKey": "library"
+    },
+    {
       "id": "library:library-loans",
       "product": "library",
       "label": "Loans",

@@ -347,8 +347,8 @@ class TestStatistics:
         assert r.headers["content-type"].startswith("text/csv")
         assert 'filename="circulation-2026-03-01-to-2026-03-31.csv"' in r.headers["content-disposition"]
         text = r.content.decode("utf-8")
-        assert text.startswith("﻿")
-        rows = list(csv.reader(io.StringIO(text.lstrip("﻿"))))
+        assert text.startswith("\ufeff")
+        rows = list(csv.reader(io.StringIO(text.lstrip("\ufeff"))))
         assert rows[0] == ["Section", "Group", "Measure", "Value"]
         assert ["Period", "", "Time zone", "America/New_York"] in rows
         assert ["Totals", "", "Loans", "8"] in rows

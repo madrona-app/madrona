@@ -243,8 +243,8 @@ class TestWriting:
                                  address="1 Main St\nAlbany", registered_on=date(2026, 3, 1)))
         lib.db.commit()
         text = _export(lib.staff, lib)
-        assert text.startswith("﻿")
-        rows = list(csv.reader(io.StringIO(text.lstrip("﻿"))))
+        assert text.startswith("\ufeff")
+        rows = list(csv.reader(io.StringIO(text.lstrip("\ufeff"))))
         assert rows[0] == [
             "Card number", "Family name", "Given names", "Email", "Phone", "Address", "Affiliation",
             "Research topic", "Category", "Registered on", "Expires on", "Identity checked on", "Rules accepted on",
@@ -257,15 +257,15 @@ class TestWriting:
         assert (ada[4], ada[8], ada[9]) == ("'+1 555 0100", "STAFF", "2026-01-05")
         assert rows[1][1] == "'=HYPERLINK(\"x\")" and rows[1][5] == "1 Main St\nAlbany"
 
-        back = _load(lib, text.lstrip("﻿"))
+        back = _load(lib, text.lstrip("\ufeff"))
         assert (back["unchanged"], back["update"], back["create"], back["problems"]) == (3, 0, 0, [])
         assert _patron(lib, "P-5").family_name == '=HYPERLINK("x")'
 
     def test_the_patrons_the_lists_filters_find(self, lib):
         text = _export(lib.staff, lib, q="Okafor")
-        assert [r[0] for r in csv.reader(io.StringIO(text.lstrip("﻿")))][1:] == ["P-1"]
+        assert [r[0] for r in csv.reader(io.StringIO(text.lstrip("\ufeff")))][1:] == ["P-1"]
         text = _export(lib.staff, lib, category_id=str(lib.staff_cat.patron_category_id))
-        assert [r[0] for r in csv.reader(io.StringIO(text.lstrip("﻿")))][1:] == ["P-1"]
+        assert [r[0] for r in csv.reader(io.StringIO(text.lstrip("\ufeff")))][1:] == ["P-1"]
 
 
 class TestPermissions:

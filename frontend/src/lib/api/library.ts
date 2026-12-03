@@ -2432,3 +2432,152 @@ export function newLibrarySelfCheckPassword(orgId: string, accountId: string): P
 export function removeLibrarySelfCheckAccount(orgId: string, accountId: string): Promise<{ message: string }> {
   return apiFetch(`${lib(orgId)}/self-check/${accountId}`, { method: 'DELETE' });
 }
+
+// ---------------------------------------------------------------------------
+// Inventories (backend: routers/library_inventory.py, services/library_inventory.py)
+// ---------------------------------------------------------------------------
+
+/** What a scan found. */
+export type LibraryInventoryOutcome =
+  | 'shelf' | 'on_loan' | 'status' | 'found' | 'lost' | 'withdrawn' | 'unknown' | 'again';
+
+export interface LibraryInventory {
+  inventory_id: string;
+  name: string;
+  location_id: string;
+  /** The location's path: "Main Library, Stacks". */
+  location: string;
+  call_number_from: string | null;
+  call_number_to: string | null;
+  notes: string | null;
+  status: 'open' | 'closed';
+  /** How many copies it marked missing. */
+  marked_missing: number;
+  started_at: string;
+  started_by: string | null;
+  closed_at: string | null;
+  closed_by: string | null;
+  scanned: number;
+}
+
+export interface LibraryInventoryCounts {
+  scanned: number;
+  /** Copies scanned, not counting unknown barcodes or scans of a copy again. */
+  copies: number;
+  by_outcome: Record<LibraryInventoryOutcome, number>;
+  misplaced: number;
+  out_of_order: number;
+}
+
+export interface LibraryInventoryScan {
+  scan_id: string;
+  barcode: string;
+  outcome: LibraryInventoryOutcome;
+  outcome_label: string;
+  /** The copy's status when scanned. */
+  item_status: string | null;
+  /** Shelved outside the inventory's location or call numbers; belongs_at says where. */
+  misplaced: boolean;
+  belongs_at: string | null;
+  /** Files before the copy scanned on the shelf just before it. */
+  out_of_order: boolean;
+  scanned_at: string;
+  item_id: string | null;
+  title: string | null;
+  call_number: string | null;
+  copy_label: string | null;
+  location: string | null;
+}
+
+export interface LibraryInventoryDetail extends LibraryInventory {
+  counts: LibraryInventoryCounts;
+  /** Copies that belong here and haven't been seen yet. */
+  not_seen: number;
+  /** The latest scans, newest first. */
+  recent: LibraryInventoryScan[];
+}
+
+export interface LibraryInventoryInput {
+  name: string;
+  location_id: string;
+  call_number_from?: string | null;
+  call_number_to?: string | null;
+  notes?: string | null;
+}
+
+export type LibraryInventoryListKey =
+  | 'not_seen' | 'misplaced' | 'out_of_order' | 'on_loan' | 'status' | 'found' | 'lost' | 'withdrawn' | 'unknown';
+
+export interface LibraryInventoryResultRow {
+  item_id: string | null;
+  barcode: string | null;
+  title: string | null;
+  call_number: string | null;
+  copy_label: string | null;
+  location: string | null;
+  /** The copy's status now. */
+  status: string | null;
+  outcome_label: string | null;
+  item_status: string | null;
+  belongs_at: string | null;
+  scanned_at: string | null;
+}
+
+export interface LibraryInventoryResults {
+  lists: { key: LibraryInventoryListKey; label: string; total: number; rows: LibraryInventoryResultRow[] }[];
+  /** Rows shown in each list; the CSV has them all. */
+  shown: number;
+}
+
+export const libraryInventoriesQueryKey = (orgId: string | undefined) => ['library-inventories', orgId];
+export const libraryInventoryQueryKey = (orgId: string | undefined, inventoryId: string | undefined) =>
+  ['library-inventory', orgId, inventoryId];
+export const libraryInventoryResultsQueryKey = (orgId: string | undefined, inventoryId: string | undefined) =>
+  ['library-inventory-results', orgId, inventoryId];
+
+export function getLibraryInventories(orgId: string): Promise<{ items: LibraryInventory[] }> {
+  return apiFetch(`${lib(orgId)}/inventories`);
+}
+
+export function startLibraryInventory(orgId: string, body: LibraryInventoryInput): Promise<LibraryInventoryDetail> {
+  return apiFetch(`${lib(orgId)}/inventories`, json('POST', body));
+}
+
+export function getLibraryInventory(orgId: string, inventoryId: string): Promise<LibraryInventoryDetail> {
+  return apiFetch(`${lib(orgId)}/inventories/${inventoryId}`);
+}
+
+/** Barcodes in the order they were read: at most 1,000 at a time. */
+export function scanLibraryInventory(
+  orgId: string, inventoryId: string, barcodes: string[],
+): Promise<{ scans: LibraryInventoryScan[]; counts: LibraryInventoryCounts }> {
+  return apiFetch(`${lib(orgId)}/inventories/${inventoryId}/scans`, json('POST', { barcodes }));
+}
+
+export function getLibraryInventoryResults(orgId: string, inventoryId: string): Promise<LibraryInventoryResults> {
+  return apiFetch(`${lib(orgId)}/inventories/${inventoryId}/results`);
+}
+
+export async function downloadLibraryInventoryResults(
+  orgId: string, inventory: Pick<LibraryInventory, 'inventory_id' | 'started_at'>,
+): Promise<{ blob: Blob; filename: string }> {
+  const result = await apiFetch<Blob | string>(
+    `${lib(orgId)}/inventories/${inventory.inventory_id}/results${buildQueryString({ format: 'csv' })}`,
+  );
+  const blob = result instanceof Blob ? result : new Blob([`\ufeff${result}`], { type: 'text/csv;charset=utf-8' });
+  return { blob, filename: `inventory-${inventory.started_at.slice(0, 10)}.csv` };
+}
+
+export function markLibraryInventoryMissing(
+  orgId: string, inventoryId: string, itemIds: string[],
+): Promise<{ marked: number; skipped: number; not_seen: number }> {
+  return apiFetch(`${lib(orgId)}/inventories/${inventoryId}/mark-missing`, json('POST', { item_ids: itemIds }));
+}
+
+export function closeLibraryInventory(orgId: string, inventoryId: string): Promise<LibraryInventoryDetail> {
+  return apiFetch(`${lib(orgId)}/inventories/${inventoryId}/close`, { method: 'POST' });
+}
+
+export function deleteLibraryInventory(orgId: string, inventoryId: string): Promise<void> {
+  return apiFetch(`${lib(orgId)}/inventories/${inventoryId}`, { method: 'DELETE' });
+}

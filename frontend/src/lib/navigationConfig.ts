@@ -646,6 +646,15 @@ export const products: Product[] = [
         icon: FileBarChart,
         requiresPermission: 'library.view',
       },
+      // Stocktaking: scanning the shelves of a location for what is missing,
+      // misplaced or out of order.
+      {
+        id: 'library-inventory',
+        label: 'Inventory',
+        path: '/organizations/:orgId/library/inventory',
+        icon: ClipboardCheck,
+        requiresPermission: 'library.view',
+      },
       // The library's own authority files and shelving locations: not
       // Collections' people, subjects or storage locations.
       {

@@ -376,6 +376,8 @@ def put_aside(
     hold.updated_at = now
     hold.updated_by_id = user_id
     item.status = "awaiting_pickup"
+    # Put on the hold shelf by hand.
+    item.last_seen_at = now
     return hold
 
 

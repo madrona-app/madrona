@@ -11,7 +11,7 @@ from __future__ import annotations
 
 FORMULA_STARTS = ("=", "+", "-", "@", "\t", "\r")
 # Spreadsheets read a CSV file as UTF-8 only when it starts with this.
-BOM = "﻿"
+BOM = "\ufeff"
 
 
 def escape(value: str) -> str:
