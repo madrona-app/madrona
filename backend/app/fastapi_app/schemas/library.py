@@ -2139,6 +2139,8 @@ class LibraryNoticeOut(BaseModel):
     last_error: str | None = None
     created_at: str
     sent_at: str | None = None
+    # A letter printed for a notice that couldn't be emailed.
+    printed_at: str | None = None
     loan_id: str | None = None
     hold_id: str | None = None
 
@@ -2967,3 +2969,32 @@ class LibraryToCatalogRecord(BaseModel):
 class LibraryToCatalogList(BaseModel):
     items: list[LibraryToCatalogRecord]
     total: int
+
+
+# ============================================================================
+# Notices printed as letters (services/library_notice_letters.py)
+# ============================================================================
+
+class LibraryNoticeLetterOut(BaseModel):
+    batch_id: str
+    kind: str
+    kind_label: str
+    patron_id: str | None = None
+    patron: str | None = None
+    card_number: str | None = None
+    has_address: bool
+    items: int
+    printed_at: datetime | None = None
+
+
+class LibraryNoticeLetters(BaseModel):
+    # Not printed yet, of notices still true.
+    waiting: list[LibraryNoticeLetterOut]
+    # Printed lately, newest first.
+    printed: list[LibraryNoticeLetterOut]
+
+
+class LibraryNoticeLettersPrint(BaseModel):
+    """Print these letters (by batch), or every letter waiting."""
+    batch_ids: list[str] | None = Field(default=None, max_length=500)
+    page: Literal["letter", "a4"] = "letter"

@@ -1421,8 +1421,9 @@ class LibraryNotice(Base):
     ``status``: ``queued`` until the email is sent, then ``sent``, or
     ``failed`` (tried again, up to three ``attempts``); ``no_address`` when
     the patron has no email address, for the library to tell them another
-    way. Like loans, notices are their own log, kept out of the audit
-    history.
+    way: a printed letter (services/library_notice_letters.py), when it was
+    printed and by whom in ``printed_at`` and ``printed_by_id``. Like loans,
+    notices are their own log, kept out of the audit history.
     """
 
     __tablename__ = "notices"
@@ -1443,6 +1444,8 @@ class LibraryNotice(Base):
     last_error: Mapped[str | None] = mapped_column(String(500), nullable=True)
     created_at: Mapped[datetime] = timestamp_now()
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    printed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    printed_by_id: Mapped[uuid.UUID | None] = _user_fk("printed_by")
 
     patron: Mapped["LibraryPatron | None"] = relationship("LibraryPatron")
     loan: Mapped["LibraryLoan | None"] = relationship("LibraryLoan")
@@ -1457,6 +1460,8 @@ class LibraryNotice(Base):
             name="check_notices_stage",
         ),
         CheckConstraint("(status = 'sent') = (sent_at IS NOT NULL)", name="check_notices_sent_at"),
+        # A letter is printed for a notice that couldn't be emailed.
+        CheckConstraint("printed_at IS NULL OR status = 'no_address'", name="check_notices_printed"),
         # Once for a hold; once for a loan's due day and stage.
         Index("uq_notices_hold", "hold_id", "kind", unique=True, postgresql_where=text("hold_id IS NOT NULL")),
         Index(

@@ -6,7 +6,8 @@
  *
  * Every notice made: a copy ready to collect, a loan due soon, overdue, or
  * declared lost, with what it was about and whether its email went. Notices for patrons
- * with no email address are listed for the desk to tell them another way.
+ * with no email address are listed for the desk to tell them another way,
+ * and printed as letters to post (NoticeLetters).
  * The schedule sends notices every 15 minutes within the library's sending
  * hours; "Send now" sends what is due at once. Which notices are sent, and
  * when, is set in the library's settings. Seeing notices takes
@@ -30,6 +31,7 @@ import { formatDateShort, formatDayShort, formatNumber } from '@/lib/formatters'
 import { usePermissions } from '../../hooks/usePermissions';
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
 import { noticeAbout, noticeName, sendSummary } from '../../components/library/noticeText';
+import NoticeLetters from '../../components/library/NoticeLetters';
 
 const LIMIT = 25;
 const focusRing = 'focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
@@ -60,9 +62,9 @@ function StatusCell({ notice }: { notice: LibraryNotice }) {
     <>
       <span className={tone}>{notice.status_label}</span>
       {notice.sent_at && <span className="block text-sm text-archive">{formatDateShort(notice.sent_at)}</span>}
-      {notice.status === 'no_address' && (
-        <span className="block text-sm text-archive">Tell them by telephone or post.</span>
-      )}
+      {notice.status === 'no_address' && (notice.printed_at
+        ? <span className="block text-sm text-archive">Letter printed {formatDateShort(notice.printed_at)}</span>
+        : <span className="block text-sm text-archive">Tell them by telephone, or print a letter.</span>)}
       {notice.status === 'failed' && notice.last_error && (
         <span className="block text-sm text-archive">
           {notice.last_error}{notice.attempts > 0 ? ` Tried ${notice.attempts} time${notice.attempts === 1 ? '' : 's'}.` : ''}
@@ -174,6 +176,8 @@ export default function LibraryNoticesPage() {
         {said}
       </p>
       {failure && <p role="alert" className="bg-semantic-error/10 border border-semantic-error/30 rounded-lg p-4 mb-4 text-semantic-error">{failure}</p>}
+
+      {!patronId && <NoticeLetters orgId={orgId} canPrint={canSend} />}
 
       <div className="flex flex-wrap items-end gap-4 mb-4">
         <div>

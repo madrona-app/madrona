@@ -477,7 +477,7 @@ def _claim(db: Session, org_id, found: list[Found], now: datetime) -> int:
     return sum(1 for f in found if not f.patron.email)
 
 
-def _still_true(n: LibraryNotice) -> bool:
+def still_true(n: LibraryNotice) -> bool:
     if n.hold_id is not None:
         return n.hold is not None and n.hold.status == "ready"
     if n.kind == "lost":
@@ -515,7 +515,7 @@ def _send_batch(db: Session, org: Organization, settings: LibrarySettings, notic
                 now: datetime, url: str | None, can_renew: bool, result: Result) -> None:
     from app.services.email_service import get_email_service
 
-    live = [n for n in notices if _still_true(n)]
+    live = [n for n in notices if still_true(n)]
     for n in notices:
         if n not in live:
             # The copy was collected, the loan returned or the copy found:

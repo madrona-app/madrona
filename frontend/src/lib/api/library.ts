@@ -1693,6 +1693,8 @@ export interface LibraryNotice {
   last_error: string | null;
   created_at: string;
   sent_at: string | null;
+  /** A letter printed for a notice that couldn't be emailed. */
+  printed_at?: string | null;
   loan_id: string | null;
   hold_id: string | null;
 }
@@ -2799,4 +2801,42 @@ export function fastAddLibraryCopy(orgId: string, body: LibraryFastAddInput): Pr
 
 export function getLibraryToCatalog(orgId: string): Promise<{ items: LibraryToCatalogRecord[]; total: number }> {
   return apiFetch(`${lib(orgId)}/to-catalog`);
+}
+
+// ---------------------------------------------------------------------------
+// Notices printed as letters (backend: routers/library_notices.py /letters,
+// services/library_notice_letters.py)
+// ---------------------------------------------------------------------------
+
+export interface LibraryNoticeLetter {
+  batch_id: string;
+  kind: LibraryNoticeKind;
+  kind_label: string;
+  patron_id: string | null;
+  patron: string | null;
+  card_number: string | null;
+  /** The patron has a postal address to send it to. */
+  has_address: boolean;
+  /** Loans or holds the letter is about. */
+  items: number;
+  printed_at?: string | null;
+}
+
+export const libraryNoticeLettersQueryKey = (orgId: string | undefined) => ['library-notice-letters', orgId];
+
+export function getLibraryNoticeLetters(
+  orgId: string,
+): Promise<{ waiting: LibraryNoticeLetter[]; printed: LibraryNoticeLetter[] }> {
+  return apiFetch(`${lib(orgId)}/notices/letters`);
+}
+
+/** Print letters: those named (printed before or not), or every one waiting. Each is marked printed. */
+export async function printLibraryNoticeLetters(
+  orgId: string, body: { batch_ids?: string[]; page: 'letter' | 'a4' },
+): Promise<{ blob: Blob; filename: string }> {
+  const result = await apiFetch<Blob | string>(`${lib(orgId)}/notices/letters`, json('POST', body));
+  const blob = result instanceof Blob ? result : new Blob([result], { type: 'application/pdf' });
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return { blob, filename: `notices-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.pdf` };
 }

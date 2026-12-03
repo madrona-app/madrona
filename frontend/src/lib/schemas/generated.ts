@@ -8175,6 +8175,34 @@ export const LibraryNameUpdateSchema = z.object({
 
 export type LibraryNameUpdate = z.infer<typeof LibraryNameUpdateSchema>;
 
+export const LibraryNoticeLetterOutSchema = z.object({
+  batch_id: z.string(),
+  kind: z.string(),
+  kind_label: z.string(),
+  patron_id: z.string().nullable().optional(),
+  patron: z.string().nullable().optional(),
+  card_number: z.string().nullable().optional(),
+  has_address: z.boolean(),
+  items: z.number(),
+  printed_at: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryNoticeLetterOut = z.infer<typeof LibraryNoticeLetterOutSchema>;
+
+export const LibraryNoticeLettersSchema = z.object({
+  waiting: z.array(LibraryNoticeLetterOutSchema),
+  printed: z.array(LibraryNoticeLetterOutSchema),
+}).passthrough();
+
+export type LibraryNoticeLetters = z.infer<typeof LibraryNoticeLettersSchema>;
+
+export const LibraryNoticeLettersPrintSchema = z.object({
+  batch_ids: z.array(z.string()).nullable().optional(),
+  page: z.enum(['letter', 'a4']).optional(),
+}).passthrough();
+
+export type LibraryNoticeLettersPrint = z.infer<typeof LibraryNoticeLettersPrintSchema>;
+
 export const LibraryNoticeOutSchema = z.object({
   notice_id: z.string(),
   patron: LibraryRequestPatronOutSchema.nullable().optional(),
@@ -8191,6 +8219,7 @@ export const LibraryNoticeOutSchema = z.object({
   last_error: z.string().nullable().optional(),
   created_at: z.string(),
   sent_at: z.string().nullable().optional(),
+  printed_at: z.string().nullable().optional(),
   loan_id: z.string().nullable().optional(),
   hold_id: z.string().nullable().optional(),
 }).passthrough();

@@ -17,6 +17,8 @@ vi.mock('../../lib/api/library', async (importOriginal) => {
   return {
     ...actual,
     getLibraryNotices: vi.fn(),
+    getLibraryNoticeLetters: vi.fn(),
+    printLibraryNoticeLetters: vi.fn(),
     sendLibraryNotices: vi.fn(),
     getLibraryPatron: vi.fn(),
     getLibrarySettings: vi.fn(),
@@ -60,8 +62,9 @@ const LIST: LibraryNoticeList = {
     notice('n2', { kind: 'hold_ready', kind_label: 'Ready to collect', stage: 0, title: 'Atlas', item_label: null, about_on: '2026-12-08', loan_id: null, hold_id: 'h1' }),
     notice('n3', { patron: BEN, kind: 'due_soon', kind_label: 'Due soon', stage: 0, status: 'no_address', status_label: 'No email address', sent_at: null, attempts: 0 }),
     notice('n4', { status: 'failed', status_label: 'Not sent', sent_at: null, attempts: 2, last_error: 'The email service did not send it.' }),
+    notice('n5', { patron: BEN, kind: 'overdue', kind_label: 'Overdue', status: 'no_address', status_label: 'No email address', sent_at: null, attempts: 0, printed_at: '2026-12-02T15:00:00Z' }),
   ],
-  total: 4, limit: 25, offset: 0, email_enabled: true, notices_on: true,
+  total: 5, limit: 25, offset: 0, email_enabled: true, notices_on: true,
 };
 
 const SETTINGS: LibrarySettings = {
@@ -91,6 +94,7 @@ beforeEach(() => {
   grant('all');
   lib.getLibraryNotices.mockResolvedValue(LIST);
   lib.getLibrarySettings.mockResolvedValue(SETTINGS);
+  lib.getLibraryNoticeLetters.mockResolvedValue({ waiting: [], printed: [] });
   lib.getLibraryConnections.mockResolvedValue(CONNECTIONS);
   lib.getLibraryCovers.mockResolvedValue(COVERS);
 });
@@ -104,9 +108,10 @@ describe('LibraryNoticesPage', () => {
     expect(within(rows[0]).getByRole('link', { name: 'Okafor, Ada' })).toHaveAttribute('href', '/organizations/org-1/library/patrons/p1');
     expect(rows[0]).toHaveTextContent('Field guide, copy 1: was due Nov 30, 2026');
     expect(rows[1]).toHaveTextContent(/Ready to collect.*Atlas: collect by Dec 8, 2026/);
-    expect(rows[2]).toHaveTextContent(/Due soon.*Lund, Ben.*No email address.*Tell them by telephone or post\./);
+    expect(rows[2]).toHaveTextContent(/Due soon.*Lund, Ben.*No email address.*Tell them by telephone, or print a letter\./);
     expect(rows[3]).toHaveTextContent('Not sent');
     expect(rows[3]).toHaveTextContent('The email service did not send it. Tried 2 times.');
+    expect(rows[4]).toHaveTextContent(/Overdue.*Lund, Ben.*No email address.*Letter printed/);
     expect(screen.queryByText(/Email is turned off/)).not.toBeInTheDocument();
     expect((await checkA11y(container)).violations).toEqual([]);
   });
