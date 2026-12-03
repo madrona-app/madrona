@@ -2555,8 +2555,11 @@ class _SelfCheckFields(BaseModel):
     # Addresses or networks it may sign in from; empty: anywhere.
     allowed_networks: list[str] | None = Field(default=None, max_length=50)
     is_active: bool | None = None
+    # The other organization that runs it (a data recipient); null: the
+    # library's own machine.
+    recipient_id: str | None = None
 
-    @field_validator("name", "institution_id", mode="before")
+    @field_validator("name", "institution_id", "recipient_id", mode="before")
     @classmethod
     def _strip(cls, value):
         return _blank_to_none(value)
@@ -2592,6 +2595,9 @@ class LibrarySelfCheckOut(BaseModel):
     encoding: SelfCheckEncoding
     allowed_networks: list[str]
     is_active: bool
+    # The other organization that runs it; null: the library's own.
+    recipient_id: str | None = None
+    recipient_name: str | None = None
     last_signed_in_at: str | None = None
     last_signed_in_from: str | None = None
     created_at: str | None = None
@@ -3094,3 +3100,130 @@ class LibraryLoanLoadOut(BaseModel):
     by_policy: list[LibraryLoanLoadPolicy] = []
     # The first 200 loans lent.
     loans: list[LibraryLoanLoadLoan] = []
+
+
+# ============================================================================
+# Patron data going to other organizations (services/library_sharing.py)
+# ============================================================================
+
+ConsentMethod = Literal["desk", "form", "email", "telephone"]
+
+
+class _RecipientFields(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, max_length=200)
+    # What it gets patron data for, as patrons are told when asked to agree.
+    purpose: str | None = Field(default=None, max_length=4000)
+    contact: str | None = Field(default=None, max_length=500)
+    is_active: bool | None = None
+
+    @field_validator("name", "purpose", "contact", mode="before")
+    @classmethod
+    def _strip(cls, value):
+        return _blank_to_none(value)
+
+
+class LibraryRecipientCreate(_RecipientFields):
+    name: str | None = Field(..., max_length=200)
+    purpose: str | None = Field(..., max_length=4000)
+
+    @field_validator("name", "purpose")
+    @classmethod
+    def _required(cls, value):
+        if value is None:
+            raise ValueError("Give its name and what it gets patron data for")
+        return value
+
+
+class LibraryRecipientUpdate(_RecipientFields):
+    """Only the fields sent are changed."""
+
+
+class LibraryRecipientOut(BaseModel):
+    recipient_id: str
+    name: str
+    purpose: str
+    contact: str | None = None
+    is_active: bool
+    # Patrons who consent now; SIP2 accounts it runs.
+    consenting: int
+    accounts: list[str]
+    # Whether anything names it, so it can only be taken out of use.
+    in_use: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class LibraryRecipientList(BaseModel):
+    items: list[LibraryRecipientOut]
+
+
+class LibraryConsentGive(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    recipient_id: str
+    how: ConsentMethod
+    note: str | None = Field(default=None, max_length=1000)
+
+
+class LibraryConsentWithdraw(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    how: ConsentMethod
+
+
+class LibraryConsentOut(BaseModel):
+    consent_id: str
+    recipient_id: str
+    recipient: str
+    given_at: datetime
+    given_by: str | None = None
+    given_how: ConsentMethod
+    given_how_label: str
+    note: str | None = None
+    withdrawn_at: datetime | None = None
+    withdrawn_by: str | None = None
+    withdrawn_how: ConsentMethod | None = None
+    withdrawn_how_label: str | None = None
+
+
+class LibraryDisclosureOut(BaseModel):
+    disclosure_id: str
+    at: datetime
+    channel: Literal["sip2", "export"]
+    # None: downloaded for the library's own use.
+    recipient_id: str | None = None
+    recipient: str | None = None
+    # The SIP2 account, or the staff member who downloaded it.
+    account: str | None = None
+    by: str | None = None
+    patron_id: str | None = None
+    patron: str | None = None
+    card_number: str | None = None
+    patrons: int
+    what: str
+
+
+class LibraryDisclosureList(BaseModel):
+    items: list[LibraryDisclosureOut]
+    total: int
+
+
+class LibraryPatronSharingRecipient(BaseModel):
+    recipient_id: str
+    name: str
+    purpose: str
+    is_active: bool
+    # The consent in force, if any.
+    consent: LibraryConsentOut | None = None
+
+
+class LibraryPatronSharing(BaseModel):
+    """A patron's consents, and what of their data went where."""
+    recipients: list[LibraryPatronSharingRecipient]
+    # Every consent, newest first, withdrawn ones too.
+    history: list[LibraryConsentOut]
+    # The latest disclosures about the patron (50), and how many there are.
+    disclosures: list[LibraryDisclosureOut]
+    disclosures_total: int

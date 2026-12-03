@@ -17,6 +17,7 @@ vi.mock('../../lib/api/library', async (importOriginal) => {
     updateLibrarySelfCheckAccount: vi.fn(),
     newLibrarySelfCheckPassword: vi.fn(),
     removeLibrarySelfCheckAccount: vi.fn(),
+    getLibraryRecipients: vi.fn(),
   };
 });
 
@@ -25,8 +26,8 @@ const lib = vi.mocked(libraryApi);
 const account = (id: string, name: string, extra: Partial<LibrarySelfCheckAccount> = {}): LibrarySelfCheckAccount => ({
   self_check_account_id: id, name, login: `sc${id.padEnd(10, '0')}`, institution_id: null, institution_sent: 'XxLib',
   may_lend: true, may_take_returns: true, may_take_payments: false, requires_pin: true, shares_contact: false,
-  encoding: 'utf-8', allowed_networks: [], is_active: true, last_signed_in_at: null, last_signed_in_from: null,
-  created_at: null, updated_at: null, ...extra,
+  encoding: 'utf-8', allowed_networks: [], is_active: true, recipient_id: null, recipient_name: null,
+  last_signed_in_at: null, last_signed_in_from: null, created_at: null, updated_at: null, ...extra,
 });
 
 const DOOR = account('a1', 'Front door', {
@@ -52,6 +53,12 @@ beforeEach(() => {
   lib.getLibrarySelfCheckAccounts.mockResolvedValue({
     items: [DOOR, PROXY], server: { address: null, port: 6001, tls: false },
   });
+  lib.getLibraryRecipients.mockResolvedValue({ items: [
+    { recipient_id: 'r1', name: 'State ILL', purpose: 'Interlibrary loan', contact: null, is_active: true, consenting: 3,
+      accounts: [], in_use: true, created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z' },
+    { recipient_id: 'r2', name: 'Old consortium', purpose: 'Union catalog', contact: null, is_active: false, consenting: 0,
+      accounts: [], in_use: true, created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z' },
+  ] });
 });
 
 describe('doingsText', () => {
@@ -113,7 +120,7 @@ describe('LibrarySelfCheckPage', () => {
     await waitFor(() => expect(lib.addLibrarySelfCheckAccount).toHaveBeenCalledWith('org-1', {
       name: 'Payment kiosk', institution_id: null, may_lend: false, may_take_returns: false, may_take_payments: true,
       requires_pin: true, shares_contact: false, encoding: 'cp850', allowed_networks: ['192.0.2.7', '198.51.100.0/24'],
-      is_active: true,
+      is_active: true, recipient_id: null,
     }));
     const shown = await screen.findByRole('region', { name: 'Type these into the machine now' });
     expect(shown).toHaveTextContent('Loginsca300000000');
@@ -144,6 +151,36 @@ describe('LibrarySelfCheckPage', () => {
       name: 'Front door', is_active: false, allowed_networks: ['192.0.2.0/24'],
     })));
     await waitFor(() => expect(screen.queryByRole('form', { name: 'Change Front door' })).not.toBeInTheDocument());
+  });
+
+  it('names the organization that runs a machine, told only of patrons who agreed', async () => {
+    lib.updateLibrarySelfCheckAccount.mockResolvedValue({ ...DOOR, recipient_id: 'r1', recipient_name: 'State ILL' });
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Change Front door' }));
+    const form = screen.getByRole('form', { name: 'Change Front door' });
+    const runBy = within(form).getByLabelText('Run by');
+    expect(runBy).toHaveValue('');
+    // One out of use isn't offered.
+    await waitFor(() => expect(within(runBy).getAllByRole('option').map((o) => o.textContent)).toEqual(['This library', 'State ILL']));
+    expect(within(form).getByRole('link', { name: 'Sharing patron data' })).toHaveAttribute('href', '/organizations/org-1/library/sharing');
+    fireEvent.change(runBy, { target: { value: 'r1' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(lib.updateLibrarySelfCheckAccount).toHaveBeenCalledWith('org-1', 'a1', expect.objectContaining({
+      recipient_id: 'r1',
+    })));
+  });
+
+  it('says who runs a machine, and keeps one out of use as it is', async () => {
+    lib.getLibrarySelfCheckAccounts.mockResolvedValue({
+      items: [account('a3', 'ILL proxy', { recipient_id: 'r2', recipient_name: 'Old consortium' })],
+      server: { address: null, port: 6001, tls: false },
+    });
+    renderPage();
+    expect(await screen.findByText(/Run by Old consortium: told only of patrons who agreed/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Change ILL proxy' }));
+    const runBy = within(screen.getByRole('form', { name: 'Change ILL proxy' })).getByLabelText('Run by');
+    expect(runBy).toHaveValue('r2');
+    expect(within(runBy).getByRole('option', { name: 'Old consortium (out of use)' })).toBeInTheDocument();
   });
 
   it('gives a new password only once confirmed', async () => {

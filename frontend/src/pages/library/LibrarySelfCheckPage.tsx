@@ -9,21 +9,26 @@
  * returns, take payments), whether it needs the patron's PIN and may be told
  * their contact details, the networks it may sign in from, the character set
  * it speaks, and when it last signed in. Adding one, or giving it a new
- * password, shows the password once, to type into the machine.
+ * password, shows the password once, to type into the machine. One another
+ * organization runs names it, and is then told about a patron only with
+ * their consent, each time logged (LibrarySharingPage).
  * Backend: routers/library_self_check.py, app/sip2/.
  */
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ScanBarcode } from 'lucide-react';
 import {
   addLibrarySelfCheckAccount,
+  getLibraryRecipients,
   getLibrarySelfCheckAccounts,
+  libraryRecipientsQueryKey,
   librarySelfCheckQueryKey,
   newLibrarySelfCheckPassword,
   removeLibrarySelfCheckAccount,
   SELF_CHECK_ENCODINGS,
   updateLibrarySelfCheckAccount,
+  type LibraryRecipient,
   type LibrarySelfCheckAccount,
   type LibrarySelfCheckInput,
   type LibrarySelfCheckServer,
@@ -117,11 +122,13 @@ interface Draft {
   encoding: SelfCheckEncoding;
   networks: string;
   is_active: boolean;
+  /** '' : the library's own machine. */
+  recipient_id: string;
 }
 
 const NEW_DRAFT: Draft = {
   name: '', institution_id: '', may_lend: true, may_take_returns: true, may_take_payments: false,
-  requires_pin: true, shares_contact: false, encoding: 'utf-8', networks: '', is_active: true,
+  requires_pin: true, shares_contact: false, encoding: 'utf-8', networks: '', is_active: true, recipient_id: '',
 };
 
 function draftOf(a: LibrarySelfCheckAccount): Draft {
@@ -129,6 +136,7 @@ function draftOf(a: LibrarySelfCheckAccount): Draft {
     name: a.name, institution_id: a.institution_id ?? '', may_lend: a.may_lend, may_take_returns: a.may_take_returns,
     may_take_payments: a.may_take_payments, requires_pin: a.requires_pin, shares_contact: a.shares_contact,
     encoding: a.encoding, networks: a.allowed_networks.join('\n'), is_active: a.is_active,
+    recipient_id: a.recipient_id ?? '',
   };
 }
 
@@ -144,13 +152,16 @@ function inputOf(d: Draft): LibrarySelfCheckInput & { name: string } {
     encoding: d.encoding,
     allowed_networks: d.networks.split(/[\s,]+/).map((n) => n.trim()).filter(Boolean),
     is_active: d.is_active,
+    recipient_id: d.recipient_id || null,
   };
 }
 
-function AccountForm({ label, initial, editing, onSave, onCancel }: {
+function AccountForm({ label, initial, editing, recipients, orgId, onSave, onCancel }: {
   label: string;
   initial: Draft;
   editing: boolean;
+  recipients: LibraryRecipient[];
+  orgId: string;
   onSave: (input: LibrarySelfCheckInput & { name: string }) => Promise<void>;
   onCancel: () => void;
 }) {
@@ -219,6 +230,22 @@ function AccountForm({ label, initial, editing, onSave, onCancel }: {
         <legend className="text-sm font-medium text-ink mb-1">Patrons</legend>
         {PATRONS.map(checkbox)}
       </fieldset>
+      <div>
+        <label htmlFor={`${id}-recipient`} className="block text-sm font-medium text-ink mb-1">Run by</label>
+        <select id={`${id}-recipient`} value={draft.recipient_id} onChange={(e) => set('recipient_id', e.target.value)}
+          aria-describedby={`${id}-recipient-hint`} className={fieldClass}>
+          <option value="">This library</option>
+          {recipients.filter((r) => r.is_active || r.recipient_id === initial.recipient_id).map((r) => (
+            <option key={r.recipient_id} value={r.recipient_id}>{r.is_active ? r.name : `${r.name} (out of use)`}</option>
+          ))}
+        </select>
+        <p id={`${id}-recipient-hint`} className="text-xs text-archive mt-1">
+          Another organization&apos;s system, such as an interlibrary loan system checking patrons, is told about a
+          patron only if they agreed to their data going to that organization, and each time is logged. The
+          organizations are listed under{' '}
+          <Link to={`/organizations/${orgId}/library/sharing`} className={`text-bark underline rounded ${focusRing}`}>Sharing patron data</Link>.
+        </p>
+      </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label htmlFor={`${id}-networks`} className="block text-sm font-medium text-ink mb-1">Signs in only from (optional)</label>
@@ -276,6 +303,7 @@ function AccountCard({ account, onEdit, onPassword, onRemove }: {
           Login <span className="font-mono text-ink">{account.login}</span>
           {' · '}{account.requires_pin ? 'Needs the PIN' : 'No PIN needed'}
           {account.shares_contact ? ' · Told contact details' : ''}
+          {account.recipient_name ? ` · Run by ${account.recipient_name}: told only of patrons who agreed` : ''}
           {' · '}Library named “{account.institution_sent}”
         </p>
         <p className="text-sm text-archive">
@@ -301,6 +329,10 @@ export default function LibrarySelfCheckPage() {
   const queryClient = useQueryClient();
   const key = librarySelfCheckQueryKey(orgId);
   const { data, isLoading, error } = useQuery({ queryKey: key, queryFn: () => getLibrarySelfCheckAccounts(orgId), enabled: !!orgId });
+  const { data: recipientList } = useQuery({
+    queryKey: libraryRecipientsQueryKey(orgId), queryFn: () => getLibraryRecipients(orgId), enabled: !!orgId,
+  });
+  const recipients = recipientList?.items ?? [];
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [shown, setShown] = useState<{ login: string; password: string } | null>(null);
@@ -390,7 +422,8 @@ export default function LibrarySelfCheckPage() {
             )}
           >
             {adding && (
-              <AccountForm label="Add a machine" initial={NEW_DRAFT} editing={false} onSave={add} onCancel={() => setAdding(false)} />
+              <AccountForm label="Add a machine" initial={NEW_DRAFT} editing={false} recipients={recipients} orgId={orgId}
+                onSave={add} onCancel={() => setAdding(false)} />
             )}
             {accounts.length === 0 && !adding ? (
               <p className="text-archive">No machines yet.</p>
@@ -398,8 +431,8 @@ export default function LibrarySelfCheckPage() {
               <ul className="divide-y divide-lichen">
                 {accounts.map((account) => editing === account.self_check_account_id ? (
                   <li key={account.self_check_account_id} className="py-4">
-                    <AccountForm label={`Change ${account.name}`} initial={draftOf(account)} editing
-                      onSave={(input) => save(account, input)} onCancel={() => setEditing(null)} />
+                    <AccountForm label={`Change ${account.name}`} initial={draftOf(account)} editing recipients={recipients}
+                      orgId={orgId} onSave={(input) => save(account, input)} onCancel={() => setEditing(null)} />
                   </li>
                 ) : (
                   <AccountCard

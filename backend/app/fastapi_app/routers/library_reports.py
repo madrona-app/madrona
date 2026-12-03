@@ -30,7 +30,7 @@ from app.fastapi_app.dependencies.auth import AuthContext
 from app.fastapi_app.schemas.library import LibraryReportListResponse, LibraryReportOut
 from app.models import Organization
 from app.permissions import Permission
-from app.services import library_report_files, library_reports, library_time
+from app.services import library_report_files, library_reports, library_sharing, library_time
 from app.services.report_export import FORMAT_INFO
 
 router = APIRouter(tags=["library"])
@@ -91,8 +91,17 @@ def _handler(definition: library_reports.Definition):
             }
         stamp = library_time.today(db, org_id).isoformat()
         ext, media_type = FORMAT_INFO[format]
+        content = _file(db, org_id, report, format)
+        if any(c["field"] == "card_number" for c in report.columns):
+            # A file naming patrons leaves the library: logged
+            # (services/library_sharing.py).
+            library_sharing.log_export(
+                db, org_id, what=f"Report: {report.title} ({ext.upper()})", user_id=auth.user_id,
+                now=library_time.now(), patrons=len({r["card_number"] for r in report.rows if r.get("card_number")}),
+            )
+            db.commit()
         return Response(
-            content=_file(db, org_id, report, format), media_type=media_type,
+            content=content, media_type=media_type,
             headers={"Content-Disposition": f'attachment; filename="{definition.key}-{stamp}.{ext}"'},
         )
 

@@ -7379,6 +7379,37 @@ export const LibraryConnectionsOutSchema = z.object({
 
 export type LibraryConnectionsOut = z.infer<typeof LibraryConnectionsOutSchema>;
 
+export const LibraryConsentGiveSchema = z.object({
+  recipient_id: z.string(),
+  how: z.enum(['desk', 'form', 'email', 'telephone']),
+  note: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryConsentGive = z.infer<typeof LibraryConsentGiveSchema>;
+
+export const LibraryConsentOutSchema = z.object({
+  consent_id: z.string(),
+  recipient_id: z.string(),
+  recipient: z.string(),
+  given_at: z.string(),
+  given_by: z.string().nullable().optional(),
+  given_how: z.enum(['desk', 'form', 'email', 'telephone']),
+  given_how_label: z.string(),
+  note: z.string().nullable().optional(),
+  withdrawn_at: z.string().nullable().optional(),
+  withdrawn_by: z.string().nullable().optional(),
+  withdrawn_how: z.enum(['desk', 'form', 'email', 'telephone']).nullable().optional(),
+  withdrawn_how_label: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryConsentOut = z.infer<typeof LibraryConsentOutSchema>;
+
+export const LibraryConsentWithdrawSchema = z.object({
+  how: z.enum(['desk', 'form', 'email', 'telephone']),
+}).passthrough();
+
+export type LibraryConsentWithdraw = z.infer<typeof LibraryConsentWithdrawSchema>;
+
 export const LibraryCopyLoadCopySchema = z.object({
   line: z.number(),
   barcode: z.string(),
@@ -7461,6 +7492,30 @@ export const LibraryCoversQueuedSchema = z.object({
 }).passthrough();
 
 export type LibraryCoversQueued = z.infer<typeof LibraryCoversQueuedSchema>;
+
+export const LibraryDisclosureOutSchema = z.object({
+  disclosure_id: z.string(),
+  at: z.string(),
+  channel: z.enum(['sip2', 'export']),
+  recipient_id: z.string().nullable().optional(),
+  recipient: z.string().nullable().optional(),
+  account: z.string().nullable().optional(),
+  by: z.string().nullable().optional(),
+  patron_id: z.string().nullable().optional(),
+  patron: z.string().nullable().optional(),
+  card_number: z.string().nullable().optional(),
+  patrons: z.number(),
+  what: z.string(),
+}).passthrough();
+
+export type LibraryDisclosureOut = z.infer<typeof LibraryDisclosureOutSchema>;
+
+export const LibraryDisclosureListSchema = z.object({
+  items: z.array(LibraryDisclosureOutSchema),
+  total: z.number(),
+}).passthrough();
+
+export type LibraryDisclosureList = z.infer<typeof LibraryDisclosureListSchema>;
 
 export const LibraryFastAddSchema = z.object({
   barcode: z.string(),
@@ -8652,6 +8707,25 @@ export const LibraryPatronPinSetSchema = z.object({
 
 export type LibraryPatronPinSet = z.infer<typeof LibraryPatronPinSetSchema>;
 
+export const LibraryPatronSharingRecipientSchema = z.object({
+  recipient_id: z.string(),
+  name: z.string(),
+  purpose: z.string(),
+  is_active: z.boolean(),
+  consent: LibraryConsentOutSchema.nullable().optional(),
+}).passthrough();
+
+export type LibraryPatronSharingRecipient = z.infer<typeof LibraryPatronSharingRecipientSchema>;
+
+export const LibraryPatronSharingSchema = z.object({
+  recipients: z.array(LibraryPatronSharingRecipientSchema),
+  history: z.array(LibraryConsentOutSchema),
+  disclosures: z.array(LibraryDisclosureOutSchema),
+  disclosures_total: z.number(),
+}).passthrough();
+
+export type LibraryPatronSharing = z.infer<typeof LibraryPatronSharingSchema>;
+
 export const LibraryPatronUpdateSchema = z.object({
   card_number: z.string().nullable().optional(),
   family_name: z.string().nullable().optional(),
@@ -8764,6 +8838,54 @@ export const LibraryReadingRoomStatisticsSchema = z.object({
 
 export type LibraryReadingRoomStatistics = z.infer<typeof LibraryReadingRoomStatisticsSchema>;
 
+export const _RecipientFieldsSchema = z.object({
+  name: z.string().nullable().optional(),
+  purpose: z.string().nullable().optional(),
+  contact: z.string().nullable().optional(),
+  is_active: z.boolean().nullable().optional(),
+}).passthrough();
+
+export type _RecipientFields = z.infer<typeof _RecipientFieldsSchema>;
+
+export const LibraryRecipientCreateSchema = z.object({
+  name: z.string().nullable().optional(),
+  purpose: z.string().nullable().optional(),
+  contact: z.string().nullable().optional(),
+  is_active: z.boolean().nullable().optional(),
+}).passthrough();
+
+export type LibraryRecipientCreate = z.infer<typeof LibraryRecipientCreateSchema>;
+
+export const LibraryRecipientOutSchema = z.object({
+  recipient_id: z.string(),
+  name: z.string(),
+  purpose: z.string(),
+  contact: z.string().nullable().optional(),
+  is_active: z.boolean(),
+  consenting: z.number(),
+  accounts: z.array(z.string()),
+  in_use: z.boolean(),
+  created_at: z.string(),
+  updated_at: z.string(),
+}).passthrough();
+
+export type LibraryRecipientOut = z.infer<typeof LibraryRecipientOutSchema>;
+
+export const LibraryRecipientListSchema = z.object({
+  items: z.array(LibraryRecipientOutSchema),
+}).passthrough();
+
+export type LibraryRecipientList = z.infer<typeof LibraryRecipientListSchema>;
+
+export const LibraryRecipientUpdateSchema = z.object({
+  name: z.string().nullable().optional(),
+  purpose: z.string().nullable().optional(),
+  contact: z.string().nullable().optional(),
+  is_active: z.boolean().nullable().optional(),
+}).passthrough();
+
+export type LibraryRecipientUpdate = z.infer<typeof LibraryRecipientUpdateSchema>;
+
 export const LibraryReportColumnSchema = z.object({
   field: z.string(),
   label: z.string(),
@@ -8844,6 +8966,7 @@ export const _SelfCheckFieldsSchema = z.object({
   encoding: z.enum(['utf-8', 'cp850', 'latin-1']).nullable().optional(),
   allowed_networks: z.array(z.string()).nullable().optional(),
   is_active: z.boolean().nullable().optional(),
+  recipient_id: z.string().nullable().optional(),
 }).passthrough();
 
 export type _SelfCheckFields = z.infer<typeof _SelfCheckFieldsSchema>;
@@ -8859,6 +8982,7 @@ export const LibrarySelfCheckCreateSchema = z.object({
   encoding: z.enum(['utf-8', 'cp850', 'latin-1']).nullable().optional(),
   allowed_networks: z.array(z.string()).nullable().optional(),
   is_active: z.boolean().nullable().optional(),
+  recipient_id: z.string().nullable().optional(),
 }).passthrough();
 
 export type LibrarySelfCheckCreate = z.infer<typeof LibrarySelfCheckCreateSchema>;
@@ -8877,6 +9001,8 @@ export const LibrarySelfCheckOutSchema = z.object({
   encoding: z.enum(['utf-8', 'cp850', 'latin-1']),
   allowed_networks: z.array(z.string()),
   is_active: z.boolean(),
+  recipient_id: z.string().nullable().optional(),
+  recipient_name: z.string().nullable().optional(),
   last_signed_in_at: z.string().nullable().optional(),
   last_signed_in_from: z.string().nullable().optional(),
   created_at: z.string().nullable().optional(),
@@ -8899,6 +9025,8 @@ export const LibrarySelfCheckCreatedSchema = z.object({
   encoding: z.enum(['utf-8', 'cp850', 'latin-1']),
   allowed_networks: z.array(z.string()),
   is_active: z.boolean(),
+  recipient_id: z.string().nullable().optional(),
+  recipient_name: z.string().nullable().optional(),
   last_signed_in_at: z.string().nullable().optional(),
   last_signed_in_from: z.string().nullable().optional(),
   created_at: z.string().nullable().optional(),
@@ -8941,6 +9069,7 @@ export const LibrarySelfCheckUpdateSchema = z.object({
   encoding: z.enum(['utf-8', 'cp850', 'latin-1']).nullable().optional(),
   allowed_networks: z.array(z.string()).nullable().optional(),
   is_active: z.boolean().nullable().optional(),
+  recipient_id: z.string().nullable().optional(),
 }).passthrough();
 
 export type LibrarySelfCheckUpdate = z.infer<typeof LibrarySelfCheckUpdateSchema>;

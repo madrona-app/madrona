@@ -17,7 +17,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeftRight, Ban, BookOpenCheck, Bookmark, Coins, Contact, GraduationCap, History, IdCard, KeyRound, Mail, RefreshCw, StickyNote, UserRound } from 'lucide-react';
+import { ArrowLeftRight, Ban, BookOpenCheck, Bookmark, Coins, Contact, GraduationCap, History, IdCard, KeyRound, Mail, RefreshCw, Share2, StickyNote, UserRound } from 'lucide-react';
 import {
   EditableField,
   EditableSelect,
@@ -38,6 +38,7 @@ import PatronPin from '../../../components/library/PatronPin';
 import PatronCharges from '../../../components/library/PatronCharges';
 import PatronLoans from '../../../components/library/PatronLoans';
 import PatronRequests from '../../../components/library/PatronRequests';
+import PatronSharing from '../../../components/library/PatronSharing';
 import { formatPeriod } from '../../../components/library/libraryListKinds';
 import { useWorkspacePage } from '../../../hooks/useWorkspacePage';
 import { usePermissions } from '../../../hooks/usePermissions';
@@ -343,6 +344,9 @@ function LibraryPatronWorkspace() {
               <PatronNotices orgId={orgId} patronId={patron.patron_id} hasEmail={!!patron.email} />
             ))}
             {useNewLayout && <SectionGroupDivider label="Admin" icon={History} />}
+            {section('sharing', 'Sharing their data', <Share2 size={18} />, (
+              <PatronSharing orgId={orgId} patronId={patron.patron_id} patronName={patron.display_name} canEdit={canEdit} />
+            ))}
             {section('history', 'Change history', <History size={18} />, (
               <RecordAuditHistory organizationId={orgId} entityType="library_patron" entityId={patron.patron_id} title="Change history" />
             ))}
@@ -394,6 +398,7 @@ function LibraryPatronWorkspace() {
             loans: { exists: true },
             holds: { exists: true },
             requests: { exists: true },
+            sharing: { exists: true },
             history: { exists: true },
           }}
           permissions={{ canCreateTask: false, canViewHistory: true, canDelete: hasPermission('library.patrons.delete') }}

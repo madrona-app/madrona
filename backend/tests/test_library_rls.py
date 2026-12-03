@@ -61,6 +61,9 @@ _TABLES = [
     ("library.charges", "charge_id", "charge_id"),
     ("library.charge_actions", "action_id", "action_id"),
     ("library.self_check_accounts", "self_check_account_id", "self_check_account_id"),
+    ("library.data_recipients", "recipient_id", "recipient_id"),
+    ("library.patron_consents", "consent_id", "consent_id"),
+    ("library.disclosures", "disclosure_id", "disclosure_id"),
 ]
 
 
@@ -77,6 +80,8 @@ def _seed(session, *, name, slug):
         LibraryCharge,
         LibraryChargeAction,
         LibraryClosure,
+        LibraryDataRecipient,
+        LibraryDisclosure,
         LibraryFinePolicy,
         LibraryHold,
         LibraryLoan,
@@ -87,6 +92,7 @@ def _seed(session, *, name, slug):
         LibraryPatron,
         LibraryPatronBlock,
         LibraryPatronCategory,
+        LibraryPatronConsent,
         LibraryRequest,
         LibraryRequestUse,
         LibrarySelfCheckAccount,
@@ -209,9 +215,21 @@ def _seed(session, *, name, slug):
     paid = LibraryChargeAction(organization_id=org.organization_id, charge_id=charge.charge_id, kind="payment",
                                amount=Decimal("1.00"), method="cash", batch_id=uuid4(), created_at=now)
     session.add(paid)
+    recipient = LibraryDataRecipient(organization_id=org.organization_id, name=f"{name} ILL",
+                                     purpose="Interlibrary loan")
+    session.add(recipient)
+    session.flush()
     machine = LibrarySelfCheckAccount(organization_id=org.organization_id, name=f"{name} machine",
-                                      login=f"sc{slug.replace('-', '')[:10]}rls", password_hash="x")
+                                      login=f"sc{slug.replace('-', '')[:10]}rls", password_hash="x",
+                                      recipient_id=recipient.recipient_id)
     session.add(machine)
+    session.flush()
+    consent = LibraryPatronConsent(organization_id=org.organization_id, patron_id=patron.patron_id,
+                                   recipient_id=recipient.recipient_id, given_how="desk")
+    disclosure = LibraryDisclosure(organization_id=org.organization_id, channel="sip2",
+                                   recipient_id=recipient.recipient_id, patron_id=patron.patron_id,
+                                   self_check_account_id=machine.self_check_account_id, what="Patron status")
+    session.add_all([consent, disclosure])
     session.flush()
     return SimpleNamespace(
         org_id=org.organization_id,
@@ -239,6 +257,9 @@ def _seed(session, *, name, slug):
         charge_id=charge.charge_id,
         action_id=paid.action_id,
         self_check_account_id=machine.self_check_account_id,
+        recipient_id=recipient.recipient_id,
+        consent_id=consent.consent_id,
+        disclosure_id=disclosure.disclosure_id,
         title=record.title,
         token=generate_access_token(
             user_id=str(user.user_id), email=user.email,
@@ -623,6 +644,35 @@ class TestApiUnderRls:
         assert as_alpha.patch(f"{own}/{beta.self_check_account_id}", json={"name": "Mine"}).status_code == 404
         assert as_alpha.post(f"{own}/{beta.self_check_account_id}/password").status_code == 404
         assert as_alpha.delete(f"{own}/{beta.self_check_account_id}").status_code == 404
+
+    def test_sharing_is_each_organizations_own(self, rls_client, tenants):
+        """Recipients, consents and the log under the app role: each library
+        sees and records only its own, and a download is logged."""
+        alpha, beta = tenants
+        as_alpha = AuthenticatedClient(rls_client, alpha.token)
+        own = f"/api/organizations/{alpha.org_id}/library"
+        listed = as_alpha.get(f"{own}/recipients")
+        assert listed.status_code == 200, listed.text[:300]
+        assert [(r["name"], r["consenting"], r["accounts"]) for r in listed.get_json()["items"]] == [
+            ("Alpha ILL", 1, ["Alpha machine"])]
+        sharing = as_alpha.get(f"{own}/patrons/{alpha.patron_id}/sharing").get_json()
+        assert [h["recipient"] for h in sharing["history"]] == ["Alpha ILL"] and sharing["disclosures_total"] == 1
+        # Another library's organization, patron or consent: not found.
+        assert as_alpha.post(f"{own}/patrons/{alpha.patron_id}/consents",
+                             json={"recipient_id": str(beta.recipient_id), "how": "desk"}).status_code == 404
+        assert as_alpha.get(f"{own}/patrons/{beta.patron_id}/sharing").status_code == 404
+        assert as_alpha.post(f"{own}/patrons/{alpha.patron_id}/consents/{beta.consent_id}/withdraw",
+                             json={"how": "desk"}).status_code == 404
+        assert as_alpha.patch(f"{own}/recipients/{beta.recipient_id}", json={"name": "Mine"}).status_code == 404
+        assert as_alpha.patch(f"{own}/self-check/{alpha.self_check_account_id}",
+                              json={"recipient_id": str(beta.recipient_id)}).status_code == 422
+        # Withdrawn, then a download for the library's own use, logged.
+        out = as_alpha.post(f"{own}/patrons/{alpha.patron_id}/consents/{alpha.consent_id}/withdraw", json={"how": "desk"})
+        assert out.status_code == 200, out.text[:300]
+        assert as_alpha.get(f"{own}/patrons/export").status_code == 200
+        log = as_alpha.get(f"{own}/disclosures").get_json()
+        assert [(d["channel"], d["recipient"]) for d in log["items"]] == [("export", None), ("sip2", "Alpha ILL")]
+        assert as_alpha.get(f"/api/organizations/{beta.org_id}/library/disclosures").status_code == 403
 
     def test_settings_are_each_organizations_own(self, rls_client, rls_db_session, tenants):
         alpha, beta = tenants

@@ -1345,7 +1345,7 @@ export function runPatronLoad(orgId: string, file: File, existing: PatronLoadExi
 /** The patrons the list's filters find (or all), as a CSV file the loader reads back. */
 export async function exportLibraryPatrons(
   orgId: string,
-  params: { q?: string; category_id?: string; status?: PatronStatus | 'blocked' },
+  params: { q?: string; category_id?: string; status?: PatronStatus | 'blocked'; for_recipient?: string },
 ): Promise<{ blob: Blob; filename: string }> {
   const result = await apiFetch<Blob | string>(`${lib(orgId)}/patrons/export${buildQueryString(params)}`);
   // Spreadsheets read a CSV file as UTF-8 only with a byte-order mark.
@@ -2382,6 +2382,9 @@ export interface LibrarySelfCheckAccount {
   /** Addresses or networks it may sign in from; empty: anywhere. */
   allowed_networks: string[];
   is_active: boolean;
+  /** The other organization that runs it; null: the library's own machine. */
+  recipient_id: string | null;
+  recipient_name: string | null;
   last_signed_in_at: string | null;
   last_signed_in_from: string | null;
   created_at: string | null;
@@ -2399,6 +2402,7 @@ export type LibrarySelfCheckInput = Partial<{
   encoding: SelfCheckEncoding;
   allowed_networks: string[];
   is_active: boolean;
+  recipient_id: string | null;
 }>;
 
 export interface LibrarySelfCheckServer {
@@ -2918,4 +2922,129 @@ export function previewLoanLoad(orgId: string, file: File): Promise<LibraryLoanL
 
 export function runLoanLoad(orgId: string, file: File): Promise<LibraryLoanLoad> {
   return apiFetch(`${lib(orgId)}/loans/load`, { method: 'POST', body: loadForm(file, false) });
+}
+
+// ---------------------------------------------------------------------------
+// Patron data going to other organizations (routers/library_sharing.py)
+// ---------------------------------------------------------------------------
+
+export type ConsentMethod = 'desk' | 'form' | 'email' | 'telephone';
+export const CONSENT_METHODS: { value: ConsentMethod; label: string }[] = [
+  { value: 'desk', label: 'At the desk' },
+  { value: 'form', label: 'On a signed form' },
+  { value: 'email', label: 'By email' },
+  { value: 'telephone', label: 'By telephone' },
+];
+
+export interface LibraryRecipient {
+  recipient_id: string;
+  name: string;
+  /** What it gets patron data for, as patrons are told when asked to agree. */
+  purpose: string;
+  contact: string | null;
+  is_active: boolean;
+  /** Patrons who consent now. */
+  consenting: number;
+  /** The SIP2 accounts it runs. */
+  accounts: string[];
+  /** Named by consents, accounts or the log: it can only be taken out of use. */
+  in_use: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export type LibraryRecipientInput = Partial<{ name: string; purpose: string; contact: string | null; is_active: boolean }>;
+
+export interface LibraryConsent {
+  consent_id: string;
+  recipient_id: string;
+  recipient: string;
+  given_at: string;
+  given_by: string | null;
+  given_how: ConsentMethod;
+  given_how_label: string;
+  note: string | null;
+  withdrawn_at: string | null;
+  withdrawn_by: string | null;
+  withdrawn_how: ConsentMethod | null;
+  withdrawn_how_label: string | null;
+}
+
+export interface LibraryDisclosure {
+  disclosure_id: string;
+  at: string;
+  channel: 'sip2' | 'export';
+  /** null: downloaded for the library's own use. */
+  recipient_id: string | null;
+  recipient: string | null;
+  /** The SIP2 account, or the staff member who downloaded it. */
+  account: string | null;
+  by: string | null;
+  patron_id: string | null;
+  patron: string | null;
+  card_number: string | null;
+  patrons: number;
+  what: string;
+}
+
+export interface LibraryPatronSharing {
+  recipients: { recipient_id: string; name: string; purpose: string; is_active: boolean; consent: LibraryConsent | null }[];
+  /** Every consent, newest first, withdrawn ones too. */
+  history: LibraryConsent[];
+  /** The latest 50 disclosures about the patron, and how many there are. */
+  disclosures: LibraryDisclosure[];
+  disclosures_total: number;
+}
+
+export const libraryRecipientsQueryKey = (orgId: string) => ['library-recipients', orgId] as const;
+
+export function getLibraryRecipients(orgId: string): Promise<{ items: LibraryRecipient[] }> {
+  return apiFetch(`${lib(orgId)}/recipients`);
+}
+
+export function addLibraryRecipient(
+  orgId: string, body: LibraryRecipientInput & { name: string; purpose: string },
+): Promise<LibraryRecipient> {
+  return apiFetch(`${lib(orgId)}/recipients`, json('POST', body));
+}
+
+export function updateLibraryRecipient(orgId: string, recipientId: string, body: LibraryRecipientInput): Promise<LibraryRecipient> {
+  return apiFetch(`${lib(orgId)}/recipients/${recipientId}`, json('PATCH', body));
+}
+
+export function removeLibraryRecipient(orgId: string, recipientId: string): Promise<{ message: string }> {
+  return apiFetch(`${lib(orgId)}/recipients/${recipientId}`, { method: 'DELETE' });
+}
+
+export function getPatronSharing(orgId: string, patronId: string): Promise<LibraryPatronSharing> {
+  return apiFetch(`${lib(orgId)}/patrons/${patronId}/sharing`);
+}
+
+export function givePatronConsent(
+  orgId: string, patronId: string, body: { recipient_id: string; how: ConsentMethod; note?: string | null },
+): Promise<LibraryPatronSharing> {
+  return apiFetch(`${lib(orgId)}/patrons/${patronId}/consents`, json('POST', body));
+}
+
+export function withdrawPatronConsent(
+  orgId: string, patronId: string, consentId: string, how: ConsentMethod,
+): Promise<LibraryPatronSharing> {
+  return apiFetch(`${lib(orgId)}/patrons/${patronId}/consents/${consentId}/withdraw`, json('POST', { how }));
+}
+
+export interface LibraryDisclosureFilters {
+  patron_id?: string;
+  recipient_id?: string;
+  channel?: 'sip2' | 'export';
+  own_use?: boolean;
+  start?: string;
+  end?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export function getLibraryDisclosures(
+  orgId: string, filters: LibraryDisclosureFilters = {},
+): Promise<{ items: LibraryDisclosure[]; total: number }> {
+  return apiFetch(`${lib(orgId)}/disclosures${buildQueryString(filters)}`);
 }

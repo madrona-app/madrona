@@ -734,6 +734,14 @@ export const products: Product[] = [
         icon: ScanBarcode,
         requiresPermission: 'library.circulation.manage',
       },
+      // Patron data going to other organizations: with consent, and logged.
+      {
+        id: 'library-sharing',
+        label: 'Sharing patron data',
+        path: '/organizations/:orgId/library/sharing',
+        icon: Share2,
+        requiresPermission: 'library.patrons.view',
+      },
       // Moving here from another system: records, patrons, copies, open loans.
       {
         id: 'library-move',

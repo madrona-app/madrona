@@ -20,6 +20,12 @@ PIN (AD) and the patron's details are told only with it; wrong PINs count
 towards locking it, as in the catalog (services/library_patron_pins.py).
 Contact details go only to an account that ``shares_contact``.
 
+An account another organization runs (``recipient_id``) is told nothing of
+a patron who hasn't consented to their data going to it, not even that the
+card is valid: it is answered as for an unknown card, and can't act for
+them. Each message about a patron who has is logged as a disclosure
+(services/library_sharing.py).
+
 Everything follows the desk's rules (services/library_desk.py,
 services/library_loans.py, services/library_fines.py), said to the patron in
 their own words (AF, the screen message): never another patron's name, a
@@ -67,6 +73,7 @@ from app.services import (
     library_patron_pins,
     library_patrons,
     library_self_check,
+    library_sharing,
     library_time,
 )
 from app.services.discovery_service import public_app_on
@@ -182,6 +189,8 @@ class Handler:
                 return Outcome(None, close=True)
             ctx = _Context(db, account, self.clock())
             reply = handler(ctx, message)
+            for patron_id in ctx.disclosed:
+                library_sharing.log_sip2(db, account, patron_id, message.code, ctx.now)
             db.commit()
             return Outcome(reply)
 
@@ -711,6 +720,8 @@ class _Context:
         self.org_id = account.organization_id
         self.now = now
         self._cache: dict = {}
+        # Patrons another organization's account was told about or acted for.
+        self.disclosed: set[UUID] = set()
 
     def _once(self, key: str, make):
         if key not in self._cache:
@@ -745,6 +756,14 @@ class _Context:
 
     def patron(self, message: Message, *, check_pin: bool = True) -> _Patron:
         patron = library_patron_pins.patron_for_card(self.db, self.org_id, message.get("AA"))
+        recipient = self.account.recipient
+        if patron is not None and self.account.recipient_id is not None:
+            # Another organization's account: a patron who hasn't consented to
+            # it is as unknown to it, PIN and all.
+            if recipient is None or not library_sharing.may_share(self.db, patron, recipient):
+                patron = None
+            else:
+                self.disclosed.add(patron.patron_id)
         pin = message.get("AD")
         result = None
         if check_pin and patron is not None and pin:

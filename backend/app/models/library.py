@@ -2105,6 +2105,12 @@ class LibrarySelfCheckAccount(Base):
     ``shares_contact`` is on. ``institution_id`` is how the library is named
     to it (SIP2 field AO; empty: the library's MARC organization code, else
     its web address name). ``encoding`` is the character set it speaks.
+
+    ``recipient_id``: the other organization that runs it (an interlibrary
+    loan system checking patrons, say); empty: the library's own machine.
+    One another organization runs is told about a patron, and acts for
+    them, only if they consented to their data going to it
+    (LibraryPatronConsent), and each time is logged (LibraryDisclosure).
     """
 
     __tablename__ = "self_check_accounts"
@@ -2124,6 +2130,11 @@ class LibrarySelfCheckAccount(Base):
     allowed_networks: Mapped[list[str]] = mapped_column(
         ARRAY(String(64)), nullable=False, default=list, server_default=text("'{}'::varchar[]"),
     )
+    # No ON DELETE: a recipient an account names can't be deleted, so an
+    # account never becomes the library's own by its recipient going.
+    recipient_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{SCHEMA}.data_recipients.recipient_id"), nullable=True,
+    )
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=text("true"))
     last_signed_in_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_signed_in_from: Mapped[str | None] = mapped_column(String(64), nullable=True)
@@ -2140,6 +2151,150 @@ class LibrarySelfCheckAccount(Base):
         CheckConstraint("login ~ '^[a-z0-9]{6,64}$'", name="check_self_check_accounts_login"),
         Index("uq_self_check_accounts_login", text("lower(login)"), unique=True),
         Index("uq_self_check_accounts_org_name", "organization_id", text("lower(name)"), unique=True),
+        Index("ix_self_check_accounts_recipient", "recipient_id", postgresql_where=text("recipient_id IS NOT NULL")),
+        {"schema": SCHEMA},
+    )
+
+    recipient: Mapped["LibraryDataRecipient | None"] = relationship("LibraryDataRecipient")
+
+
+# ============================================================================
+# Patron data going to other organizations
+# ============================================================================
+
+# How a patron's consent was given or withdrawn.
+LIBRARY_CONSENT_METHODS = ("desk", "form", "email", "telephone")
+# How patron data left: told to a SIP2 account another organization runs, or
+# downloaded by staff.
+LIBRARY_DISCLOSURE_CHANNELS = ("sip2", "export")
+
+
+class LibraryDataRecipient(Base):
+    """Another organization the library may give patron data to, and what
+    for: an interlibrary loan system checking patrons, a consortium, a
+    service that prints and posts notices (services/library_sharing.py).
+
+    Patron data goes to it only for the patrons who consented
+    (LibraryPatronConsent), and each time it does is logged
+    (LibraryDisclosure). A SIP2 account it runs names it
+    (LibrarySelfCheckAccount.recipient_id). One that consents, accounts or
+    the log name can't be deleted, only taken out of use (``is_active``
+    off), when nothing more goes to it.
+    """
+
+    __tablename__ = "data_recipients"
+
+    recipient_id: Mapped[uuid.UUID] = uuid_pk()
+    organization_id: Mapped[uuid.UUID] = _org_fk()
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    # What it gets patron data for, as patrons are told when asked to agree.
+    purpose: Mapped[str] = mapped_column(Text, nullable=False)
+    # Who there answers for it: a name, an address.
+    contact: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=text("true"))
+    created_at: Mapped[datetime] = timestamp_now()
+    created_by_id: Mapped[uuid.UUID | None] = _user_fk("created_by")
+    updated_at: Mapped[datetime] = timestamp_now()
+    updated_by_id: Mapped[uuid.UUID | None] = _user_fk("updated_by")
+
+    __table_args__ = (
+        CheckConstraint("btrim(name) <> ''", name="check_data_recipients_name"),
+        CheckConstraint("btrim(purpose) <> ''", name="check_data_recipients_purpose"),
+        Index("uq_data_recipients_org_name", "organization_id", text("lower(name)"), unique=True),
+        {"schema": SCHEMA},
+    )
+
+
+class LibraryPatronConsent(Base):
+    """A patron's consent to their data going to a recipient: when and how
+    it was given and who recorded it, and when and how it was withdrawn.
+
+    A consent withdrawn is kept, so the history says what was agreed when;
+    agreeing again makes a new one. At most one is current (not withdrawn)
+    for each patron and recipient. Deleting the patron deletes their
+    consents.
+    """
+
+    __tablename__ = "patron_consents"
+
+    consent_id: Mapped[uuid.UUID] = uuid_pk()
+    organization_id: Mapped[uuid.UUID] = _org_fk()
+    patron_id: Mapped[uuid.UUID] = _fk(f"{SCHEMA}.patrons.patron_id", ondelete="CASCADE")
+    # No ON DELETE: a recipient with consents can't be deleted (checked at
+    # the end of the statement, so deleting an organization takes both).
+    recipient_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{SCHEMA}.data_recipients.recipient_id"), nullable=False,
+    )
+    given_at: Mapped[datetime] = timestamp_now()
+    given_by_id: Mapped[uuid.UUID | None] = _user_fk("given_by")
+    given_how: Mapped[str] = mapped_column(String(20), nullable=False)
+    note: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    withdrawn_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    withdrawn_by_id: Mapped[uuid.UUID | None] = _user_fk("withdrawn_by")
+    withdrawn_how: Mapped[str | None] = mapped_column(String(20), nullable=True)
+
+    recipient: Mapped["LibraryDataRecipient"] = relationship("LibraryDataRecipient")
+
+    __table_args__ = (
+        CheckConstraint(_in_list("given_how", LIBRARY_CONSENT_METHODS), name="check_patron_consents_given_how"),
+        CheckConstraint(
+            f"(withdrawn_at IS NULL) = (withdrawn_how IS NULL) AND "
+            f"(withdrawn_how IS NULL OR {_in_list('withdrawn_how', LIBRARY_CONSENT_METHODS)})",
+            name="check_patron_consents_withdrawn",
+        ),
+        CheckConstraint("withdrawn_at IS NULL OR withdrawn_at >= given_at", name="check_patron_consents_order"),
+        Index(
+            "uq_patron_consents_current", "patron_id", "recipient_id", unique=True,
+            postgresql_where=text("withdrawn_at IS NULL"),
+        ),
+        Index("ix_patron_consents_recipient", "organization_id", "recipient_id",
+              postgresql_where=text("withdrawn_at IS NULL")),
+        {"schema": SCHEMA},
+    )
+
+
+class LibraryDisclosure(Base):
+    """Patron data that left the library: when, through what, to whom,
+    about whom, and what.
+
+    Written by the SIP2 server each time an account another organization
+    runs is told about a patron or acts for them (one a patron), and by each
+    download of patron data by staff: patrons, or a report naming them. A
+    download for a recipient is logged once for each patron in it; one for
+    the library's own use (no recipient) once, with how many patrons. A
+    patron's entries stay when the patron is deleted, without saying who.
+    """
+
+    __tablename__ = "disclosures"
+
+    disclosure_id: Mapped[uuid.UUID] = uuid_pk()
+    organization_id: Mapped[uuid.UUID] = _org_fk()
+    at: Mapped[datetime] = timestamp_now()
+    channel: Mapped[str] = mapped_column(String(20), nullable=False)
+    # None: downloaded for the library's own use.
+    recipient_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{SCHEMA}.data_recipients.recipient_id"), nullable=True,
+    )
+    self_check_account_id: Mapped[uuid.UUID | None] = _fk(
+        f"{SCHEMA}.self_check_accounts.self_check_account_id", ondelete="SET NULL", nullable=True,
+    )
+    user_id: Mapped[uuid.UUID | None] = _user_fk("user_id")
+    patron_id: Mapped[uuid.UUID | None] = _fk(f"{SCHEMA}.patrons.patron_id", ondelete="SET NULL", nullable=True)
+    # How many patrons: 1 for one patron's entry.
+    patrons: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default=text("1"))
+    what: Mapped[str] = mapped_column(String(500), nullable=False)
+
+    recipient: Mapped["LibraryDataRecipient | None"] = relationship("LibraryDataRecipient")
+    self_check_account: Mapped["LibrarySelfCheckAccount | None"] = relationship("LibrarySelfCheckAccount")
+
+    __table_args__ = (
+        CheckConstraint(_in_list("channel", LIBRARY_DISCLOSURE_CHANNELS), name="check_disclosures_channel"),
+        CheckConstraint("patrons >= 0", name="check_disclosures_patrons"),
+        CheckConstraint("channel <> 'sip2' OR recipient_id IS NOT NULL", name="check_disclosures_sip2_recipient"),
+        Index("ix_disclosures_org_at", "organization_id", text("at DESC")),
+        Index("ix_disclosures_patron", "patron_id", text("at DESC"), postgresql_where=text("patron_id IS NOT NULL")),
+        Index("ix_disclosures_recipient", "recipient_id", text("at DESC"),
+              postgresql_where=text("recipient_id IS NOT NULL")),
         {"schema": SCHEMA},
     )
 
@@ -2325,6 +2480,11 @@ __all__ = [
     "ShelvingLocation",
     "LIBRARY_SELF_CHECK_ENCODINGS",
     "LibrarySelfCheckAccount",
+    "LIBRARY_CONSENT_METHODS",
+    "LIBRARY_DISCLOSURE_CHANNELS",
+    "LibraryDataRecipient",
+    "LibraryDisclosure",
+    "LibraryPatronConsent",
     "LIBRARY_INVENTORY_OUTCOMES",
     "LIBRARY_INVENTORY_STATUSES",
     "LibraryInventory",

@@ -6,7 +6,7 @@ library.circulation.manage:
 
   GET     /                     the accounts, and where machines connect
   POST    /                     add one; the answer has its password, once
-  PATCH   /{id}                 change what it may do, its name, networks
+  PATCH   /{id}                 change what it may do, its name, networks, who runs it
   POST    /{id}/password        a new password, once; the old one stops working
   DELETE  /{id}                 remove it; loans made at it keep that they were
 
@@ -15,6 +15,11 @@ Madrona makes each account's login and password
 disconnected at its next message once its account is taken out of use or
 removed, or the Library app is turned off. A new password, or a change to
 the networks it may sign in from, counts from its next sign-in.
+
+An account another organization runs names it (``recipient_id``, one of the
+library's data recipients, routers/library_sharing.py), and is then told
+about a patron only with their consent, each time logged
+(services/library_sharing.py).
 """
 
 from __future__ import annotations
@@ -43,7 +48,7 @@ from app.fastapi_app.schemas.library import (
 )
 from app.models import LibrarySelfCheckAccount
 from app.permissions import Permission
-from app.services import library_self_check
+from app.services import library_self_check, library_sharing
 
 router = APIRouter(tags=["library"])
 
@@ -68,6 +73,8 @@ def _out(db: Session, account: LibrarySelfCheckAccount) -> dict:
         **{flag: bool(getattr(account, flag)) for flag in _FLAGS},
         "encoding": account.encoding,
         "allowed_networks": list(account.allowed_networks or []),
+        "recipient_id": str(account.recipient_id) if account.recipient_id else None,
+        "recipient_name": account.recipient.name if account.recipient is not None else None,
         "last_signed_in_at": _iso(account.last_signed_in_at),
         "last_signed_in_from": account.last_signed_in_from,
         "created_at": _iso(account.created_at),
@@ -94,6 +101,21 @@ def _check_name(db: Session, org_id: UUID, name: str, own_id: UUID | None = None
         query = query.filter(LibrarySelfCheckAccount.self_check_account_id != own_id)
     if query.first() is not None:
         raise HTTPException(status_code=409, detail=_NAME_TAKEN)
+
+
+def _recipient(db: Session, org_id: UUID, value: str | None) -> UUID | None:
+    """The recipient an account is to name; None: the library's own."""
+    if value is None:
+        return None
+    try:
+        found = library_sharing.recipient(db, org_id, UUID(value))
+    except ValueError:
+        found = None
+    if found is None:
+        raise HTTPException(status_code=422, detail="That isn't an organization this library gives patron data to")
+    if not found.is_active:
+        raise HTTPException(status_code=422, detail=f"Nothing goes to {found.name} now: put it back in use first")
+    return found.recipient_id
 
 
 def _networks(values: list[str] | None) -> list[str]:
@@ -141,6 +163,7 @@ def create_self_check_account(
         login=library_self_check.new_login(db),
         institution_id=values.get("institution_id"),
         allowed_networks=_networks(values.get("allowed_networks")),
+        recipient_id=_recipient(db, org_id, values.get("recipient_id")),
         created_by_id=auth.user_id,
         updated_by_id=auth.user_id,
     )
@@ -172,6 +195,8 @@ def update_self_check_account(
             raise HTTPException(status_code=422, detail=f"Say what {required.replace('_', ' ')} is")
     if "allowed_networks" in changes:
         changes["allowed_networks"] = _networks(changes["allowed_networks"])
+    if "recipient_id" in changes:
+        changes["recipient_id"] = _recipient(db, org_id, changes["recipient_id"])
     for key, value in changes.items():
         setattr(account, key, value)
     account.updated_by_id = auth.user_id

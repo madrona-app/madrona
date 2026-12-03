@@ -1550,6 +1550,24 @@
       "appKey": "library"
     },
     {
+      "id": "library:library-sharing",
+      "product": "library",
+      "label": "Sharing patron data",
+      "pathPattern": "/organizations/:orgId/library/sharing",
+      "breadcrumb": [
+        "Sharing patron data"
+      ],
+      "keywords": [
+        "data",
+        "library",
+        "patron",
+        "sharing",
+        "sharing patron data"
+      ],
+      "permission": "library.patrons.view",
+      "appKey": "library"
+    },
+    {
       "id": "library:library-subjects",
       "product": "library",
       "label": "Subjects",

@@ -90,6 +90,7 @@ from app.services import (
     library_patron_sessions,
     library_patrons,
     library_requests,
+    library_sharing,
     library_time,
 )
 from app.services.api_security import escape_ilike
@@ -266,17 +267,39 @@ def export_patrons(
     q: str | None = Query(None, max_length=200, description="Name, card number or email"),
     category_id: UUID | None = Query(None),
     status: Literal["current", "expired", "blocked"] | None = Query(None),
+    for_recipient: UUID | None = Query(None, description="Made for this organization: only the patrons who "
+                                                          "consent to it"),
     auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_PATRONS_EDIT)),
     db: Session = Depends(get_db),
 ):
     """The patrons the list's filters find (all of them, without), by name, as
     a CSV file in the columns the loader reads, so it can be changed and
     loaded back. In UTF-8 with a byte-order mark, which spreadsheets need to
-    read it as UTF-8."""
+    read it as UTF-8.
+
+    Each download is logged (services/library_sharing.py). One made for
+    another organization (``for_recipient``) holds only the patrons who
+    consent to their data going to it, and is logged for each of them."""
     today = library_time.today(db, org_id)
-    patrons = _by_name(_filtered(db, org_id, q, category_id, status, today)).all()
+    query = _filtered(db, org_id, q, category_id, status, today)
+    recipient = None
+    if for_recipient is not None:
+        recipient = library_sharing.recipient(db, org_id, for_recipient)
+        if recipient is None:
+            raise HTTPException(status_code=422, detail="That organization isn't on the library's list")
+        if not recipient.is_active:
+            raise HTTPException(status_code=422, detail=f"Nothing goes to {recipient.name} now")
+        query = query.filter(library_sharing.consented_clause(recipient.recipient_id))
+    patrons = _by_name(query).all()
+    content = library_csv.BOM + library_patron_load.write(patrons)
+    library_sharing.log_export(
+        db, org_id, what="Patrons file (CSV)", user_id=auth.user_id, now=library_time.now(), patrons=len(patrons),
+        recipient_id=recipient.recipient_id if recipient is not None else None,
+        patron_ids=[p.patron_id for p in patrons],
+    )
+    db.commit()
     return Response(
-        content=library_csv.BOM + library_patron_load.write(patrons),
+        content=content,
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="patrons-{today.isoformat()}.csv"'},
     )
