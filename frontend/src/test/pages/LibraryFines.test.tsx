@@ -10,7 +10,7 @@ import * as usePermissionsHook from '../../hooks/usePermissions';
 import { checkA11y } from '../a11y';
 import {
   batchSummary, chargeName, fineSoFarText, finedText, formatMoney, foundText, lostChargedText, lostFeesLines,
-  lostRefundText, overdueText, parseMoney, refundSummary,
+  lostRefundText, overdueText, parseMoney, refundSummary, setOffSummary,
 } from '../../components/library/fineText';
 import type {
   LibraryCharge, LibraryChargeList, LibrarySettings, LibraryTransactionList,
@@ -26,6 +26,7 @@ vi.mock('../../lib/api/library', async (importOriginal) => {
     payLibraryCharges: vi.fn(),
     waiveLibraryCharges: vi.fn(),
     refundLibraryCharges: vi.fn(),
+    setOffLibraryCharges: vi.fn(),
     cancelLibraryCharge: vi.fn(),
     getLibraryTransactions: vi.fn(),
     getLibraryPatron: vi.fn(),
@@ -142,6 +143,10 @@ describe('fine text', () => {
     expect(batchSummary('waiver', '1.25', '0.00', 'GBP')).toBe('Waived £1.25. They owe nothing now.');
     expect(refundSummary('3.00', '5.00', 'GBP')).toBe('Gave back £3.00. The library owes them £5.00 more.');
     expect(refundSummary('8.00', '0.00', 'GBP')).toBe('Gave back £8.00. Nothing more is owed back.');
+    expect(setOffSummary('3.50', '0.00', '4.50', 'GBP'))
+      .toBe('Put £3.50 owed back towards what they owe. They owe nothing now. The library owes them £4.50 more.');
+    expect(setOffSummary('2.00', '1.50', '0.00', 'GBP'))
+      .toBe('Put £2.00 owed back towards what they owe. They owe £1.50. Nothing more is owed back.');
   });
 
   it('says what a lost copy is charged, and what came of it', () => {
@@ -239,10 +244,32 @@ describe('LibraryFinesPage', () => {
     expect(within(takings).getByText('Given back').nextSibling).toHaveTextContent('£3.00');
     expect(takings).toHaveTextContent('Given back: £3.00 by cash.');
     expect(screen.getByText('£0.00 owed on the 1 shown')).toBeInTheDocument();
+    expect(within(takings).queryByText('Owed back, put towards charges')).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Show'), { target: { value: 'refund_due' } });
     fireEvent.change(screen.getByLabelText('Charge'), { target: { value: 'lost' } });
     await waitFor(() => expect(lib.getLibraryCharges).toHaveBeenLastCalledWith('org-1', expect.objectContaining({ status: 'refund_due', kind: 'lost' })));
     expect(await screen.findByText('£8.00 owed back on the 1 shown')).toBeInTheDocument();
+  });
+
+  it('counts money owed back put towards charges apart from money that changed hands', async () => {
+    const setOff = {
+      ...TAKINGS.items[0], action_id: 'a9', amount: '3.00', method: 'set_off' as const, method_label: 'Set-off',
+      reference: null, batch_id: 'b9',
+    };
+    lib.getLibraryTransactions.mockResolvedValue({
+      ...TAKINGS,
+      items: [setOff, { ...setOff, action_id: 'a10', kind: 'refund', kind_label: 'Refunded', charge_id: 'c3' }],
+      total: 2,
+      totals: { ...TAKINGS.totals, set_off: '3.00' },
+    });
+    renderAt('/organizations/org-1/library/fines');
+    const takings = screen.getByRole('region', { name: 'Payments and waivers' });
+    const table = await within(takings).findByRole('table');
+    expect(within(takings).getByText('Owed back, put towards charges').nextSibling).toHaveTextContent('£3.00');
+    expect(takings).toHaveTextContent('£0.75 paid in all; £4.25 charged. £3.00 owed back was put towards what was owed, no money changing hands.');
+    const rows = within(table).getAllByRole('row');
+    expect(rows[1]).toHaveTextContent('Paid by set-off');
+    expect(rows[2]).toHaveTextContent('Refunded by set-off');
   });
 });
 
@@ -272,10 +299,60 @@ describe('PatronCharges', () => {
   });
 
   it('gives money back only for those who manage circulation', async () => {
-    lib.getLibraryCharges.mockResolvedValue({ ...LIST, items: [LOST], total: 1, balance: '0.00', refund_due: '8.00' });
+    lib.getLibraryCharges.mockResolvedValue({ ...LIST, items: [FINE, CARD, LOST], total: 3, refund_due: '8.00' });
     renderAt('/patron-desk');
     expect(await screen.findByText(/The library owes them/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Take a payment' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Give money back' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Put it towards what they owe' })).not.toBeInTheDocument();
+  });
+
+  it('puts what is owed back towards what they owe, all of it or the charges ticked', async () => {
+    lib.getLibraryCharges.mockResolvedValue({ ...LIST, items: [FINE, CARD, LOST], total: 3, refund_due: '8.00' });
+    lib.setOffLibraryCharges.mockResolvedValue({
+      batch_id: 'b5', kind: 'set_off', amount: '3.50', currency: 'GBP', charges: [], balance: '0.00', refund_due: '4.50',
+    });
+    const { container } = renderAt('/patron');
+    fireEvent.click(await screen.findByRole('button', { name: 'Give money back' }));
+    expect(screen.getByRole('form', { name: 'Give money back' }))
+      .toHaveTextContent('They owe £3.50 too: to pay that with what is owed back instead, choose “Put it towards what they owe”.');
+    fireEvent.click(screen.getByRole('button', { name: 'Put it towards what they owe' }));
+    const form = screen.getByRole('form', { name: 'Put it towards what they owe' });
+    expect(form).toHaveTextContent('Of the £8.00 owed back to them, towards all they owe (£3.50), oldest first. No money changes hands');
+    const amount = within(form).getByLabelText('Amount (GBP, optional)');
+    expect(amount).toHaveValue('');
+    expect(amount).toHaveAccessibleDescription('Empty: as much as can be, £3.50.');
+    fireEvent.change(amount, { target: { value: 'some' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Put it towards what they owe' }));
+    expect(await within(form).findByRole('alert')).toHaveTextContent('Enter the amount in GBP, or leave it empty');
+    fireEvent.change(amount, { target: { value: '' } });
+    fireEvent.change(within(form).getByLabelText('Note (optional)'), { target: { value: ' Agreed at the desk ' } });
+    expect((await checkA11y(container)).violations).toEqual([]);
+    fireEvent.click(within(form).getByRole('button', { name: 'Put it towards what they owe' }));
+    await waitFor(() => expect(lib.setOffLibraryCharges).toHaveBeenCalledWith('org-1', {
+      patron_id: 'p1', charge_ids: undefined, amount: null, note: 'Agreed at the desk',
+    }));
+    expect(await screen.findByText(
+      'Put £3.50 owed back towards what they owe. They owe nothing now. The library owes them £4.50 more.',
+    )).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('checkbox', { name: /Choose Charge: Replacement card/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Put it towards what they owe' }));
+    const again = screen.getByRole('form', { name: 'Put it towards what they owe' });
+    expect(again).toHaveTextContent('towards the 1 charge ticked (£2.25)');
+    expect(within(again).getByLabelText('Amount (GBP, optional)')).toHaveAccessibleDescription('Empty: as much as can be, £2.25.');
+    fireEvent.change(within(again).getByLabelText('Amount (GBP, optional)'), { target: { value: '2' } });
+    fireEvent.click(within(again).getByRole('button', { name: 'Put it towards what they owe' }));
+    await waitFor(() => expect(lib.setOffLibraryCharges).toHaveBeenLastCalledWith('org-1', {
+      patron_id: 'p1', charge_ids: ['c2'], amount: '2.00', note: null,
+    }));
+  });
+
+  it('offers a set-off only when money is owed both ways', async () => {
+    lib.getLibraryCharges.mockResolvedValue({ ...LIST, items: [LOST], total: 1, balance: '0.00', refund_due: '8.00' });
+    renderAt('/patron');
+    expect(await screen.findByRole('button', { name: 'Give money back' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Put it towards what they owe' })).not.toBeInTheDocument();
   });
 
   it('shows what they owe, the limit, and each charge with what was done to it', async () => {

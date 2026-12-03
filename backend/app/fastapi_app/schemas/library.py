@@ -2006,6 +2006,9 @@ class LibraryNoticeSendOut(BaseModel):
 ChargeKind = Literal["overdue", "lost", "lost_processing", "manual"]
 ChargeActionKind = Literal["payment", "waiver", "cancellation", "found", "refund"]
 PaymentMethod = Literal["cash", "card", "cheque", "other"]
+# How a payment or refund was made: one of those, or a set-off, what was
+# owed back to the patron paying what they owe.
+ActionMethod = Literal["cash", "card", "cheque", "other", "set_off"]
 ChargeStatus = Literal["owed", "settled"]
 
 
@@ -2119,6 +2122,24 @@ class LibraryChargeRefund(_ChargesChosen):
         return _blank_to_none(value)
 
 
+class LibraryChargeSetOff(_ChargesChosen):
+    """What the library owes a patron back, put towards what they owe (the
+    charges chosen, or all): no money changes hands."""
+    # Empty: as much as can be, the lesser of what is owed back and owed.
+    amount: Decimal | None = None
+    note: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("amount", mode="before")
+    @classmethod
+    def _amount(cls, value):
+        return _money_in(value, "the amount set off")
+
+    @field_validator("note", mode="before")
+    @classmethod
+    def _strip(cls, value):
+        return _blank_to_none(value)
+
+
 class LibraryChargeCancel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -2138,7 +2159,7 @@ class LibraryChargeActionOut(BaseModel):
     kind: ChargeActionKind
     kind_label: str
     amount: str
-    method: PaymentMethod | None = None
+    method: ActionMethod | None = None
     method_label: str | None = None
     reference: str | None = None
     note: str | None = None
@@ -2201,9 +2222,10 @@ class LibraryChargeListResponse(BaseModel):
 
 
 class LibraryChargeBatchOut(BaseModel):
-    """A payment, waiver or refund over one or more charges."""
+    """A payment, waiver or refund over one or more charges; or a set-off,
+    a refund and a payment of ``amount`` each."""
     batch_id: str
-    kind: ChargeActionKind
+    kind: ChargeActionKind | Literal["set_off"]
     amount: str
     currency: str = "USD"
     charges: list[LibraryChargeOut]
@@ -2229,6 +2251,9 @@ class LibraryTransactionTotals(BaseModel):
     found: str = "0.00"
     # Money given back.
     refunds: str = "0.00"
+    # What was owed back put towards what was owed: no money changed hands,
+    # so neither among payments nor refunds.
+    set_off: str = "0.00"
     # Payments by method: cash, card, cheque, other; and refunds by method.
     by_method: dict[str, str] = Field(default_factory=dict)
     refunds_by_method: dict[str, str] = Field(default_factory=dict)

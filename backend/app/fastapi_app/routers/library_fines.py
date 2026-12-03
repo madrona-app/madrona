@@ -4,14 +4,14 @@ Overdue fines are charged by circulation, when a late loan comes back or is
 renewed (services/library_fines.py), and lost copies when a loan is
 declared lost (services/library_lost.py). Here staff see the ledger, add
 other charges, take payments, waive and cancel, give back what is owed
-back, and add up what came in and went out.
+back or put it towards what is owed, and add up what came in and went out.
 
 Every route requires the Library app:
 
   see charges and transactions          -> library.circulation.view
   add a charge, take a payment          -> library.circulation.edit
   waive, cancel a charge made in error,
-  give money back                       -> library.circulation.manage
+  give money back, set it off           -> library.circulation.manage
 
 Routes (all under /api/organizations/{org_id}/library/fines):
   GET    /charges                    the ledger (patron, owed, settled or owed back, kind, q, pages)
@@ -21,6 +21,7 @@ Routes (all under /api/organizations/{org_id}/library/fines):
   POST   /pay                        a payment over a patron's charges, oldest first
   POST   /waive                      a waiver over a patron's charges, oldest first
   POST   /refund                     money owed back to a patron given back, oldest first
+  POST   /set-off                    money owed back to a patron put towards what they owe
   GET    /transactions               what came in, was let go and went out between two days
 
 Each step locks the charges it changes, so two desks can't take the same
@@ -44,6 +45,7 @@ from app.fastapi_app.dependencies.apps import require_app_permission
 from app.fastapi_app.dependencies.auth import AuthContext
 from app.fastapi_app.routers.library_requests import _patron_out
 from app.fastapi_app.schemas.library import (
+    ActionMethod,
     LibraryChargeBatchOut,
     LibraryChargeCancel,
     LibraryChargeCreate,
@@ -51,6 +53,7 @@ from app.fastapi_app.schemas.library import (
     LibraryChargeOut,
     LibraryChargePay,
     LibraryChargeRefund,
+    LibraryChargeSetOff,
     LibraryChargeWaive,
     LibraryTransactionListResponse,
 )
@@ -340,7 +343,12 @@ def cancel_charge(
     return _many(db, org_id, [_get(db, org_id, charge_id)])[0]
 
 
-def _batch_out(db: Session, org_id: UUID, patron_id: UUID, kind: str, actions: list[LibraryChargeAction]) -> dict:
+def _batch_out(
+    db: Session, org_id: UUID, patron_id: UUID, kind: str, actions: list[LibraryChargeAction],
+    *, amount: Decimal | None = None,
+) -> dict:
+    """The batch ``actions`` were, and the charges they were on. ``amount``:
+    the batch's, when not all its actions added up (a set-off's two sides)."""
     db.expire_all()
     ids = [a.charge_id for a in actions]
     charges = (
@@ -350,7 +358,7 @@ def _batch_out(db: Session, org_id: UUID, patron_id: UUID, kind: str, actions: l
     return {
         "batch_id": str(actions[0].batch_id),
         "kind": kind,
-        "amount": _amount(sum((a.amount for a in actions), library_fines.ZERO)),
+        "amount": _amount(amount if amount is not None else sum((a.amount for a in actions), library_fines.ZERO)),
         "currency": library_fines.terms(db, org_id).currency,
         "charges": _many(db, org_id, charges),
         "balance": _amount(library_fines.balance(db, org_id, patron_id)),
@@ -406,13 +414,34 @@ def refund(org_id: UUID, body: LibraryChargeRefund, auth: AuthContext = Depends(
     return _batch_out(db, org_id, patron.patron_id, "refund", actions)
 
 
+@router.post(_BASE + "/set-off", status_code=201, response_model=LibraryChargeBatchOut, summary="Put money owed back towards what is owed")
+def set_off(org_id: UUID, body: LibraryChargeSetOff, auth: AuthContext = Depends(_MANAGE), db: Session = Depends(get_db)):
+    """Put some or all (no amount: as much as can be) of what the library
+    owes a patron back towards what they owe (the charges chosen, or all),
+    oldest first on each side. No money changes hands: a refund and a
+    payment by set-off, one batch."""
+    patron = _patron(db, org_id, body.patron_id)
+    try:
+        refunds, payments = library_fines.set_off(
+            db, org_id, patron.patron_id, amount=body.amount, note=body.note,
+            charge_ids=_charge_ids(body.charge_ids), user_id=auth.user_id, now=_now(),
+        )
+    except library_fines.FineRefused as exc:
+        raise _refused(exc) from None
+    db.commit()
+    return _batch_out(
+        db, org_id, patron.patron_id, "set_off", refunds + payments,
+        amount=sum((a.amount for a in payments), library_fines.ZERO),
+    )
+
+
 @router.get(_BASE + "/transactions", response_model=LibraryTransactionListResponse, summary="Payments, waivers, cancellations and refunds")
 def list_transactions(
     org_id: UUID,
     start: date | None = Query(None, description="First day, in the library's time zone (default: today)"),
     end: date | None = Query(None, description="Last day (default: the first)"),
     kind: Literal["payment", "waiver", "cancellation", "found", "refund"] | None = Query(None),
-    method: Literal["cash", "card", "cheque", "other"] | None = Query(None),
+    method: ActionMethod | None = Query(None),
     limit: int = Query(50, ge=1, le=500),
     offset: int = Query(0, ge=0),
     auth: AuthContext = Depends(_VIEW),
@@ -420,8 +449,10 @@ def list_transactions(
 ):
     """What came in, was let go and went out between two days, newest
     first, with totals: payments and refunds by method, for counting the
-    till, waivers, cancellations, lost copies that came back, and what was
-    charged in those days."""
+    till, waivers, cancellations, lost copies that came back, money owed
+    back put towards what was owed, and what was charged in those days.
+    Payments and refunds are money that changed hands, so set-offs are
+    counted on their own."""
     today = library_time.today(db, org_id)
     start = start or today
     end = end or start
@@ -466,7 +497,8 @@ def list_transactions(
     # Totals over the whole range, whatever the filters page through.
     sums = dict(
         db.query(LibraryChargeAction.kind, func.sum(LibraryChargeAction.amount))
-        .filter(*in_range).group_by(LibraryChargeAction.kind).all()
+        .filter(*in_range, LibraryChargeAction.method.is_distinct_from(library_fines.SET_OFF))
+        .group_by(LibraryChargeAction.kind).all()
     )
     def _by_method(kind: str) -> dict:
         return dict(
@@ -493,8 +525,9 @@ def list_transactions(
             "cancellations": _amount(sums.get("cancellation", zero)),
             "found": _amount(sums.get("found", zero)),
             "refunds": _amount(sums.get("refund", zero)),
-            "by_method": {m: _amount(by_method.get(m, zero)) for m in library_fines.METHOD_LABELS},
-            "refunds_by_method": {m: _amount(refunds_by_method.get(m, zero)) for m in library_fines.METHOD_LABELS},
+            "set_off": _amount(by_method.get(library_fines.SET_OFF, zero)),
+            "by_method": {m: _amount(by_method.get(m, zero)) for m in library_fines.MONEY_METHODS},
+            "refunds_by_method": {m: _amount(refunds_by_method.get(m, zero)) for m in library_fines.MONEY_METHODS},
             "charged": _amount(charged),
         },
     }

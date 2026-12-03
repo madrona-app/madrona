@@ -8,10 +8,12 @@
  * checked in or renewed), a lost copy (charged when a loan is declared
  * lost) or one staff added, with what is still owed on it, and what is
  * owed back to patrons whose lost copies came back. Payments are taken,
- * charges waived or cancelled, and money given back, on the patron's page,
- * where their charges are listed. Below, payments, waivers, cancellations
- * and refunds between two days, with money in and out by method for
- * counting the till. Seeing all this takes library.circulation.view.
+ * charges waived or cancelled, and money given back or put towards what is
+ * owed, on the patron's page, where their charges are listed. Below,
+ * payments, waivers, cancellations and refunds between two days, with money
+ * in and out by method for counting the till, and what owed back was put
+ * towards what was owed, which moved no money. Seeing all this takes
+ * library.circulation.view.
  * Backend: routers/library_fines.py.
  */
 import { useEffect, useId, useState } from 'react';
@@ -135,12 +137,21 @@ function Takings({ orgId, canSeePatrons }: { orgId: string; canSeePatrons: boole
                 <dd className="text-lg font-medium text-ink">{formatMoney(data.totals.refunds, currency)}</dd>
               </div>
             )}
+            {Number(data.totals.set_off ?? 0) > 0 && (
+              <div className="border border-lichen rounded-lg p-3">
+                <dt className="text-sm text-archive">Owed back, put towards charges</dt>
+                <dd className="text-lg font-medium text-ink">{formatMoney(data.totals.set_off, currency)}</dd>
+              </div>
+            )}
           </dl>
           <p className="text-sm text-ink mb-4">
             {period}: {formatMoney(data.totals.payments, currency)} paid in all; {formatMoney(data.totals.charged, currency)} charged.
             {Number(data.totals.refunds ?? 0) > 0 && data.totals.refunds_by_method && (
               <> Given back: {PAYMENT_METHODS.filter((m) => Number(data.totals.refunds_by_method?.[m.value] ?? 0) > 0)
                 .map((m) => `${formatMoney(data.totals.refunds_by_method?.[m.value], currency)} by ${m.label.toLowerCase()}`).join(', ')}.</>
+            )}
+            {Number(data.totals.set_off ?? 0) > 0 && (
+              <> {formatMoney(data.totals.set_off, currency)} owed back was put towards what was owed, no money changing hands.</>
             )}
           </p>
           {data.items.length === 0 ? (
@@ -265,8 +276,9 @@ export default function LibraryFinesPage() {
           Overdue fines are charged when a late copy is checked in or its loan renewed, and lost copies when a loan is
           declared lost, as its fine policy says (on the{' '}
           <Link to={`${base}/circulation-rules`} className={linkClass}>Circulation rules</Link> page). Take payments, add
-          charges, waive or cancel them, and give back what is owed back, on the patron&apos;s page. The currency, and the
-          most a patron may owe before they can&apos;t borrow, are in the{' '}
+          charges, waive or cancel them, and give back what is owed back or put it towards what they owe, on the
+          patron&apos;s page. The currency, and the most a patron may owe before they can&apos;t borrow, are in
+          the{' '}
           <Link to={`${base}/settings`} className={linkClass}>library settings</Link>.
         </p>
       </div>

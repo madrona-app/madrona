@@ -138,6 +138,13 @@ export function refundSummary(amount: string, refundDue: string, currency: strin
   return `Gave back ${formatMoney(amount, currency)}. ${left}`;
 }
 
+/** What a set-off did: "Put £8.00 owed back towards what they owe. They owe nothing now. The library owes them £12.00 more." */
+export function setOffSummary(amount: string, balance: string, refundDue: string, currency: string): string {
+  const owed = Number(balance) > 0 ? `They owe ${formatMoney(balance, currency)}.` : 'They owe nothing now.';
+  const back = Number(refundDue) > 0 ? `The library owes them ${formatMoney(refundDue, currency)} more.` : 'Nothing more is owed back.';
+  return `Put ${formatMoney(amount, currency)} owed back towards what they owe. ${owed} ${back}`;
+}
+
 /** What a payment or waiver did: "Paid £2.00. They owe £1.25." */
 export function batchSummary(kind: 'payment' | 'waiver' | 'cancellation', amount: string, balance: string,
   currency: string): string {

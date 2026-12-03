@@ -1396,6 +1396,10 @@ LIBRARY_CHARGE_ACTION_KINDS = ("payment", "waiver", "cancellation", "found", "re
 # Actions that move money, and so say how: in, or back out.
 LIBRARY_MONEY_ACTION_KINDS = ("payment", "refund")
 LIBRARY_PAYMENT_METHODS = ("cash", "card", "cheque", "other")
+# A set-off moves no money: what the library owes a patron back pays what
+# they owe, a refund and a payment by ``set_off`` in one batch
+# (services/library_fines.py, ``set_off``).
+LIBRARY_ACTION_METHODS = LIBRARY_PAYMENT_METHODS + ("set_off",)
 
 
 class LibraryCharge(Base):
@@ -1488,7 +1492,9 @@ class LibraryChargeAction(Base):
     lost copy came back), each bringing down what is owed; or a ``refund``
     (``method`` and ``reference``), money paid given back. One payment,
     waiver, cancellation or refund over several charges is a row for each,
-    sharing a ``batch_id``. Never changed or deleted.
+    sharing a ``batch_id``. A set-off is a refund and a payment by
+    ``set_off`` sharing one: what was owed back paying what is owed, no
+    money changing hands. Never changed or deleted.
     """
 
     __tablename__ = "charge_actions"
@@ -1511,7 +1517,7 @@ class LibraryChargeAction(Base):
         CheckConstraint(_in_list("kind", LIBRARY_CHARGE_ACTION_KINDS), name="check_charge_actions_kind"),
         CheckConstraint("amount > 0", name="check_charge_actions_amount"),
         CheckConstraint(
-            f"({_in_list('kind', LIBRARY_MONEY_ACTION_KINDS)} AND {_in_list('method', LIBRARY_PAYMENT_METHODS)}) "
+            f"({_in_list('kind', LIBRARY_MONEY_ACTION_KINDS)} AND {_in_list('method', LIBRARY_ACTION_METHODS)}) "
             f"OR (NOT {_in_list('kind', LIBRARY_MONEY_ACTION_KINDS)} AND method IS NULL AND reference IS NULL)",
             name="check_charge_actions_method",
         ),
@@ -2050,6 +2056,7 @@ __all__ = [
     "LIBRARY_MONEY_ACTION_KINDS",
     "LIBRARY_FINE_UNITS",
     "LIBRARY_PAYMENT_METHODS",
+    "LIBRARY_ACTION_METHODS",
     "LIBRARY_HOLD_CLOSED_STATUSES",
     "LIBRARY_HOLD_OPEN_STATUSES",
     "LIBRARY_HOLD_STATUSES",

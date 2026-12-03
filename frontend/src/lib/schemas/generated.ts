@@ -6908,7 +6908,7 @@ export const LibraryChargeActionOutSchema = z.object({
   kind: z.enum(['payment', 'waiver', 'cancellation', 'found', 'refund']),
   kind_label: z.string(),
   amount: z.string(),
-  method: z.enum(['cash', 'card', 'cheque', 'other']).nullable().optional(),
+  method: z.enum(['cash', 'card', 'cheque', 'other', 'set_off']).nullable().optional(),
   method_label: z.string().nullable().optional(),
   reference: z.string().nullable().optional(),
   note: z.string().nullable().optional(),
@@ -6964,7 +6964,7 @@ export type LibraryChargeOut = z.infer<typeof LibraryChargeOutSchema>;
 
 export const LibraryChargeBatchOutSchema = z.object({
   batch_id: z.string(),
-  kind: z.enum(['payment', 'waiver', 'cancellation', 'found', 'refund']),
+  kind: z.union([z.enum(['payment', 'waiver', 'cancellation', 'found', 'refund']), z.enum(['set_off'])]),
   amount: z.string(),
   currency: z.string().optional(),
   charges: z.array(LibraryChargeOutSchema),
@@ -7034,6 +7034,15 @@ export const LibraryChargeRefundSchema = z.object({
 }).passthrough();
 
 export type LibraryChargeRefund = z.infer<typeof LibraryChargeRefundSchema>;
+
+export const LibraryChargeSetOffSchema = z.object({
+  patron_id: z.string(),
+  charge_ids: z.array(z.string()).nullable().optional(),
+  amount: z.any().nullable().optional(),
+  note: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryChargeSetOff = z.infer<typeof LibraryChargeSetOffSchema>;
 
 export const LibraryChargeWaiveSchema = z.object({
   patron_id: z.string(),
@@ -8378,7 +8387,7 @@ export const LibraryTransactionOutSchema = z.object({
   kind: z.enum(['payment', 'waiver', 'cancellation', 'found', 'refund']),
   kind_label: z.string(),
   amount: z.string(),
-  method: z.enum(['cash', 'card', 'cheque', 'other']).nullable().optional(),
+  method: z.enum(['cash', 'card', 'cheque', 'other', 'set_off']).nullable().optional(),
   method_label: z.string().nullable().optional(),
   reference: z.string().nullable().optional(),
   note: z.string().nullable().optional(),
@@ -8401,6 +8410,7 @@ export const LibraryTransactionTotalsSchema = z.object({
   cancellations: z.string().optional(),
   found: z.string().optional(),
   refunds: z.string().optional(),
+  set_off: z.string().optional(),
   by_method: z.record(z.string(), z.string()).optional(),
   refunds_by_method: z.record(z.string(), z.string()).optional(),
   charged: z.string().optional(),

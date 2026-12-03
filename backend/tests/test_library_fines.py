@@ -434,7 +434,7 @@ class TestPaying:
         assert report["total"] == 3 and report["currency"] == "GBP"
         assert report["totals"] == {
             "payments": "3.25", "waivers": "0.50", "cancellations": "0.00", "charged": "6.25",
-            "found": "0.00", "refunds": "0.00",
+            "found": "0.00", "refunds": "0.00", "set_off": "0.00",
             "by_method": {"cash": "1.25", "card": "2.00", "cheque": "0.00", "other": "0.00"},
             "refunds_by_method": {"cash": "0.00", "card": "0.00", "cheque": "0.00", "other": "0.00"},
         }

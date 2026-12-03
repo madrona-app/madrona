@@ -5,8 +5,10 @@
  * may leave money owed back to the patron. Staff who lend
  * (library.circulation.edit) take payments and add charges; those who manage
  * circulation (library.circulation.manage) also waive, cancel and give money
- * back. A payment or waiver covers the charges ticked, or all they owe,
- * oldest first; giving back covers all that is owed back, oldest first.
+ * back, or put it towards what the patron owes (a set-off: no money changes
+ * hands). A payment, waiver or set-off covers the charges ticked, or all
+ * they owe, oldest first; giving back covers all that is owed back, oldest
+ * first.
  * Backend: routers/library_fines.py.
  */
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
@@ -20,19 +22,20 @@ import {
   payLibraryCharges,
   PAYMENT_METHODS,
   refundLibraryCharges,
+  setOffLibraryCharges,
   waiveLibraryCharges,
   type LibraryCharge,
   type LibraryPaymentMethod,
 } from '../../lib/api/library';
 import { formatDateShort, formatNumber } from '@/lib/formatters';
-import { batchSummary, chargeAbout, chargeName, formatMoney, parseMoney, refundSummary } from './fineText';
+import { batchSummary, chargeAbout, chargeName, formatMoney, parseMoney, refundSummary, setOffSummary } from './fineText';
 
 const SHOWN = 50;
 const focusRing = 'focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
 const fieldClass =
   'w-full px-3 py-2 border border-lichen rounded-lg bg-parchment text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2 focus-visible:border-bark';
 type Show = 'owed' | 'settled' | 'refund_due' | 'all';
-type Open = 'pay' | 'waive' | 'add' | 'refund' | null;
+type Open = 'pay' | 'waive' | 'add' | 'refund' | 'set_off' | null;
 
 function StepForm({ label, error, saving, submitLabel, onSubmit, onCancel, children }: {
   label: string;
@@ -106,6 +109,8 @@ export default function PatronCharges({ orgId, patronId, canEdit, canManage }: {
   const covers = chosenOwed.length
     ? `the ${formatNumber(chosenOwed.length)} charge${chosenOwed.length === 1 ? '' : 's'} ticked (${formatMoney(chosenTotal, currency)})`
     : `all they owe (${formatMoney(balance, currency)})`;
+  // The most a set-off can be: the lesser of what is owed back and what it covers.
+  const setOffMost = Math.min(Number(owedBack), Number(chosenOwed.length ? chosenTotal : balance)).toFixed(2);
 
   const begin = (which: Open) => {
     setOpen(which);
@@ -168,6 +173,16 @@ export default function PatronCharges({ orgId, patronId, canEdit, canManage }: {
       return refundSummary(out.amount, out.refund_due ?? '0.00', out.currency);
     });
   };
+  const setOff = async () => {
+    const money = amount.trim() ? parseMoney(amount) : null;
+    if (amount.trim() && !money) return setError(`Enter the amount in ${currency}, or leave it empty for as much as can be.`);
+    await attempt(async () => {
+      const out = await setOffLibraryCharges(orgId, {
+        patron_id: patronId, charge_ids: chargeIds, amount: money, note: text.trim() || null,
+      });
+      return setOffSummary(out.amount, out.balance, out.refund_due ?? '0.00', out.currency);
+    });
+  };
   const add = async () => {
     const money = parseMoney(amount);
     if (!money) return setError(`Enter the amount to charge in ${currency}, such as 2.50.`);
@@ -216,6 +231,7 @@ export default function PatronCharges({ orgId, patronId, canEdit, canManage }: {
             {owes && <button type="button" onClick={() => begin('pay')} className={`btn btn-secondary min-h-[44px] ${focusRing}`}>Take a payment</button>}
             {owes && canManage && <button type="button" onClick={() => begin('waive')} className={`btn btn-tertiary min-h-[44px] ${focusRing}`}>Waive</button>}
             {isOwedBack && canManage && <button type="button" onClick={() => begin('refund')} className={`btn btn-secondary min-h-[44px] ${focusRing}`}>Give money back</button>}
+            {isOwedBack && owes && canManage && <button type="button" onClick={() => begin('set_off')} className={`btn btn-secondary min-h-[44px] ${focusRing}`}>Put it towards what they owe</button>}
             <button type="button" onClick={() => begin('add')} className={`btn btn-tertiary min-h-[44px] ${focusRing}`}>Add a charge</button>
           </div>
         )}
@@ -256,8 +272,8 @@ export default function PatronCharges({ orgId, patronId, canEdit, canManage }: {
           <p className="sm:col-span-2 text-sm text-archive">
             Of the {formatMoney(owedBack, currency)} owed back to them, oldest first. Never more.
             {owes && (
-              <> They owe {formatMoney(balance, currency)} too: to set one against the other, give it all back and take
-              their payment, both the same way, and hand over only the difference.</>
+              <> They owe {formatMoney(balance, currency)} too: to pay that with what is owed back instead, choose
+              &ldquo;Put it towards what they owe&rdquo;.</>
             )}
           </p>
           <Labelled id={`${id}-amount`} label={`Amount given back (${currency}, optional)`} hint="Empty: all of it.">
@@ -270,6 +286,20 @@ export default function PatronCharges({ orgId, patronId, canEdit, canManage }: {
           </Labelled>
           <Labelled id={`${id}-reference`} label="Receipt or transaction number (optional)">
             <input id={`${id}-reference`} value={reference} maxLength={200} onChange={(e) => setReference(e.target.value)} className={fieldClass} />
+          </Labelled>
+          <Labelled id={`${id}-note`} label="Note (optional)">
+            <input id={`${id}-note`} value={text} maxLength={2000} onChange={(e) => setText(e.target.value)} className={fieldClass} />
+          </Labelled>
+        </StepForm>
+      )}
+      {open === 'set_off' && (
+        <StepForm label="Put it towards what they owe" error={error} saving={saving} submitLabel="Put it towards what they owe" onSubmit={setOff} onCancel={() => setOpen(null)}>
+          <p className="sm:col-span-2 text-sm text-archive">
+            Of the {formatMoney(owedBack, currency)} owed back to them, towards {covers}, oldest first. No money changes
+            hands: what is owed back comes down, and what they owe comes down the same.
+          </p>
+          <Labelled id={`${id}-amount`} label={`Amount (${currency}, optional)`} hint={`Empty: as much as can be, ${formatMoney(setOffMost, currency)}.`}>
+            <input id={`${id}-amount`} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} aria-describedby={`${id}-amount-hint`} className={fieldClass} />
           </Labelled>
           <Labelled id={`${id}-note`} label="Note (optional)">
             <input id={`${id}-note`} value={text} maxLength={2000} onChange={(e) => setText(e.target.value)} className={fieldClass} />

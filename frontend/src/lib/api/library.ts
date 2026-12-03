@@ -1653,6 +1653,8 @@ export function sendLibraryNotices(orgId: string): Promise<{
 export type LibraryChargeKind = 'overdue' | 'lost' | 'lost_processing' | 'manual';
 export type LibraryChargeActionKind = 'payment' | 'waiver' | 'cancellation' | 'found' | 'refund';
 export type LibraryPaymentMethod = 'cash' | 'card' | 'cheque' | 'other';
+/** How a payment or refund was made: money, or a set-off, what was owed back paying what is owed. */
+export type LibraryActionMethod = LibraryPaymentMethod | 'set_off';
 
 export const PAYMENT_METHODS: { value: LibraryPaymentMethod; label: string }[] = [
   { value: 'cash', label: 'Cash' },
@@ -1666,7 +1668,7 @@ export interface LibraryChargeAction {
   kind: LibraryChargeActionKind;
   kind_label: string;
   amount: string;
-  method: LibraryPaymentMethod | null;
+  method: LibraryActionMethod | null;
   method_label: string | null;
   /** A receipt or transaction number. */
   reference: string | null;
@@ -1728,10 +1730,10 @@ export interface LibraryChargeList {
   refund_due?: string | null;
 }
 
-/** A payment, waiver or refund over one or more charges. */
+/** A payment, waiver or refund over one or more charges; or a set-off, a refund and a payment of ``amount`` each. */
 export interface LibraryChargeBatch {
   batch_id: string;
-  kind: LibraryChargeActionKind;
+  kind: LibraryChargeActionKind | 'set_off';
   amount: string;
   currency: string;
   charges: LibraryCharge[];
@@ -1765,6 +1767,8 @@ export interface LibraryTransactionList {
     found?: string;
     /** Money given back. */
     refunds?: string;
+    /** Owed back and put towards what was owed: no money changed hands, so neither paid nor given back. */
+    set_off?: string;
     /** Payments, and refunds, by method. */
     by_method: Record<LibraryPaymentMethod, string>;
     refunds_by_method?: Record<LibraryPaymentMethod, string>;
@@ -1829,6 +1833,15 @@ export function refundLibraryCharges(
   return apiFetch(`${lib(orgId)}/fines/refund`, json('POST', body));
 }
 
+/** Put some (``amount``) or as much as can be of what is owed back to a patron towards what they owe
+ * (the charges chosen, or all), oldest first. No money changes hands. */
+export function setOffLibraryCharges(
+  orgId: string,
+  body: { patron_id: string; charge_ids?: string[]; amount?: string | null; note?: string | null },
+): Promise<LibraryChargeBatch> {
+  return apiFetch(`${lib(orgId)}/fines/set-off`, json('POST', body));
+}
+
 /** Cancel what is still owed on a charge made in error. */
 export function cancelLibraryCharge(orgId: string, chargeId: string, reason: string): Promise<LibraryCharge> {
   return apiFetch(`${lib(orgId)}/fines/charges/${chargeId}/cancel`, json('POST', { reason }));
@@ -1838,7 +1851,7 @@ export function cancelLibraryCharge(orgId: string, chargeId: string, reason: str
 export function getLibraryTransactions(
   orgId: string,
   params?: {
-    start?: string; end?: string; kind?: LibraryChargeActionKind; method?: LibraryPaymentMethod;
+    start?: string; end?: string; kind?: LibraryChargeActionKind; method?: LibraryActionMethod;
     limit?: number; offset?: number;
   },
 ): Promise<LibraryTransactionList> {

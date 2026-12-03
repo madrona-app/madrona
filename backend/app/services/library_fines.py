@@ -47,6 +47,12 @@ until the library records giving it back, by cash, card, cheque or other
 means: a refund may cover several charges, oldest first, and may be part of
 what is owed back, never more.
 
+Setting off. A patron who is owed money back and owes the library too may
+have one put towards the other (``set_off``): what is owed back comes down,
+and what they owe comes down the same, oldest first on each side, a refund
+and a payment by ``set_off`` in one batch. No money changes hands, so the
+day's payments and refunds leave it out.
+
 Limits. A patron who owes the library's ``fines_limit`` or more can't
 borrow, renew or place holds (services/library_loans.py,
 services/library_holds.py) until they pay it down. Returning, and using the
@@ -70,6 +76,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.models import (
+    LIBRARY_PAYMENT_METHODS,
     BibItem,
     LibraryCharge,
     LibraryChargeAction,
@@ -92,7 +99,10 @@ ACTION_LABELS = {
     "payment": "Paid", "waiver": "Waived", "cancellation": "Cancelled", "found": "Copy came back",
     "refund": "Refunded",
 }
-METHOD_LABELS = {"cash": "Cash", "card": "Card", "cheque": "Cheque", "other": "Other"}
+METHOD_LABELS = {"cash": "Cash", "card": "Card", "cheque": "Cheque", "other": "Other", "set_off": "Set-off"}
+# The methods that move money; a set-off moves none.
+MONEY_METHODS = LIBRARY_PAYMENT_METHODS
+SET_OFF = "set_off"
 
 # Symbols for the currencies most libraries using this will have; any other
 # is written with its code.
@@ -568,6 +578,25 @@ def no_longer_owed(
     )[0]
 
 
+def owed_back_charges(db: Session, org_id: UUID, patron_id: UUID, charge_ids=None) -> list[LibraryCharge]:
+    """The patron's charges with something owed back on them, oldest first,
+    locked for the refund about to be recorded. ``charge_ids``: only these,
+    each of which must be the patron's with something owed back."""
+    query = db.query(LibraryCharge).filter(
+        LibraryCharge.organization_id == org_id, LibraryCharge.patron_id == patron_id,
+    )
+    if charge_ids is not None:
+        wanted = set(charge_ids)
+        charges = query.filter(LibraryCharge.charge_id.in_(wanted)).with_for_update().all()
+        if len(charges) != len(wanted):
+            raise FineRefused("One of those charges isn't this patron's.", 422)
+        if any(c.refund_due <= 0 for c in charges):
+            raise FineRefused("Nothing is owed back on one of those charges.")
+    else:
+        charges = query.filter(LibraryCharge.refund_due > 0).with_for_update().all()
+    return sorted(charges, key=lambda c: (c.created_at, str(c.charge_id)))
+
+
 def refunded_on(charge: LibraryCharge) -> Decimal:
     return money(sum((a.amount for a in charge.actions if a.kind == "refund"), ZERO))
 
@@ -587,19 +616,7 @@ def refund(
 ) -> list[LibraryChargeAction]:
     """Record giving back ``amount`` (empty: all of it) of what is owed back
     to the patron on their charges (those given, or all), oldest first."""
-    query = db.query(LibraryCharge).filter(
-        LibraryCharge.organization_id == org_id, LibraryCharge.patron_id == patron_id,
-    )
-    if charge_ids is not None:
-        wanted = set(charge_ids)
-        charges = query.filter(LibraryCharge.charge_id.in_(wanted)).with_for_update().all()
-        if len(charges) != len(wanted):
-            raise FineRefused("One of those charges isn't this patron's.", 422)
-        if any(c.refund_due <= 0 for c in charges):
-            raise FineRefused("Nothing is owed back on one of those charges.")
-    else:
-        charges = query.filter(LibraryCharge.refund_due > 0).with_for_update().all()
-    charges.sort(key=lambda c: (c.created_at, str(c.charge_id)))
+    charges = owed_back_charges(db, org_id, patron_id, charge_ids)
     due = money(sum((c.refund_due for c in charges), ZERO))
     if due <= 0:
         raise FineRefused("Nothing is owed back.")
@@ -615,6 +632,56 @@ def refund(
         db, org_id, charges, "refund", amount if amount is not None else due,
         method=method, reference=reference, note=note, user_id=user_id, now=now, against="refund_due",
     )
+
+
+def set_off(
+    db: Session,
+    org_id: UUID,
+    patron_id: UUID,
+    *,
+    amount: Decimal | None,
+    note: str | None,
+    charge_ids=None,
+    user_id: UUID | None,
+    now: datetime,
+) -> tuple[list[LibraryChargeAction], list[LibraryChargeAction]]:
+    """Put ``amount`` (empty: as much as can be) of what is owed back to the
+    patron towards what they owe on their charges (those given, or all),
+    oldest first on each side: the refunds and the payments, by ``set_off``,
+    in one batch."""
+    owed = owed_charges(db, org_id, patron_id, charge_ids)
+    back = owed_back_charges(db, org_id, patron_id)
+    currency = terms(db, org_id).currency
+    owed_total = money(sum((c.outstanding for c in owed), ZERO))
+    back_total = money(sum((c.refund_due for c in back), ZERO))
+    if back_total <= 0:
+        raise FineRefused("Nothing is owed back to them.")
+    if owed_total <= 0:
+        raise FineRefused("Nothing is owed.")
+    if amount is None:
+        amount = min(owed_total, back_total)
+    else:
+        amount = money(amount)
+        if amount <= 0:
+            raise FineRefused("Say how much to set off: more than nothing.", 422)
+        if amount > back_total:
+            raise FineRefused(f"That's more than is owed back to them ({format_money(back_total, currency)}).", 422)
+        if amount > owed_total:
+            raise FineRefused(
+                f"That's more than is owed on {'that charge' if len(owed) == 1 else 'those charges'} "
+                f"({format_money(owed_total, currency)}).",
+                422,
+            )
+    batch_id = uuid.uuid4()
+    refunds = _bring_down(
+        db, org_id, back, "refund", amount, method=SET_OFF, reference=None, note=note,
+        user_id=user_id, now=now, against="refund_due", batch_id=batch_id,
+    )
+    payments = _bring_down(
+        db, org_id, owed, "payment", amount, method=SET_OFF, reference=None, note=note,
+        user_id=user_id, now=now, batch_id=batch_id,
+    )
+    return refunds, payments
 
 
 def cancel(

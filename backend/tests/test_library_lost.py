@@ -16,6 +16,11 @@ Invariants under test:
     back on the shelf, or to a hold;
   * money owed back is given back oldest first, never more than is owed
     back, and adds up in the takings; a patron owed money can't be deleted;
+  * money owed back may instead be put towards what the patron owes (a
+    set-off): oldest first on each side, never more than either, one batch
+    of a refund and a payment by set-off, left out of the money that
+    changed hands; only by staff who manage circulation; what was set off
+    on a lost copy is owed back again when it is found;
   * the patron sees in the catalog what they are owed back, and a
     self-check machine tells them;
   * fine policies may charge only for lost copies, and must charge
@@ -436,6 +441,147 @@ class TestFound:
         _desk(lib, "patch", item_url, {"status": "lost"})
         assert "This copy isn't on loan" in _said(_back(lib, lib.copies.g2, 409))
         assert _desk(lib, "patch", item_url, {"status": "available"})["status"] == "available"
+
+
+# =============================================================================
+# Setting off what is owed back against what is owed
+# =============================================================================
+
+
+class TestSettingOff:
+    def _both_ways(self, lib) -> NS:
+        """Ada paid 20.00 for G-2, lost, which came back: 20.00 is owed back
+        to her. She owes its 5.00 processing fee, and 3.00 for a card."""
+        out = _lost(lib, _lend(lib, lib.copies.g2, lib.ada))
+        ids = {c["kind"]: c["charge_id"] for c in out["charged_lost"]}
+        pid = str(lib.ada.patron_id)
+        _desk(lib, "post", "/fines/pay", {"patron_id": pid, "charge_ids": [ids["lost"]], "amount": "20",
+                                          "method": "cash"}, 201)
+        _back(lib, lib.copies.g2)
+        card = _desk(lib, "post", "/fines/charges", {"patron_id": pid, "amount": "3.00",
+                                                     "description": "Replacement card"}, 201)
+        ledger = _charges(lib, lib.ada)
+        assert (ledger["balance"], ledger["refund_due"]) == ("8.00", "20.00")
+        return NS(pid=pid, lost=ids["lost"], processing=ids["lost_processing"], card=card["charge_id"])
+
+    def test_what_is_owed_back_pays_what_is_owed(self, lib):
+        both = self._both_ways(lib)
+        out = _desk(lib, "post", "/fines/set-off", {"patron_id": both.pid}, 201)
+        assert (out["kind"], out["amount"], out["balance"], out["refund_due"]) == ("set_off", "8.00", "0.00", "12.00")
+        by_id = {c["charge_id"]: c for c in out["charges"]}
+        assert set(by_id) == {both.lost, both.processing, both.card}
+        assert (by_id[both.lost]["refund_due"], by_id[both.lost]["refunded"]) == ("12.00", "8.00")
+        for charge_id, paid in ((both.processing, "5.00"), (both.card, "3.00")):
+            assert (by_id[charge_id]["outstanding"], by_id[charge_id]["paid"], by_id[charge_id]["status"]) == (
+                "0.00", paid, "settled",
+            )
+        batch = [a for c in out["charges"] for a in c["actions"] if a["batch_id"] == out["batch_id"]]
+        assert sorted((a["kind"], a["method"], a["method_label"], a["amount"], a["reference"]) for a in batch) == [
+            ("payment", "set_off", "Set-off", "3.00", None),
+            ("payment", "set_off", "Set-off", "5.00", None),
+            ("refund", "set_off", "Set-off", "8.00", None),
+        ]
+        # Nothing more to set off; the rest is given back.
+        assert "Nothing is owed." in _said(_desk(lib, "post", "/fines/set-off", {"patron_id": both.pid}, 409))
+        _desk(lib, "post", "/fines/refund", {"patron_id": both.pid, "method": "cash"}, 201)
+
+        # Only money that changed hands is among payments and refunds.
+        report = _desk(lib, "get", "/fines/transactions")
+        totals = report["totals"]
+        assert (totals["payments"], totals["refunds"], totals["set_off"]) == ("20.00", "12.00", "8.00")
+        assert totals["by_method"] == {"cash": "20.00", "card": "0.00", "cheque": "0.00", "other": "0.00"}
+        assert totals["refunds_by_method"] == {"cash": "12.00", "card": "0.00", "cheque": "0.00", "other": "0.00"}
+        set_offs = _desk(lib, "get", "/fines/transactions", params={"method": "set_off"})
+        assert set_offs["total"] == 3
+        assert {(t["kind_label"], t["method_label"]) for t in set_offs["items"]} == {
+            ("Paid", "Set-off"), ("Refunded", "Set-off"),
+        }
+
+    def test_part_of_it_towards_the_charges_chosen(self, lib):
+        both = self._both_ways(lib)
+        chosen = {"patron_id": both.pid, "charge_ids": [both.card]}
+        assert "$3.00" in _said(_desk(lib, "post", "/fines/set-off", {**chosen, "amount": "3.01"}, 422))
+        out = _desk(lib, "post", "/fines/set-off", {**chosen, "amount": "2", "note": "Agreed at the desk"}, 201)
+        assert (out["amount"], out["balance"], out["refund_due"]) == ("2.00", "6.00", "18.00")
+        assert [c["charge_id"] for c in out["charges"]] == [both.lost, both.card]
+        assert {a["note"] for c in out["charges"] for a in c["actions"] if a["batch_id"] == out["batch_id"]} == {
+            "Agreed at the desk",
+        }
+        # Never more than is owed back, nor more than is owed.
+        assert "more than is owed back to them ($18.00)" in _said(
+            _desk(lib, "post", "/fines/set-off", {"patron_id": both.pid, "amount": "25"}, 422),
+        )
+        assert "more than is owed on those charges ($6.00)" in _said(
+            _desk(lib, "post", "/fines/set-off", {"patron_id": both.pid, "amount": "7"}, 422),
+        )
+        for amount in ("0", "-1", "1.005", "abc"):
+            _desk(lib, "post", "/fines/set-off", {"patron_id": both.pid, "amount": amount}, 422)
+        # It moves no money, so it takes no method; and a payment can't claim to be one.
+        _desk(lib, "post", "/fines/set-off", {"patron_id": both.pid, "method": "cash"}, 422)
+        _desk(lib, "post", "/fines/pay", {"patron_id": both.pid, "amount": "1", "method": "set_off"}, 422)
+        _desk(lib, "post", "/fines/refund", {"patron_id": both.pid, "method": "set_off"}, 422)
+        ledger = _charges(lib, lib.ada)
+        assert (ledger["balance"], ledger["refund_due"]) == ("6.00", "18.00")
+
+    def test_only_with_something_each_way(self, lib):
+        ben = str(lib.ben.patron_id)
+        assert "Nothing is owed back to them." in _said(_desk(lib, "post", "/fines/set-off", {"patron_id": ben}, 409))
+        bens = _desk(lib, "post", "/fines/charges", {"patron_id": ben, "amount": "1.00",
+                                                     "description": "Photocopies"}, 201)
+        assert "Nothing is owed back to them." in _said(_desk(lib, "post", "/fines/set-off", {"patron_id": ben}, 409))
+
+        both = self._both_ways(lib)
+        refused = _desk(lib, "post", "/fines/set-off", {"patron_id": both.pid, "charge_ids": [bens["charge_id"]]}, 422)
+        assert "isn't this patron's" in _said(refused)
+        _desk(lib, "post", "/fines/waive", {"patron_id": both.pid, "reason": "Hardship"}, 201)
+        assert "Nothing is owed." in _said(_desk(lib, "post", "/fines/set-off", {"patron_id": both.pid}, 409))
+        settled = _desk(lib, "post", "/fines/set-off", {"patron_id": both.pid, "charge_ids": [both.card]}, 409)
+        assert "settled already" in _said(settled)
+        assert "Patron not found" in _said(_desk(lib, "post", "/fines/set-off", {"patron_id": str(uuid.uuid4())}, 400))
+
+    def test_only_by_staff_who_manage_circulation(self, lib):
+        from app.models import Organization
+        from tests.conftest import AuthenticatedClient
+        from tests.test_library_requests import _member
+
+        both = self._both_ways(lib)
+        org = lib.db.get(Organization, lib.oid)
+        url = f"{lib.base}/fines/set-off"
+        body = json.dumps({"patron_id": both.pid})
+        desk = AuthenticatedClient(lib.client, _member(lib.db, org, [
+            "library.view", "library.circulation.view", "library.circulation.edit",
+        ]))
+        assert desk.post(url, data=body, content_type="application/json").status_code == 403
+        manager = AuthenticatedClient(lib.client, _member(lib.db, org, [
+            "library.view", "library.circulation.view", "library.circulation.edit", "library.circulation.manage",
+        ]))
+        assert manager.post(url, data=body, content_type="application/json").status_code == 201
+
+    def test_set_off_on_a_lost_copy_is_owed_back_when_it_is_found(self, lib):
+        both = self._both_ways(lib)
+        g1 = _lost(lib, _lend(lib, lib.copies.g1, lib.ada))
+        g1_lost = next(c["charge_id"] for c in g1["charged_lost"] if c["kind"] == "lost")
+        out = _desk(lib, "post", "/fines/set-off", {"patron_id": both.pid, "charge_ids": [g1_lost]}, 201)
+        assert (out["amount"], out["refund_due"]) == ("20.00", "0.00")
+        found = _back(lib, lib.copies.g1)["found"]
+        # The 35.00 copy: 15.00 still owed no longer is, and the 20.00 set off on it is owed back.
+        assert (found["no_longer_owed"], found["refund_due"]) == ("15.00", "20.00")
+        assert _charges(lib, lib.ada)["refund_due"] == "20.00"
+
+    def test_the_database_keeps_set_offs_to_payments_and_refunds(self, lib):
+        from sqlalchemy.exc import IntegrityError
+
+        from app.models import LibraryChargeAction
+
+        both = self._both_ways(lib)
+        for kind in ("waiver", "cancellation", "found"):
+            with pytest.raises(IntegrityError):
+                with lib.db.begin_nested():
+                    lib.db.add(LibraryChargeAction(
+                        organization_id=lib.oid, charge_id=uuid.UUID(both.card), kind=kind, amount=Decimal("1"),
+                        method="set_off", note="x", batch_id=uuid.uuid4(),
+                    ))
+                    lib.db.flush()
 
 
 # =============================================================================
