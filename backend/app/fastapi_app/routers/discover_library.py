@@ -3,6 +3,7 @@
   GET /api/discover/{org_slug}/library/search            records and facet counts
   GET /api/discover/{org_slug}/library/records/{id}      one record, with its holdings
   GET|POST /api/discover/{org_slug}/library/oai          OAI-PMH 2.0 (services/library_oai.py)
+  GET      /api/discover/{org_slug}/library/sru          SRU 1.1/1.2 with CQL (services/library_sru.py)
 
 Access control
 --------------
@@ -423,3 +424,38 @@ async def oai_pmh(org_slug: str, request: Request, db: Session = Depends(get_adm
     )
     return Response(content=library_oai.respond(repo, db, args), media_type="text/xml; charset=utf-8",
                     headers={"Cache-Control": _CACHE})
+
+
+@router.get(_BASE + "/sru", summary="SRU search of the public library catalog")
+def sru(org_slug: str, request: Request, db: Session = Depends(get_admin_db)):
+    """SRU 1.1 and 1.2: explain, and searchRetrieve with a CQL query, the
+    records as MARCXML or Dublin Core, for interlibrary loan systems, union
+    catalogs and Z39.50 gateways. The public catalog only."""
+    from urllib.parse import urlsplit
+
+    from app.config import get_settings
+    from app.services import library_oai, library_sru
+    from app.services.library_settings import marc_org_code
+
+    org = _catalog_org(db, org_slug)
+    base = get_settings().app_base_url.rstrip("/")
+    parts = urlsplit(base)
+    repo = library_oai.Repository(
+        org=org,
+        base_url=f"{base}/api/discover/{org.slug}/library/oai",
+        portal_url=f"{base}/c/{org.slug}/library",
+        host=parts.hostname or "localhost",
+        marc_org_code=marc_org_code(db, org.organization_id),
+    )
+    server = library_sru.Server(
+        title=f"{org.name}: library catalog",
+        host=parts.hostname or "localhost",
+        port=parts.port or (443 if parts.scheme == "https" else 80),
+        database=f"api/discover/{org.slug}/library/sru",
+        repo=repo,
+    )
+    args = {k: v for k, v in request.query_params.items()}
+    return Response(
+        content=library_sru.respond(db, server, org.organization_id, args),
+        media_type="text/xml; charset=utf-8", headers={"Cache-Control": _CACHE},
+    )
