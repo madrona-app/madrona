@@ -1,7 +1,7 @@
 """The library's settings (FastAPI).
 
   GET /api/organizations/{org_id}/library/settings      library.view or org.manage_settings
-  PUT /api/organizations/{org_id}/library/settings      org.manage_settings
+  PUT /api/organizations/{org_id}/library/settings      library.manage or org.manage_settings
   GET /api/organizations/{org_id}/library/connections   library.view or org.manage_settings
 
 The library's MARC organization code (or ISIL) names it in the MARC it
@@ -106,7 +106,7 @@ def get_library_settings(
 def update_library_settings(
     org_id: UUID,
     body: LibrarySettingsUpdate,
-    auth: AuthContext = Depends(require_app_permission(_APP, Permission.ORG_MANAGE_SETTINGS)),
+    auth: AuthContext = Depends(require_app_permission(_APP, Permission.ORG_MANAGE_SETTINGS, Permission.LIBRARY_MANAGE)),
     db: Session = Depends(get_db),
 ):
     row = db.query(LibrarySettings).filter(LibrarySettings.organization_id == org_id).first()

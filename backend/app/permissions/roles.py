@@ -58,6 +58,19 @@ class InternalRole(str, Enum):
     VIEWER = "viewer"
     """Viewer - Read-only access to data and runs"""
 
+    # Library staff, for the Library app alone: each holds only the Library
+    # permissions its work needs, and inherits nothing. Given as a person's
+    # role in the Library app (an app role), they leave the rest of the
+    # organization as their main role says.
+    LIBRARY_ADMIN = "library_admin"
+    """Library administrator - Everything in the Library app, its settings included"""
+
+    LIBRARY_CATALOGER = "library_cataloger"
+    """Cataloger - Records, holdings and copies; no patrons"""
+
+    LIBRARY_CIRCULATION = "library_circulation"
+    """Circulation staff - Patrons, loans, holds, requests and fines at the desk"""
+
 
 # ==================== Role Inheritance Map ====================
 # Defines role hierarchy for permission inheritance
@@ -76,6 +89,10 @@ ROLE_INHERITANCE_MAP: Dict[str, str | None] = {
     InternalRole.ORG_ADMIN.value: InternalRole.DATA_ENGINEER.value,
     # platform_admin inherits from admin (and all below) + gets platform.admin
     InternalRole.PLATFORM_ADMIN.value: InternalRole.ORG_ADMIN.value,
+    # Library staff stand alone.
+    InternalRole.LIBRARY_ADMIN.value: None,
+    InternalRole.LIBRARY_CATALOGER.value: None,
+    InternalRole.LIBRARY_CIRCULATION.value: None,
 }
 
 
@@ -162,6 +179,9 @@ ROLE_LABELS: Dict[str, str] = {
     InternalRole.DATA_ANALYST.value: "Curator",
     InternalRole.DATA_PUBLISHER.value: "Publisher",
     InternalRole.VIEWER.value: "Viewer",
+    InternalRole.LIBRARY_ADMIN.value: "Library administrator",
+    InternalRole.LIBRARY_CATALOGER.value: "Cataloger",
+    InternalRole.LIBRARY_CIRCULATION.value: "Circulation staff",
 }
 
 

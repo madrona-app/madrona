@@ -162,7 +162,7 @@ function CodeForm({ orgId, saved, canManage }: { orgId: string; saved: string; c
           </button>
         ) : (
           <p id={readonlyId} className="text-sm text-accessible-gray">
-            Changing this requires permission to manage organization settings.
+            Changing this requires permission to manage the library's settings.
           </p>
         )}
       </form>
@@ -325,7 +325,7 @@ function CatalogAccountsForm({ orgId, saved, note, canManage }: {
             {mutation.isPending ? 'Saving…' : 'Save catalog account settings'}
           </button>
         ) : (
-          <p className="text-sm text-accessible-gray">Changing this requires permission to manage organization settings.</p>
+          <p className="text-sm text-accessible-gray">Changing this requires permission to manage the library's settings.</p>
         )}
       </form>
       <div role="status" aria-live="polite" className="text-sm text-semantic-success min-h-[1.25rem]">
@@ -401,7 +401,7 @@ function HoldShelfForm({ orgId, days, canManage }: { orgId: string; days: number
             {mutation.isPending ? 'Saving…' : 'Save hold shelf days'}
           </button>
         ) : (
-          <p className="text-sm text-accessible-gray">Changing this requires permission to manage organization settings.</p>
+          <p className="text-sm text-accessible-gray">Changing this requires permission to manage the library's settings.</p>
         )}
       </form>
       <div role="status" aria-live="polite" className="text-sm text-semantic-success min-h-[1.25rem]">
@@ -588,7 +588,7 @@ function NoticesForm({ orgId, saved, canManage }: { orgId: string; saved: Notice
             {mutation.isPending ? 'Saving…' : 'Save notice settings'}
           </button>
         ) : (
-          <p className="text-sm text-accessible-gray">Changing this requires permission to manage organization settings.</p>
+          <p className="text-sm text-accessible-gray">Changing this requires permission to manage the library's settings.</p>
         )}
       </form>
       <div role="status" aria-live="polite" className="text-sm text-semantic-success min-h-[1.25rem]">
@@ -710,7 +710,7 @@ function PrivacyForm({ orgId, saved, canManage }: { orgId: string; saved: number
             {mutation.isPending ? 'Saving…' : 'Save privacy setting'}
           </button>
         ) : (
-          <p className="text-sm text-accessible-gray">Changing this requires permission to manage organization settings.</p>
+          <p className="text-sm text-accessible-gray">Changing this requires permission to manage the library's settings.</p>
         )}
       </form>
       <div role="status" aria-live="polite" className="text-sm text-semantic-success min-h-[1.25rem]">
@@ -817,7 +817,7 @@ function FinesForm({ orgId, saved, canManage }: {
             {mutation.isPending ? 'Saving…' : 'Save fine settings'}
           </button>
         ) : (
-          <p className="text-sm text-accessible-gray">Changing this requires permission to manage organization settings.</p>
+          <p className="text-sm text-accessible-gray">Changing this requires permission to manage the library's settings.</p>
         )}
       </form>
       <div role="status" aria-live="polite" className="text-sm text-semantic-success min-h-[1.25rem]">
@@ -1000,6 +1000,8 @@ export default function LibrarySettingsPage() {
   const { orgId = '' } = useParams<{ orgId: string }>();
   const id = useId();
   const { hasPermission } = usePermissions();
+  // The library's own settings: library.manage, or the organization's settings permission.
+  const canManage = hasPermission('library.manage') || hasPermission('org.manage_settings');
   const settings = useQuery({
     queryKey: librarySettingsQueryKey(orgId),
     queryFn: () => getLibrarySettings(orgId),
@@ -1028,7 +1030,7 @@ export default function LibrarySettingsPage() {
             <CodeForm
               orgId={orgId}
               saved={settings.data?.marc_org_code ?? ''}
-              canManage={hasPermission('org.manage_settings')}
+              canManage={canManage}
             />
           )}
         </div>
@@ -1050,7 +1052,7 @@ export default function LibrarySettingsPage() {
                 catalog_requests_enabled: !!settings.data.catalog_requests_enabled,
               }}
               note={settings.data.catalog_requests_note ?? ''}
-              canManage={hasPermission('org.manage_settings')}
+              canManage={canManage}
             />
           )}
         </div>
@@ -1065,7 +1067,7 @@ export default function LibrarySettingsPage() {
             <HoldShelfForm
               orgId={orgId}
               days={settings.data.hold_pickup_days ?? 7}
-              canManage={hasPermission('org.manage_settings')}
+              canManage={canManage}
             />
           )}
         </div>
@@ -1086,7 +1088,7 @@ export default function LibrarySettingsPage() {
                 notices_lost: !!settings.data.notices_lost,
                 notices_footer: settings.data.notices_footer ?? null,
               }}
-              canManage={hasPermission('org.manage_settings')}
+              canManage={canManage}
             />
           )}
         </div>
@@ -1101,7 +1103,7 @@ export default function LibrarySettingsPage() {
             <FinesForm
               orgId={orgId}
               saved={{ currency: settings.data.currency ?? 'USD', fines_limit: settings.data.fines_limit ?? null }}
-              canManage={hasPermission('org.manage_settings')}
+              canManage={canManage}
             />
           )}
         </div>
@@ -1116,7 +1118,7 @@ export default function LibrarySettingsPage() {
             <PrivacyForm
               orgId={orgId}
               saved={settings.data.anonymize_after_days === undefined ? 0 : settings.data.anonymize_after_days}
-              canManage={hasPermission('org.manage_settings')}
+              canManage={canManage}
             />
           )}
         </div>

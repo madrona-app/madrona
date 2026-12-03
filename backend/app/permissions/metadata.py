@@ -340,6 +340,13 @@ PERMISSION_REGISTRY: Dict[Permission, PermissionMetadata] = {
         display_name='Manage Library Circulation Rules',
         description="Set the library's loan policies and the circulation rules that choose them"
     ),
+    Permission.LIBRARY_MANAGE: PermissionMetadata(
+        key=Permission.LIBRARY_MANAGE.value,
+        scope='library',
+        action='manage',
+        display_name='Manage Library Settings',
+        description="Change the library's settings: its MARC code, catalog accounts, notices, fines and privacy"
+    ),
     Permission.DISCOVER_PUBLISH: PermissionMetadata(
         key=Permission.DISCOVER_PUBLISH.value,
         scope='discover',

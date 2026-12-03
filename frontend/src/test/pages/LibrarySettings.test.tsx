@@ -6,10 +6,13 @@ import LibrarySettingsPage from '../../pages/library/LibrarySettingsPage';
 import * as libraryApi from '../../lib/api/library';
 import { checkA11y } from '../a11y';
 
-const permissions = { manage: true };
+// manage: may change the settings, by the organization's settings permission,
+// or (viaLibrary) by library.manage alone.
+const permissions = { manage: true, viaLibrary: false };
 vi.mock('../../hooks/usePermissions', () => ({
   usePermissions: () => ({
-    hasPermission: (key: string) => (key === 'org.manage_settings' || key === 'library.edit') && permissions.manage,
+    hasPermission: (key: string) => permissions.manage
+      && (key === 'library.edit' || key === (permissions.viaLibrary ? 'library.manage' : 'org.manage_settings')),
   }),
 }));
 vi.mock('../../lib/api/library', async (importOriginal) => {
@@ -51,6 +54,7 @@ function renderPage() {
 beforeEach(() => {
   vi.clearAllMocks();
   permissions.manage = true;
+  permissions.viaLibrary = false;
   lib.getLibrarySettings.mockResolvedValue(settings(null));
   lib.getLibraryConnections.mockResolvedValue(CONNECTIONS);
   lib.getLibraryCovers.mockResolvedValue(COVERS);
@@ -120,8 +124,16 @@ describe('LibrarySettingsPage', () => {
     renderPage();
     const input = await screen.findByDisplayValue('XxMadT');
     expect(input).toHaveAttribute('readonly');
-    expect(input).toHaveAccessibleDescription(/requires permission to manage organization settings/);
+    expect(input).toHaveAccessibleDescription(/requires permission to manage the library's settings/);
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+  });
+
+  it("is changed by a library administrator, with library.manage alone", async () => {
+    permissions.viaLibrary = true;
+    lib.getLibrarySettings.mockResolvedValue(settings('XxMadT'));
+    renderPage();
+    const input = await screen.findByDisplayValue('XxMadT');
+    expect(input).not.toHaveAttribute('readonly');
   });
 
   it('turns on patron accounts, then what patrons may do there, with what they are told', async () => {

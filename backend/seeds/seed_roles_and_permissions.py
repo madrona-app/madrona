@@ -34,6 +34,13 @@ ROLES = [
     ("49194715-8125-43cf-b720-8783f67fa76a", "publisher", "Publisher", "Publish media and manage digital assets", True),
     ("59cae413-d07c-42eb-9ce2-9f8c5bd67831", "registrar", "Registrar", "Manage object movement, loans, and legal compliance", True),
     ("b6db0e2a-7d7d-4e5c-8423-5979bdae0c76", "viewer", "Viewer", "Read-only access", True),
+    # Library staff: the Library app alone, given as a person's Library role.
+    ("22c24285-b8d2-46c4-aeef-c8d3a8473c62", "library_admin", "Library administrator",
+     "Library only: everything in the Library app, its settings included", True),
+    ("9ff230f9-3ccd-4594-b430-1679cdcf4cfe", "library_cataloger", "Cataloger",
+     "Library only: records, holdings and copies; no patrons", True),
+    ("60d15e79-ed17-45d5-b62c-b85b60608aac", "library_circulation", "Circulation staff",
+     "Library only: patrons, loans, holds, requests and fines at the desk", True),
 ]
 
 
@@ -308,7 +315,7 @@ ROLE_PERMISSIONS = {
         "citations.edit", "citations.view",
         "collections.create", "collections.delete", "collections.edit", "collections.view", "collections.view_all_departments",
         "library.create", "library.delete", "library.edit", "library.view",
-        "library.circulation.edit", "library.circulation.manage", "library.circulation.view",
+        "library.circulation.edit", "library.circulation.manage", "library.circulation.view", "library.manage",
         "library.patrons.delete", "library.patrons.edit", "library.patrons.view",
         "condition_reports.create", "condition_reports.delete", "condition_reports.edit", "condition_reports.review", "condition_reports.view",
         "connectors.edit", "connectors.view",
@@ -415,6 +422,20 @@ ROLE_PERMISSIONS = {
         "valuations.view",
         "workspaces.create", "workspaces.edit", "workspaces.execute", "workspaces.view",
     ],
+    # Library staff (no inheritance): the Library app's permissions their work needs.
+    "library_admin": [
+        "library.create", "library.delete", "library.edit", "library.view", "library.manage",
+        "library.circulation.edit", "library.circulation.manage", "library.circulation.view",
+        "library.patrons.delete", "library.patrons.edit", "library.patrons.view",
+    ],
+    "library_cataloger": [
+        "library.create", "library.delete", "library.edit", "library.view",
+    ],
+    "library_circulation": [
+        "library.view",
+        "library.circulation.edit", "library.circulation.view",
+        "library.patrons.edit", "library.patrons.view",
+    ],
     "platform_admin": [
         # platform_admin gets all admin permissions (via seed logic) PLUS platform.admin.
         # This is the ONLY role with platform-level access.
@@ -448,7 +469,7 @@ ROLE_PERMISSIONS = {
         "citations.edit", "citations.view",
         "collections.create", "collections.delete", "collections.edit", "collections.view",
         "library.create", "library.delete", "library.edit", "library.view",
-        "library.circulation.edit", "library.circulation.manage", "library.circulation.view",
+        "library.circulation.edit", "library.circulation.manage", "library.circulation.view", "library.manage",
         "library.patrons.delete", "library.patrons.edit", "library.patrons.view",
         "condition_reports.create", "condition_reports.delete", "condition_reports.edit", "condition_reports.review", "condition_reports.view",
         "connectors.edit", "connectors.view",

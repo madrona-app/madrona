@@ -1768,7 +1768,7 @@ def get_current_user(request: Request, db: Session = Depends(get_db)):
     if not user:
         raise HTTPException(status_code=401, detail={"code": "unauthorized", "message": "User not found"})
 
-    from app.services.rbac_service import get_user_permissions, is_platform_admin
+    from app.services.rbac_service import get_user_permissions, is_platform_admin, with_app_roles
     from app.services.rls import set_rls_context_for_session
 
     # Set RLS context using the active org from the refresh token (when set)
@@ -1803,7 +1803,11 @@ def get_current_user(request: Request, db: Session = Depends(get_db)):
     active_role_id = None
     if active_org_id:
         try:
-            permissions = list(get_user_permissions(user.user_id, active_org_id, session=db))
+            # Each app's own permissions as the person's role there says, if
+            # they have one (rbac_service.with_app_roles): what its routes allow.
+            permissions = list(with_app_roles(
+                get_user_permissions(user.user_id, active_org_id, session=db), user.user_id, active_org_id, session=db,
+            ))
             active_tuple = next(((m, o, r) for m, o, r in memberships if str(o.organization_id) == active_org_id), None)
             if active_tuple:
                 _, _, role = active_tuple

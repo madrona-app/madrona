@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { checkA11y, formatViolations } from '../a11y';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -20,7 +20,7 @@ vi.mock('../../lib/apiClient', () => ({
 const mockUseAuth = vi.mocked(useAuthHook.useAuth);
 const mockApiFetch = vi.mocked(apiClient.apiFetch);
 
-function renderRoleManagementPage(orgId = 'org-123', hasPermission = true) {
+function renderRoleManagementPage(orgId = 'org-123', hasPermission = true, apps = ['collections', 'bridge']) {
   mockUseAuth.mockReturnValue({
     user: {
       user_id: 'user-1',
@@ -30,10 +30,7 @@ function renderRoleManagementPage(orgId = 'org-123', hasPermission = true) {
     },
     memberships: [],
     activeOrganizationId: orgId,
-    applications: [
-      { key: 'collections', enabled: true, status: 'active' },
-      { key: 'bridge', enabled: true, status: 'active' },
-    ],
+    applications: apps.map((key) => ({ key, enabled: true, status: 'active' })),
     isLoading: false,
     error: null,
   } as any);
@@ -150,6 +147,29 @@ describe('RoleManagementPage', () => {
         expect(screen.getByText('Member User')).toBeInTheDocument();
       });
     });
+  });
+
+  it('offers the library staff roles in the Library app only', async () => {
+    mockApiFetch.mockImplementation(async (url: string) => {
+      if (url.endsWith('/roles')) {
+        return { roles: [
+          { role_id: 'r1', role_key: 'registrar', display_name: 'Registrar' },
+          { role_id: 'r2', role_key: 'library_admin', display_name: 'Library administrator' },
+          { role_id: 'r3', role_key: 'library_cataloger', display_name: 'Cataloger' },
+          { role_id: 'r4', role_key: 'library_circulation', display_name: 'Circulation staff' },
+        ] };
+      }
+      if (url.includes('/users')) return { users: [] };
+      return {};
+    });
+    renderRoleManagementPage('org-123', true, ['collections', 'library']);
+    expect(await screen.findByText('Registrar')).toBeInTheDocument();
+    expect(screen.queryByText('Cataloger')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Library/ }));
+    expect(await screen.findByText('Cataloger')).toBeInTheDocument();
+    expect(screen.getByText('Circulation staff')).toBeInTheDocument();
+    expect(screen.getByText('Library administrator')).toBeInTheDocument();
+    expect(screen.getByText('Registrar')).toBeInTheDocument();
   });
 
   describe('empty state', () => {

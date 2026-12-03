@@ -332,6 +332,47 @@ def get_user_role_id_for_app(
     return membership.role_id
 
 
+# Apps whose routes honour a person's role in the app (an app role,
+# AppRoleAssignment) rather than only their organization role
+# (dependencies/apps.py require_app_permission), and the permissions that are
+# that app's own.
+APP_ROLE_ENFORCED = {"library": "library."}
+
+
+def app_role_override_id(user_id: UUID | str, organization_id: UUID | str, app_key: str, session=None) -> UUID | None:
+    """The role ``user_id`` has in ``app_key`` in the organization, if they
+    have one there and an active membership; None otherwise."""
+    from app.models import AppRoleAssignment
+
+    stmt = (
+        select(AppRoleAssignment.role_id)
+        .join(OrganizationMembership, (OrganizationMembership.user_id == AppRoleAssignment.user_id)
+              & (OrganizationMembership.organization_id == AppRoleAssignment.organization_id))
+        .where(
+            AppRoleAssignment.user_id == (UUID(str(user_id)) if not isinstance(user_id, UUID) else user_id),
+            AppRoleAssignment.organization_id == (
+                UUID(str(organization_id)) if not isinstance(organization_id, UUID) else organization_id),
+            AppRoleAssignment.app_key == app_key,
+            OrganizationMembership.status == "active",
+        )
+    )
+    return _s(session).execute(stmt).scalar_one_or_none()
+
+
+def with_app_roles(permissions: set[str], user_id: UUID | str, organization_id: UUID | str, session=None) -> set[str]:
+    """``permissions`` (the organization role's) with each enforcing app's own
+    permissions as the person's role in that app gives them, where they have
+    one: what the app's routes will allow."""
+    out = set(permissions)
+    for app_key, prefix in APP_ROLE_ENFORCED.items():
+        role_id = app_role_override_id(user_id, organization_id, app_key, session=session)
+        if role_id is None:
+            continue
+        own = {p for p in resolve_permissions_for_role(role_id, session=session) if p.startswith(prefix)}
+        out = {p for p in out if not p.startswith(prefix)} | own
+    return out
+
+
 def get_user_permissions_for_app(
     user_id: UUID | str,
     organization_id: UUID | str,
