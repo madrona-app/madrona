@@ -6865,6 +6865,87 @@ export const LayoutSuggestRequestSchema = z.object({
 
 export type LayoutSuggestRequest = z.infer<typeof LayoutSuggestRequestSchema>;
 
+export const LibraryBatchChangeSchema = z.object({
+  field: z.string(),
+  before: z.string(),
+  after: z.string(),
+}).passthrough();
+
+export type LibraryBatchChange = z.infer<typeof LibraryBatchChangeSchema>;
+
+export const LibraryBatchFlagSchema = z.object({
+  set: z.boolean(),
+  reason: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryBatchFlag = z.infer<typeof LibraryBatchFlagSchema>;
+
+export const LibraryBatchNoteSchema = z.object({
+  note_type: z.string(),
+  text: z.string(),
+  is_private: z.boolean().nullable().optional(),
+}).passthrough();
+
+export type LibraryBatchNote = z.infer<typeof LibraryBatchNoteSchema>;
+
+export const LibraryBatchChangesSchema = z.object({
+  location_id: z.string().nullable().optional(),
+  temporary_location_id: z.string().nullable().optional(),
+  material_type_id: z.string().nullable().optional(),
+  loan_type_id: z.string().nullable().optional(),
+  temporary_loan_type_id: z.string().nullable().optional(),
+  status: z.string().nullable().optional(),
+  withdrawn: LibraryBatchFlagSchema.nullable().optional(),
+  damaged: LibraryBatchFlagSchema.nullable().optional(),
+  not_for_loan: LibraryBatchFlagSchema.nullable().optional(),
+  restricted: LibraryBatchFlagSchema.nullable().optional(),
+  note: LibraryBatchNoteSchema.nullable().optional(),
+}).passthrough();
+
+export type LibraryBatchChanges = z.infer<typeof LibraryBatchChangesSchema>;
+
+export const LibraryBatchCopySchema = z.object({
+  item_id: z.string(),
+  barcode: z.string().nullable().optional(),
+  title: z.string(),
+  call_number: z.string().nullable().optional(),
+  changes: z.array(LibraryBatchChangeSchema),
+  note_added: z.boolean().optional(),
+  refused: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryBatchCopy = z.infer<typeof LibraryBatchCopySchema>;
+
+export const LibraryBatchSelectSchema = z.object({
+  barcodes: z.array(z.string()).nullable().optional(),
+  location_id: z.string().nullable().optional(),
+  call_number_from: z.string().nullable().optional(),
+  call_number_to: z.string().nullable().optional(),
+  material_type_id: z.string().nullable().optional(),
+  status: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryBatchSelect = z.infer<typeof LibraryBatchSelectSchema>;
+
+export const LibraryBatchRequestSchema = z.object({
+  select: LibraryBatchSelectSchema,
+  changes: LibraryBatchChangesSchema,
+  apply: z.boolean().optional(),
+}).passthrough();
+
+export type LibraryBatchRequest = z.infer<typeof LibraryBatchRequestSchema>;
+
+export const LibraryBatchResultSchema = z.object({
+  copies: z.array(LibraryBatchCopySchema),
+  total: z.number(),
+  changed: z.number(),
+  unchanged: z.number(),
+  refused: z.number(),
+  applied: z.boolean(),
+}).passthrough();
+
+export type LibraryBatchResult = z.infer<typeof LibraryBatchResultSchema>;
+
 export const LibraryCalendarDayOutSchema = z.object({
   date: z.string(),
   open: z.boolean(),

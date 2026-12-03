@@ -664,6 +664,14 @@ export const products: Product[] = [
         icon: Printer,
         requiresPermission: 'library.view',
       },
+      // Changing many copies at once: location, types, status, flags, notes.
+      {
+        id: 'library-batch-edit',
+        label: 'Batch edit',
+        path: '/organizations/:orgId/library/batch-edit',
+        icon: ListChecks,
+        requiresPermission: 'library.edit',
+      },
       // The library's own authority files and shelving locations: not
       // Collections' people, subjects or storage locations.
       {

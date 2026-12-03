@@ -2808,3 +2808,90 @@ class LibraryLabelsPreview(BaseModel):
     count: int
     sheets: int
     layout: LibraryLabelLayoutOut
+
+
+# ============================================================================
+# Batch edits of copies (services/library_batch.py)
+# ============================================================================
+
+class LibraryBatchSelect(BaseModel):
+    """The copies: ``barcodes``, or those at a location (and inside it),
+    between call numbers, of a material type, with a status."""
+    barcodes: list[str] | None = Field(default=None, max_length=5000)
+    location_id: str | None = None
+    call_number_from: str | None = Field(default=None, max_length=100)
+    call_number_to: str | None = Field(default=None, max_length=100)
+    material_type_id: str | None = None
+    status: str | None = Field(default=None, max_length=20)
+
+    @field_validator("call_number_from", "call_number_to", "location_id", "material_type_id", "status", mode="before")
+    @classmethod
+    def _blank(cls, value):
+        return _blank_to_none(value)
+
+
+class LibraryBatchFlag(BaseModel):
+    set: bool
+    # With ``set``: why; the flag's date is today.
+    reason: str | None = Field(default=None, max_length=500)
+
+    @field_validator("reason", mode="before")
+    @classmethod
+    def _blank(cls, value):
+        return _blank_to_none(value)
+
+
+class LibraryBatchNote(BaseModel):
+    note_type: str = Field(max_length=30)
+    text: str = Field(min_length=1, max_length=4000)
+    # Unsaid: private for acquisition and action notes, public otherwise.
+    is_private: bool | None = None
+
+
+class LibraryBatchChanges(BaseModel):
+    """Only the fields sent change; null clears one that may be empty (a
+    copy's own location: then it is shelved as its holding)."""
+    location_id: str | None = None
+    temporary_location_id: str | None = None
+    material_type_id: str | None = None
+    loan_type_id: str | None = None
+    temporary_loan_type_id: str | None = None
+    status: str | None = Field(default=None, max_length=20)
+    withdrawn: LibraryBatchFlag | None = None
+    damaged: LibraryBatchFlag | None = None
+    not_for_loan: LibraryBatchFlag | None = None
+    restricted: LibraryBatchFlag | None = None
+    note: LibraryBatchNote | None = None
+
+
+class LibraryBatchRequest(BaseModel):
+    select: LibraryBatchSelect
+    changes: LibraryBatchChanges
+    # False: say what would change. True: change it.
+    apply: bool = False
+
+
+class LibraryBatchChange(BaseModel):
+    field: str
+    before: str
+    after: str
+
+
+class LibraryBatchCopy(BaseModel):
+    item_id: str
+    barcode: str | None = None
+    title: str
+    call_number: str | None = None
+    changes: list[LibraryBatchChange]
+    note_added: bool = False
+    refused: str | None = None
+
+
+class LibraryBatchResult(BaseModel):
+    # The first copies; the counts are of them all.
+    copies: list[LibraryBatchCopy]
+    total: int
+    changed: int
+    unchanged: int
+    refused: int
+    applied: bool

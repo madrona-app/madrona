@@ -2657,3 +2657,63 @@ export async function downloadLibraryLabels(
   const blob = result instanceof Blob ? result : new Blob([result], { type: 'application/pdf' });
   return { blob, filename: `${body.kind}-labels.pdf` };
 }
+
+// ---------------------------------------------------------------------------
+// Batch edits of copies (backend: routers/library_batch.py, services/library_batch.py)
+// ---------------------------------------------------------------------------
+
+export interface LibraryBatchSelect {
+  barcodes?: string[];
+  location_id?: string | null;
+  call_number_from?: string | null;
+  call_number_to?: string | null;
+  material_type_id?: string | null;
+  status?: string | null;
+}
+
+export interface LibraryBatchFlag {
+  set: boolean;
+  reason?: string | null;
+}
+
+/** Only the fields sent change; null clears one that may be empty. */
+export interface LibraryBatchChanges {
+  location_id?: string | null;
+  temporary_location_id?: string | null;
+  material_type_id?: string | null;
+  loan_type_id?: string | null;
+  temporary_loan_type_id?: string | null;
+  status?: string;
+  withdrawn?: LibraryBatchFlag;
+  damaged?: LibraryBatchFlag;
+  not_for_loan?: LibraryBatchFlag;
+  restricted?: LibraryBatchFlag;
+  note?: { note_type: CopyNoteType; text: string; is_private?: boolean | null };
+}
+
+export interface LibraryBatchCopy {
+  item_id: string;
+  barcode: string | null;
+  title: string;
+  call_number: string | null;
+  changes: { field: string; before: string; after: string }[];
+  note_added: boolean;
+  /** Why this copy can't be changed. */
+  refused: string | null;
+}
+
+export interface LibraryBatchResult {
+  /** The first copies; the counts are of them all. */
+  copies: LibraryBatchCopy[];
+  total: number;
+  changed: number;
+  unchanged: number;
+  refused: number;
+  applied: boolean;
+}
+
+export function batchEditLibraryItems(
+  orgId: string, select: LibraryBatchSelect, changes: LibraryBatchChanges, apply: boolean,
+): Promise<LibraryBatchResult> {
+  return apiFetch(`${lib(orgId)}/items/batch`, json('POST', { select, changes, apply }));
+}

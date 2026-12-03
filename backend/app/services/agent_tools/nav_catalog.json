@@ -1169,6 +1169,23 @@
       "appKey": "guide"
     },
     {
+      "id": "library:library-batch-edit",
+      "product": "library",
+      "label": "Batch edit",
+      "pathPattern": "/organizations/:orgId/library/batch-edit",
+      "breadcrumb": [
+        "Batch edit"
+      ],
+      "keywords": [
+        "batch",
+        "batch edit",
+        "edit",
+        "library"
+      ],
+      "permission": "library.edit",
+      "appKey": "library"
+    },
+    {
       "id": "library:library-calendar",
       "product": "library",
       "label": "Calendar",
