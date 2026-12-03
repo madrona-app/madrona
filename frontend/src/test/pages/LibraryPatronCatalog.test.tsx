@@ -80,7 +80,7 @@ const request = (id: string, status: MyLibraryRequest['status'], extra: Partial<
 
 const loan = (id: string, extra: Partial<MyLibraryLoan> = {}): MyLibraryLoan => ({
   loan_id: id, title: 'Letters home', bib_record_id: 'r1', copy: 'v.1', loaned_at: '2026-11-20T15:00:00Z',
-  due_at: '2026-12-11T04:59:00Z', due_on: '2026-12-10', due_time: null, overdue: false, renewals: 0,
+  due_at: '2026-12-11T04:59:00Z', due_on: '2026-12-10', due_time: null, overdue: false, lost_on: null, renewals: 0,
   can_renew: true, renew_problem: null, ...extra,
 });
 
@@ -343,8 +343,8 @@ describe('loans on the account page', () => {
     patrons.getMyLibraryLoans.mockResolvedValue({
       patron: ADA, cannot_renew: null,
       loans: [
-        loan('l1', { overdue: true, due_on: '2026-11-30', title: 'Atlas', copy: null }),
-        loan('l2', { due_time: '15:00', renewals: 1 }),
+        loan('l1', { overdue: true, due_on: '2026-11-30', title: 'Atlas', copy: null, lost_on: '2099-12-30' }),
+        loan('l2', { due_time: '15:00', renewals: 1, lost_on: '2100-01-09' }),
         loan('l3', { title: 'Wanted', can_renew: false, renew_problem: 'Someone else is waiting for this title, so it can’t be renewed.' }),
       ],
     });
@@ -354,7 +354,10 @@ describe('loans on the account page', () => {
     const onLoan = await screen.findByRole('region', { name: 'On loan' });
     const rows = within(onLoan).getAllByRole('listitem');
     expect(rows[0]).toHaveTextContent(/Atlas.*Overdue: was due Nov 30, 2026/);
+    expect(rows[0]).toHaveTextContent(/If it isn.t back before Dec 30, 2099, it will be counted as lost\./);
     expect(rows[1]).toHaveTextContent(/Letters home, v\.1.*Due Dec 10, 2026 at 15:00 · renewed 1 time/);
+    // Not overdue: nothing said of it yet.
+    expect(rows[1]).not.toHaveTextContent('counted as lost');
     expect(rows[2]).toHaveTextContent('Someone else is waiting for this title');
     expect(within(rows[2]).queryByRole('button')).not.toBeInTheDocument();
     expect((await checkA11y(container)).violations).toEqual([]);

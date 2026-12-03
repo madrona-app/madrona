@@ -890,6 +890,9 @@ class _FinePolicyFields(BaseModel):
     refund_lost_fee: bool | None = None
     refund_processing_fee: bool | None = None
     lost_refund_days: int | None = Field(default=None, ge=1, le=3650)
+    # A loan still out this many days after its due day is declared lost
+    # automatically (empty: only by staff).
+    lost_after_days: int | None = Field(default=None, ge=1, le=3650)
 
     @field_validator("name", "description", mode="before")
     @classmethod
@@ -960,6 +963,7 @@ class LibraryFinePolicyOut(BaseModel):
     refund_lost_fee: bool = True
     refund_processing_fee: bool = False
     lost_refund_days: int | None = None
+    lost_after_days: int | None = None
     # Loan policies that name it.
     loan_policy_count: int = 0
     created_at: str | None = None
@@ -1385,6 +1389,12 @@ class LibraryLoanOut(BaseModel):
     returned_by: str | None = None
     returned_at_self_check: str | None = None
     lost_at: str | None = None
+    # Declared lost by the schedule, its fine policy's days after it was
+    # due, not by staff.
+    lost_automatically: bool = False
+    # Open loans whose fine policy says so: the day it will be declared lost
+    # automatically.
+    lost_on: str | None = None
     # A copy declared lost that was checked in after.
     found_at: str | None = None
     found_by: str | None = None
@@ -1857,10 +1867,12 @@ class LibrarySettingsUpdate(BaseModel):
     hold_pickup_days: int | None = Field(default=None, ge=1, le=60)
     # Notices to patrons by email: when a copy is put aside for them; this
     # many days before a loan is due (empty: none); on each of these days
-    # after it was due (up to three; empty: none); and what each ends with.
+    # after it was due (up to three; empty: none); when a loan is declared
+    # lost; and what each ends with.
     notices_hold_ready: bool | None = None
     notices_due_soon_days: int | None = Field(default=None, ge=1, le=14)
     notices_overdue_days: list[int] | None = Field(default=None, max_length=3)
+    notices_lost: bool | None = None
     notices_footer: str | None = Field(default=None, max_length=2000)
     # What fines and charges are in (ISO 4217), and what a patron may owe
     # before they can't borrow, renew or place holds (empty: no limit).
@@ -1931,6 +1943,7 @@ class LibrarySettingsOut(BaseModel):
     notices_hold_ready: bool = False
     notices_due_soon_days: int | None = None
     notices_overdue_days: list[int] = Field(default_factory=list)
+    notices_lost: bool = False
     notices_footer: str | None = None
     currency: str = "USD"
     fines_limit: str | None = None
@@ -1940,7 +1953,7 @@ class LibrarySettingsOut(BaseModel):
 # Notices
 # ============================================================================
 
-NoticeKind = Literal["hold_ready", "due_soon", "overdue"]
+NoticeKind = Literal["hold_ready", "due_soon", "overdue", "lost"]
 NoticeStatus = Literal["queued", "sent", "failed", "no_address"]
 
 

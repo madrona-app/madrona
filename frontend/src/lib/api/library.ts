@@ -950,6 +950,9 @@ export interface LibraryFinePolicy {
   refund_lost_fee: boolean;
   refund_processing_fee: boolean;
   lost_refund_days: number | null;
+  /** A loan still out this many days after its due day is declared lost
+   * automatically; null: only by staff. */
+  lost_after_days: number | null;
   /** Loan policies that name it. */
   loan_policy_count: number;
   created_at: string | null;
@@ -970,6 +973,7 @@ export type LibraryFinePolicyInput = Partial<{
   refund_lost_fee: boolean;
   refund_processing_fee: boolean;
   lost_refund_days: number | null;
+  lost_after_days: number | null;
 }>;
 
 export const libraryFinePoliciesQueryKey = (orgId: string | undefined) => ['library-fine-policies', orgId];
@@ -1119,6 +1123,8 @@ export interface LibrarySettings {
   notices_due_soon_days: number | null;
   /** Email patrons on each of these days after a loan was due (up to three). */
   notices_overdue_days: number[];
+  /** Email patrons when a loan is declared lost, with what they were charged. */
+  notices_lost: boolean;
   /** What every notice ends with: hours, address, telephone. */
   notices_footer: string | null;
   /** What fines and charges are in (ISO 4217). */
@@ -1377,6 +1383,11 @@ export interface LibraryLoan {
   returned_at_self_check?: string | null;
   /** Declared lost: the loan ended then (``returned_at`` with it). */
   lost_at?: string | null;
+  /** Declared lost by the schedule, its fine policy's days after it was due. */
+  lost_automatically?: boolean;
+  /** Open loans whose fine policy says so: the day (YYYY-MM-DD) it will be
+   * declared lost automatically. */
+  lost_on?: string | null;
   /** A copy declared lost, checked in after. */
   found_at?: string | null;
   found_by?: string | null;
@@ -1574,7 +1585,7 @@ export function clearLibraryHoldShelf(
 // Notices to patrons (backend: routers/library_notices.py)
 // ---------------------------------------------------------------------------
 
-export type LibraryNoticeKind = 'hold_ready' | 'due_soon' | 'overdue';
+export type LibraryNoticeKind = 'hold_ready' | 'due_soon' | 'overdue' | 'lost';
 /** Waiting to be sent, sent, not sent (tried again up to three times), or for
  * a patron with no email address, to tell another way. */
 export type LibraryNoticeStatus = 'queued' | 'sent' | 'failed' | 'no_address';

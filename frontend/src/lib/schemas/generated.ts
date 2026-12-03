@@ -7197,6 +7197,7 @@ export const _FinePolicyFieldsSchema = z.object({
   refund_lost_fee: z.boolean().nullable().optional(),
   refund_processing_fee: z.boolean().nullable().optional(),
   lost_refund_days: z.number().nullable().optional(),
+  lost_after_days: z.number().nullable().optional(),
 }).passthrough();
 
 export type _FinePolicyFields = z.infer<typeof _FinePolicyFieldsSchema>;
@@ -7215,6 +7216,7 @@ export const LibraryFinePolicyCreateSchema = z.object({
   refund_lost_fee: z.boolean().optional(),
   refund_processing_fee: z.boolean().optional(),
   lost_refund_days: z.number().nullable().optional(),
+  lost_after_days: z.number().nullable().optional(),
 }).passthrough();
 
 export type LibraryFinePolicyCreate = z.infer<typeof LibraryFinePolicyCreateSchema>;
@@ -7234,6 +7236,7 @@ export const LibraryFinePolicyOutSchema = z.object({
   refund_lost_fee: z.boolean().optional(),
   refund_processing_fee: z.boolean().optional(),
   lost_refund_days: z.number().nullable().optional(),
+  lost_after_days: z.number().nullable().optional(),
   loan_policy_count: z.number().optional(),
   created_at: z.string().nullable().optional(),
   updated_at: z.string().nullable().optional(),
@@ -7262,6 +7265,7 @@ export const LibraryFinePolicyUpdateSchema = z.object({
   refund_lost_fee: z.boolean().nullable().optional(),
   refund_processing_fee: z.boolean().nullable().optional(),
   lost_refund_days: z.number().nullable().optional(),
+  lost_after_days: z.number().nullable().optional(),
 }).passthrough();
 
 export type LibraryFinePolicyUpdate = z.infer<typeof LibraryFinePolicyUpdateSchema>;
@@ -7490,6 +7494,8 @@ export const LibraryLoanOutSchema = z.object({
   returned_by: z.string().nullable().optional(),
   returned_at_self_check: z.string().nullable().optional(),
   lost_at: z.string().nullable().optional(),
+  lost_automatically: z.boolean().optional(),
+  lost_on: z.string().nullable().optional(),
   found_at: z.string().nullable().optional(),
   found_by: z.string().nullable().optional(),
   lost_fees: LibraryLostFeesOutSchema.nullable().optional(),
@@ -7700,7 +7706,7 @@ export type LibraryNameUpdate = z.infer<typeof LibraryNameUpdateSchema>;
 export const LibraryNoticeOutSchema = z.object({
   notice_id: z.string(),
   patron: LibraryRequestPatronOutSchema.nullable().optional(),
-  kind: z.enum(['hold_ready', 'due_soon', 'overdue']),
+  kind: z.enum(['hold_ready', 'due_soon', 'overdue', 'lost']),
   kind_label: z.string(),
   stage: z.number().optional(),
   title: z.string().nullable().optional(),
@@ -8286,6 +8292,7 @@ export const LibrarySettingsOutSchema = z.object({
   notices_hold_ready: z.boolean().optional(),
   notices_due_soon_days: z.number().nullable().optional(),
   notices_overdue_days: z.array(z.number()).optional(),
+  notices_lost: z.boolean().optional(),
   notices_footer: z.string().nullable().optional(),
   currency: z.string().optional(),
   fines_limit: z.string().nullable().optional(),
@@ -8305,6 +8312,7 @@ export const LibrarySettingsUpdateSchema = z.object({
   notices_hold_ready: z.boolean().nullable().optional(),
   notices_due_soon_days: z.number().nullable().optional(),
   notices_overdue_days: z.array(z.number()).nullable().optional(),
+  notices_lost: z.boolean().nullable().optional(),
   notices_footer: z.string().nullable().optional(),
   currency: z.string().nullable().optional(),
   fines_limit: z.any().nullable().optional(),

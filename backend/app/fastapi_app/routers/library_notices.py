@@ -41,7 +41,7 @@ _VIEW = require_app_permission(_APP, Permission.LIBRARY_CIRCULATION_VIEW)
 _MANAGE = require_app_permission(_APP, Permission.LIBRARY_CIRCULATION_MANAGE)
 
 StatusFilter = Literal["sent", "failed", "no_address", "queued", "all"]
-KindFilter = Literal["hold_ready", "due_soon", "overdue", "all"]
+KindFilter = Literal["hold_ready", "due_soon", "overdue", "lost", "all"]
 
 
 def _iso(value) -> str | None:

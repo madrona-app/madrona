@@ -6,6 +6,8 @@
 import type {
   FineUnit, LibraryCharge, LibraryFinePolicy, LibraryLoanFine, LibraryLoanFound, LibraryLostCharge, LibraryLostFees,
 } from '../../lib/api/library';
+import { formatDayShort } from '../../lib/formatters';
+import { today } from '../../lib/libraryDates';
 
 /** "£1.25", "$1,234.50": money as the API sends it (text, to the cent) in
  * the library's currency, written the reader's way. */
@@ -47,14 +49,30 @@ export function lostPolicySummary(p: LibraryFinePolicy, currency: string): strin
     : (p.lost_item_fee ? formatMoney(p.lost_item_fee, currency) : '');
   const charged = [copy, p.lost_processing_fee ? `${formatMoney(p.lost_processing_fee, currency)} processing` : '']
     .filter(Boolean).join(' and ');
-  if (!charged) return 'Lost: nothing charged';
+  const after = p.lost_after_days ? `; counted as lost ${plural(p.lost_after_days, 'day')} after the due day` : '';
+  if (!charged) return `Lost: nothing charged${after}`;
   const refunded = [
     p.refund_lost_fee && copy ? 'the charge for the copy' : '',
     p.refund_processing_fee && p.lost_processing_fee ? 'the processing fee' : '',
   ].filter(Boolean).join(' and ');
-  if (!refunded) return `Lost: ${charged}; nothing refunded if it comes back`;
+  if (!refunded) return `Lost: ${charged}; nothing refunded if it comes back${after}`;
   const when = p.lost_refund_days ? `if it comes back within ${plural(p.lost_refund_days, 'day')}` : 'whenever it comes back';
-  return `Lost: ${charged}; ${refunded} refunded ${when}`;
+  return `Lost: ${charged}; ${refunded} refunded ${when}${after}`;
+}
+
+/** "Counted as lost on Jan 9, 2027 if it isn't back." Once the day has
+ * come, the hourly check counts it. */
+export function lostOnText(day: string, now: string = today()): string {
+  return day > now
+    ? `Counted as lost on ${formatDayShort(day)} if it isn't back.`
+    : "Counted as lost within the hour if it isn't back.";
+}
+
+/** The same, said to the patron in the catalog. */
+export function lostOnForPatron(day: string, now: string = today()): string {
+  return day > now
+    ? `If it isn't back before ${formatDayShort(day)}, it will be counted as lost.`
+    : 'It is about to be counted as lost.';
 }
 
 /** What declaring a loan lost would charge: ["£35.00 for the copy (its

@@ -4,6 +4,12 @@
 for every library with notices on, it makes the notices that are due and
 sends them (services/library_notices.py), within each library's sending
 hours. A miss heals on the next run, so it has no cron monitor.
+
+``age_library_loans`` runs every hour: for every library with a fine policy
+that declares loans lost after some days, it declares lost the loans still
+out that long after their due day (services/library_lost.py). Not tied to
+email: a loan is lost whether or not the patron can be told. A miss heals
+on the next run.
 """
 import logging
 from typing import Any
@@ -32,4 +38,22 @@ def send_library_notices_task() -> dict[str, Any]:
         totals = library_notices.run_scheduled(db)
     if totals["sent"] or totals["failed"] or totals["no_address"]:
         logger.info("Library notices: %s", totals)
+    return totals
+
+
+@celery_app.task(
+    base=SystemTask,
+    name="app.tasks.library.age_library_loans",
+    soft_time_limit=240,
+    time_limit=300,
+)
+def age_library_loans_task() -> dict[str, Any]:
+    from app.services import library_lost
+    from app.tasks.rls_helpers import admin_db_session
+
+    # Across libraries, as the owner: every query names its organization.
+    with admin_db_session() as db:
+        totals = library_lost.run_scheduled(db)
+    if totals["declared"] or totals["failed"]:
+        logger.info("Library loans declared lost automatically: %s", totals)
     return totals

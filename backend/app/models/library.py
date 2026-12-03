@@ -938,7 +938,9 @@ class LibraryFinePolicy(Base):
     copy comes back within ``lost_refund_days`` of being declared lost
     (empty: whenever it does), the charge for the copy is refunded if
     ``refund_lost_fee``, and the processing fee if ``refund_processing_fee``.
-    How, is services/library_lost.py.
+    A loan still out ``lost_after_days`` days after its due day is declared
+    lost automatically (empty: only staff declare loans lost). How, is
+    services/library_lost.py.
     """
 
     __tablename__ = "fine_policies"
@@ -962,6 +964,7 @@ class LibraryFinePolicy(Base):
     refund_lost_fee: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=text("true"))
     refund_processing_fee: Mapped[bool] = _flag()
     lost_refund_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    lost_after_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     created_at: Mapped[datetime] = timestamp_now()
     updated_at: Mapped[datetime] = timestamp_now()
@@ -976,6 +979,9 @@ class LibraryFinePolicy(Base):
         ),
         CheckConstraint(
             "lost_refund_days IS NULL OR lost_refund_days BETWEEN 1 AND 3650", name="check_fine_policies_lost_refund_days",
+        ),
+        CheckConstraint(
+            "lost_after_days IS NULL OR lost_after_days BETWEEN 1 AND 3650", name="check_fine_policies_lost_after_days",
         ),
         CheckConstraint(_in_list("overdue_fine_unit", LIBRARY_FINE_UNITS), name="check_fine_policies_unit"),
         CheckConstraint("grace_period BETWEEN 0 AND 1000", name="check_fine_policies_grace_period"),
@@ -1120,8 +1126,10 @@ class LibraryLoan(Base):
 
     A loan declared lost ends then (``lost_at``, and ``returned_at`` and
     ``returned_by_id`` with it: the loan is over, though the copy didn't come
-    back), and the copy is lost (services/library_lost.py). If the copy turns
-    up and is checked in, the loan says when (``found_at``).
+    back), and the copy is lost (services/library_lost.py): by staff, or
+    ``lost_automatically`` when it was still out its fine policy's
+    ``lost_after_days`` after its due day. If the copy turns up and is
+    checked in, the loan says when (``found_at``).
 
     Like requests, a loan is its own record of who borrowed what, kept out of
     the audit history. Deleting the patron, or the copy, clears them from
@@ -1159,6 +1167,7 @@ class LibraryLoan(Base):
     lost_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     found_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     found_by_id: Mapped[uuid.UUID | None] = _user_fk("found_by")
+    lost_automatically: Mapped[bool] = _flag()
 
     patron: Mapped["LibraryPatron | None"] = relationship("LibraryPatron")
     item: Mapped["BibItem | None"] = relationship("BibItem")
@@ -1176,6 +1185,7 @@ class LibraryLoan(Base):
         CheckConstraint("renewals >= 0", name="check_loans_renewals"),
         CheckConstraint("lost_at IS NULL OR lost_at = returned_at", name="check_loans_lost"),
         CheckConstraint("found_at IS NULL OR (lost_at IS NOT NULL AND found_at >= lost_at)", name="check_loans_found"),
+        CheckConstraint("NOT lost_automatically OR lost_at IS NOT NULL", name="check_loans_lost_automatically"),
         # A copy's loan declared lost and not yet found: one at a time.
         Index(
             "uq_loans_lost_item", "item_id", unique=True,
@@ -1298,7 +1308,7 @@ class LibraryHold(Base):
     )
 
 
-LIBRARY_NOTICE_KINDS = ("hold_ready", "due_soon", "overdue")
+LIBRARY_NOTICE_KINDS = ("hold_ready", "due_soon", "overdue", "lost")
 LIBRARY_NOTICE_STATUSES = ("queued", "sent", "failed", "no_address")
 #: Overdue notices a library may send for one loan, at the days it chooses.
 LIBRARY_OVERDUE_NOTICE_STAGES = 3
@@ -1306,8 +1316,9 @@ LIBRARY_OVERDUE_NOTICE_STAGES = 3
 
 class LibraryNotice(Base):
     """A notice to a patron about one loan or hold: a copy put aside for
-    them (``hold_ready``), a loan due soon (``due_soon``), or overdue
-    (``overdue``, at ``stage`` 1 to 3) (services/library_notices.py).
+    them (``hold_ready``), a loan due soon (``due_soon``), overdue
+    (``overdue``, at ``stage`` 1 to 3), or declared lost and what they were
+    charged for it (``lost``) (services/library_notices.py).
 
     Each is sent once: for a hold, once; for a loan, once for each due day
     and stage, so a renewed loan can be told of its new due day. A patron's
@@ -1897,8 +1908,9 @@ class LibrarySettings(Base):
     the library turns it on: ``notices_hold_ready`` when a copy is put aside
     for them; ``notices_due_soon_days`` days before a loan is due;
     ``notices_overdue_days``, up to three days after the due day, one notice
-    each. ``notices_footer`` ends every notice: the library's hours, address,
-    telephone.
+    each; ``notices_lost`` when a loan is declared lost, saying what they were
+    charged. ``notices_footer`` ends every notice: the library's hours,
+    address, telephone.
 
     ``currency`` is what the library's fines and charges are in (ISO 4217).
     A patron who owes ``fines_limit`` or more can't borrow, renew or place
@@ -1926,6 +1938,7 @@ class LibrarySettings(Base):
     notices_overdue_days: Mapped[list[int]] = mapped_column(
         ARRAY(SmallInteger), nullable=False, default=list, server_default=text("'{}'::smallint[]"),
     )
+    notices_lost: Mapped[bool] = _flag()
     notices_footer: Mapped[str | None] = mapped_column(Text, nullable=True)
     currency: Mapped[str] = mapped_column(String(3), nullable=False, default="USD", server_default=text("'USD'"))
     fines_limit: Mapped[Decimal | None] = mapped_column(MONEY, nullable=True)

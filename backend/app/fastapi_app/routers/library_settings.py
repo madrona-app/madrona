@@ -17,8 +17,9 @@ holds and request copies for the reading room there
 Each off until the library turns it on.
 
 Notices to patrons by email (services/library_notices.py): when a copy is
-ready to collect, before a loan is due, after it was due; and what each ends
-with. Each off until the library turns it on.
+ready to collect, before a loan is due, after it was due, when it is
+declared lost; and what each ends with. Each off until the library turns it
+on.
 
 Fines (services/library_fines.py): the currency fines and charges are in,
 and what a patron may owe before they can't borrow, renew or place holds.
@@ -70,6 +71,7 @@ def _out(row: LibrarySettings | None) -> dict:
         "notices_hold_ready": bool(row.notices_hold_ready) if row else False,
         "notices_due_soon_days": row.notices_due_soon_days if row else None,
         "notices_overdue_days": sorted(row.notices_overdue_days or []) if row else [],
+        "notices_lost": bool(row.notices_lost) if row else False,
         "notices_footer": row.notices_footer if row else None,
         "currency": row.currency if row and row.currency else "USD",
         "fines_limit": str(row.fines_limit) if row and row.fines_limit is not None else None,
@@ -103,6 +105,8 @@ def update_library_settings(
             raise HTTPException(status_code=422, detail=f"Say whether {what} are on in the catalog")
     if "notices_hold_ready" in changes and changes["notices_hold_ready"] is None:
         raise HTTPException(status_code=422, detail="Say whether copies ready to collect are notified")
+    if "notices_lost" in changes and changes["notices_lost"] is None:
+        raise HTTPException(status_code=422, detail="Say whether loans declared lost are notified")
     if "currency" in changes and changes["currency"] is None:
         raise HTTPException(status_code=422, detail="Say what currency fines and charges are in")
     if "hold_pickup_days" in changes and changes["hold_pickup_days"] is None:

@@ -18,7 +18,8 @@ export function noticeName(n: Pick<LibraryNotice, 'kind' | 'kind_label' | 'stage
 export function noticeAbout(n: Pick<LibraryNotice, 'kind' | 'title' | 'item_label' | 'about_on'>): string {
   const what = [n.title ?? 'An item no longer in the catalog', n.item_label].filter(Boolean).join(', ');
   const day = formatDayShort(n.about_on);
-  const when = n.kind === 'hold_ready' ? `collect by ${day}` : n.kind === 'overdue' ? `was due ${day}` : `due ${day}`;
+  const when = n.kind === 'hold_ready' ? `collect by ${day}`
+    : n.kind === 'overdue' || n.kind === 'lost' ? `was due ${day}` : `due ${day}`;
   return `${what}: ${when}`;
 }
 

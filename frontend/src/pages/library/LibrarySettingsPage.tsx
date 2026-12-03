@@ -396,7 +396,7 @@ function HoldShelfForm({ orgId, days, canManage }: { orgId: string; days: number
 }
 
 type NoticeFlags = Pick<LibrarySettings,
-  'notices_hold_ready' | 'notices_due_soon_days' | 'notices_overdue_days' | 'notices_footer'>;
+  'notices_hold_ready' | 'notices_due_soon_days' | 'notices_overdue_days' | 'notices_lost' | 'notices_footer'>;
 
 const OVERDUE_ORDINALS = ['First', 'Second', 'Third'];
 
@@ -411,6 +411,7 @@ function NoticesForm({ orgId, saved, canManage }: { orgId: string; saved: Notice
   const [overdue, setOverdue] = useState<string[]>(
     [0, 1, 2].map((i) => (saved.notices_overdue_days[i] ? String(saved.notices_overdue_days[i]) : '')),
   );
+  const [lost, setLost] = useState(saved.notices_lost);
   const [footer, setFooter] = useState(saved.notices_footer ?? '');
   const [errors, setErrors] = useState<{ soon?: string; overdue?: string }>({});
   const [failure, setFailure] = useState('');
@@ -427,6 +428,7 @@ function NoticesForm({ orgId, saved, canManage }: { orgId: string; saved: Notice
         next.notices_hold_ready && 'when a copy is ready to collect',
         next.notices_due_soon_days && `${next.notices_due_soon_days} day${next.notices_due_soon_days === 1 ? '' : 's'} before a loan is due`,
         next.notices_overdue_days.length > 0 && `${next.notices_overdue_days.join(', ')} days after a loan was due`,
+        next.notices_lost && 'when a loan is declared lost',
       ].filter(Boolean);
       setStatus(on.length ? `Saved. Patrons are emailed ${on.join('; ')}.` : 'Saved. No notices are sent.');
     },
@@ -458,6 +460,7 @@ function NoticesForm({ orgId, saved, canManage }: { orgId: string; saved: Notice
       notices_hold_ready: ready,
       notices_due_soon_days: soonDays,
       notices_overdue_days: days,
+      notices_lost: lost,
       notices_footer: footer.trim() || null,
     });
   };
@@ -531,6 +534,24 @@ function NoticesForm({ orgId, saved, canManage }: { orgId: string; saved: Notice
           </div>
           {errors.overdue && <p id={`${id}-overdue-error`} className="text-sm text-semantic-error mt-1">{errors.overdue}</p>}
         </fieldset>
+        <div className="flex items-start gap-2">
+          <input
+            id={`${id}-lost`}
+            type="checkbox"
+            checked={lost}
+            onChange={(e) => setLost(e.target.checked)}
+            disabled={!canManage}
+            aria-describedby={`${id}-lost-hint`}
+            className="mt-1"
+          />
+          <div>
+            <label htmlFor={`${id}-lost`} className="text-sm font-medium text-ink">When a loan is declared lost</label>
+            <p id={`${id}-lost-hint`} className="text-xs text-archive">
+              Once, by staff or automatically, with what the patron was charged and what is refunded if the copy comes
+              back. Only for loans declared lost in the week before.
+            </p>
+          </div>
+        </div>
         <div>
           <label htmlFor={`${id}-footer`} className="block text-sm font-medium text-ink mb-1">What every notice ends with (optional)</label>
           <textarea
@@ -755,6 +776,7 @@ export default function LibrarySettingsPage() {
                 notices_hold_ready: !!settings.data.notices_hold_ready,
                 notices_due_soon_days: settings.data.notices_due_soon_days ?? null,
                 notices_overdue_days: settings.data.notices_overdue_days ?? [],
+                notices_lost: !!settings.data.notices_lost,
                 notices_footer: settings.data.notices_footer ?? null,
               }}
               canManage={hasPermission('org.manage_settings')}

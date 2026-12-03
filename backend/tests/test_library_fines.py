@@ -554,7 +554,7 @@ class TestPolicies:
         assert unfined["overdue_fine"] is None and unfined["charge_replacement_cost"] is True
         # Nor for lost copies: it would charge nothing.
         nothing = _desk(lib, "patch", f"/fine-policies/{made['fine_policy_id']}", {"charge_replacement_cost": False}, 422)
-        assert "would charge nothing" in _said(nothing)
+        assert "would do nothing" in _said(nothing)
         listed = _desk(lib, "get", "/fine-policies")
         assert listed["currency"] == "GBP"
         assert {p["name"]: p["loan_policy_count"] for p in listed["items"]} == {"Daily": 1, "Hourly": 0, "No fine": 0}

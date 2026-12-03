@@ -288,6 +288,33 @@ describe('LibraryLoansPage', () => {
     )).toBeInTheDocument();
   });
 
+  it('says when an overdue loan will be counted as lost, and which were counted automatically', async () => {
+    // Days far off, so that the test doesn't depend on today.
+    const late = { ...LATE, lost_on: '2099-12-20' };
+    const out = { ...OUT, lost_on: '2100-01-21' };
+    const aged = loan('l5', {
+      item: item('Pamphlets'), returned_at: '2026-12-03T10:05:00Z', lost_at: '2026-12-03T10:05:00Z',
+      due_at: '2026-11-02T04:59:00Z', lost_automatically: true,
+    });
+    lib.getLibraryLoans.mockImplementation(async (_org, params) => {
+      const items = params?.status === 'lost' ? [aged] : params?.status === 'all' ? [late, out, aged] : [late, out];
+      return { items, total: items.length, limit: params?.limit ?? 25, offset: 0 };
+    });
+    renderAt('/organizations/org-1/library/loans');
+    const table = await screen.findByRole('table');
+    const lateRow = within(table).getByRole('rowheader', { name: /Herbal/ }).closest('tr')!;
+    expect(lateRow).toHaveTextContent(/Counted as lost on Dec 20, 2099 if it isn.t back\./);
+    // Not yet overdue: nothing said.
+    const outRow = within(table).getAllByRole('rowheader', { name: /Atlas/ })[0].closest('tr')!;
+    expect(outRow).not.toHaveTextContent('Counted as lost');
+    fireEvent.change(screen.getByLabelText('Show'), { target: { value: 'lost' } });
+    const lostRow = (await screen.findByRole('rowheader', { name: /Pamphlets/ })).closest('tr')!;
+    expect(lostRow).toHaveTextContent('Automatically');
+    fireEvent.change(screen.getByLabelText('Show'), { target: { value: 'all' } });
+    await waitFor(() => expect(screen.getByRole('rowheader', { name: /Pamphlets/ }).closest('tr')!)
+      .toHaveTextContent('Declared lost automatically'));
+  });
+
   it('names the self-check machine a loan was made or ended at', async () => {
     lib.getLibraryLoans.mockResolvedValue({
       items: [

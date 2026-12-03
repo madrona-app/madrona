@@ -284,6 +284,7 @@ def _fine_out(f: LibraryFinePolicy, counts: dict) -> dict:
         "refund_lost_fee": f.refund_lost_fee,
         "refund_processing_fee": f.refund_processing_fee,
         "lost_refund_days": f.lost_refund_days,
+        "lost_after_days": f.lost_after_days,
         "loan_policy_count": counts.get(f.fine_policy_id, 0),
         "created_at": _iso(f.created_at),
         "updated_at": _iso(f.updated_at),
@@ -300,12 +301,16 @@ def _get_fine_policy(db: Session, org_id: UUID, fine_policy_id: UUID) -> Library
 
 
 def _check_charges_something(f: LibraryFinePolicy) -> None:
-    """A fine policy charges for being late, or for a lost copy."""
+    """A fine policy charges for being late or for a lost copy, or declares
+    loans lost automatically."""
     if (f.overdue_fine is None and not f.charge_replacement_cost and f.lost_item_fee is None
-            and f.lost_processing_fee is None):
+            and f.lost_processing_fee is None and f.lost_after_days is None):
         raise HTTPException(
             status_code=422,
-            detail="This policy would charge nothing: give a fine for being late, or say what a lost copy is charged",
+            detail=(
+                "This policy would do nothing: give a fine for being late, say what a lost copy is charged, "
+                "or when loans are counted as lost"
+            ),
         )
 
 

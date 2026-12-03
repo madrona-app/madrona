@@ -545,7 +545,7 @@ class TestPolicies:
             "lost_refund_days": 60,
         }
         nothing = _desk(lib, "post", "/fine-policies", {"name": "Nothing", "charge_replacement_cost": False}, 422)
-        assert "would charge nothing" in _said(nothing)
+        assert "would do nothing" in _said(nothing)
         for bad in ({"lost_item_fee": "0"}, {"lost_processing_fee": "-1"}, {"lost_refund_days": 0},
                     {"lost_refund_days": 4000}, {"refund_lost_fee": None}):
             _desk(lib, "patch", f"/fine-policies/{made['fine_policy_id']}", bad, 422)

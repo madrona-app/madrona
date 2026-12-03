@@ -37,7 +37,7 @@ import { MadronaLoader } from '../../../components/ui/MadronaLoader';
 import { PatronPageLayout } from './PatronPageLayout';
 import { MyRequests } from './MyRequests';
 import { myChargesKey, myHoldsKey, myLoansKey, myRequestsKey, patronSessionKey } from './useLibraryPatronSession';
-import { formatMoney } from '../../../components/library/fineText';
+import { formatMoney, lostOnForPatron } from '../../../components/library/fineText';
 import { pinProblem } from '../../../components/library/pinText';
 import { cannotRequest, dueText, PATRON_LINK_CLASS, patronDoings, patronPath } from './patronText';
 
@@ -107,6 +107,7 @@ function Loans({ orgSlug, features, loans, cannotRenew, explained, report }: {
                     loan.renewals > 0 && `renewed ${loan.renewals} time${loan.renewals === 1 ? '' : 's'}`,
                   ].filter(Boolean).join(' · ')}
                 </p>
+                {loan.overdue && loan.lost_on && <p className="text-sm text-archive">{lostOnForPatron(loan.lost_on)}</p>}
                 {loan.renew_problem && <p className="text-sm text-archive">{loan.renew_problem}</p>}
               </div>
               {loan.can_renew && (

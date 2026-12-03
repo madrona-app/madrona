@@ -4,8 +4,8 @@
  * Route: /organizations/:orgId/library/notices
  *         (?patron=<id> lists that patron's notices)
  *
- * Every notice made: a copy ready to collect, a loan due soon, or overdue,
- * with what it was about and whether its email went. Notices for patrons
+ * Every notice made: a copy ready to collect, a loan due soon, overdue, or
+ * declared lost, with what it was about and whether its email went. Notices for patrons
  * with no email address are listed for the desk to tell them another way.
  * The schedule sends notices every 15 minutes within the library's sending
  * hours; "Send now" sends what is due at once. Which notices are sent, and
@@ -50,6 +50,7 @@ const KINDS: { value: LibraryNoticeKind | 'all'; label: string }[] = [
   { value: 'hold_ready', label: 'Ready to collect' },
   { value: 'due_soon', label: 'Due soon' },
   { value: 'overdue', label: 'Overdue' },
+  { value: 'lost', label: 'Lost' },
 ];
 
 function StatusCell({ notice }: { notice: LibraryNotice }) {
@@ -150,7 +151,8 @@ export default function LibraryNoticesPage() {
           </div>
         </div>
         <p className="text-sm text-archive leading-relaxed">
-          Emails telling patrons a copy is ready to collect, a loan is due soon, or a loan is overdue. Each is sent once,
+          Emails telling patrons a copy is ready to collect, a loan is due soon, a loan is overdue, or a loan was
+          declared lost and what they were charged. Each is sent once,
           every 15 minutes between 7 in the morning and 9 at night, library time; a patron&apos;s notices of one kind go
           in one email. Send now sends what is due at once. Which notices are sent, and when, is set in the{' '}
           <Link to={`${base}/settings`} className={linkClass}>library settings</Link>.

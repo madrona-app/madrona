@@ -36,7 +36,7 @@ import { MadronaLoader } from '../../components/ui/MadronaLoader';
 import { copyLabel } from '../../components/library/libraryRequests';
 import { holdShelfNotice, shelvingNotice } from '../../components/library/holdText';
 import {
-  finedText, fineSoFarText, formatMoney, foundText, lostChargedText, lostFeesLines, lostRefundText, overdueText,
+  finedText, fineSoFarText, formatMoney, foundText, lostChargedText, lostFeesLines, lostOnText, lostRefundText, overdueText,
 } from '../../components/library/fineText';
 import ConfirmDialog from '../../components/ConfirmDialog';
 
@@ -390,10 +390,16 @@ export default function LibraryLoansPage() {
                       {loan.patron?.blocked && !loan.returned_at && <span className="block text-sm text-semantic-error">Blocked: can&apos;t renew</span>}
                     </td>
                     <td className="px-4 py-3 text-ink">
-                      {loan.lost_at && show !== 'lost' && <span className="block text-sm font-medium text-semantic-error">Declared lost</span>}
+                      {loan.lost_at && show !== 'lost' && (
+                        <span className="block text-sm font-medium text-semantic-error">
+                          {loan.lost_automatically ? 'Declared lost automatically' : 'Declared lost'}
+                        </span>
+                      )}
                       {loan.returned_at ? formatDateShort(loan.returned_at) : dueText(loan)}
+                      {loan.lost_automatically && show === 'lost' && <span className="block text-sm text-archive">Automatically</span>}
                       {loan.found_at && <span className="block text-sm text-archive">Came back {formatDateShort(loan.found_at)}</span>}
                       {loan.overdue && <span className="block text-sm font-medium text-semantic-error">Overdue</span>}
+                      {loan.overdue && loan.lost_on && <span className="block text-sm text-archive">{lostOnText(loan.lost_on)}</span>}
                       {loan.fine_so_far && <span className="block text-sm text-archive">{fineSoFarText(loan.fine_so_far)}</span>}
                       {loan.lent_at_self_check && (
                         <span className="block text-sm text-archive">Lent at {loan.lent_at_self_check}</span>

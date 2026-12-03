@@ -104,6 +104,9 @@ const LoanSchema = z.object({
   /** "15:00" for a loan counted in hours; null when due at the day's close. */
   due_time: z.string().nullable(),
   overdue: z.boolean(),
+  /** The day it will be counted as lost if it isn't back, when the library
+   * counts loans as lost after a time. */
+  lost_on: z.string().nullable().default(null),
   renewals: z.number().int(),
   can_renew: z.boolean(),
   /** Why it can't be renewed, when renewing is on and it can't. */

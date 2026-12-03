@@ -247,6 +247,7 @@ interface FineDraft {
   refund_lost_fee: boolean;
   refund_processing_fee: boolean;
   lost_refund_days: string;
+  lost_after_days: string;
 }
 
 const toFineDraft = (f: LibraryFinePolicy | null): FineDraft => ({
@@ -263,6 +264,7 @@ const toFineDraft = (f: LibraryFinePolicy | null): FineDraft => ({
   refund_lost_fee: f?.refund_lost_fee ?? true,
   refund_processing_fee: f?.refund_processing_fee ?? false,
   lost_refund_days: f?.lost_refund_days != null ? String(f.lost_refund_days) : '',
+  lost_after_days: f?.lost_after_days != null ? String(f.lost_after_days) : '',
 });
 
 /** Money typed in a field that may be left empty: the text to send, null
@@ -300,12 +302,18 @@ function FinePolicyForm({ policy, currency, onSave, onCancel }: {
     if (days !== null && (!Number.isInteger(days) || days < 1 || days > 3650)) {
       return setError('Refund within a whole number of days, 1 to 3650, or leave it empty for whenever it comes back.');
     }
-    if (!fine && !draft.charge_replacement_cost && !lostFee && !processing) {
-      return setError('This policy would charge nothing: give a fine for being late, or say what a lost copy is charged.');
+    const after = draft.lost_after_days.trim() ? Number(draft.lost_after_days) : null;
+    if (after !== null && (!Number.isInteger(after) || after < 1 || after > 3650)) {
+      return setError('Count loans as lost after a whole number of days, 1 to 3650, or leave it empty.');
+    }
+    if (!fine && !draft.charge_replacement_cost && !lostFee && !processing && after === null) {
+      return setError(
+        'This policy would do nothing: give a fine for being late, say what a lost copy is charged, or when loans are counted as lost.',
+      );
     }
     setSaving(true);
     try {
-      await onSave(fineInput(draft, { fine, grace, max, lostFee, processing, days }));
+      await onSave(fineInput(draft, { fine, grace, max, lostFee, processing, days, after }));
     } catch (err) {
       setError((err as Error).message);
       setSaving(false);
@@ -361,6 +369,14 @@ function FinePolicyForm({ policy, currency, onSave, onCancel }: {
       </p>
       <fieldset className="border-t border-lichen pt-4 space-y-4">
         <legend className="text-sm font-medium text-ink pr-2">Lost copies</legend>
+        <div className="sm:w-1/3">
+          <label htmlFor={`${id}-lost-after`} className="block text-sm font-medium text-ink mb-1">Count as lost after (days)</label>
+          <input id={`${id}-lost-after`} type="number" min={1} max={3650} value={draft.lost_after_days} onChange={(e) => set('lost_after_days')(e.target.value)} aria-describedby={`${id}-lost-after-hint`} className={fieldClass} />
+          <p id={`${id}-lost-after-hint`} className="text-xs text-archive mt-1">
+            Still out this many days after its due day: declared lost automatically and charged as below. Empty: only
+            when staff declare it lost.
+          </p>
+        </div>
         <div className="flex items-start gap-2">
           <input id={`${id}-replacement`} type="checkbox" checked={draft.charge_replacement_cost} onChange={(e) => set('charge_replacement_cost')(e.target.checked)} className="mt-1" />
           <label htmlFor={`${id}-replacement`} className="text-sm text-ink">
@@ -412,7 +428,7 @@ function FinePolicyForm({ policy, currency, onSave, onCancel }: {
 
 function fineInput(d: FineDraft, v: {
   fine: string | null; grace: number; max: string | null; lostFee: string | null; processing: string | null;
-  days: number | null;
+  days: number | null; after: number | null;
 }) {
   return {
     name: d.name.trim(),
@@ -428,6 +444,7 @@ function fineInput(d: FineDraft, v: {
     refund_lost_fee: d.refund_lost_fee,
     refund_processing_fee: d.refund_processing_fee,
     lost_refund_days: v.days,
+    lost_after_days: v.after,
   };
 }
 

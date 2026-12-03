@@ -79,6 +79,7 @@ from app.models import (
     LibraryCharge,
     LibraryHold,
     LibraryLoan,
+    LibraryLoanPolicy,
     LibraryPatron,
     LibraryRequest,
     LibrarySettings,
@@ -90,6 +91,7 @@ from app.services import (
     library_holds,
     library_items,
     library_loans,
+    library_lost,
     library_patron_pins,
     library_patrons,
     library_requests,
@@ -558,7 +560,10 @@ def sign_out(
 
 
 def _loan_loads():
-    return (selectinload(LibraryLoan.item).selectinload(BibItem.holding).selectinload(BibHolding.record),)
+    return (
+        selectinload(LibraryLoan.item).selectinload(BibItem.holding).selectinload(BibHolding.record),
+        selectinload(LibraryLoan.loan_policy).selectinload(LibraryLoanPolicy.fine_policy),
+    )
 
 
 def _record_of(item: BibItem | None) -> BibRecord | None:
@@ -579,6 +584,7 @@ def _loan_out(db: Session, ctx: PatronContext, loan: LibraryLoan, *, today: date
     problem = None
     if ctx.may.renewals and not stopped:
         problem, _ = library_loans.renewal_problem(db, ctx.org.organization_id, loan, today=today, online=True)
+    lost_on = library_lost.lost_on(loan, zone)
     return {
         "loan_id": str(loan.loan_id),
         "title": record.title if record is not None else None,
@@ -588,6 +594,8 @@ def _loan_out(db: Session, ctx: PatronContext, loan: LibraryLoan, *, today: date
         "due_at": loan.due_at.isoformat(),
         **_due_out(loan, zone),
         "overdue": library_loans.is_overdue(loan, now),
+        # The day it will be counted as lost, if its fine policy says so.
+        "lost_on": lost_on.isoformat() if lost_on is not None else None,
         "renewals": loan.renewals,
         # Renewing here: only where the library lets patrons, and nothing
         # stops them. ``renew_problem`` says why a loan can't be.

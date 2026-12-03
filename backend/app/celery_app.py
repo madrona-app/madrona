@@ -200,6 +200,13 @@ celery_app.conf.beat_schedule = {
         'schedule': crontab(minute='*/15'),
         'options': {'queue': 'default'},
     },
+    # Library loans still out long after they were due, declared lost as
+    # each library's fine policies say.
+    'age-library-loans': {
+        'task': 'app.tasks.library.age_library_loans',
+        'schedule': crontab(minute=5),
+        'options': {'queue': 'default'},
+    },
     # SLA deadline checking — evaluate policies and send escalation notifications
     'check-sla-deadlines': {
         'task': 'app.tasks.sla.check_sla_deadlines',

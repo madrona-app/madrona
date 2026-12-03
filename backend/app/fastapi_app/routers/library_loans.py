@@ -29,8 +29,10 @@ Lost copies (services/library_lost.py): an open loan may be declared lost,
 which ends it, marks the copy lost, fines it for being late until then and
 charges for the copy and processing as its fine policy says
 (``charged_lost``); an open loan says what that would charge
-(``lost_fees``). A copy declared lost that is checked in has been found: the
-response says what was refunded (``found``).
+(``lost_fees``), and on what day it will be declared lost automatically, if
+its fine policy says so (``lost_on``); one declared lost that way says so
+(``lost_automatically``). A copy declared lost that is checked in has been
+found: the response says what was refunded (``found``).
 
 Routes (all under /api/organizations/{org_id}/library/loans):
   GET    ""                  list (open, overdue, returned; patron, copy, q, pages)
@@ -202,6 +204,8 @@ def _serialize(loan: LibraryLoan, paths: dict, names: dict, now: datetime, today
             loan.returned_at_self_check.name if loan.returned_at_self_check is not None else None
         ),
         "lost_at": _iso(loan.lost_at),
+        "lost_automatically": loan.lost_automatically,
+        "lost_on": _iso(library_lost.lost_on(loan, fines.zone)),
         "found_at": _iso(loan.found_at),
         "found_by": names.get(loan.found_by_id),
         "lost_fees": _lost_fees_out(loan, fines.currency),
