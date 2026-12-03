@@ -165,7 +165,7 @@ export default function LibraryCatalogPage() {
         <div className="max-w-7xl mx-auto px-4 py-16 text-center">
           <h2 className="text-xl font-medium text-ink">This catalog is not available</h2>
           <p className="text-archive mt-2">
-            <Link to={`/c/${orgSlug}`} className={`text-bark underline rounded ${focusRing}`}>Back to the collection</Link>
+            <Link to={`/c/${orgSlug}`} className={`text-copper-dark underline rounded ${focusRing}`}>Back to the collection</Link>
           </p>
         </div>
       ) : (
@@ -247,7 +247,7 @@ export default function LibraryCatalogPage() {
                       </div>
                       <div className="min-w-0">
                         <h3 id={`${uid}-r-${r.bib_record_id}`} className="text-base font-semibold">
-                          <Link to={recordPath(r.bib_record_id)} className={`text-bark hover:text-copper-dark rounded ${focusRing}`}>
+                          <Link to={recordPath(r.bib_record_id)} className={`text-copper-dark hover:text-ink rounded ${focusRing}`}>
                             {r.title}{r.subtitle ? `: ${r.subtitle}` : ''}
                           </Link>
                         </h3>

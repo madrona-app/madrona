@@ -195,7 +195,7 @@ export function LibraryAuthorityLinks({ orgId, recordId, subjects, names, show, 
             {names.map((n) => (
               <li key={n.link_id} className="flex items-center justify-between gap-3 px-3 py-2">
                 <span className="text-sm text-ink">
-                  <Link to={`/organizations/${orgId}/library/names?edit=${n.name_id}`} className={`text-bark hover:text-copper-dark rounded ${focusRing}`}>
+                  <Link to={`/organizations/${orgId}/library/names?edit=${n.name_id}`} className={`text-copper-dark hover:text-ink rounded ${focusRing}`}>
                     {n.heading || 'Unnamed heading'}
                   </Link>
                   <span className="text-archive">, {nameRoleLabel(n.role).toLowerCase()}</span>
@@ -244,7 +244,7 @@ export function LibraryAuthorityLinks({ orgId, recordId, subjects, names, show, 
             />
             {canCreate && (
               <details className="border border-lichen rounded-lg">
-                <summary className={`cursor-pointer px-3 py-2 text-sm font-medium text-bark rounded-lg ${focusRing}`}>
+                <summary className={`cursor-pointer px-3 py-2 text-sm font-medium text-copper-dark rounded-lg ${focusRing}`}>
                   Not in the list? Add a new name
                 </summary>
                 <form onSubmit={createAndAddName} className="p-3 space-y-3" aria-label="New name">
@@ -303,7 +303,7 @@ export function LibraryAuthorityLinks({ orgId, recordId, subjects, names, show, 
             {subjects.map((s) => (
               <li key={s.link_id} className="flex items-center justify-between gap-3 px-3 py-2">
                 <span className="text-sm text-ink">
-                  <Link to={`/organizations/${orgId}/library/subjects?edit=${s.subject_id}`} className={`text-bark hover:text-copper-dark rounded ${focusRing}`}>
+                  <Link to={`/organizations/${orgId}/library/subjects?edit=${s.subject_id}`} className={`text-copper-dark hover:text-ink rounded ${focusRing}`}>
                     {s.heading || 'Unnamed heading'}
                   </Link>
                   {subjectDetail(s) && <span className="text-archive"> ({subjectDetail(s)})</span>}
@@ -345,7 +345,7 @@ export function LibraryAuthorityLinks({ orgId, recordId, subjects, names, show, 
             />
             {canCreate && (
               <details className="border border-lichen rounded-lg">
-                <summary className={`cursor-pointer px-3 py-2 text-sm font-medium text-bark rounded-lg ${focusRing}`}>
+                <summary className={`cursor-pointer px-3 py-2 text-sm font-medium text-copper-dark rounded-lg ${focusRing}`}>
                   Not in the list? Add a new subject
                 </summary>
                 <form onSubmit={createAndAddSubject} className="p-3 space-y-3" aria-label="New subject">

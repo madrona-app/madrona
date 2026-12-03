@@ -233,7 +233,7 @@ export default function LibraryPatronsPage() {
               {patrons.map((p) => (
                 <tr key={p.patron_id} className="align-top">
                   <th scope="row" className="px-4 py-3 text-left font-normal">
-                    <Link to={`${base}/${p.patron_id}`} className={`text-bark hover:text-copper-dark font-medium rounded ${focusRing}`}>
+                    <Link to={`${base}/${p.patron_id}`} className={`text-copper-dark hover:text-ink font-medium rounded ${focusRing}`}>
                       {p.display_name}
                     </Link>
                     {p.email && <div className="text-sm text-archive">{p.email}</div>}

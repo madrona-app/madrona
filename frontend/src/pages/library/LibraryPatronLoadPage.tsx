@@ -24,7 +24,7 @@ import { formatNumber } from '@/lib/formatters';
 import { usePermissions } from '../../hooks/usePermissions';
 
 const focusRing = 'focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
-const linkClass = `text-bark hover:text-copper-dark underline underline-offset-2 rounded ${focusRing}`;
+const linkClass = `text-copper-dark hover:text-ink underline underline-offset-2 rounded ${focusRing}`;
 const plural = (n: number, one: string, many: string) => `${formatNumber(n)} ${n === 1 ? one : many}`;
 
 /** "3 to register, 1 to change and 2 already as the file says." */

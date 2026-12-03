@@ -56,7 +56,7 @@ export default function RecordHolds({ orgId, recordId, title, holdings }: {
     <div>
       <p className="text-sm text-archive mb-3">
         Patrons waiting for this title, in order.{' '}
-        <Link to={`${base}/holds`} className={`text-bark hover:text-copper-dark underline rounded ${focusRing}`}>The holds desk</Link>
+        <Link to={`${base}/holds`} className={`text-copper-dark hover:text-ink underline rounded ${focusRing}`}>The holds desk</Link>
       </p>
       <p role="status" aria-live="polite" className="sr-only">{said}</p>
       {failure && <p role="alert" className="mb-3 p-3 rounded-lg bg-semantic-error/10 border border-semantic-error/30 text-sm text-semantic-error">{failure}</p>}
@@ -73,7 +73,7 @@ export default function RecordHolds({ orgId, recordId, title, holdings }: {
             <li key={h.hold_id} className="py-2 flex flex-wrap items-center justify-between gap-3">
               <div>
                 {h.patron && canSeePatrons ? (
-                  <Link to={`${base}/patrons/${h.patron.patron_id}`} className={`text-bark hover:text-copper-dark rounded ${focusRing}`}>{holdPatron(h)}</Link>
+                  <Link to={`${base}/patrons/${h.patron.patron_id}`} className={`text-copper-dark hover:text-ink rounded ${focusRing}`}>{holdPatron(h)}</Link>
                 ) : <span className="text-ink">{holdPatron(h)}</span>}
                 <span className={`block text-sm ${h.past_pickup ? 'text-semantic-error font-medium' : 'text-archive'}`}>
                   {h.item_level && h.item ? `${copyChoice(h.item)} only · ` : ''}{holdState(h)}

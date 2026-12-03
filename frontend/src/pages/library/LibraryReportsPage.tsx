@@ -282,9 +282,9 @@ export default function LibraryReportsPage() {
           {hasPermission('library.circulation.view') && (
             <>
               {' '}The{' '}
-              <Link to={`${base}/loans/statistics`} className={`text-bark hover:text-copper-dark underline rounded ${focusRing}`}>circulation statistics</Link>,{' '}
-              <Link to={`${base}/requests/statistics`} className={`text-bark hover:text-copper-dark underline rounded ${focusRing}`}>reading-room statistics</Link> and{' '}
-              <Link to={`${base}/fines`} className={`text-bark hover:text-copper-dark underline rounded ${focusRing}`}>payments</Link>{' '}
+              <Link to={`${base}/loans/statistics`} className={`text-copper-dark hover:text-ink underline rounded ${focusRing}`}>circulation statistics</Link>,{' '}
+              <Link to={`${base}/requests/statistics`} className={`text-copper-dark hover:text-ink underline rounded ${focusRing}`}>reading-room statistics</Link> and{' '}
+              <Link to={`${base}/fines`} className={`text-copper-dark hover:text-ink underline rounded ${focusRing}`}>payments</Link>{' '}
               have pages of their own.
             </>
           )}
@@ -307,7 +307,7 @@ export default function LibraryReportsPage() {
                     type="button"
                     onClick={() => setParams({ report: r.key })}
                     aria-current={chosen?.key === r.key ? 'page' : undefined}
-                    className={`w-full text-left px-3 py-2 rounded-lg min-h-[44px] ${chosen?.key === r.key ? 'bg-bark/10 text-ink font-medium' : 'text-bark hover:bg-stone/50'} ${focusRing}`}
+                    className={`w-full text-left px-3 py-2 rounded-lg min-h-[44px] ${chosen?.key === r.key ? 'bg-bark/10 text-ink font-medium' : 'text-copper-dark hover:bg-stone/50'} ${focusRing}`}
                   >
                     {r.title}
                   </button>

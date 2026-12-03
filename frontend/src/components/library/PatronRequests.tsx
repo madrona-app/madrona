@@ -41,7 +41,7 @@ export default function PatronRequests({ orgId, patronId, canPlace }: { orgId: s
             {requests.map((r) => (
               <li key={r.request_id} className="py-2 flex flex-wrap justify-between gap-2">
                 {r.item ? (
-                  <Link to={`${base}/${r.item.bib_record_id}`} className={`text-bark hover:text-copper-dark rounded ${focusRing}`}>
+                  <Link to={`${base}/${r.item.bib_record_id}`} className={`text-copper-dark hover:text-ink rounded ${focusRing}`}>
                     {copyLabel(r.item)}
                   </Link>
                 ) : <span className="text-archive">{copyLabel(null)}</span>}

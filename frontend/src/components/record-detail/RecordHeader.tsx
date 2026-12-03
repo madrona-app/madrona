@@ -147,12 +147,17 @@ export function RecordHeader({
 
       {/* Title area */}
       <div>
-        <h1 className="text-2xl font-semibold text-ink leading-tight">
+        {/* data-page-title: the title alone, for the browser's title (DocumentTitleFromHeading). */}
+        <h1 className="text-2xl font-semibold text-ink leading-tight" data-page-title={typeof title === 'string' ? title : undefined}>
           {title}
           {objectNumber && (
-            <span className="ml-2 text-lg font-normal text-archive">
-              {objectNumber}
-            </span>
+            <>
+              {/* A space, so the heading reads "Title number", not "Titlenumber". */}
+              {' '}
+              <span className="ml-1 text-lg font-normal text-archive">
+                {objectNumber}
+              </span>
+            </>
           )}
         </h1>
         {subtitle && (

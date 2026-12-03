@@ -43,7 +43,7 @@ export default function PatronLoans({ orgId, patronId, canLend }: { orgId: strin
             {loans.map((l) => (
               <li key={l.loan_id} className="py-2 flex flex-wrap justify-between gap-2">
                 {l.item ? (
-                  <Link to={`${base}/${l.item.bib_record_id}`} className={`text-bark hover:text-copper-dark rounded ${focusRing}`}>{copyLabel(l.item)}</Link>
+                  <Link to={`${base}/${l.item.bib_record_id}`} className={`text-copper-dark hover:text-ink rounded ${focusRing}`}>{copyLabel(l.item)}</Link>
                 ) : <span className="text-archive">{copyLabel(null)}</span>}
                 <span className={`text-sm ${l.overdue ? 'text-semantic-error font-medium' : 'text-archive'}`}>
                   {l.overdue ? 'Overdue: was due' : 'Due'} {formatDateShort(l.due_at)}
@@ -54,7 +54,7 @@ export default function PatronLoans({ orgId, patronId, canLend }: { orgId: strin
           {data && data.total > loans.length && (
             <p className="text-sm text-archive mt-2">
               The {formatNumber(loans.length)} due soonest of {formatNumber(data.total)}.{' '}
-              <Link to={`${base}/loans?patron=${patronId}`} className={`text-bark underline rounded ${focusRing}`}>All their loans</Link>
+              <Link to={`${base}/loans?patron=${patronId}`} className={`text-copper-dark underline rounded ${focusRing}`}>All their loans</Link>
             </p>
           )}
         </>

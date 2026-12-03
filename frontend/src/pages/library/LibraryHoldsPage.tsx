@@ -100,7 +100,7 @@ function PatronCell({ hold, base, canSeePatrons }: { hold: LibraryHold; base: st
   return (
     <>
       {canSeePatrons ? (
-        <Link to={`${base}/patrons/${hold.patron.patron_id}`} className={`text-bark hover:text-copper-dark rounded ${focusRing}`}>{hold.patron.display_name}</Link>
+        <Link to={`${base}/patrons/${hold.patron.patron_id}`} className={`text-copper-dark hover:text-ink rounded ${focusRing}`}>{hold.patron.display_name}</Link>
       ) : hold.patron.display_name}
       {hold.patron.card_number && <span className="block text-sm text-archive">Card {hold.patron.card_number}</span>}
       {hold.patron.blocked && isOpenHold(hold) && <span className="block text-sm text-semantic-error">Blocked: can&apos;t borrow</span>}
@@ -337,7 +337,7 @@ export default function LibraryHoldsPage() {
                   <tr key={hold.hold_id} className="align-top">
                     <th scope="row" className="px-4 py-3 text-left font-normal">
                       {recordId ? (
-                        <Link to={`${base}/${recordId}`} className={`text-bark hover:text-copper-dark font-medium rounded ${focusRing}`}>{holdTarget(hold)}</Link>
+                        <Link to={`${base}/${recordId}`} className={`text-copper-dark hover:text-ink font-medium rounded ${focusRing}`}>{holdTarget(hold)}</Link>
                       ) : <span className="text-archive">{holdTarget(hold)}</span>}
                       {hold.status === 'ready' && hold.item?.barcode && <span className="block text-sm text-archive">Barcode {hold.item.barcode}</span>}
                       {hold.notes && <span className="block text-sm text-archive">{hold.notes}</span>}

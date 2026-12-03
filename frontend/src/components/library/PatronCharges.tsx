@@ -341,7 +341,7 @@ export default function PatronCharges({ orgId, patronId, canEdit, canManage }: {
             <option value="all">All</option>
           </select>
         </div>
-        <Link to={`/organizations/${orgId}/library/fines?patron=${patronId}`} className={`text-bark underline rounded text-sm ${focusRing}`}>
+        <Link to={`/organizations/${orgId}/library/fines?patron=${patronId}`} className={`text-copper-dark underline rounded text-sm ${focusRing}`}>
           On the Fines page
         </Link>
       </div>

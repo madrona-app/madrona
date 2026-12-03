@@ -42,7 +42,7 @@ export default function LibraryPatronCategoriesPage() {
     <div className="max-w-5xl mx-auto">
       <Link
         to={`/organizations/${orgId}/library/patrons`}
-        className={`inline-flex items-center gap-1 text-sm text-bark hover:text-copper-dark mb-3 rounded ${focusRing}`}
+        className={`inline-flex items-center gap-1 text-sm text-copper-dark hover:text-ink mb-3 rounded ${focusRing}`}
       >
         <ArrowLeft size={16} aria-hidden="true" />
         All patrons

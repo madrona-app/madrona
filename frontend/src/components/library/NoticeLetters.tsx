@@ -66,7 +66,7 @@ function Rows({ letters, printed, onAgain, busy }: {
               {onAgain && (
                 <td className="py-2 pr-4">
                   <button type="button" disabled={busy} onClick={() => onAgain(l)}
-                    className={`text-sm text-bark underline underline-offset-2 rounded disabled:opacity-60 ${focusRing}`}>
+                    className={`text-sm text-copper-dark underline underline-offset-2 rounded disabled:opacity-60 ${focusRing}`}>
                     Print again<span className="sr-only">: {l.patron ?? 'patron'}, {l.kind_label}</span>
                   </button>
                 </td>
@@ -150,7 +150,7 @@ export default function NoticeLetters({ orgId, canPrint }: { orgId: string; canP
       {error && <p role="alert" className="text-sm text-semantic-error">{error}</p>}
       {printed.length > 0 && (
         <details>
-          <summary className={`cursor-pointer text-sm text-bark rounded ${focusRing}`}>
+          <summary className={`cursor-pointer text-sm text-copper-dark rounded ${focusRing}`}>
             Printed lately ({formatNumber(printed.length)})
           </summary>
           <div className="mt-2">

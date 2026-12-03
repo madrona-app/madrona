@@ -2,6 +2,7 @@ import React, { Suspense, useLayoutEffect, type ReactNode } from 'react';
 import { Routes, Route, Navigate, useParams, useLocation } from 'react-router-dom';
 
 import { RouteGroupBoundary, AppAccessGuard, NotFoundPage, PageLoadingFallback } from './guards';
+import DocumentTitleFromHeading from '../components/DocumentTitleFromHeading';
 import { workBasePath, resolveWorkProductId } from '../hooks/useActiveProduct';
 
 /**
@@ -350,12 +351,14 @@ export function AppRoutes() {
       <Route path="/c/:orgSlug/member/welcome" element={<Suspense fallback={<PageLoadingFallback />}><MemberWelcomePage /></Suspense>} />
       <Route path="/c/:orgSlug/member/collections" element={<Suspense fallback={<PageLoadingFallback />}><MyCollectionsPage /></Suspense>} />
       <Route path="/c/:orgSlug/member/collections/:collectionId" element={<Suspense fallback={<PageLoadingFallback />}><MemberCollectionPage /></Suspense>} />
-      <Route path="/c/:orgSlug/library" element={<Suspense fallback={<PageLoadingFallback />}><LibraryCatalogPage /></Suspense>} />
-      <Route path="/c/:orgSlug/library/patron/sign-in" element={<Suspense fallback={<PageLoadingFallback />}><LibraryPatronSignInPage /></Suspense>} />
-      <Route path="/c/:orgSlug/library/patron/welcome" element={<Suspense fallback={<PageLoadingFallback />}><LibraryPatronWelcomePage /></Suspense>} />
-      <Route path="/c/:orgSlug/library/patron/account" element={<Suspense fallback={<PageLoadingFallback />}><LibraryPatronAccountPage /></Suspense>} />
-      <Route path="/c/:orgSlug/library/patron/requests" element={<Suspense fallback={<PageLoadingFallback />}><LibraryPatronRequestsPage /></Suspense>} />
-      <Route path="/c/:orgSlug/library/:recordId" element={<Suspense fallback={<PageLoadingFallback />}><LibraryRecordPublicPage /></Suspense>} />
+      <Route element={<DocumentTitleFromHeading suffix="Library catalog" />}>
+        <Route path="/c/:orgSlug/library" element={<Suspense fallback={<PageLoadingFallback />}><LibraryCatalogPage /></Suspense>} />
+        <Route path="/c/:orgSlug/library/patron/sign-in" element={<Suspense fallback={<PageLoadingFallback />}><LibraryPatronSignInPage /></Suspense>} />
+        <Route path="/c/:orgSlug/library/patron/welcome" element={<Suspense fallback={<PageLoadingFallback />}><LibraryPatronWelcomePage /></Suspense>} />
+        <Route path="/c/:orgSlug/library/patron/account" element={<Suspense fallback={<PageLoadingFallback />}><LibraryPatronAccountPage /></Suspense>} />
+        <Route path="/c/:orgSlug/library/patron/requests" element={<Suspense fallback={<PageLoadingFallback />}><LibraryPatronRequestsPage /></Suspense>} />
+        <Route path="/c/:orgSlug/library/:recordId" element={<Suspense fallback={<PageLoadingFallback />}><LibraryRecordPublicPage /></Suspense>} />
+      </Route>
       <Route path="/c/:orgSlug/*" element={<Suspense fallback={<PageLoadingFallback />}><NotFoundPublicPage /></Suspense>} />
 
       {/* Legacy routes - redirect to org-scoped routes */}
@@ -615,41 +618,43 @@ export function AppRoutes() {
         </Route>
         {/* Library app routes (bibliographic records, holdings, items) */}
         <Route element={<AppAccessGuard name="Library" appKey="library" />}>
-          <Route path="/organizations/:orgId/library" element={<LibraryRecordsPage />} />
-          <Route path="/organizations/:orgId/library/create" element={<RemountOnParams><LibraryRecordPage /></RemountOnParams>} />
-          <Route path="/organizations/:orgId/library/names" element={<LibraryNamesPage />} />
-          <Route path="/organizations/:orgId/library/subjects" element={<LibrarySubjectsPage />} />
-          <Route path="/organizations/:orgId/library/locations" element={<LibraryLocationsPage />} />
-          <Route path="/organizations/:orgId/library/types" element={<LibraryTypesPage />} />
-          <Route path="/organizations/:orgId/library/patrons" element={<LibraryPatronsPage />} />
-          <Route path="/organizations/:orgId/library/patrons/categories" element={<LibraryPatronCategoriesPage />} />
-          <Route path="/organizations/:orgId/library/patrons/new" element={<LibraryPatronPage />} />
-          <Route path="/organizations/:orgId/library/patrons/load" element={<LibraryPatronLoadPage />} />
-          <Route path="/organizations/:orgId/library/patrons/:patronId" element={<RemountOnParams><LibraryPatronPage /></RemountOnParams>} />
-          <Route path="/organizations/:orgId/library/requests" element={<LibraryRequestsPage />} />
-          <Route path="/organizations/:orgId/library/requests/paging" element={<LibraryPagingListPage />} />
-          <Route path="/organizations/:orgId/library/requests/statistics" element={<LibraryReadingRoomStatsPage />} />
-          <Route path="/organizations/:orgId/library/visits" element={<LibraryVisitsPage />} />
-          <Route path="/organizations/:orgId/library/circulation-rules" element={<LibraryCirculationRulesPage />} />
-          <Route path="/organizations/:orgId/library/calendar" element={<LibraryCalendarPage />} />
-          <Route path="/organizations/:orgId/library/loans" element={<LibraryLoansPage />} />
-          <Route path="/organizations/:orgId/library/loans/statistics" element={<LibraryCirculationStatsPage />} />
-          <Route path="/organizations/:orgId/library/reports" element={<LibraryReportsPage />} />
-          <Route path="/organizations/:orgId/library/inventory" element={<LibraryInventoriesPage />} />
-          <Route path="/organizations/:orgId/library/inventory/:inventoryId" element={<RemountOnParams><LibraryInventoryPage /></RemountOnParams>} />
-          <Route path="/organizations/:orgId/library/labels" element={<LibraryLabelsPage />} />
-          <Route path="/organizations/:orgId/library/batch-edit" element={<LibraryBatchEditPage />} />
-          <Route path="/organizations/:orgId/library/to-catalog" element={<LibraryToCatalogPage />} />
-          <Route path="/organizations/:orgId/library/holds" element={<LibraryHoldsPage />} />
-          <Route path="/organizations/:orgId/library/notices" element={<LibraryNoticesPage />} />
-          <Route path="/organizations/:orgId/library/fines" element={<LibraryFinesPage />} />
-          <Route path="/organizations/:orgId/library/self-check" element={<LibrarySelfCheckPage />} />
-          <Route path="/organizations/:orgId/library/import" element={<LibraryImportPage />} />
-          <Route path="/organizations/:orgId/library/move" element={<LibraryMovePage />} />
-          <Route path="/organizations/:orgId/library/sharing" element={<LibrarySharingPage />} />
-          <Route path="/organizations/:orgId/library/copy" element={<LibraryCopyCatalogPage />} />
-          <Route path="/organizations/:orgId/library/settings" element={<LibrarySettingsPage />} />
-          <Route path="/organizations/:orgId/library/:recordId" element={<RemountOnParams><LibraryRecordPage /></RemountOnParams>} />
+          <Route element={<DocumentTitleFromHeading suffix="Library · Madrona" />}>
+            <Route path="/organizations/:orgId/library" element={<LibraryRecordsPage />} />
+            <Route path="/organizations/:orgId/library/create" element={<RemountOnParams><LibraryRecordPage /></RemountOnParams>} />
+            <Route path="/organizations/:orgId/library/names" element={<LibraryNamesPage />} />
+            <Route path="/organizations/:orgId/library/subjects" element={<LibrarySubjectsPage />} />
+            <Route path="/organizations/:orgId/library/locations" element={<LibraryLocationsPage />} />
+            <Route path="/organizations/:orgId/library/types" element={<LibraryTypesPage />} />
+            <Route path="/organizations/:orgId/library/patrons" element={<LibraryPatronsPage />} />
+            <Route path="/organizations/:orgId/library/patrons/categories" element={<LibraryPatronCategoriesPage />} />
+            <Route path="/organizations/:orgId/library/patrons/new" element={<LibraryPatronPage />} />
+            <Route path="/organizations/:orgId/library/patrons/load" element={<LibraryPatronLoadPage />} />
+            <Route path="/organizations/:orgId/library/patrons/:patronId" element={<RemountOnParams><LibraryPatronPage /></RemountOnParams>} />
+            <Route path="/organizations/:orgId/library/requests" element={<LibraryRequestsPage />} />
+            <Route path="/organizations/:orgId/library/requests/paging" element={<LibraryPagingListPage />} />
+            <Route path="/organizations/:orgId/library/requests/statistics" element={<LibraryReadingRoomStatsPage />} />
+            <Route path="/organizations/:orgId/library/visits" element={<LibraryVisitsPage />} />
+            <Route path="/organizations/:orgId/library/circulation-rules" element={<LibraryCirculationRulesPage />} />
+            <Route path="/organizations/:orgId/library/calendar" element={<LibraryCalendarPage />} />
+            <Route path="/organizations/:orgId/library/loans" element={<LibraryLoansPage />} />
+            <Route path="/organizations/:orgId/library/loans/statistics" element={<LibraryCirculationStatsPage />} />
+            <Route path="/organizations/:orgId/library/reports" element={<LibraryReportsPage />} />
+            <Route path="/organizations/:orgId/library/inventory" element={<LibraryInventoriesPage />} />
+            <Route path="/organizations/:orgId/library/inventory/:inventoryId" element={<RemountOnParams><LibraryInventoryPage /></RemountOnParams>} />
+            <Route path="/organizations/:orgId/library/labels" element={<LibraryLabelsPage />} />
+            <Route path="/organizations/:orgId/library/batch-edit" element={<LibraryBatchEditPage />} />
+            <Route path="/organizations/:orgId/library/to-catalog" element={<LibraryToCatalogPage />} />
+            <Route path="/organizations/:orgId/library/holds" element={<LibraryHoldsPage />} />
+            <Route path="/organizations/:orgId/library/notices" element={<LibraryNoticesPage />} />
+            <Route path="/organizations/:orgId/library/fines" element={<LibraryFinesPage />} />
+            <Route path="/organizations/:orgId/library/self-check" element={<LibrarySelfCheckPage />} />
+            <Route path="/organizations/:orgId/library/import" element={<LibraryImportPage />} />
+            <Route path="/organizations/:orgId/library/move" element={<LibraryMovePage />} />
+            <Route path="/organizations/:orgId/library/sharing" element={<LibrarySharingPage />} />
+            <Route path="/organizations/:orgId/library/copy" element={<LibraryCopyCatalogPage />} />
+            <Route path="/organizations/:orgId/library/settings" element={<LibrarySettingsPage />} />
+            <Route path="/organizations/:orgId/library/:recordId" element={<RemountOnParams><LibraryRecordPage /></RemountOnParams>} />
+          </Route>
         </Route>
         {/* Legacy library routes (catalog used to live under Collections) */}
         <Route path="/organizations/:orgId/collections/library/*" element={<RedirectLegacyLibrary />} />

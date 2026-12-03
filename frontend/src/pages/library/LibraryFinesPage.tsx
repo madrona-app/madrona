@@ -38,7 +38,7 @@ const focusRing = 'focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible
 const fieldClass =
   'w-full px-3 py-2 border border-lichen rounded-lg bg-parchment text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2 focus-visible:border-bark';
 const th = 'px-4 py-3 text-left text-sm font-medium text-ink';
-const linkClass = `text-bark hover:text-copper-dark underline underline-offset-2 rounded ${focusRing}`;
+const linkClass = `text-copper-dark hover:text-ink underline underline-offset-2 rounded ${focusRing}`;
 
 type Show = 'owed' | 'settled' | 'refund_due' | 'all';
 const SHOWS: { value: Show; label: string }[] = [
@@ -178,7 +178,7 @@ function Takings({ orgId, canSeePatrons }: { orgId: string; canSeePatrons: boole
                       </td>
                       <td className="px-4 py-3 text-ink">
                         {!t.patron ? <span className="text-archive">A deleted patron</span> : canSeePatrons ? (
-                          <Link to={`${base}/patrons/${t.patron.patron_id}`} className={`text-bark hover:text-copper-dark rounded ${focusRing}`}>{t.patron.display_name}</Link>
+                          <Link to={`${base}/patrons/${t.patron.patron_id}`} className={`text-copper-dark hover:text-ink rounded ${focusRing}`}>{t.patron.display_name}</Link>
                         ) : t.patron.display_name}
                       </td>
                       <td className="px-4 py-3 text-ink">
@@ -341,7 +341,7 @@ export default function LibraryFinesPage() {
                         <span className="font-medium">{chargeName(c)}</span>
                         {about && (
                           c.bib_record_id ? (
-                            <Link to={`${base}/${c.bib_record_id}`} className={`block text-sm text-bark hover:text-copper-dark rounded ${focusRing}`}>{about}</Link>
+                            <Link to={`${base}/${c.bib_record_id}`} className={`block text-sm text-copper-dark hover:text-ink rounded ${focusRing}`}>{about}</Link>
                           ) : <span className="block text-sm text-archive">{about}</span>
                         )}
                         {c.barcode && <span className="block text-sm text-archive">Barcode {c.barcode}</span>}
@@ -350,7 +350,7 @@ export default function LibraryFinesPage() {
                         {!c.patron ? <span className="text-archive">A deleted patron</span> : (
                           <>
                             {canSeePatrons ? (
-                              <Link to={`${base}/patrons/${c.patron.patron_id}`} className={`text-bark hover:text-copper-dark rounded ${focusRing}`}>
+                              <Link to={`${base}/patrons/${c.patron.patron_id}`} className={`text-copper-dark hover:text-ink rounded ${focusRing}`}>
                                 {c.patron.display_name}
                               </Link>
                             ) : c.patron.display_name}

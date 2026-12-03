@@ -38,7 +38,7 @@ const focusRing = 'focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible
 const fieldClass =
   'w-full px-3 py-2 border border-lichen rounded-lg bg-parchment text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2 focus-visible:border-bark';
 const th = 'px-4 py-3 text-left text-sm font-medium text-ink';
-const linkClass = `text-bark hover:text-copper-dark underline underline-offset-2 rounded ${focusRing}`;
+const linkClass = `text-copper-dark hover:text-ink underline underline-offset-2 rounded ${focusRing}`;
 
 const STATUSES: { value: LibraryNoticeStatus | 'all'; label: string }[] = [
   { value: 'all', label: 'All' },
@@ -240,7 +240,7 @@ export default function LibraryNoticesPage() {
                     {!n.patron ? <span className="text-archive">{n.anonymized ? 'Patron not kept' : 'A deleted patron'}</span> : (
                       <>
                         {canSeePatrons ? (
-                          <Link to={`${base}/patrons/${n.patron.patron_id}`} className={`text-bark hover:text-copper-dark rounded ${focusRing}`}>
+                          <Link to={`${base}/patrons/${n.patron.patron_id}`} className={`text-copper-dark hover:text-ink rounded ${focusRing}`}>
                             {n.patron.display_name}
                           </Link>
                         ) : n.patron.display_name}

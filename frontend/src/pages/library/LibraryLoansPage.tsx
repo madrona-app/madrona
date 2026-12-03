@@ -147,7 +147,7 @@ function CheckOut({ orgId, patronId, onLent, canFastAdd = false }: {
       <div className="flex flex-wrap items-center gap-3 mt-4">
         <button type="submit" disabled={saving} className={`btn btn-primary min-h-[44px] ${focusRing}`}>{saving ? 'Lending…' : 'Check out'}</button>
         {forPatron ? (
-          <Link to="." className={`text-sm text-bark hover:text-copper-dark rounded ${focusRing}`}>Lend to someone else</Link>
+          <Link to="." className={`text-sm text-copper-dark hover:text-ink rounded ${focusRing}`}>Lend to someone else</Link>
         ) : card && (
           <button type="button" onClick={() => { setCard(''); cardRef.current?.focus(); }} className={`btn btn-tertiary min-h-[44px] ${focusRing}`}>Next patron</button>
         )}
@@ -416,14 +416,14 @@ export default function LibraryLoansPage() {
                   <tr key={loan.loan_id} className="align-top">
                     <th scope="row" className="px-4 py-3 text-left font-normal">
                       {loan.item ? (
-                        <Link to={`${base}/${loan.item.bib_record_id}`} className={`text-bark hover:text-copper-dark font-medium rounded ${focusRing}`}>{copy}</Link>
+                        <Link to={`${base}/${loan.item.bib_record_id}`} className={`text-copper-dark hover:text-ink font-medium rounded ${focusRing}`}>{copy}</Link>
                       ) : <span className="text-archive">{copy}</span>}
                       {loan.item?.barcode && <span className="block text-sm text-archive">Barcode {loan.item.barcode}</span>}
                       {loan.loan_policy && <span className="block text-sm text-archive">{loan.loan_policy.name}</span>}
                     </th>
                     <td className="px-4 py-3 text-ink">
                       {!loan.patron ? <span className="text-archive">{loan.anonymized ? 'Patron not kept' : 'A deleted patron'}</span> : canSeePatrons ? (
-                        <Link to={`${base}/patrons/${loan.patron.patron_id}`} className={`text-bark hover:text-copper-dark rounded ${focusRing}`}>{loan.patron.display_name}</Link>
+                        <Link to={`${base}/patrons/${loan.patron.patron_id}`} className={`text-copper-dark hover:text-ink rounded ${focusRing}`}>{loan.patron.display_name}</Link>
                       ) : loan.patron.display_name}
                       {loan.patron?.card_number && <span className="block text-sm text-archive">Card {loan.patron.card_number}</span>}
                       {loan.patron?.blocked && !loan.returned_at && <span className="block text-sm text-semantic-error">Blocked: can&apos;t renew</span>}

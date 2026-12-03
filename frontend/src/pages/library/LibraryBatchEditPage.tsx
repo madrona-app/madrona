@@ -333,7 +333,7 @@ export default function LibraryBatchEditPage() {
           </button>
           {result && !result.applied && result.changed > 0 && (
             <button type="button" onClick={() => setConfirming(true)} disabled={busy}
-              className={`px-4 py-2 border border-bark text-bark rounded-lg hover:bg-lichen/20 disabled:opacity-60 ${focusRing}`}>
+              className={`px-4 py-2 border border-bark text-copper-dark rounded-lg hover:bg-lichen/20 disabled:opacity-60 ${focusRing}`}>
               Apply to {formatNumber(result.changed)} {result.changed === 1 ? 'copy' : 'copies'}
             </button>
           )}

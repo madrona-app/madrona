@@ -38,7 +38,7 @@ const LIMIT = 100;
 const focusRing = 'focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
 const fieldClass =
   'w-full px-3 py-2 border border-lichen rounded-lg bg-parchment text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2 focus-visible:border-bark';
-const linkClass = `text-bark hover:text-copper-dark underline underline-offset-2 rounded ${focusRing}`;
+const linkClass = `text-copper-dark hover:text-ink underline underline-offset-2 rounded ${focusRing}`;
 const plural = (n: number, one: string, many: string) => `${formatNumber(n)} ${n === 1 ? one : many}`;
 
 function Section({ title, intro, action, children }: { title: string; intro?: ReactNode; action?: ReactNode; children: ReactNode }) {

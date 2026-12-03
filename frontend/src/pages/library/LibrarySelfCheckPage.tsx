@@ -243,7 +243,7 @@ function AccountForm({ label, initial, editing, recipients, orgId, onSave, onCan
           Another organization&apos;s system, such as an interlibrary loan system checking patrons, is told about a
           patron only if they agreed to their data going to that organization, and each time is logged. The
           organizations are listed under{' '}
-          <Link to={`/organizations/${orgId}/library/sharing`} className={`text-bark underline rounded ${focusRing}`}>Sharing patron data</Link>.
+          <Link to={`/organizations/${orgId}/library/sharing`} className={`text-copper-dark underline rounded ${focusRing}`}>Sharing patron data</Link>.
         </p>
       </div>
       <div className="grid gap-4 sm:grid-cols-2">

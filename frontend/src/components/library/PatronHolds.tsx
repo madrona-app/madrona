@@ -44,7 +44,7 @@ export default function PatronHolds({ orgId, patronId, canPlace }: { orgId: stri
               return (
                 <li key={h.hold_id} className="py-2 flex flex-wrap justify-between gap-2">
                   {recordId ? (
-                    <Link to={`${base}/${recordId}`} className={`text-bark hover:text-copper-dark rounded ${focusRing}`}>{holdTarget(h)}</Link>
+                    <Link to={`${base}/${recordId}`} className={`text-copper-dark hover:text-ink rounded ${focusRing}`}>{holdTarget(h)}</Link>
                   ) : <span className="text-archive">{holdTarget(h)}</span>}
                   <span className={`text-sm ${h.past_pickup ? 'text-semantic-error font-medium' : h.status === 'ready' ? 'text-forest font-medium' : 'text-archive'}`}>
                     {holdState(h)}
@@ -56,7 +56,7 @@ export default function PatronHolds({ orgId, patronId, canPlace }: { orgId: stri
           {data && data.total > holds.length && (
             <p className="text-sm text-archive mt-2">
               {formatNumber(holds.length)} of {formatNumber(data.total)}.{' '}
-              <Link to={`${base}/holds?patron=${patronId}`} className={`text-bark underline rounded ${focusRing}`}>All their holds</Link>
+              <Link to={`${base}/holds?patron=${patronId}`} className={`text-copper-dark underline rounded ${focusRing}`}>All their holds</Link>
             </p>
           )}
         </>

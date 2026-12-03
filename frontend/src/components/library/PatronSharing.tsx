@@ -23,7 +23,7 @@ import { consentText, disclosureTo, withdrawnText } from './sharingText';
 const focusRing = 'focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
 const fieldClass =
   'w-full px-3 py-2 border border-lichen rounded-lg bg-parchment text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2 focus-visible:border-bark';
-const linkClass = `text-bark hover:text-copper-dark underline underline-offset-2 rounded ${focusRing}`;
+const linkClass = `text-copper-dark hover:text-ink underline underline-offset-2 rounded ${focusRing}`;
 
 type Recipient = LibraryPatronSharing['recipients'][number];
 
@@ -161,7 +161,7 @@ export default function PatronSharing({ orgId, patronId, patronName, canEdit }: 
       )}
       {earlier.length > 0 && (
         <details>
-          <summary className={`cursor-pointer text-sm text-bark rounded ${focusRing}`}>
+          <summary className={`cursor-pointer text-sm text-copper-dark rounded ${focusRing}`}>
             Consents withdrawn ({formatNumber(earlier.length)})
           </summary>
           <ul className="mt-2 space-y-1 text-sm text-ink">

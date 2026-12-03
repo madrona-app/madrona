@@ -85,7 +85,9 @@ function Groups({ title, heading, groups, label = (g) => g.label, extra }: {
   return (
     <Section title={title}>
       {groups.length === 0 ? <p className="text-sm text-archive">Nothing was lent or renewed.</p> : (
-        <div className="bg-parchment border border-lichen rounded-lg overflow-x-auto">
+        // Focusable so keyboard users can scroll a wide table (axe scrollable-region-focusable).
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+        <div className="bg-parchment border border-lichen rounded-lg overflow-x-auto" role="region" aria-label={`${title}, table`} tabIndex={0}>
           <table className="w-full">
             <thead className="bg-stone/50">
               <tr>
@@ -156,7 +158,8 @@ function Report({ orgId, stats }: { orgId: string; stats: CirculationStatistics 
           <Groups title="By month" heading="Month" groups={stats.by_month} label={(g) => formatMonth(g.month ?? g.label)} />
 
           <Section title="By where">
-            <div className="bg-parchment border border-lichen rounded-lg overflow-x-auto">
+            {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
+            <div className="bg-parchment border border-lichen rounded-lg overflow-x-auto" role="region" aria-label="By where, table" tabIndex={0}>
               <table className="w-full">
                 <thead className="bg-stone/50">
                   <tr>
@@ -195,7 +198,8 @@ function Report({ orgId, stats }: { orgId: string; stats: CirculationStatistics 
 
           <Section title="Most borrowed">
             {stats.most_borrowed.length === 0 ? <p className="text-sm text-archive">Nothing was lent.</p> : (
-              <div className="bg-parchment border border-lichen rounded-lg overflow-x-auto">
+              // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+              <div className="bg-parchment border border-lichen rounded-lg overflow-x-auto" role="region" aria-label="Most borrowed, table" tabIndex={0}>
                 <table className="w-full">
                   <thead className="bg-stone/50">
                     <tr>
@@ -209,7 +213,7 @@ function Report({ orgId, stats }: { orgId: string; stats: CirculationStatistics 
                     {stats.most_borrowed.map((r) => (
                       <tr key={r.bib_record_id}>
                         <th scope="row" className={`${td} font-normal text-left`}>
-                          <Link to={`/organizations/${orgId}/library/${r.bib_record_id}`} className={`text-bark hover:text-copper-dark rounded ${focusRing}`}>
+                          <Link to={`/organizations/${orgId}/library/${r.bib_record_id}`} className={`text-copper-dark hover:text-ink rounded ${focusRing}`}>
                             {r.title}
                           </Link>
                         </th>
@@ -279,7 +283,7 @@ export default function LibraryCirculationStatsPage() {
 
   return (
     <div className="max-w-6xl mx-auto">
-      <Link to={`/organizations/${orgId}/library/loans`} className={`inline-flex items-center gap-1 text-sm text-bark hover:text-copper-dark mb-3 rounded ${focusRing}`}>
+      <Link to={`/organizations/${orgId}/library/loans`} className={`inline-flex items-center gap-1 text-sm text-copper-dark hover:text-ink mb-3 rounded ${focusRing}`}>
         <ArrowLeft size={16} aria-hidden="true" />
         Loans
       </Link>

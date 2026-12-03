@@ -232,7 +232,7 @@ function Report({ orgId, stats }: { orgId: string; stats: ReadingRoomStatistics 
                     {stats.most_used.map((r) => (
                       <tr key={r.bib_record_id}>
                         <th scope="row" className={`${td} font-normal text-left`}>
-                          <Link to={`/organizations/${orgId}/library/${r.bib_record_id}`} className={`text-bark hover:text-copper-dark rounded ${focusRing}`}>
+                          <Link to={`/organizations/${orgId}/library/${r.bib_record_id}`} className={`text-copper-dark hover:text-ink rounded ${focusRing}`}>
                             {r.title}
                           </Link>
                         </th>
@@ -274,7 +274,7 @@ export default function LibraryReadingRoomStatsPage() {
 
   return (
     <div className="max-w-6xl mx-auto">
-      <Link to={`/organizations/${orgId}/library/requests`} className={`inline-flex items-center gap-1 text-sm text-bark hover:text-copper-dark mb-3 rounded ${focusRing}`}>
+      <Link to={`/organizations/${orgId}/library/requests`} className={`inline-flex items-center gap-1 text-sm text-copper-dark hover:text-ink mb-3 rounded ${focusRing}`}>
         <ArrowLeft size={16} aria-hidden="true" />
         Reading room
       </Link>
@@ -292,7 +292,7 @@ export default function LibraryReadingRoomStatsPage() {
         </div>
         <p className="text-sm text-archive leading-relaxed">
           Counted as the SAA/ACRL-RBMS standard measures for archives and special collections count them, from the{' '}
-          <Link to={`/organizations/${orgId}/library/visits`} className={`text-bark hover:text-copper-dark underline rounded ${focusRing}`}>
+          <Link to={`/organizations/${orgId}/library/visits`} className={`text-copper-dark hover:text-ink underline rounded ${focusRing}`}>
             sign-in register
           </Link>{' '}
           and each time a copy was handed to a researcher. A user day is one patron on one day; a checkout is one hand-out.

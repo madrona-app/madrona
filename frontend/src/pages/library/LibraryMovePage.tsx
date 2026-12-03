@@ -16,7 +16,7 @@ import { usePermissions } from '../../hooks/usePermissions';
 import MoveLoad from '../../components/library/MoveLoad';
 
 const focusRing = 'focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
-const linkClass = `text-bark hover:text-copper-dark underline underline-offset-2 rounded ${focusRing}`;
+const linkClass = `text-copper-dark hover:text-ink underline underline-offset-2 rounded ${focusRing}`;
 
 export default function LibraryMovePage() {
   const { orgId } = useParams<{ orgId: string }>();

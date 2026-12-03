@@ -18,7 +18,7 @@ import { formatDateTime, formatNumber } from '@/lib/formatters';
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
 
 const linkClass =
-  'text-bark hover:text-copper-dark underline underline-offset-2 rounded focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
+  'text-copper-dark hover:text-ink underline underline-offset-2 rounded focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
 
 export default function LibraryToCatalogPage() {
   const { orgId = '' } = useParams<{ orgId: string }>();

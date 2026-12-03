@@ -283,7 +283,7 @@ function LibraryPatronWorkspace() {
                 emptyText="None"
               />
               <p className="text-xs text-archive mt-1">
-                <Link to={`${list}/categories`} className={`text-bark hover:text-copper-dark underline rounded ${focusRing}`}>Patron categories</Link>{' '}
+                <Link to={`${list}/categories`} className={`text-copper-dark hover:text-ink underline rounded ${focusRing}`}>Patron categories</Link>{' '}
                 are the library&apos;s own list.
               </p>
             </div>

@@ -534,7 +534,7 @@ function ItemTypeFields({
     queryKey: ['library-types', orgId, 'loan-types', 'active'],
     queryFn: () => getLibraryTypes(orgId, 'loan-types'),
   });
-  const typesPage = <Link to={`/organizations/${orgId}/library/types`} className={`text-bark underline rounded ${focusRing}`}>Material and loan types</Link>;
+  const typesPage = <Link to={`/organizations/${orgId}/library/types`} className={`text-copper-dark underline rounded ${focusRing}`}>Material and loan types</Link>;
   return (
     <fieldset className="sm:col-span-2 border border-lichen rounded-lg p-3">
       <legend className="px-1 text-sm font-medium text-ink">What it is and how it lends</legend>

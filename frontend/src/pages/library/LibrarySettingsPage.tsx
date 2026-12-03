@@ -58,7 +58,7 @@ import { formatNumber } from '@/lib/formatters';
 const focusRing = 'focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
 const fieldClass =
   'w-full max-w-xs px-3 py-2 border border-lichen rounded-lg bg-parchment text-ink font-mono focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2 focus-visible:border-bark';
-const linkClass = `text-bark hover:text-copper-dark underline underline-offset-2 rounded ${focusRing}`;
+const linkClass = `text-copper-dark hover:text-ink underline underline-offset-2 rounded ${focusRing}`;
 
 const CODE_LIST = 'https://www.loc.gov/marc/organizations/';
 
@@ -844,7 +844,7 @@ function CopyValue({ value, what, onCopied }: { value: string; what: string; onC
         type="button"
         onClick={copy}
         aria-label={`Copy the ${what}`}
-        className={`shrink-0 inline-flex items-center gap-1 px-2 py-1 text-xs text-bark border border-lichen rounded hover:bg-lichen/20 ${focusRing}`}
+        className={`shrink-0 inline-flex items-center gap-1 px-2 py-1 text-xs text-copper-dark border border-lichen rounded hover:bg-lichen/20 ${focusRing}`}
       >
         <Copy size={14} aria-hidden="true" />
         Copy
