@@ -1,5 +1,6 @@
 import {
   CalendarDays,
+  Printer,
   Bookmark,
   Mail,
   FileBarChart,
@@ -653,6 +654,14 @@ export const products: Product[] = [
         label: 'Inventory',
         path: '/organizations/:orgId/library/inventory',
         icon: ClipboardCheck,
+        requiresPermission: 'library.view',
+      },
+      // Spine and barcode labels for copies, on sheets of labels.
+      {
+        id: 'library-labels',
+        label: 'Labels',
+        path: '/organizations/:orgId/library/labels',
+        icon: Printer,
         requiresPermission: 'library.view',
       },
       // The library's own authority files and shelving locations: not

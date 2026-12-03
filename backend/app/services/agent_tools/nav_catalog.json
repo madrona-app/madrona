@@ -1304,6 +1304,21 @@
       "appKey": "library"
     },
     {
+      "id": "library:library-labels",
+      "product": "library",
+      "label": "Labels",
+      "pathPattern": "/organizations/:orgId/library/labels",
+      "breadcrumb": [
+        "Labels"
+      ],
+      "keywords": [
+        "labels",
+        "library"
+      ],
+      "permission": "library.view",
+      "appKey": "library"
+    },
+    {
       "id": "library:library-loans",
       "product": "library",
       "label": "Loans",

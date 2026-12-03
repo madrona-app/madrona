@@ -2581,3 +2581,79 @@ export function closeLibraryInventory(orgId: string, inventoryId: string): Promi
 export function deleteLibraryInventory(orgId: string, inventoryId: string): Promise<void> {
   return apiFetch(`${lib(orgId)}/inventories/${inventoryId}`, { method: 'DELETE' });
 }
+
+// ---------------------------------------------------------------------------
+// Labels (backend: routers/library_labels.py, services/library_labels.py)
+// ---------------------------------------------------------------------------
+
+/** A sheet of labels, in millimetres from the sheet's top left corner. */
+export interface LibraryLabelLayoutFields {
+  page: 'letter' | 'a4';
+  columns: number;
+  rows: number;
+  width: number;
+  height: number;
+  top: number;
+  left: number;
+  /** From one label to the next, across and down. */
+  pitch_x: number;
+  pitch_y: number;
+}
+
+export interface LibraryLabelLayout extends LibraryLabelLayoutFields {
+  key: string;
+  name: string;
+  per_sheet: number;
+}
+
+export type LibraryLabelKind = 'spine' | 'barcode';
+export type LibraryLabelSymbology = 'code128' | 'code39' | 'codabar';
+
+export interface LibraryLabelsRequest {
+  kind: LibraryLabelKind;
+  /** A key from the list of sheets, or "custom" with ``custom``. */
+  layout: string;
+  custom?: LibraryLabelLayoutFields;
+  start_at: number;
+  per_copy: number;
+  symbology: LibraryLabelSymbology;
+  include_copy: boolean;
+  include_location_code: boolean;
+  outline: boolean;
+  /** The copies: by barcode, or those added in a period. */
+  barcodes?: string[];
+  added?: { start: string; end: string; location_id?: string | null };
+}
+
+export interface LibraryLabel {
+  item_id: string;
+  barcode: string | null;
+  title: string;
+  call_number: string | null;
+  /** The spine label's lines. */
+  spine: string[];
+}
+
+export interface LibraryLabelsPreview {
+  labels: LibraryLabel[];
+  /** Labels printed: copies times labels a copy. */
+  count: number;
+  sheets: number;
+  layout: LibraryLabelLayout;
+}
+
+export function getLibraryLabelLayouts(orgId: string): Promise<{ items: LibraryLabelLayout[] }> {
+  return apiFetch(`${lib(orgId)}/labels/layouts`);
+}
+
+export function previewLibraryLabels(orgId: string, body: LibraryLabelsRequest): Promise<LibraryLabelsPreview> {
+  return apiFetch(`${lib(orgId)}/labels`, json('POST', { ...body, format: 'json' }));
+}
+
+export async function downloadLibraryLabels(
+  orgId: string, body: LibraryLabelsRequest,
+): Promise<{ blob: Blob; filename: string }> {
+  const result = await apiFetch<Blob | string>(`${lib(orgId)}/labels`, json('POST', { ...body, format: 'pdf' }));
+  const blob = result instanceof Blob ? result : new Blob([result], { type: 'application/pdf' });
+  return { blob, filename: `${body.kind}-labels.pdf` };
+}

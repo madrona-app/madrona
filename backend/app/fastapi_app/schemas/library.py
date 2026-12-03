@@ -2741,3 +2741,70 @@ class LibraryInventoryMarked(BaseModel):
     # Chosen, but seen meanwhile (or not this inventory's to mark).
     skipped: int
     not_seen: int
+
+
+# ============================================================================
+# Labels (services/library_labels.py)
+# ============================================================================
+
+class LibraryLabelLayoutFields(BaseModel):
+    """A sheet of labels, in millimetres from the sheet's top left corner."""
+    page: Literal["letter", "a4"]
+    columns: int = Field(ge=1, le=20)
+    rows: int = Field(ge=1, le=50)
+    width: float = Field(gt=0, le=300)
+    height: float = Field(gt=0, le=300)
+    top: float = Field(ge=0, le=300)
+    left: float = Field(ge=0, le=300)
+    pitch_x: float = Field(ge=0, le=300)
+    pitch_y: float = Field(ge=0, le=300)
+
+
+class LibraryLabelLayoutOut(LibraryLabelLayoutFields):
+    key: str
+    name: str
+    per_sheet: int
+
+
+class LibraryLabelLayoutList(BaseModel):
+    items: list[LibraryLabelLayoutOut]
+
+
+class LibraryLabelsAdded(BaseModel):
+    start: date
+    end: date
+    location_id: str | None = None
+
+
+class LibraryLabelsRequest(BaseModel):
+    """Labels for the copies named by ``barcodes``, or those ``added`` in a
+    period; on a sheet ``layout`` (a key from the list, or "custom" with
+    ``custom``)."""
+    kind: Literal["spine", "barcode"]
+    layout: str = Field(default="avery-5160", max_length=50)
+    custom: LibraryLabelLayoutFields | None = None
+    start_at: int = Field(default=1, ge=1, le=1000)
+    per_copy: int = Field(default=1, ge=1, le=10)
+    symbology: Literal["code128", "code39", "codabar"] = "code128"
+    include_copy: bool = True
+    include_location_code: bool = False
+    outline: bool = False
+    barcodes: list[str] | None = Field(default=None, max_length=2000)
+    added: LibraryLabelsAdded | None = None
+    format: Literal["json", "pdf"] = "pdf"
+
+
+class LibraryLabelOut(BaseModel):
+    item_id: str
+    barcode: str | None = None
+    title: str
+    call_number: str | None = None
+    spine: list[str]
+
+
+class LibraryLabelsPreview(BaseModel):
+    labels: list[LibraryLabelOut]
+    # Labels printed: copies times labels a copy.
+    count: int
+    sheets: int
+    layout: LibraryLabelLayoutOut

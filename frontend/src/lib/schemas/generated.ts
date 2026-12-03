@@ -7676,6 +7676,87 @@ export const LibraryInventoryScanResponseSchema = z.object({
 
 export type LibraryInventoryScanResponse = z.infer<typeof LibraryInventoryScanResponseSchema>;
 
+export const LibraryLabelLayoutFieldsSchema = z.object({
+  page: z.enum(['letter', 'a4']),
+  columns: z.number(),
+  rows: z.number(),
+  width: z.number(),
+  height: z.number(),
+  top: z.number(),
+  left: z.number(),
+  pitch_x: z.number(),
+  pitch_y: z.number(),
+}).passthrough();
+
+export type LibraryLabelLayoutFields = z.infer<typeof LibraryLabelLayoutFieldsSchema>;
+
+export const LibraryLabelLayoutOutSchema = z.object({
+  page: z.enum(['letter', 'a4']),
+  columns: z.number(),
+  rows: z.number(),
+  width: z.number(),
+  height: z.number(),
+  top: z.number(),
+  left: z.number(),
+  pitch_x: z.number(),
+  pitch_y: z.number(),
+  key: z.string(),
+  name: z.string(),
+  per_sheet: z.number(),
+}).passthrough();
+
+export type LibraryLabelLayoutOut = z.infer<typeof LibraryLabelLayoutOutSchema>;
+
+export const LibraryLabelLayoutListSchema = z.object({
+  items: z.array(LibraryLabelLayoutOutSchema),
+}).passthrough();
+
+export type LibraryLabelLayoutList = z.infer<typeof LibraryLabelLayoutListSchema>;
+
+export const LibraryLabelOutSchema = z.object({
+  item_id: z.string(),
+  barcode: z.string().nullable().optional(),
+  title: z.string(),
+  call_number: z.string().nullable().optional(),
+  spine: z.array(z.string()),
+}).passthrough();
+
+export type LibraryLabelOut = z.infer<typeof LibraryLabelOutSchema>;
+
+export const LibraryLabelsAddedSchema = z.object({
+  start: z.string(),
+  end: z.string(),
+  location_id: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryLabelsAdded = z.infer<typeof LibraryLabelsAddedSchema>;
+
+export const LibraryLabelsPreviewSchema = z.object({
+  labels: z.array(LibraryLabelOutSchema),
+  count: z.number(),
+  sheets: z.number(),
+  layout: LibraryLabelLayoutOutSchema,
+}).passthrough();
+
+export type LibraryLabelsPreview = z.infer<typeof LibraryLabelsPreviewSchema>;
+
+export const LibraryLabelsRequestSchema = z.object({
+  kind: z.enum(['spine', 'barcode']),
+  layout: z.string().optional(),
+  custom: LibraryLabelLayoutFieldsSchema.nullable().optional(),
+  start_at: z.number().optional(),
+  per_copy: z.number().optional(),
+  symbology: z.enum(['code128', 'code39', 'codabar']).optional(),
+  include_copy: z.boolean().optional(),
+  include_location_code: z.boolean().optional(),
+  outline: z.boolean().optional(),
+  barcodes: z.array(z.string()).nullable().optional(),
+  added: LibraryLabelsAddedSchema.nullable().optional(),
+  format: z.enum(['json', 'pdf']).optional(),
+}).passthrough();
+
+export type LibraryLabelsRequest = z.infer<typeof LibraryLabelsRequestSchema>;
+
 export const LibraryLoanCreateSchema = z.object({
   patron_id: z.string().nullable().optional(),
   card_number: z.string().nullable().optional(),
