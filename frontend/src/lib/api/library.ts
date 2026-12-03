@@ -1277,6 +1277,56 @@ export function getLibraryPatrons(
   return apiFetch(`${lib(orgId)}/patrons${buildQueryString(params || {})}`);
 }
 
+/** What loading a CSV file of patrons would do (a preview), or did. */
+export interface LibraryPatronLoad {
+  dry_run: boolean;
+  /** Patrons' rows in the file, and what comes of them. */
+  rows: number;
+  create: number;
+  update: number;
+  unchanged: number;
+  skip: number;
+  /** Columns neither Madrona nor Koha names, so not read. */
+  ignored_columns: string[];
+  /** The first 200 problems, by the line the row starts on; any stops the load. */
+  problems: { line: number; message: string }[];
+  problems_total: number;
+  /** The first 200 patrons registered or changed, and the columns a change changes. */
+  changes: { line: number; card_number: string; action: 'create' | 'update'; name: string; fields: string[] }[];
+}
+
+/** Patrons the file matches by card number: changed by the cells filled in, or left alone. */
+export type PatronLoadExisting = 'update' | 'skip';
+
+function patronLoadForm(file: File, dryRun: boolean, existing: PatronLoadExisting) {
+  const form = new FormData();
+  form.append('file', file);
+  form.append('dry_run', dryRun ? 'true' : 'false');
+  form.append('existing', existing);
+  return form;
+}
+
+export function previewPatronLoad(orgId: string, file: File, existing: PatronLoadExisting = 'update'): Promise<LibraryPatronLoad> {
+  return apiFetch(`${lib(orgId)}/patrons/load`, { method: 'POST', body: patronLoadForm(file, true, existing) });
+}
+
+export function runPatronLoad(orgId: string, file: File, existing: PatronLoadExisting = 'update'): Promise<LibraryPatronLoad> {
+  return apiFetch(`${lib(orgId)}/patrons/load`, { method: 'POST', body: patronLoadForm(file, false, existing) });
+}
+
+/** The patrons the list's filters find (or all), as a CSV file the loader reads back. */
+export async function exportLibraryPatrons(
+  orgId: string,
+  params: { q?: string; category_id?: string; status?: PatronStatus | 'blocked' },
+): Promise<{ blob: Blob; filename: string }> {
+  const result = await apiFetch<Blob | string>(`${lib(orgId)}/patrons/export${buildQueryString(params)}`);
+  // Spreadsheets read a CSV file as UTF-8 only with a byte-order mark.
+  const blob = result instanceof Blob ? result : new Blob([`\ufeff${result}`], { type: 'text/csv;charset=utf-8' });
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return { blob, filename: `patrons-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.csv` };
+}
+
 export function getLibraryPatron(orgId: string, patronId: string): Promise<LibraryPatron> {
   return apiFetch(`${lib(orgId)}/patrons/${patronId}`);
 }

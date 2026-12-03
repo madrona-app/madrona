@@ -7995,6 +7995,38 @@ export const LibraryPatronListResponseSchema = z.object({
 
 export type LibraryPatronListResponse = z.infer<typeof LibraryPatronListResponseSchema>;
 
+export const LibraryPatronLoadChangeSchema = z.object({
+  line: z.number(),
+  card_number: z.string(),
+  action: z.enum(['create', 'update']),
+  name: z.string(),
+  fields: z.array(z.string()).optional(),
+}).passthrough();
+
+export type LibraryPatronLoadChange = z.infer<typeof LibraryPatronLoadChangeSchema>;
+
+export const LibraryPatronLoadProblemSchema = z.object({
+  line: z.number(),
+  message: z.string(),
+}).passthrough();
+
+export type LibraryPatronLoadProblem = z.infer<typeof LibraryPatronLoadProblemSchema>;
+
+export const LibraryPatronLoadOutSchema = z.object({
+  dry_run: z.boolean(),
+  rows: z.number(),
+  create: z.number(),
+  update: z.number(),
+  unchanged: z.number(),
+  skip: z.number(),
+  ignored_columns: z.array(z.string()).optional(),
+  problems: z.array(LibraryPatronLoadProblemSchema).optional(),
+  problems_total: z.number().optional(),
+  changes: z.array(LibraryPatronLoadChangeSchema).optional(),
+}).passthrough();
+
+export type LibraryPatronLoadOut = z.infer<typeof LibraryPatronLoadOutSchema>;
+
 export const LibraryPatronOutSchema = z.object({
   patron_id: z.string(),
   card_number: z.string().nullable().optional(),

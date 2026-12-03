@@ -6,7 +6,8 @@ permissions, not the cataloguing ones, and require the Library app:
 
   list, get, see blocks          -> library.patrons.view
   register, change, renew, block,
-  set, remove or unlock a PIN    -> library.patrons.edit
+  set, remove or unlock a PIN,
+  load from a file, write to one -> library.patrons.edit
   delete                         -> library.patrons.delete
 
 Patrons are not in the search index: staff find them here, by name, card
@@ -29,8 +30,15 @@ Staff set one the patron chooses at the desk, remove it, or unlock it after
 too many wrong ones; never see it. Setting or removing one signs the patron
 out of the catalog.
 
+Patrons may be loaded from a CSV file, matched by card number, after a
+preview of what loading it would do (services/library_patron_load.py), and
+written to one in the same columns. Writing every patron's details at once
+takes the permission to change them, not only to see them.
+
 Routes (all under /api/organizations/{org_id}/library):
   GET/POST          /patrons
+  POST              /patrons/load      multipart: file, dry_run (default true), existing (update or skip)
+  GET               /patrons/export    CSV, the patrons the list's filters find
   GET/PATCH/DELETE  /patrons/{patron_id}
   POST              /patrons/{patron_id}/renew
   PUT/DELETE        /patrons/{patron_id}/pin
@@ -46,7 +54,8 @@ from datetime import date, datetime, timezone
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
+from fastapi.responses import Response
 from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
@@ -64,6 +73,7 @@ from app.fastapi_app.schemas.library import (
     LibraryPatronBlockUpdate,
     LibraryPatronCreate,
     LibraryPatronListResponse,
+    LibraryPatronLoadOut,
     LibraryPatronOut,
     LibraryPatronPinSet,
     LibraryPatronUpdate,
@@ -74,6 +84,7 @@ from app.services import (
     library_fines,
     library_holds,
     library_loans,
+    library_patron_load,
     library_patron_pins,
     library_patron_sessions,
     library_patrons,
@@ -206,6 +217,15 @@ def list_patrons(
 ):
     """Patrons by name. ``q`` finds a name in either order ("Jane Smith",
     "Smith, Jane"), part of a card number or an email address."""
+    today = library_time.today(db, org_id)
+    query = _filtered(db, org_id, q, category_id, status, today)
+    total = query.count()
+    patrons = _by_name(query).offset(offset).limit(limit).all()
+    return {"items": [_summary(p, today) for p in patrons], "total": total, "limit": limit, "offset": offset}
+
+
+def _filtered(db: Session, org_id: UUID, q: str | None, category_id: UUID | None, status: str | None, today: date):
+    """The library's patrons the list's filters find."""
     query = db.query(LibraryPatron).filter(LibraryPatron.organization_id == org_id)
     if q and q.strip():
         term = f"%{escape_ilike(q.strip())}%"
@@ -218,7 +238,6 @@ def list_patrons(
         ))
     if category_id is not None:
         query = query.filter(LibraryPatron.category_id == category_id)
-    today = library_time.today(db, org_id)
     if status == "expired":
         query = query.filter(LibraryPatron.expires_on < today)
     elif status == "current":
@@ -229,18 +248,63 @@ def list_patrons(
                 LibraryPatronBlock.organization_id == org_id, library_patrons.in_force_clause(today),
             )
         ))
+    return query
 
-    total = query.count()
-    patrons = (
-        query.options(selectinload(LibraryPatron.category), selectinload(LibraryPatron.blocks))
-        .order_by(
-            func.lower(LibraryPatron.family_name),
-            func.lower(func.coalesce(LibraryPatron.given_names, "")),
-            LibraryPatron.patron_id,
-        )
-        .offset(offset).limit(limit).all()
+
+def _by_name(query):
+    return query.options(selectinload(LibraryPatron.category), selectinload(LibraryPatron.blocks)).order_by(
+        func.lower(LibraryPatron.family_name),
+        func.lower(func.coalesce(LibraryPatron.given_names, "")),
+        LibraryPatron.patron_id,
     )
-    return {"items": [_summary(p, today) for p in patrons], "total": total, "limit": limit, "offset": offset}
+
+
+@router.get(_BASE + "/export", summary="Write patrons to a CSV file")
+def export_patrons(
+    org_id: UUID,
+    q: str | None = Query(None, max_length=200, description="Name, card number or email"),
+    category_id: UUID | None = Query(None),
+    status: Literal["current", "expired", "blocked"] | None = Query(None),
+    auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_PATRONS_EDIT)),
+    db: Session = Depends(get_db),
+):
+    """The patrons the list's filters find (all of them, without), by name, as
+    a CSV file in the columns the loader reads, so it can be changed and
+    loaded back. In UTF-8 with a byte-order mark, which spreadsheets need to
+    read it as UTF-8."""
+    today = library_time.today(db, org_id)
+    patrons = _by_name(_filtered(db, org_id, q, category_id, status, today)).all()
+    return Response(
+        content="\ufeff" + library_patron_load.write(patrons),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="patrons-{today.isoformat()}.csv"'},
+    )
+
+
+@router.post(_BASE + "/load", response_model=LibraryPatronLoadOut, summary="Load patrons from a file (preview first)")
+async def load_patrons(
+    org_id: UUID,
+    file: UploadFile = File(...),
+    dry_run: bool = Form(True),
+    existing: Literal["update", "skip"] = Form("update"),
+    auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_PATRONS_EDIT)),
+    db: Session = Depends(get_db),
+):
+    """Preview (dry_run, the default) or load a CSV file of patrons, matched by
+    card number: new ones registered; those already patrons changed by the
+    cells filled in (``existing`` update) or left alone (skip). If any row is
+    wrong nothing is loaded; the preview lists every problem by line."""
+    data = await file.read(library_patron_load.MAX_BYTES + 1)
+    try:
+        plan = library_patron_load.plan(db, org_id, data, existing=existing)
+        if dry_run:
+            return {"dry_run": True, **plan.out()}
+        library_patron_load.load(db, org_id, plan, auth.user_id)
+    except library_patron_load.LoadRefused as exc:
+        db.rollback()
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    _commit(db)
+    return {"dry_run": False, **plan.out()}
 
 
 @router.post(_BASE, status_code=201, response_model=LibraryPatronOut, summary="Register patron")

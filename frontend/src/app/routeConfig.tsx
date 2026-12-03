@@ -139,6 +139,7 @@ import {
   LibraryPatronsPage,
   LibraryPatronPage,
   LibraryPatronCategoriesPage,
+  LibraryPatronLoadPage,
   LibraryRequestsPage,
   LibraryPagingListPage,
   LibraryReadingRoomStatsPage,
@@ -614,6 +615,7 @@ export function AppRoutes() {
           <Route path="/organizations/:orgId/library/patrons" element={<LibraryPatronsPage />} />
           <Route path="/organizations/:orgId/library/patrons/categories" element={<LibraryPatronCategoriesPage />} />
           <Route path="/organizations/:orgId/library/patrons/new" element={<LibraryPatronPage />} />
+          <Route path="/organizations/:orgId/library/patrons/load" element={<LibraryPatronLoadPage />} />
           <Route path="/organizations/:orgId/library/patrons/:patronId" element={<RemountOnParams><LibraryPatronPage /></RemountOnParams>} />
           <Route path="/organizations/:orgId/library/requests" element={<LibraryRequestsPage />} />
           <Route path="/organizations/:orgId/library/requests/paging" element={<LibraryPagingListPage />} />

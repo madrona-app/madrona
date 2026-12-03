@@ -477,7 +477,8 @@ class LibraryPatronCategoryUpdate(LibraryTypeUpdate):
 
 # Something with an @ and a dot after it, and no spaces: enough to catch a
 # slip, without refusing an address a mail server would take.
-_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+# An email address, as the patron form and the patron loader take one.
+EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 class _PatronFields(BaseModel):
@@ -509,7 +510,7 @@ class _PatronFields(BaseModel):
     @field_validator("email")
     @classmethod
     def _email(cls, value):
-        if value is not None and not _EMAIL.match(value):
+        if value is not None and not EMAIL_PATTERN.match(value):
             raise ValueError("Enter an email address such as name@example.org")
         return value
 
@@ -534,6 +535,39 @@ class LibraryPatronCreate(_PatronFields):
 
 class LibraryPatronUpdate(_PatronFields):
     """Partial update: only the fields sent are changed."""
+
+
+class LibraryPatronLoadProblem(BaseModel):
+    # The line of the file the row starts on; the header is line 1.
+    line: int
+    message: str
+
+
+class LibraryPatronLoadChange(BaseModel):
+    line: int
+    card_number: str
+    action: Literal["create", "update"]
+    name: str
+    # The columns an update changes.
+    fields: list[str] = []
+
+
+class LibraryPatronLoadOut(BaseModel):
+    """What loading a file of patrons would do (dry_run), or did."""
+    dry_run: bool
+    # Patrons' rows in the file, and what comes of them.
+    rows: int
+    create: int
+    update: int
+    unchanged: int
+    skip: int
+    # Columns neither Madrona nor Koha names, so not read.
+    ignored_columns: list[str] = []
+    # The first 200 problems, and how many there are; any stops the load.
+    problems: list[LibraryPatronLoadProblem] = []
+    problems_total: int = 0
+    # The first 200 patrons registered or changed.
+    changes: list[LibraryPatronLoadChange] = []
 
 
 class LibraryNameOut(BaseModel):
