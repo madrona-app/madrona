@@ -104,6 +104,8 @@ class _RecordFields(BaseModel):
     notes: str | None = None
     # Hidden from the public catalog.
     suppressed: bool = False
+    # A brief record from the loan desk, waiting to be catalogued.
+    needs_cataloging: bool = False
 
     @field_validator(*_RECORD_TEXT_FIELDS, mode="before")
     @classmethod
@@ -1796,6 +1798,7 @@ class BibRecordOut(BaseModel):
     format_notes: str | None = None
     notes: str | None = None
     suppressed: bool = False
+    needs_cataloging: bool = False
     holding_count: int = 0
     item_count: int = 0
     holdings: list[BibHoldingOut] | None = None
@@ -2921,3 +2924,46 @@ class LibraryCoverFound(BaseModel):
     # added, has_cover, no_isbn, not_found
     result: str
     media_id: str | None = None
+
+
+# ============================================================================
+# Fast add at the loan desk (services/library_fast_add.py)
+# ============================================================================
+
+class LibraryFastAdd(BaseModel):
+    barcode: str = Field(min_length=1, max_length=100)
+    title: str = Field(min_length=1, max_length=1000)
+    author: str | None = Field(default=None, max_length=500)
+    call_number: str | None = Field(default=None, max_length=100)
+    record_type: RecordType = "book"
+    location_id: str | None = None
+    material_type_id: str | None = None
+    loan_type_id: str | None = None
+
+    @field_validator("author", "call_number", "location_id", "material_type_id", "loan_type_id", mode="before")
+    @classmethod
+    def _blank(cls, value):
+        return _blank_to_none(value)
+
+
+class LibraryFastAdded(BaseModel):
+    bib_record_id: str
+    holding_id: str
+    item_id: str
+    barcode: str
+    title: str
+
+
+class LibraryToCatalogRecord(BaseModel):
+    bib_record_id: str
+    title: str
+    statement_of_responsibility: str | None = None
+    record_type: str
+    barcodes: list[str]
+    created_at: datetime
+    created_by: str | None = None
+
+
+class LibraryToCatalogList(BaseModel):
+    items: list[LibraryToCatalogRecord]
+    total: int

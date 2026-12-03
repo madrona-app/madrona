@@ -659,10 +659,13 @@ export interface BibRecord extends Partial<BibRecordFields> {
   copy_notes?: BibCopyNote[];
   created_at?: string | null;
   updated_at?: string | null;
+  /** A brief record made at the loan desk, waiting to be catalogued (hidden from the public catalog). */
+  needs_cataloging?: boolean;
   _restricted_fields?: string[];
 }
 
-export type BibRecordInput = Partial<BibRecordFields>;
+/** ``needs_cataloging`` false: a brief record from the loan desk is catalogued now. */
+export type BibRecordInput = Partial<BibRecordFields> & { needs_cataloging?: boolean };
 
 export interface BibHoldingInput {
   location_id?: string | null;
@@ -2750,4 +2753,50 @@ export function findLibraryRecordCover(
   orgId: string, recordId: string,
 ): Promise<{ result: LibraryCoverResult; media_id: string | null }> {
   return apiFetch(`${lib(orgId)}/records/${recordId}/cover`, { method: 'POST' });
+}
+
+// ---------------------------------------------------------------------------
+// Fast add at the loan desk (backend: routers/library_fast_add.py, services/library_fast_add.py)
+// ---------------------------------------------------------------------------
+
+export interface LibraryFastAddInput {
+  barcode: string;
+  title: string;
+  author?: string | null;
+  call_number?: string | null;
+  record_type?: RecordType;
+  location_id?: string | null;
+  material_type_id?: string | null;
+  loan_type_id?: string | null;
+}
+
+export interface LibraryFastAdded {
+  bib_record_id: string;
+  holding_id: string;
+  item_id: string;
+  barcode: string;
+  title: string;
+}
+
+export interface LibraryToCatalogRecord {
+  bib_record_id: string;
+  title: string;
+  statement_of_responsibility: string | null;
+  record_type: string;
+  barcodes: string[];
+  created_at: string;
+  created_by: string | null;
+}
+
+/** The desk's answer for a barcode no copy has (routers/library_loans.py). */
+export const NO_SUCH_COPY = 'No copy in this library has that barcode';
+
+export const libraryToCatalogQueryKey = (orgId: string | undefined) => ['library-to-catalog', orgId];
+
+export function fastAddLibraryCopy(orgId: string, body: LibraryFastAddInput): Promise<LibraryFastAdded> {
+  return apiFetch(`${lib(orgId)}/fast-add`, json('POST', body));
+}
+
+export function getLibraryToCatalog(orgId: string): Promise<{ items: LibraryToCatalogRecord[]; total: number }> {
+  return apiFetch(`${lib(orgId)}/to-catalog`);
 }

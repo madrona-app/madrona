@@ -1546,6 +1546,23 @@
       "appKey": "library"
     },
     {
+      "id": "library:library-to-catalog",
+      "product": "library",
+      "label": "To catalog",
+      "pathPattern": "/organizations/:orgId/library/to-catalog",
+      "breadcrumb": [
+        "To catalog"
+      ],
+      "keywords": [
+        "catalog",
+        "library",
+        "to",
+        "to catalog"
+      ],
+      "permission": "library.view",
+      "appKey": "library"
+    },
+    {
       "id": "library:library-types",
       "product": "library",
       "label": "Material and loan types",

@@ -664,6 +664,14 @@ export const products: Product[] = [
         icon: Printer,
         requiresPermission: 'library.view',
       },
+      // Brief records added at the loan desk, waiting to be catalogued.
+      {
+        id: 'library-to-catalog',
+        label: 'To catalog',
+        path: '/organizations/:orgId/library/to-catalog',
+        icon: ClipboardList,
+        requiresPermission: 'library.view',
+      },
       // Changing many copies at once: location, types, status, flags, notes.
       {
         id: 'library-batch-edit',

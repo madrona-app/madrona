@@ -33,6 +33,7 @@ import { LibraryCopyNotes } from '../../../components/library/LibraryCopyNotes';
 import { LibraryHoldings } from '../../../components/library/LibraryHoldings';
 import { LibraryMedia } from '../../../components/library/LibraryMedia';
 import RecordHolds from '../../../components/library/RecordHolds';
+import BriefRecordNotice from '../../../components/library/BriefRecordNotice';
 import { useWorkspacePage } from '../../../hooks/useWorkspacePage';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { cn } from '../../../lib/utils';
@@ -198,6 +199,18 @@ function LibraryRecordWorkspace() {
         <p role="alert" className="mb-4 p-4 bg-semantic-error/10 border border-semantic-error/30 rounded-lg text-semantic-error">{deleteError}</p>
       )}
       <ReadOnlyBanner visible={!isCreate && !canEdit} />
+      {!isCreate && record?.needs_cataloging && (
+        <BriefRecordNotice
+          orgId={orgId}
+          recordId={record.bib_record_id}
+          canEdit={canEdit}
+          onShow={() => updateField('suppressed', false)}
+          onCatalogued={() => {
+            queryClient.setQueryData(['library-record', orgId, recordId], (old: typeof record) => (old ? { ...old, needs_cataloging: false } : old));
+            void queryClient.invalidateQueries({ queryKey: ['library-to-catalog', orgId] });
+          }}
+        />
+      )}
 
       <div className="flex flex-col gap-4">
         {useNewLayout && <SectionGroupDivider label="Description" icon={BookOpen} />}

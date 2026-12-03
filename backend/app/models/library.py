@@ -244,6 +244,9 @@ class BibRecord(Base):
     # Hidden from the public catalog. The catalog shows every other record:
     # libraries publish their catalog whole and hide by exception.
     suppressed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
+    # A brief record made at the loan desk for a copy with no record yet
+    # (services/library_fast_add.py): to be catalogued, then cleared.
+    needs_cataloging: Mapped[bool] = _flag()
 
     created_at: Mapped[datetime] = timestamp_now()
     created_by_id: Mapped[uuid.UUID | None] = _user_fk("created_by")
@@ -267,6 +270,9 @@ class BibRecord(Base):
     )
 
     __table_args__ = (
+        Index(
+            "ix_bib_records_needs_cataloging", "organization_id", postgresql_where=text("needs_cataloging"),
+        ),
         CheckConstraint(_in_list("record_type", BIB_RECORD_TYPES), name="check_bib_record_type"),
         CheckConstraint(
             "date_earliest IS NULL OR date_latest IS NULL OR date_latest >= date_earliest",

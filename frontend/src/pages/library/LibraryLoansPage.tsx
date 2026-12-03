@@ -27,7 +27,9 @@ import {
   getLibraryLoans,
   getLibraryPatron,
   renewLibraryLoan,
+  type LibraryFastAdded,
   type LibraryLoan,
+  NO_SUCH_COPY,
   type LoanStatusFilter,
 } from '../../lib/api/library';
 import { formatDateShort, formatNumber, formatTime } from '@/lib/formatters';
@@ -39,6 +41,7 @@ import {
   finedText, fineSoFarText, formatMoney, foundText, lostChargedText, lostFeesLines, lostOnText, lostRefundText, overdueText,
 } from '../../components/library/fineText';
 import ConfirmDialog from '../../components/ConfirmDialog';
+import FastAdd from '../../components/library/FastAdd';
 
 const LIMIT = 25;
 const focusRing = 'focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
@@ -54,10 +57,14 @@ const SHOW: { value: LoanStatusFilter; label: string }[] = [
   { value: 'all', label: 'All' },
 ];
 
-function CheckOut({ orgId, patronId, onLent }: { orgId: string; patronId: string | null; onLent: (loan: LibraryLoan) => void }) {
+function CheckOut({ orgId, patronId, onLent, canFastAdd = false }: {
+  orgId: string; patronId: string | null; onLent: (loan: LibraryLoan) => void; canFastAdd?: boolean;
+}) {
   const uid = useId();
   const [card, setCard] = useState('');
   const [barcode, setBarcode] = useState('');
+  // A barcode no copy has, which staff may add quickly and lend.
+  const [unknown, setUnknown] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const cardRef = useRef<HTMLInputElement>(null);
@@ -84,23 +91,43 @@ function CheckOut({ orgId, patronId, onLent }: { orgId: string; patronId: string
       return;
     }
     setSaving(true);
+    setUnknown(null);
     try {
-      const loan = await checkOutLibraryLoan(orgId, {
-        ...(forPatron ? { patron_id: forPatron.patron_id } : { card_number: card.trim() }),
-        barcode: barcode.trim(),
-      });
-      setBarcode('');
-      onLent(loan);
-      // The same patron often borrows several: keep the card, scan the next copy.
-      barcodeRef.current?.focus();
+      await lend(barcode.trim());
     } catch (err) {
-      setError((err as Error).message);
+      const message = (err as Error).message;
+      setError(message);
+      if (canFastAdd && message.includes(NO_SUCH_COPY)) setUnknown(barcode.trim());
     } finally {
       setSaving(false);
     }
   };
 
+  const lend = async (code: string) => {
+    const loan = await checkOutLibraryLoan(orgId, {
+      ...(forPatron ? { patron_id: forPatron.patron_id } : { card_number: card.trim() }),
+      barcode: code,
+    });
+    setBarcode('');
+    onLent(loan);
+    // The same patron often borrows several: keep the card, scan the next copy.
+    barcodeRef.current?.focus();
+  };
+
+  // Added at the desk: lend it now. If the loan is refused (the patron is
+  // blocked, say), the copy stays added and the desk says why.
+  const added = async (copy: LibraryFastAdded) => {
+    setUnknown(null);
+    setError('');
+    try {
+      await lend(copy.barcode);
+    } catch (err) {
+      setError(`${copy.barcode} was added, but not lent: ${(err as Error).message}`);
+    }
+  };
+
   return (
+    <div>
     <form onSubmit={(e) => void submit(e)} noValidate aria-labelledby={`${uid}-title`} className="bg-parchment border border-lichen rounded-lg px-6 py-4">
       <h2 id={`${uid}-title`} className="text-lg font-medium text-ink mb-3">Check out{forPatron ? ` to ${forPatron.display_name}` : ''}</h2>
       {forPatron?.blocked && <p className="mb-3 text-sm text-semantic-error">{forPatron.display_name} is blocked, so they can&apos;t borrow until the block ends or is lifted.</p>}
@@ -126,6 +153,11 @@ function CheckOut({ orgId, patronId, onLent }: { orgId: string; patronId: string
         )}
       </div>
     </form>
+    {unknown && (
+      <FastAdd orgId={orgId} barcode={unknown} onAdded={added}
+        onCancel={() => { setUnknown(null); barcodeRef.current?.focus(); }} />
+    )}
+    </div>
   );
 }
 
@@ -331,6 +363,7 @@ export default function LibraryLoansPage() {
             key={patronId ?? 'desk'}
             orgId={orgId}
             patronId={patronId}
+            canFastAdd={hasPermission('library.create')}
             onLent={(loan) => {
               const message = `Checked out: ${copyLabel(loan.item)}, to ${loan.patron?.display_name ?? 'the patron'}, due ${dueText(loan)}.`;
               const other = loan.other_copy_now ? `The copy put aside for them before: ${shelvingNotice(loan.other_copy_now)}` : '';

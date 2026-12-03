@@ -261,7 +261,7 @@ _RECORD_COLUMNS = (
     "record_type", "title", "subtitle", "statement_of_responsibility", "edition",
     "place", "publisher", "date_display", "date_earliest", "date_latest", "extent",
     "series_statement", "language", "isbn", "issn", "lccn", "oclc_number",
-    "call_number", "format_notes", "notes", "suppressed",
+    "call_number", "format_notes", "notes", "suppressed", "needs_cataloging",
 )
 
 

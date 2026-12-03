@@ -1411,6 +1411,7 @@ export const _RecordFieldsSchema = z.object({
   format_notes: z.string().nullable().optional(),
   notes: z.string().nullable().optional(),
   suppressed: z.boolean().optional(),
+  needs_cataloging: z.boolean().optional(),
 }).passthrough();
 
 export type _RecordFields = z.infer<typeof _RecordFieldsSchema>;
@@ -1437,6 +1438,7 @@ export const BibRecordCreateSchema = z.object({
   format_notes: z.string().nullable().optional(),
   notes: z.string().nullable().optional(),
   suppressed: z.boolean().optional(),
+  needs_cataloging: z.boolean().optional(),
 }).passthrough();
 
 export type BibRecordCreate = z.infer<typeof BibRecordCreateSchema>;
@@ -1477,6 +1479,7 @@ export const BibRecordOutSchema = z.object({
   format_notes: z.string().nullable().optional(),
   notes: z.string().nullable().optional(),
   suppressed: z.boolean().optional(),
+  needs_cataloging: z.boolean().optional(),
   holding_count: z.number().optional(),
   item_count: z.number().optional(),
   holdings: z.array(BibHoldingOutSchema).nullable().optional(),
@@ -1529,6 +1532,7 @@ export const BibRecordUpdateSchema = z.object({
   format_notes: z.string().nullable().optional(),
   notes: z.string().nullable().optional(),
   suppressed: z.boolean().optional(),
+  needs_cataloging: z.boolean().optional(),
 }).passthrough();
 
 export type BibRecordUpdate = z.infer<typeof BibRecordUpdateSchema>;
@@ -7400,6 +7404,29 @@ export const LibraryCoversQueuedSchema = z.object({
 
 export type LibraryCoversQueued = z.infer<typeof LibraryCoversQueuedSchema>;
 
+export const LibraryFastAddSchema = z.object({
+  barcode: z.string(),
+  title: z.string(),
+  author: z.string().nullable().optional(),
+  call_number: z.string().nullable().optional(),
+  record_type: z.enum(['book', 'serial', 'pamphlet', 'braille', 'large_print', 'audio', 'video', 'manuscript', 'other']).optional(),
+  location_id: z.string().nullable().optional(),
+  material_type_id: z.string().nullable().optional(),
+  loan_type_id: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryFastAdd = z.infer<typeof LibraryFastAddSchema>;
+
+export const LibraryFastAddedSchema = z.object({
+  bib_record_id: z.string(),
+  holding_id: z.string(),
+  item_id: z.string(),
+  barcode: z.string(),
+  title: z.string(),
+}).passthrough();
+
+export type LibraryFastAdded = z.infer<typeof LibraryFastAddedSchema>;
+
 export const _FinePolicyFieldsSchema = z.object({
   name: z.string().nullable().optional(),
   description: z.string().nullable().optional(),
@@ -8887,6 +8914,25 @@ export const LibrarySubjectUpdateSchema = z.object({
 }).passthrough();
 
 export type LibrarySubjectUpdate = z.infer<typeof LibrarySubjectUpdateSchema>;
+
+export const LibraryToCatalogRecordSchema = z.object({
+  bib_record_id: z.string(),
+  title: z.string(),
+  statement_of_responsibility: z.string().nullable().optional(),
+  record_type: z.string(),
+  barcodes: z.array(z.string()),
+  created_at: z.string(),
+  created_by: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryToCatalogRecord = z.infer<typeof LibraryToCatalogRecordSchema>;
+
+export const LibraryToCatalogListSchema = z.object({
+  items: z.array(LibraryToCatalogRecordSchema),
+  total: z.number(),
+}).passthrough();
+
+export type LibraryToCatalogList = z.infer<typeof LibraryToCatalogListSchema>;
 
 export const LibraryTransactionOutSchema = z.object({
   action_id: z.string(),
