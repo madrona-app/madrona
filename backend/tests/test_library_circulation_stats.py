@@ -122,14 +122,11 @@ def _loan(lib, item, patron, at, *, via="desk", machine=None, due=None, returned
           returned_machine=None, lost=False, automatically=False, found=None):
     from app.models import LibraryLoan
 
-    from app.services.library_privacy import borrower_key
-
     loan = LibraryLoan(
         organization_id=lib.oid, item_id=item.item_id if item is not None else None,
         patron_id=patron.patron_id if patron is not None else None,
-        # As lending makes them.
+        # As lending makes them: no borrower key while it names the patron.
         patron_category_id=patron.category_id if patron is not None else None,
-        borrower_key=borrower_key(lib.oid, patron.patron_id) if patron is not None else None,
         loaned_at=at, due_at=due or at + timedelta(weeks=3), lent_via=via,
         lent_at_self_check_id=machine.self_check_account_id if machine is not None else None,
         returned_at=returned, lost_at=returned if lost else None, lost_automatically=automatically,

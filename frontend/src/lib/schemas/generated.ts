@@ -7497,6 +7497,7 @@ export const LibraryDisclosureOutSchema = z.object({
   disclosure_id: z.string(),
   at: z.string(),
   channel: z.enum(['sip2', 'export']),
+  on: z.string().nullable().optional(),
   recipient_id: z.string().nullable().optional(),
   recipient: z.string().nullable().optional(),
   account: z.string().nullable().optional(),

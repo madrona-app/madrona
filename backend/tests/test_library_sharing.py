@@ -182,15 +182,47 @@ class TestSip2:
         assert _checkout(lib, "P-1", "G-1", "2468").fixed[0] == "1"
         log = _log(lib)
         assert log["total"] == 2
-        latest, first = log["items"]
+        by_what = {e["what"]: e for e in log["items"]}
+        first = by_what["Patron information, with address, email and telephone"]
         assert (first["channel"], first["recipient"], first["account"], first["patron"], first["card_number"],
-                first["what"], first["patrons"]) == (
-            "sip2", "State ILL", "Front door", "Okafor, Ada", "P-1",
-            "Patron information, with address, email and telephone", 1)
-        assert latest["what"] == "Check out"
+                first["patrons"]) == ("sip2", "State ILL", "Front door", "Okafor, Ada", "P-1", 1)
+        assert set(by_what) == {first["what"], "Check out"}
         # Another patron, unconsented, is still unknown to it.
         assert _info(lib, "P-3").get("BL") == "N"
         assert _log(lib)["total"] == 2
+
+    def test_logged_by_the_day_once_for_each_kind(self, lib):
+        """By the day, not the moment: a loan made at that moment would be
+        found by it, and the patron with it, after the loan stops naming
+        them (services/library_privacy.py)."""
+        from zoneinfo import ZoneInfo
+
+        from app.models import LibraryDisclosure
+        from app.services import library_time
+        from tests.test_library_self_check import _loan
+
+        ill = _recipient(lib)
+        self._run_by(lib, ill)
+        _agree(lib, lib.ada, ill)
+        _signed_in(lib)
+        _info(lib, "P-1", "2468")
+        _info(lib, "P-1", "2468")
+        assert _checkout(lib, "P-1", "G-1", "2468").fixed[0] == "1"
+        assert _checkout(lib, "P-1", "G-2", "2468").fixed[0] == "1"
+        log = _log(lib)
+        assert log["total"] == 2
+        zone = ZoneInfo(library_time.zone_name(lib.db, lib.oid))
+        today = library_time.today(lib.db, lib.oid)
+        for entry in log["items"]:
+            at = datetime.fromisoformat(entry["at"]).astimezone(zone)
+            assert (at.date(), at.time().isoformat(), entry["on"]) == (today, "00:00:00", today.isoformat())
+        rows = lib.db.query(LibraryDisclosure.at).all()
+        lent = _loan(lib, lib.copies.g1).loaned_at
+        assert all(at != lent for (at,) in rows)
+        # Downloads keep their moment.
+        lib.staff.get(f"{lib.base}/patrons/export")
+        download = _log(lib, channel="export")["items"][0]
+        assert download["on"] is None
 
     def test_withdrawn_or_out_of_use_it_is_unknown_again(self, lib):
         ill = _recipient(lib)
@@ -204,7 +236,8 @@ class TestSip2:
         assert _info(lib, "P-1", "2468").get("BL") == "Y"
         _desk(lib, "patch", f"/recipients/{ill['recipient_id']}", {"is_active": False})
         assert _info(lib, "P-1", "2468").get("BL") == "N"
-        assert _log(lib)["total"] == 2
+        # Told twice, both today: logged once a day for each kind.
+        assert _log(lib)["total"] == 1
 
     def test_the_librarys_own_machines_arent_logged(self, lib):
         _signed_in(lib)

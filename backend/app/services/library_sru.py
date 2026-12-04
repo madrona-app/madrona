@@ -17,7 +17,9 @@ searched; ``searchRetrieve``, with ``query`` (CQL), ``startRecord``
 (marcxml, the default, or dc) and ``recordPacking`` (xml or string).
 
 CQL: terms, quoted phrases, ``and``, ``or``, ``not``, parentheses, and
-``index relation term``. Indexes, by their usual names:
+``index relation term``; at most ``MAX_QUERY_LENGTH`` characters,
+``MAX_BOOLEANS`` boolean operators (diagnostic 38) and parentheses
+``MAX_NESTING`` deep. Indexes, by their usual names:
 
 - anywhere: ``cql.serverChoice``, ``cql.anywhere``, ``cql.keywords``,
   ``bath.any`` and a bare term: the title, names, subjects, publisher,
@@ -84,6 +86,13 @@ _INDEXES = {
 _TEXT_RELATIONS = {"=", "all", "any", "adj", "==", "exact"}
 _DATE_RELATIONS = {"=", "==", "<", ">", "<=", ">=", "exact"}
 
+# Bounds on a query, so that reading and running it stay within limits
+# whatever is sent: its length, its boolean operators (diagnostic 38), and
+# how deeply its parentheses nest.
+MAX_QUERY_LENGTH = 4000
+MAX_BOOLEANS = 100
+MAX_NESTING = 32
+
 
 class SRUError(Exception):
     """An SRU diagnostic: ``number`` from the SRU diagnostics list, ``details``
@@ -140,8 +149,12 @@ def _tokens(query: str) -> list[tuple[str, str]]:
 
 class _Parser:
     def __init__(self, query: str):
+        if len(query) > MAX_QUERY_LENGTH:
+            raise SRUError(10, "Query syntax error", f"The query is longer than {MAX_QUERY_LENGTH} characters")
         self.tokens = _tokens(query)
         self.at = 0
+        self.booleans = 0
+        self.depth = 0
         if not self.tokens:
             raise SRUError(10, "Query syntax error", "An empty query")
 
@@ -168,6 +181,9 @@ class _Parser:
                 self.take()
                 if op == "prox":
                     raise SRUError(37, "Unsupported boolean operator", "prox")
+                self.booleans += 1
+                if self.booleans > MAX_BOOLEANS:
+                    raise SRUError(38, "Too many boolean operators in query", str(MAX_BOOLEANS))
                 left = Boolean(op, left, self.clause())
             else:
                 return left
@@ -176,9 +192,13 @@ class _Parser:
         kind, value = self.peek()
         if kind == "(":
             self.take()
+            self.depth += 1
+            if self.depth > MAX_NESTING:
+                raise SRUError(10, "Query syntax error", f"Parentheses nested more than {MAX_NESTING} deep")
             inner = self.query()
             if self.take()[0] != ")":
                 raise SRUError(10, "Query syntax error", "A parenthesis is not closed")
+            self.depth -= 1
             return inner
         if kind not in ("word", "term"):
             raise SRUError(10, "Query syntax error", f"Expected a search term, found {value!r}")
@@ -471,8 +491,12 @@ def search_retrieve(db: Session, server: Server, org_id: UUID, args: dict[str, s
         total = found.count()
         if total and start > total:
             raise SRUError(61, "First record position out of range", str(start))
-        ids = [row[0] for row in found.order_by(func.lower(BibRecord.title), BibRecord.bib_record_id)
-               .offset(start - 1).limit(maximum)]
+        # Nothing found: nothing to fetch, from wherever it starts (a start
+        # past what the database can count would fail there).
+        ids = [] if start > total else [
+            row[0] for row in found.order_by(func.lower(BibRecord.title), BibRecord.bib_record_id)
+            .offset(start - 1).limit(maximum)
+        ]
     except SRUError as error:
         ET.SubElement(root, f"{{{SRW}}}numberOfRecords").text = "0"
         _diagnostic(root, error)

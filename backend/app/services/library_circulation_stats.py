@@ -16,10 +16,14 @@ time zone, midnight to midnight:
   those **declared lost** in the period (by staff, or automatically) and
   lost copies **found** in it are counted apart.
 - **Active borrowers**: each patron once who borrowed or renewed in the
-  period, told apart by the code each loan keeps for its patron
-  (``borrower_key``, services/library_privacy.py), so a loan that no longer
-  names its patron still counts them once. A loan with neither (lent before
-  loans kept the code, its patron since deleted) counts as its own borrower.
+  period, told apart by their borrower key (services/library_privacy.py):
+  kept by a loan that no longer names its patron, made for one that still
+  does, so a patron counts once either way. A loan that was fined, or lent
+  or renewed for another organization, counts as a borrower of its own, as
+  does one with no key and no patron (lent before loans kept keys, its
+  patron since deleted): those keep no key, so that finding them through
+  the accounts or the data-sharing log leads to none of the patron's other
+  loans. So a patron with such a loan in the period may count twice.
 - **Holds** placed in the period, and filled, cancelled or expired in it.
 - **New registrations**: patrons whose registration started in the period.
 
@@ -41,7 +45,7 @@ import io
 from datetime import date
 from uuid import UUID
 
-from sqlalchemy import Date, String, and_, cast, distinct, func, literal, select, union_all
+from sqlalchemy import Date, and_, cast, distinct, func, literal, select, union, union_all
 from sqlalchemy.orm import Session
 
 from app.models import (
@@ -57,7 +61,7 @@ from app.models import (
     LibraryPatronCategory,
     LibrarySelfCheckAccount,
 )
-from app.services import library_csv
+from app.services import library_csv, library_privacy
 from app.services.library_locations import location_paths
 
 MOST_BORROWED = 10
@@ -82,14 +86,21 @@ def _channel_label(via: str, machine_name: str | None) -> str:
 
 def statistics(db: Session, org_id: UUID, start: date, end: date, tz: str) -> dict:
     L, RN = LibraryLoan, LibraryLoanRenewal
-    # The code each loan keeps for its patron; a loan with no code and no
-    # patron stands for its own borrower.
-    borrower = func.coalesce(
-        L.borrower_key, cast(L.patron_id, String), func.concat("loan:", cast(L.loan_id, String)),
-    )
-
     lent_day = _local_day(L.loaned_at, tz)
-    lent = select(
+    renewed_day = _local_day(RN.renewed_at, tz)
+    # Each borrower once, by their borrower key: stored on loans that no
+    # longer name the patron, made for those that still do
+    # (services/library_privacy.py).
+    named = library_privacy.named_keys(org_id, (row[0] for row in db.execute(union(
+        select(L.patron_id).where(L.organization_id == org_id, L.patron_id.isnot(None),
+                                  lent_day >= start, lent_day <= end),
+        select(L.patron_id).join(RN, RN.loan_id == L.loan_id).where(
+            RN.organization_id == org_id, L.patron_id.isnot(None), renewed_day >= start, renewed_day <= end,
+        ),
+    ))))
+    borrower = library_privacy.borrower(named)
+
+    lent = library_privacy.with_named(select(
         literal("loan").label("kind"),
         lent_day.label("day"),
         L.loan_id.label("loan_id"),
@@ -98,15 +109,16 @@ def statistics(db: Session, org_id: UUID, start: date, end: date, tz: str) -> di
         borrower.label("borrower"),
         L.lent_via.label("via"),
         L.lent_at_self_check_id.label("machine_id"),
-    ).where(L.organization_id == org_id, lent_day >= start, lent_day <= end)
-    renewed_day = _local_day(RN.renewed_at, tz)
-    renewed = select(
+    ).select_from(L).where(L.organization_id == org_id, lent_day >= start, lent_day <= end), named)
+    renewed = library_privacy.with_named(select(
         literal("renewal").label("kind"),
         renewed_day.label("day"),
         L.loan_id, L.patron_category_id, L.item_id, borrower.label("borrower"),
         RN.via.label("via"),
         RN.self_check_account_id.label("machine_id"),
-    ).join(L, L.loan_id == RN.loan_id).where(RN.organization_id == org_id, renewed_day >= start, renewed_day <= end)
+    ).select_from(RN).join(L, L.loan_id == RN.loan_id).where(
+        RN.organization_id == org_id, renewed_day >= start, renewed_day <= end,
+    ), named)
     events = union_all(lent, renewed).cte("events")
     month = func.to_char(events.c.day, "YYYY-MM")
 

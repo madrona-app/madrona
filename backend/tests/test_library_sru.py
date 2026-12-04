@@ -193,6 +193,32 @@ class TestDiagnostics:
         assert root.tag == f"{{{library_sru.SRW}}}searchRetrieveResponse"
         assert (diagnostic(root), count(root)) == (number, 0)
 
+    @pytest.mark.parametrize("query, number", [
+        # Nested deeper than the parser goes, and more booleans than it takes:
+        # diagnostics, not an error from running out of stack.
+        ("(" * 600 + "birds" + ")" * 600, "10"),
+        ("(" * (library_sru.MAX_NESTING + 1) + "birds" + ")" * (library_sru.MAX_NESTING + 1), "10"),
+        (" and ".join(["birds"] * 1500)[: library_sru.MAX_QUERY_LENGTH], "38"),
+        (" or ".join(["a"] * (library_sru.MAX_BOOLEANS + 2)), "38"),
+        ("birds " * 1000, "10"),
+    ])
+    def test_queries_too_large_are_diagnostics(self, client, catalog, query, number):
+        root = search(client, catalog.slug, query)
+        assert (diagnostic(root), count(root)) == (number, 0)
+
+    def test_as_deep_and_long_as_allowed(self, client, catalog):
+        depth = library_sru.MAX_NESTING
+        assert diagnostic(search(client, catalog.slug, "(" * depth + "birds" + ")" * depth)) is None
+        assert diagnostic(search(client, catalog.slug, " or ".join(["birds"] * (library_sru.MAX_BOOLEANS + 1)))) is None
+
+    def test_a_start_past_anything_found(self, client, catalog):
+        """Nothing found: no diagnostic, and nothing fetched from a start the
+        database couldn't count to."""
+        root = search(client, catalog.slug, "zzzqqqxx", startRecord="99999999999999999999")
+        assert (diagnostic(root), count(root)) == (None, 0)
+        root = search(client, catalog.slug, "birds", startRecord="99999999999999999999")
+        assert diagnostic(root) == "61"
+
     def test_version_and_operation(self, client, catalog):
         assert diagnostic(sru(client, catalog.slug, operation="searchRetrieve", version="2.0", query="x")) == "5"
         assert diagnostic(sru(client, catalog.slug, operation="scan", version="1.2", scanClause="x")) == "4"

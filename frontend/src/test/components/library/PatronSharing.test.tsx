@@ -6,6 +6,7 @@ import PatronSharing from '../../../components/library/PatronSharing';
 import * as libraryApi from '../../../lib/api/library';
 import { checkA11y } from '../../a11y';
 import type { LibraryConsent, LibraryDisclosure, LibraryPatronSharing } from '../../../lib/api/library';
+import { formatDayShort } from '../../../lib/formatters';
 
 vi.mock('../../../lib/api/library', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../lib/api/library')>();
@@ -36,7 +37,7 @@ const SHARING: LibraryPatronSharing = {
     consent({ consent_id: 'c0', recipient: 'Consortium', recipient_id: 'r2', given_at: '2026-10-01T15:00:00Z',
       withdrawn_at: '2026-11-01T15:00:00Z', withdrawn_by: 'Jo Reed', withdrawn_how: 'email', withdrawn_how_label: 'By email' }),
   ],
-  disclosures: [disclosure()],
+  disclosures: [disclosure({ on: '2026-12-02' })],
   disclosures_total: 1,
 };
 
@@ -67,6 +68,8 @@ describe('PatronSharing', () => {
     expect(screen.getByText('Consents withdrawn (1)')).toBeInTheDocument();
     expect(screen.getByText(/Consortium: Agreed .* Withdrawn .*, by email, recorded by Jo Reed\./)).toBeInTheDocument();
     expect(screen.getByText('Patron status')).toBeInTheDocument();
+    // Over SIP2: the library's day, as it is logged.
+    expect(screen.getByText(formatDayShort('2026-12-02'))).toBeInTheDocument();
     expect(screen.getByText('· State ILL, through ILL proxy')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'the log' })).toHaveAttribute('href', '/organizations/org-1/library/sharing');
     expect((await checkA11y(container)).violations).toEqual([]);

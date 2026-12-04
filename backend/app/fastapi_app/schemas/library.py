@@ -54,10 +54,12 @@ def _money_in(value, what: str = "an amount"):
         raise ValueError(f"Enter {what} as a number, such as 2.50")
     if amount <= 0:
         raise ValueError(f"Enter {what} more than 0")
-    if amount != amount.quantize(_CENT):
-        raise ValueError(f"Enter {what} to the cent at most, such as 2.50")
+    # Before rounding to the cent: a number with more digits than that can
+    # take ("1e999999") can't be rounded, and would fail there.
     if amount >= _MONEY_MAX:
         raise ValueError(f"{what[0].upper()}{what[1:]} that large can't be recorded")
+    if amount != amount.quantize(_CENT):
+        raise ValueError(f"Enter {what} to the cent at most, such as 2.50")
     return amount.quantize(_CENT)
 
 
@@ -3192,6 +3194,9 @@ class LibraryDisclosureOut(BaseModel):
     disclosure_id: str
     at: datetime
     channel: Literal["sip2", "export"]
+    # The library's day, for a SIP2 disclosure: those are logged by the day,
+    # and ``at`` is its start.
+    on: date | None = None
     # None: downloaded for the library's own use.
     recipient_id: str | None = None
     recipient: str | None = None

@@ -1159,8 +1159,8 @@ class LibraryLoan(Base):
     A loan that has ended stops naming its patron as the library's settings
     say (``anonymized_at``; services/library_privacy.py). For statistics it
     keeps the patron's category when lent (``patron_category_id``) and
-    ``borrower_key``, a code that tells one patron's loans from another's
-    without saying whose.
+    from then ``borrower_key``, a code that tells one patron's loans from
+    another's without saying whose: empty while the loan names its patron.
 
     Like requests, a loan is its own record of who borrowed what, kept out of
     the audit history. Deleting the patron, or the copy, clears them from
@@ -1233,6 +1233,8 @@ class LibraryLoan(Base):
         CheckConstraint(
             "anonymized_at IS NULL OR (patron_id IS NULL AND returned_at IS NOT NULL)", name="check_loans_anonymized",
         ),
+        # No row that names a patron holds their borrower key.
+        CheckConstraint("borrower_key IS NULL OR patron_id IS NULL", name="check_loans_borrower_key_unnamed"),
         # Loans still naming their patron, for the run that anonymizes them.
         Index(
             "ix_loans_org_named_returned", "organization_id", "returned_at",
@@ -1575,6 +1577,9 @@ class LibraryCharge(Base):
             postgresql_where=text(f"{_in_list('kind', LIBRARY_LOST_CHARGE_KINDS)} AND loan_id IS NOT NULL"),
         ),
         Index("ix_charges_refund_due", "patron_id", postgresql_where=text("refund_due > 0")),
+        # Whether a loan was fined: anonymizing, and the statistics, ask
+        # (services/library_privacy.py).
+        Index("ix_charges_loan", "loan_id", postgresql_where=text("loan_id IS NOT NULL")),
         Index("ix_charges_org_created", "organization_id", "created_at"),
         Index("ix_charges_patron", "patron_id", postgresql_where=text("patron_id IS NOT NULL")),
         {"schema": SCHEMA},

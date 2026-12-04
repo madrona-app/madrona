@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from uuid import UUID
 
-from sqlalchemy import Date, String, cast, distinct, func, or_
+from sqlalchemy import Date, cast, distinct, func, or_
 from sqlalchemy.orm import Session, selectinload
 
 from app.models import (
@@ -46,7 +46,14 @@ from app.models import (
     ShelvingLocation,
 )
 from app.permissions import Permission
-from app.services import library_calendar, library_circulation_stats, library_fines, library_patrons, library_time
+from app.services import (
+    library_calendar,
+    library_circulation_stats,
+    library_fines,
+    library_patrons,
+    library_privacy,
+    library_time,
+)
 from app.services.library_circulation_stats import RECORD_TYPE_LABELS
 from app.services.library_locations import location_paths
 
@@ -234,15 +241,20 @@ def patrons(db: Session, org_id: UUID, p: Params, now: datetime) -> Report:
             func.count().filter(P.registered_on.between(start, end)).label("new"),
         ).filter(P.organization_id == org_id).group_by(P.category_id)
     }
-    # Borrowers by the code each loan keeps, in the category they borrowed in.
+    # Borrowers by their borrower key (services/library_privacy.py), in the
+    # category they borrowed in.
     zone_name = library_time.zone_name(db, org_id)
     L = LibraryLoan
     lent_day = cast(func.timezone(zone_name, L.loaned_at), Date)
-    borrower = func.coalesce(L.borrower_key, cast(L.patron_id, String), func.concat("loan:", cast(L.loan_id, String)))
+    in_period = (L.organization_id == org_id, lent_day >= start, lent_day <= end)
+    named = library_privacy.named_keys(
+        org_id, (row[0] for row in db.query(L.patron_id).filter(*in_period, L.patron_id.isnot(None)).distinct()),
+    )
     borrowers = dict(
-        db.query(L.patron_category_id, func.count(distinct(borrower)))
-        .filter(L.organization_id == org_id, lent_day >= start, lent_day <= end)
-        .group_by(L.patron_category_id).all()
+        library_privacy.with_named(
+            db.query(L.patron_category_id, func.count(distinct(library_privacy.borrower(named)))).select_from(L),
+            named,
+        ).filter(*in_period).group_by(L.patron_category_id).all()
     )
     categories = db.query(C).filter(C.organization_id == org_id).order_by(func.lower(C.name)).all()
     rows = []

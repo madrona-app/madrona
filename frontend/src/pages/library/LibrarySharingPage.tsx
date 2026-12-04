@@ -28,7 +28,7 @@ import {
   type LibraryRecipient,
 } from '../../lib/api/library';
 import { getFriendlyErrorMessage } from '../../lib/apiClient';
-import { formatDateTime, formatNumber } from '@/lib/formatters';
+import { formatDateTime, formatDayShort, formatNumber } from '@/lib/formatters';
 import { usePermissions } from '../../hooks/usePermissions';
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
 import ConfirmDialog from '../../components/ConfirmDialog';
@@ -359,7 +359,7 @@ function Log({ orgId, patronId }: { orgId: string; patronId: string | null }) {
               <tbody>
                 {rows.map((d) => (
                   <tr key={d.disclosure_id} className="border-t border-lichen align-top">
-                    <td className="px-3 py-2 text-archive whitespace-nowrap">{formatDateTime(d.at)}</td>
+                    <td className="px-3 py-2 text-archive whitespace-nowrap">{d.on ? formatDayShort(d.on) : formatDateTime(d.at)}</td>
                     <th scope="row" className="px-3 py-2 text-left font-normal text-ink">{d.what}</th>
                     <td className="px-3 py-2 text-ink">{disclosureTo(d)}</td>
                     <td className="px-3 py-2 text-ink">
