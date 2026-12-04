@@ -268,6 +268,45 @@ services:
     networks:
       - madrona-network
 
+  celery-beat:
+    # The scheduler. It sends the periodic tasks in celery_app.beat_schedule
+    # to the workers when they are due: Library notices, overdue loans
+    # declared lost, loans anonymized as each library's privacy settings say,
+    # publishing schedules, backup verification, token clean-up and the rest.
+    # A worker only runs what it is sent; without this, none of those ever
+    # runs.
+    #
+    # Exactly one per installation. A second scheduler sends every task twice:
+    # two notices for each overdue loan.
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: madrona-backend:latest
+    container_name: madrona-celery-beat
+    environment:
+      <<: *worker-environment
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    # The schedule (when each task last ran) goes in /tmp: the image runs as
+    # an unprivileged user, and losing it on a restart only means interval
+    # tasks run once at start-up.
+    command: celery -A app.celery_app beat --loglevel=info --schedule /tmp/celerybeat-schedule
+    # The image's own check polls the API. The scheduler rewrites its schedule
+    # file whenever it sends a task, and some are due every minute, so a file
+    # untouched for ten minutes means it has stopped.
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import os, sys, time; sys.exit(0 if time.time() - os.path.getmtime('/tmp/celerybeat-schedule') < 600 else 1)\""]
+      interval: 60s
+      timeout: 10s
+      start_period: 120s
+      retries: 3
+    restart: unless-stopped
+    networks:
+      - madrona-network
+
   pipeline-worker:
     # Bridge's pipeline runs. Separate from celery-worker on purpose: this is a
     # polling loop over the `jobs` table, not a Celery consumer, so no broker
