@@ -98,6 +98,24 @@ def in_force_clause(today: date):
     )
 
 
+def problem_told_to_patron(patron: LibraryPatron, today: date, verb: str = "request items") -> str | None:
+    """Why ``patron`` can't ``verb`` ("renew loans", "borrow") today, said to
+    them: in the public catalog, at a self-check machine. Their registration
+    has ended, or a block stops them (with what the library tells them,
+    never the staff reason)."""
+    if is_expired(patron, today):
+        return (
+            f"Your registration ended on {patron.expires_on.isoformat()}. "
+            f"Ask the library to renew it, then you can {verb} again."
+        )
+    block = block_in_force(patron, today)
+    if block is not None:
+        until = f" until {block.ends_on.isoformat()}" if block.ends_on else ""
+        text = f"You can't {verb}{until}."
+        return f"{text} {block.message}" if block.message else f"{text} Please contact the library."
+    return None
+
+
 def blocked_problem(patron: LibraryPatron, today: date, doing: str) -> str | None:
     """Why ``patron`` cannot ``doing`` ("place requests") today, if a block
     stops them. Says what the patron is to be told, never the staff reason, so the

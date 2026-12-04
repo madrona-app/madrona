@@ -79,6 +79,9 @@ type AppKey = (typeof APP_TABS)[number]['key'];
 
 // Roles available for app-level assignment (excluding admin)
 const APP_ROLES = ['registrar', 'curator', 'publisher', 'viewer'];
+// Library staff roles: the Library app's permissions alone, so offered there only.
+const LIBRARY_ROLES = ['library_admin', 'library_cataloger', 'library_circulation'];
+const appRoleKeys = (app: string): string[] => (app === 'library' ? [...LIBRARY_ROLES, ...APP_ROLES] : APP_ROLES);
 
 export default function RoleManagementPage() {
   const { orgId } = useParams<{ orgId: string }>();
@@ -228,7 +231,7 @@ export default function RoleManagementPage() {
     return nonAdminUsers.filter((u) => {
       const appRole = u.app_roles?.[activeTab];
       // No app role and default role is not an app role
-      return !appRole && !APP_ROLES.includes(u.role_key);
+      return !appRole && !appRoleKeys(activeTab).includes(u.role_key);
     });
   }, [nonAdminUsers, activeTab]);
 
@@ -267,7 +270,7 @@ export default function RoleManagementPage() {
   }
 
   // Get app-specific roles (exclude admin)
-  const appRoles = roles.filter((r) => APP_ROLES.includes(r.role_key));
+  const appRoles = roles.filter((r) => appRoleKeys(activeTab).includes(r.role_key));
 
   const handleDragStart = (event: DragStartEvent) => {
     const { active } = event;
@@ -319,7 +322,7 @@ export default function RoleManagementPage() {
         } else {
           // Use their default role if it's an app role
           const defaultRole = roles.find((r) => r.role_key === targetUser.role_key);
-          if (defaultRole && APP_ROLES.includes(defaultRole.role_key)) {
+          if (defaultRole && appRoleKeys(activeTab).includes(defaultRole.role_key)) {
             targetRoleId = defaultRole.role_id;
             targetRoleKey = defaultRole.role_key;
           }
@@ -594,7 +597,7 @@ export default function RoleManagementPage() {
           </div>
           <div className="space-y-2">
             {roleLabels
-              .filter((rl) => APP_ROLES.includes(rl.role_key))
+              .filter((rl) => appRoleKeys(labelAppKey).includes(rl.role_key))
               .map((rl) => (
                 <div
                   key={rl.role_key}

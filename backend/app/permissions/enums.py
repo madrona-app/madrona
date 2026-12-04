@@ -203,6 +203,9 @@ class Permission(str, Enum):
     LIBRARY_CIRCULATION_MANAGE = "library.circulation.manage"
     """Set the library's loan policies and the circulation rules that choose them"""
 
+    LIBRARY_MANAGE = "library.manage"
+    """Change the library's settings: its MARC code, catalog accounts, notices, fines and privacy"""
+
     DISCOVER_PUBLISH = "discover.publish"
     """Bulk publish, schedule, and manage public discovery of collection objects"""
 

@@ -79,6 +79,7 @@ from app.models import (
     LibraryCharge,
     LibraryHold,
     LibraryLoan,
+    LibraryLoanPolicy,
     LibraryPatron,
     LibraryRequest,
     LibrarySettings,
@@ -90,6 +91,7 @@ from app.services import (
     library_holds,
     library_items,
     library_loans,
+    library_lost,
     library_patron_pins,
     library_patrons,
     library_requests,
@@ -329,17 +331,7 @@ def _loads():
 
 def _patron_problem(patron: LibraryPatron, today: date, verb: str = "request items") -> str | None:
     """Why the patron can't ``verb`` ("renew loans") today, said to them."""
-    if library_patrons.is_expired(patron, today):
-        return (
-            f"Your registration ended on {patron.expires_on.isoformat()}. "
-            f"Ask the library to renew it, then you can {verb} again."
-        )
-    block = library_patrons.block_in_force(patron, today)
-    if block is not None:
-        until = f" until {block.ends_on.isoformat()}" if block.ends_on else ""
-        text = f"You can't {verb}{until}."
-        return f"{text} {block.message}" if block.message else f"{text} Please contact the library."
-    return None
+    return library_patrons.problem_told_to_patron(patron, today, verb)
 
 
 def _stopped(db: Session, ctx: PatronContext, today: date, verb: str) -> str | None:
@@ -568,7 +560,10 @@ def sign_out(
 
 
 def _loan_loads():
-    return (selectinload(LibraryLoan.item).selectinload(BibItem.holding).selectinload(BibHolding.record),)
+    return (
+        selectinload(LibraryLoan.item).selectinload(BibItem.holding).selectinload(BibHolding.record),
+        selectinload(LibraryLoan.loan_policy).selectinload(LibraryLoanPolicy.fine_policy),
+    )
 
 
 def _record_of(item: BibItem | None) -> BibRecord | None:
@@ -589,6 +584,7 @@ def _loan_out(db: Session, ctx: PatronContext, loan: LibraryLoan, *, today: date
     problem = None
     if ctx.may.renewals and not stopped:
         problem, _ = library_loans.renewal_problem(db, ctx.org.organization_id, loan, today=today, online=True)
+    lost_on = library_lost.lost_on(loan, zone)
     return {
         "loan_id": str(loan.loan_id),
         "title": record.title if record is not None else None,
@@ -598,6 +594,8 @@ def _loan_out(db: Session, ctx: PatronContext, loan: LibraryLoan, *, today: date
         "due_at": loan.due_at.isoformat(),
         **_due_out(loan, zone),
         "overdue": library_loans.is_overdue(loan, now),
+        # The day it will be counted as lost, if its fine policy says so.
+        "lost_on": lost_on.isoformat() if lost_on is not None else None,
         "renewals": loan.renewals,
         # Renewing here: only where the library lets patrons, and nothing
         # stops them. ``renew_problem`` says why a loan can't be.
@@ -669,7 +667,8 @@ def renew_my_loan(loan_id: UUID, ctx: PatronContext = Depends(current_patron), d
 @router.get(_BASE + "/charges", summary="What I owe the library")
 def list_my_charges(ctx: PatronContext = Depends(current_patron), db: Session = Depends(get_admin_db)):
     """Charges with something still owed, oldest first, and the total. They
-    are paid at the library, not here."""
+    are paid at the library, not here. Money the library owes the patron
+    back (a lost copy that came back) is given back there too."""
     oid = ctx.org.organization_id
     zone, t = library_time.zone(db, oid), library_fines.terms(db, oid)
     charges = (
@@ -685,6 +684,7 @@ def list_my_charges(ctx: PatronContext = Depends(current_patron), db: Session = 
         "currency": t.currency,
         "balance": str(library_fines.money(sum((c.outstanding for c in charges), library_fines.ZERO))),
         "limit": str(t.limit) if t.limit is not None else None,
+        "refund_due": str(library_fines.refund_due(db, oid, ctx.patron.patron_id)),
         "charges": [
             {
                 "charge_id": str(c.charge_id),

@@ -208,6 +208,21 @@ describe('LibraryHoldsPage', () => {
     await waitFor(() => expect(lib.updateLibraryHold).toHaveBeenCalledWith('org-1', 'h-wait', { suspended_until: '2027-01-04' }));
   });
 
+  it('says when a closed hold no longer names its patron', async () => {
+    lib.getLibraryHolds.mockResolvedValue({
+      items: [
+        hold('h8', { status: 'cancelled', patron: null, anonymized: true, queue_position: null }),
+        hold('h9', { status: 'cancelled', patron: null, queue_position: null, item: item('Atlas'),
+          record: { bib_record_id: 'r2', title: 'Atlas', statement_of_responsibility: null } }),
+      ],
+      total: 2, limit: 50, offset: 0,
+    });
+    renderAt('/organizations/org-1/library/holds');
+    const table = await screen.findByRole('table');
+    expect(table).toHaveTextContent('Patron not kept');
+    expect(table).toHaveTextContent('A deleted patron');
+  });
+
   it('shows holds only, without the desk, to someone who may not act', async () => {
     grant(['library.circulation.view']);
     renderAt('/organizations/org-1/library/holds');

@@ -10,7 +10,7 @@ import { WEEKDAY_NAMES, isoWeekday } from '../../../lib/libraryDates';
 import { listOf, onDays, weekdaysPlural } from '../../../components/library/calendarText';
 
 export const PATRON_LINK_CLASS =
-  'text-bark hover:text-copper-dark underline underline-offset-2 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
+  'text-copper-dark hover:text-ink underline underline-offset-2 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
 
 export const patronPath = (orgSlug: string, page: 'sign-in' | 'welcome' | 'account') =>
   `/c/${orgSlug}/library/patron/${page}`;

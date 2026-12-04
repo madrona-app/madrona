@@ -246,8 +246,17 @@ class TestFrontendBuildArgsAreActuallyWired:
 # ---------------------------------------------------------------------------
 
 # Settings a worker needs and the API does not. Everything else that the
-# backend code reads and .env.example documents has to reach the API container.
-_WORKER_ONLY = {"WORKER_POLL_INTERVAL_SECONDS"}
+# backend code reads and .env.example documents has to reach the API container;
+# these have to reach a worker (test_worker_only_settings_reach_a_worker).
+_WORKER_ONLY = {
+    "WORKER_POLL_INTERVAL_SECONDS",
+    # Backup verification runs in the Celery worker (app/tasks/backup.py).
+    "BACKUP_S3_BUCKET",
+    "BACKUP_S3_ENDPOINT_URL",
+    "BACKUP_S3_ACCESS_KEY_ID",
+    "BACKUP_S3_SECRET_ACCESS_KEY",
+    "BACKUP_ALERT_EMAILS",
+}
 
 
 def _documented_keys() -> set[str]:
@@ -319,6 +328,16 @@ class TestDocumentedBackendSettingsReachTheBackend:
             f"but the compose backend service does not pass them. Setting them "
             f"changes nothing and reports nothing."
         )
+
+    def test_worker_only_settings_reach_a_worker(self):
+        import yaml
+
+        services = yaml.safe_load(_COMPOSE.read_text())["services"]
+        workers = {name: service for name, service in services.items() if "worker" in name}
+        assert workers, "no worker services in docker-compose.yml"
+        for key in sorted(_WORKER_ONLY):
+            reached = [name for name, service in workers.items() if key in (service.get("environment") or {})]
+            assert reached, f"{key} is a worker setting, but no worker service is passed it"
 
     def test_no_documented_setting_is_read_by_nobody(self):
         """

@@ -152,7 +152,7 @@ function PlaceRequest({ orgId, patronId, onPlaced }: {
           {saving ? 'Placing…' : 'Place request'}
         </button>
         {forPatron && (
-          <Link to="." className={`text-sm text-bark hover:text-copper-dark rounded ${focusRing}`}>
+          <Link to="." className={`text-sm text-copper-dark hover:text-ink rounded ${focusRing}`}>
             Request for someone else
           </Link>
         )}
@@ -332,7 +332,7 @@ export default function LibraryRequestsPage() {
                 <tr key={r.request_id} className="align-top">
                   <th scope="row" className="px-4 py-3 text-left font-normal">
                     {r.item ? (
-                      <Link to={`${base}/${r.item.bib_record_id}`} className={`text-bark hover:text-copper-dark font-medium rounded ${focusRing}`}>
+                      <Link to={`${base}/${r.item.bib_record_id}`} className={`text-copper-dark hover:text-ink font-medium rounded ${focusRing}`}>
                         {copyLabel(r.item)}
                       </Link>
                     ) : <span className="text-archive">{copyLabel(null)}</span>}
@@ -346,7 +346,7 @@ export default function LibraryRequestsPage() {
                   </th>
                   <td className="px-4 py-3 text-ink">
                     {!r.patron ? <span className="text-archive">A deleted patron</span> : canSeePatrons ? (
-                      <Link to={`${base}/patrons/${r.patron.patron_id}`} className={`text-bark hover:text-copper-dark rounded ${focusRing}`}>
+                      <Link to={`${base}/patrons/${r.patron.patron_id}`} className={`text-copper-dark hover:text-ink rounded ${focusRing}`}>
                         {r.patron.display_name}
                       </Link>
                     ) : r.patron.display_name}

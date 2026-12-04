@@ -336,7 +336,7 @@ export default function LibraryNamesPage() {
                     <button
                       type="button"
                       onClick={() => setPanel({ mode: 'edit', name: n })}
-                      className={`text-left text-bark hover:text-copper-dark font-medium rounded ${focusRing}`}
+                      className={`text-left text-copper-dark hover:text-ink font-medium rounded ${focusRing}`}
                     >
                       {n.heading}
                     </button>

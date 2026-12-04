@@ -7,13 +7,16 @@
  * category or those whose registration has ended. The list shows enough to
  * find someone, not their address; LibraryPatronPage has the rest. Patrons
  * are personal data: seeing them takes library.patrons.view, which cataloguing
- * does not give.
+ * does not give. Those who may change patrons (library.patrons.edit) may also
+ * load them from a CSV file (LibraryPatronLoadPage) and download the patrons
+ * listed as one, every detail, in the columns the loader reads.
  */
 import { useEffect, useId, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { IdCard, Plus } from 'lucide-react';
-import { getLibraryPatrons, getLibraryTypes, type PatronStatus } from '../../lib/api/library';
+import { Download, FileUp, IdCard, Plus } from 'lucide-react';
+import { getFriendlyErrorMessage } from '../../lib/apiClient';
+import { exportLibraryPatrons, getLibraryPatrons, getLibraryTypes, type PatronStatus } from '../../lib/api/library';
 import { formatDayShort, formatNumber } from '@/lib/formatters';
 import { usePermissions } from '../../hooks/usePermissions';
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
@@ -39,6 +42,9 @@ export default function LibraryPatronsPage() {
   const location = useLocation();
   const carried = (location.state as { announcement?: string } | null)?.announcement;
   const [said, setSaid] = useState('');
+  const [exporting, setExporting] = useState(false);
+  const [exportSaid, setExportSaid] = useState('');
+  const [exportError, setExportError] = useState('');
 
   // Said after deleting a patron, which comes back here: a moment after the
   // page appears, so screen readers notice the change.
@@ -73,6 +79,33 @@ export default function LibraryPatronsPage() {
   const last = Math.min(offset + LIMIT, total);
   const filtered = !!debounced || !!categoryId || !!status;
 
+  const doExport = async () => {
+    if (!orgId || exporting) return;
+    setExporting(true);
+    setExportError('');
+    setExportSaid('Preparing the file');
+    try {
+      const file = await exportLibraryPatrons(orgId, {
+        q: debounced || undefined, category_id: categoryId || undefined, status: status || undefined,
+      });
+      const url = URL.createObjectURL(file.blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = file.filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setExportSaid(`Downloaded ${filtered ? 'the matching patrons' : 'every patron'} as ${file.filename}.`);
+    } catch (e) {
+      const m = getFriendlyErrorMessage(e);
+      setExportError(m);
+      setExportSaid(m);
+    } finally {
+      setExporting(false);
+    }
+  };
+
   let announcement = '';
   if (data && !isFetching) {
     announcement = filtered
@@ -84,7 +117,7 @@ export default function LibraryPatronsPage() {
   return (
     <div className="max-w-6xl mx-auto">
       <div className="bg-parchment border border-lichen rounded-lg px-6 py-4 mb-4">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-3">
+        <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4 mb-3">
           <div className="flex items-center gap-4 min-w-0">
             <div className="p-3 bg-bark/10 rounded-lg shrink-0" aria-hidden="true">
               <IdCard size={28} className="text-bark" />
@@ -94,15 +127,30 @@ export default function LibraryPatronsPage() {
               <p className="text-sm text-archive mt-0.5">{data ? plural(total, 'patron', 'patrons') : 'Loading…'}</p>
             </div>
           </div>
-          <div className="flex flex-wrap gap-3">
+          <div className="flex flex-wrap gap-3 lg:justify-end">
             <Link to={`${base}/categories`} className={`btn btn-tertiary flex items-center min-h-[44px] ${focusRing}`}>
               Patron categories
             </Link>
             {canRegister && (
-              <Link to={`${base}/new`} className={`btn btn-secondary flex items-center gap-2 min-h-[44px] ${focusRing}`}>
-                <Plus size={18} aria-hidden="true" />
-                Register patron
-              </Link>
+              <>
+                <button
+                  type="button"
+                  onClick={() => void doExport()}
+                  aria-disabled={exporting || undefined}
+                  className={`btn btn-tertiary flex items-center gap-2 min-h-[44px] ${focusRing}`}
+                >
+                  <Download size={18} aria-hidden="true" />
+                  {exporting ? 'Preparing…' : filtered ? 'Download these as CSV' : 'Download as CSV'}
+                </button>
+                <Link to={`${base}/load`} className={`btn btn-tertiary flex items-center gap-2 min-h-[44px] ${focusRing}`}>
+                  <FileUp size={18} aria-hidden="true" />
+                  Load from a file
+                </Link>
+                <Link to={`${base}/new`} className={`btn btn-secondary flex items-center gap-2 min-h-[44px] ${focusRing}`}>
+                  <Plus size={18} aria-hidden="true" />
+                  Register patron
+                </Link>
+              </>
             )}
           </div>
         </div>
@@ -113,6 +161,12 @@ export default function LibraryPatronsPage() {
       </div>
 
       <p role="status" aria-live="polite" className="sr-only">{said}</p>
+      <p role="status" aria-live="polite" className="sr-only">{exportSaid}</p>
+      {exportError && (
+        <p role="alert" className="bg-semantic-error/10 border border-semantic-error/30 rounded-lg p-3 mb-4 text-sm text-semantic-error">
+          Could not download the patrons: {exportError}
+        </p>
+      )}
       <p role="status" aria-live="polite" className="sr-only">{announcement}</p>
 
       <div role="search" aria-label="Patrons" className="bg-parchment border border-lichen rounded-lg px-6 py-4 mb-6 grid gap-4 sm:grid-cols-[2fr_1fr_1fr]">
@@ -179,7 +233,7 @@ export default function LibraryPatronsPage() {
               {patrons.map((p) => (
                 <tr key={p.patron_id} className="align-top">
                   <th scope="row" className="px-4 py-3 text-left font-normal">
-                    <Link to={`${base}/${p.patron_id}`} className={`text-bark hover:text-copper-dark font-medium rounded ${focusRing}`}>
+                    <Link to={`${base}/${p.patron_id}`} className={`text-copper-dark hover:text-ink font-medium rounded ${focusRing}`}>
                       {p.display_name}
                     </Link>
                     {p.email && <div className="text-sm text-archive">{p.email}</div>}

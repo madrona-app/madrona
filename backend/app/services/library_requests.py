@@ -90,12 +90,20 @@ def _closed_problem(request: LibraryRequest) -> str | None:
     return None
 
 
-def _follow(request: LibraryRequest, status: str) -> None:
+# Request statuses in which staff have had the copy in hand: brought to the
+# desk, handed out, taken back.
+_HANDLED = ("on_hold", "in_use", "completed")
+
+
+def _follow(request: LibraryRequest, status: str, now: datetime) -> None:
+    handled = status in _HANDLED or (status == "cancelled" and request.status in _HANDLED)
     request.status = status
     item = request.item
     if item is None:
         return
     item.status = ITEM_STATUS.get(status, "available")
+    if handled:
+        item.last_seen_at = now
 
 
 def _open_use(request: LibraryRequest) -> LibraryRequestUse | None:
@@ -126,7 +134,7 @@ def deliver(request: LibraryRequest, user_id: UUID | None, now: datetime) -> Non
     if problem:
         raise RequestRefused(problem)
     _mark_delivered(request, user_id, now)
-    _follow(request, "on_hold")
+    _follow(request, "on_hold", now)
 
 
 def issue(request: LibraryRequest, user_id: UUID | None, now: datetime, today: date) -> None:
@@ -147,7 +155,7 @@ def issue(request: LibraryRequest, user_id: UUID | None, now: datetime, today: d
     request.uses.append(LibraryRequestUse(
         organization_id=request.organization_id, issued_at=now, issued_by_id=user_id,
     ))
-    _follow(request, "in_use")
+    _follow(request, "in_use", now)
 
 
 def take_back(request: LibraryRequest, user_id: UUID | None, now: datetime) -> None:
@@ -158,7 +166,7 @@ def take_back(request: LibraryRequest, user_id: UUID | None, now: datetime) -> N
     if problem:
         raise RequestRefused(problem)
     _close_use(request, user_id, now)
-    _follow(request, "on_hold")
+    _follow(request, "on_hold", now)
 
 
 def complete(request: LibraryRequest, user_id: UUID | None, now: datetime) -> None:
@@ -171,7 +179,7 @@ def complete(request: LibraryRequest, user_id: UUID | None, now: datetime) -> No
     _close_use(request, user_id, now)
     request.closed_at = now
     request.closed_by_id = user_id
-    _follow(request, "completed")
+    _follow(request, "completed", now)
 
 
 def cancel(
@@ -189,7 +197,7 @@ def cancel(
     request.cancel_reason = reason
     request.closed_at = now
     request.closed_by_id = user_id
-    _follow(request, "cancelled")
+    _follow(request, "cancelled", now)
     if not_on_shelf and request.item is not None:
         request.item.status = "missing"
 

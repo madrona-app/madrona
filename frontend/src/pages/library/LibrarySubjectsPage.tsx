@@ -334,7 +334,7 @@ export default function LibrarySubjectsPage() {
                     <button
                       type="button"
                       onClick={() => setPanel({ mode: 'edit', subject: s })}
-                      className={`text-left text-bark hover:text-copper-dark font-medium rounded ${focusRing}`}
+                      className={`text-left text-copper-dark hover:text-ink font-medium rounded ${focusRing}`}
                     >
                       {s.heading}
                     </button>

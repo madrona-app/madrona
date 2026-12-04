@@ -150,7 +150,16 @@ def create_app() -> FastAPI:
     from app.fastapi_app.routers.library_holds import router as library_holds_router
     from app.fastapi_app.routers.library_notices import router as library_notices_router
     from app.fastapi_app.routers.library_fines import router as library_fines_router
+    from app.fastapi_app.routers.library_self_check import router as library_self_check_router
     from app.fastapi_app.routers.library_loans import router as library_loans_router
+    from app.fastapi_app.routers.library_reports import router as library_reports_router
+    from app.fastapi_app.routers.library_inventory import router as library_inventory_router
+    from app.fastapi_app.routers.library_labels import router as library_labels_router
+    from app.fastapi_app.routers.library_batch import router as library_batch_router
+    from app.fastapi_app.routers.library_covers import router as library_covers_router
+    from app.fastapi_app.routers.library_fast_add import router as library_fast_add_router
+    from app.fastapi_app.routers.library_loads import router as library_loads_router
+    from app.fastapi_app.routers.library_sharing import router as library_sharing_router
     from app.fastapi_app.routers.collections_procedure_value import router as procedure_value_router
     from app.fastapi_app.routers.media_collections import router as media_collections_router
     from app.fastapi_app.routers.media_tags import router as media_tags_router
@@ -296,7 +305,16 @@ def create_app() -> FastAPI:
     app.include_router(library_holds_router)
     app.include_router(library_notices_router)
     app.include_router(library_fines_router)
+    app.include_router(library_self_check_router)
     app.include_router(library_loans_router)
+    app.include_router(library_reports_router)
+    app.include_router(library_inventory_router)
+    app.include_router(library_labels_router)
+    app.include_router(library_batch_router)
+    app.include_router(library_covers_router)
+    app.include_router(library_fast_add_router)
+    app.include_router(library_loads_router)
+    app.include_router(library_sharing_router)
     app.include_router(procedure_value_router)
     app.include_router(media_collections_router)
     app.include_router(media_tags_router)

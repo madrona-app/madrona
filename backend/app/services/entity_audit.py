@@ -73,6 +73,11 @@ TRACKED_ENTITIES: dict[str, dict[str, str]] = {
     # How the library lends: who changed a loan period or a rule, and when.
     "LibraryLoanPolicy": {"display_key": "name", "entity_type": "library_loan_policy"},
     "LibraryFinePolicy": {"display_key": "name", "entity_type": "library_fine_policy"},
+    # The password is masked; when a machine last signed in is not a change.
+    "LibrarySelfCheckAccount": {
+        "display_key": "name", "entity_type": "library_self_check_account",
+        "mask_fields": "password_hash", "exclude_fields": "last_signed_in_at,last_signed_in_from",
+    },
     "LibraryCirculationRule": {
         "display_key": "notes", "display_label": "Circulation rule", "entity_type": "library_circulation_rule",
     },
@@ -1744,9 +1749,10 @@ def _get_all_fields(obj: Any, session: Session | None = None) -> list[tuple[str,
     return [(f, MASKED_VALUE if f in masked else v) for f, v in fields if f not in excluded]
 
 
-# Columns whose name would read wrongly in a summary. A patron's PIN is kept
-# only as a hash, and is masked: a summary says the PIN changed.
-_SUMMARY_FIELD_NAMES = {"pin_hash": "PIN"}
+# Columns whose name would read wrongly in a summary. A patron's PIN and a
+# self-check account's password are kept only as hashes, and masked: a summary
+# says the PIN or password changed.
+_SUMMARY_FIELD_NAMES = {"pin_hash": "PIN", "password_hash": "password"}
 
 
 def _generate_summary(change_type: str, entity_type: str, changed_fields: list[str] | None) -> str:

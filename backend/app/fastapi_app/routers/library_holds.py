@@ -151,6 +151,8 @@ def _serialize(h: LibraryHold, ctx: _Context) -> dict:
         "past_pickup": library_holds.past_pickup(h, ctx.today),
         "loan_id": str(h.loan_id) if h.loan_id else None,
         "closed_at": _iso(h.closed_at),
+        # No longer naming the patron (services/library_privacy.py).
+        "anonymized": h.anonymized_at is not None,
         "closed_by": ctx.names.get(h.closed_by_id),
     }
 

@@ -190,7 +190,7 @@ describe('LibraryLocationsPage', () => {
     const { container } = renderAt('/organizations/org-1/library/locations');
     const table = await screen.findByRole('table', { name: /Shelving locations/ });
     expect(within(table).getByRole('button', { name: 'Main Library, Reading Room, Range 3' })).toBeInTheDocument();
-    expect(within(table).getByRole('button', { name: 'Add a location inside Main Library, Reading Room' })).toBeInTheDocument();
+    expect(within(table).getByRole('button', { name: 'Add inside Main Library, Reading Room' })).toBeInTheDocument();
     expect((await checkA11y(container)).violations).toEqual([]);
 
     fireEvent.click(screen.getByRole('checkbox', { name: 'Show locations no longer in use' }));
@@ -200,7 +200,7 @@ describe('LibraryLocationsPage', () => {
   it('adds a location inside another, preselecting it', async () => {
     lib.createShelvingLocation.mockResolvedValue(loc('new', 'Range 4', 'Main Library, Reading Room, Range 4', 2, 'room'));
     renderAt('/organizations/org-1/library/locations');
-    fireEvent.click(await screen.findByRole('button', { name: 'Add a location inside Main Library, Reading Room' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add inside Main Library, Reading Room' }));
     const form = await screen.findByRole('form', { name: 'New shelving location' });
     expect(within(form).getByLabelText('Inside')).toHaveValue('room');
     fireEvent.change(within(form).getByLabelText('Name'), { target: { value: 'Range 4' } });

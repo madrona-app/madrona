@@ -1,7 +1,7 @@
 """Notices to patrons: emails telling them a copy is ready to collect, a
-loan is due soon, or a loan is overdue.
+loan is due soon, a loan is overdue, or a loan was declared lost.
 
-Three kinds, each off until the library turns it on (models.LibrarySettings):
+Four kinds, each off until the library turns it on (models.LibrarySettings):
 
 - ``hold_ready``: a copy put aside for the patron's hold, while it waits for
   them (until its last day to collect).
@@ -11,10 +11,16 @@ Three kinds, each off until the library turns it on (models.LibrarySettings):
 - ``overdue``: on each of ``notices_overdue_days`` (up to three) days after
   the due day, while the loan is out. A loan past more than one of those
   days (the notices were off, or the library chose new days) is sent only
-  the latest, once.
+  the latest, once. One whose fine policy declares it lost automatically
+  says on what day (services/library_lost.py).
+- ``lost``: a loan declared lost, by staff or automatically, and not yet
+  found, saying what it was charged and what is refunded if the copy comes
+  back. Only within ``LOST_NOTICE_WITHIN`` of being declared lost: turning
+  the notice on doesn't tell patrons of copies lost long ago.
 
 Each notice is sent once (models.LibraryNotice): for a hold once, for a loan
-once per due day and stage, so a renewed loan is told of its new due day.
+once per due day and stage, so a renewed loan is told of its new due day; a
+loan declared lost once.
 It is claimed, by its row, before its email goes, and a library's notices
 are sent by one run at a time (an advisory lock), so none goes twice.
 
@@ -53,7 +59,7 @@ from app.models import (
     LibrarySettings,
     Organization,
 )
-from app.services import library_time
+from app.services import library_fines, library_lost, library_time
 
 logger = logging.getLogger(__name__)
 
@@ -62,8 +68,10 @@ SEND_UNTIL = time(21, 0)
 MAX_ATTEMPTS = 3
 #: Emails one run sends a library at most; the rest go on the next.
 MAX_EMAILS_PER_RUN = 200
+#: A loan declared lost is told of it within this long, or not at all.
+LOST_NOTICE_WITHIN = timedelta(days=7)
 
-KIND_LABELS = {"hold_ready": "Ready to collect", "due_soon": "Due soon", "overdue": "Overdue"}
+KIND_LABELS = {"hold_ready": "Ready to collect", "due_soon": "Due soon", "overdue": "Overdue", "lost": "Lost"}
 STATUS_LABELS = {
     "queued": "Waiting to be sent",
     "sent": "Sent",
@@ -104,6 +112,7 @@ class Result:
 def notices_on(settings: LibrarySettings | None) -> bool:
     return settings is not None and bool(
         settings.notices_hold_ready or settings.notices_due_soon_days or settings.notices_overdue_days
+        or settings.notices_lost
     )
 
 
@@ -222,11 +231,42 @@ def _loan_notices(db: Session, org_id, settings: LibrarySettings, now: datetime,
     return found
 
 
+def _lost_notices(db: Session, org_id, now: datetime, zone: ZoneInfo) -> list[Found]:
+    already = db.query(LibraryNotice.loan_id).filter(
+        LibraryNotice.organization_id == org_id, LibraryNotice.kind == "lost", LibraryNotice.loan_id.isnot(None),
+    )
+    loans = (
+        db.query(LibraryLoan)
+        .filter(
+            LibraryLoan.organization_id == org_id,
+            LibraryLoan.lost_at.isnot(None),
+            LibraryLoan.found_at.is_(None),
+            LibraryLoan.lost_at >= now - LOST_NOTICE_WITHIN,
+            LibraryLoan.patron_id.isnot(None),
+            LibraryLoan.loan_id.notin_(already),
+        )
+        .options(
+            selectinload(LibraryLoan.patron),
+            selectinload(LibraryLoan.item).selectinload(BibItem.holding).selectinload(BibHolding.record),
+        )
+        .order_by(LibraryLoan.lost_at, LibraryLoan.loan_id)
+        .all()
+    )
+    return [
+        Found(kind="lost", stage=0, patron=loan.patron, about_on=_local_day(loan.due_at, zone), loan=loan,
+              title=_record_title(loan.item), item_label=item_label(loan.item))
+        for loan in loans
+    ]
+
+
 def due(db: Session, org_id, settings: LibrarySettings, now: datetime) -> list[Found]:
     """The notices to make now, by the library's settings."""
     zone = library_time.zone(db, org_id)
     found = _holds_ready(db, org_id, _local_day(now, zone)) if settings.notices_hold_ready else []
-    return found + _loan_notices(db, org_id, settings, now, zone)
+    found += _loan_notices(db, org_id, settings, now, zone)
+    if settings.notices_lost:
+        found += _lost_notices(db, org_id, now, zone)
+    return found
 
 
 # ---------------------------------------------------------------------------
@@ -258,22 +298,33 @@ _WORDS = {
         "These were due back at the library and are overdue. Please return them as soon as you can:",
         "was due {day}",
     ),
+    "lost": (
+        "Counted as lost at {org}",
+        "These are now counted as lost. If you still have them, please bring them back to the library:",
+        "was due {day}",
+    ),
 }
 
 
 def compose(org_name: str, kind: str, notices: list[LibraryNotice], patron: LibraryPatron | None, *,
-            footer: str | None, account_url: str | None, can_renew: bool) -> tuple[str, str, str]:
-    """Subject, HTML and text of one email about ``notices`` (one kind)."""
+            footer: str | None, account_url: str | None, can_renew: bool,
+            details: dict | None = None) -> tuple[str, str, str]:
+    """Subject, HTML and text of one email about ``notices`` (one kind).
+    ``details``: notice id -> a sentence more about it."""
     subject_t, intro, when_t = _WORDS[kind]
     subject = subject_t.format(org=org_name)
+    details = details or {}
     lines = []
     for n in sorted(notices, key=lambda n: (n.about_on, (n.title or "").lower())):
         what = n.title or "An item"
         if n.item_label:
             what = f"{what}, {n.item_label}"
-        lines.append((what, when_t.format(day=_day(n.about_on))))
+        lines.append((what, when_t.format(day=_day(n.about_on)), details.get(n.notice_id)))
     after = []
-    if kind in ("due_soon", "overdue"):
+    if kind == "lost":
+        if account_url:
+            after.append(("See what you owe in your library account:", account_url))
+    elif kind in ("due_soon", "overdue"):
         if account_url and can_renew:
             after.append(("See your loans, and renew them if they can be renewed, in your library account:", account_url))
         elif account_url:
@@ -284,7 +335,10 @@ def compose(org_name: str, kind: str, notices: list[LibraryNotice], patron: Libr
         after.append(("See your holds in your library account:", account_url))
 
     text_lines = [_greeting(patron), "", intro, ""]
-    text_lines += [f"- {what} ({when})" for what, when in lines]
+    for what, when, more in lines:
+        text_lines.append(f"- {what} ({when})")
+        if more:
+            text_lines.append(f"  {more}")
     for words, url in after:
         text_lines += ["", words] + ([url] if url else [])
     if footer:
@@ -294,8 +348,11 @@ def compose(org_name: str, kind: str, notices: list[LibraryNotice], patron: Libr
 
     esc = html.escape
     p = 'style="margin:0 0 16px 0;font-size:16px;line-height:1.6;color:#1C1C1A;"'
-    items = "".join(f"<li style=\"margin:0 0 8px 0;\">{esc(what)} <span style=\"color:#55534E;\">({esc(when)})</span></li>"
-                    for what, when in lines)
+    items = "".join(
+        f"<li style=\"margin:0 0 8px 0;\">{esc(what)} <span style=\"color:#55534E;\">({esc(when)})</span>"
+        + (f"<br>{esc(more)}" if more else "") + "</li>"
+        for what, when, more in lines
+    )
     rest = "".join(
         f'<p {p}>{esc(words)}' + (f'<br><a href="{esc(url, quote=True)}" style="color:#8A3F2B;">{esc(url)}</a>' if url else "")
         + "</p>"
@@ -320,6 +377,52 @@ def compose(org_name: str, kind: str, notices: list[LibraryNotice], patron: Libr
 </body>
 </html>"""
     return subject, html_body, text_body
+
+
+def details(db: Session, org_id, kind: str, notices: list[LibraryNotice], now: datetime) -> dict:
+    """Notice id -> what more to say about it: for an overdue loan, the day
+    it will be counted as lost; for a lost one, what it was charged and what
+    is refunded if it comes back."""
+    if kind not in ("overdue", "lost"):
+        return {}
+    zone = library_time.zone(db, org_id)
+    currency = library_fines.terms(db, org_id).currency
+
+    def say(amount):
+        return library_fines.format_money(amount, currency)
+
+    out = {}
+    if kind == "overdue":
+        today = _local_day(now, zone)
+        for n in notices:
+            day = library_lost.lost_on(n.loan, zone) if n.loan is not None else None
+            if day is None or day <= today:
+                continue
+            charged = library_lost.fees(n.loan) is not None
+            out[n.notice_id] = (
+                f"If it isn't back before {_day(day)}, it will be counted as lost"
+                + (" and you will be charged for it." if charged else ".")
+            )
+        return out
+    bills = library_lost.bills(db, org_id, [n.loan for n in notices if n.loan is not None], zone)
+    for n in notices:
+        bill = bills.get(n.loan_id)
+        if bill is None:
+            continue
+        charged = [
+            f"{say(bill.for_copy)} for the copy" if bill.for_copy is not None else None,
+            f"{say(bill.processing)} for processing" if bill.processing is not None else None,
+        ]
+        charged = [c for c in charged if c]
+        said = []
+        if charged:
+            said.append("You have been charged " + " and ".join(charged) + ".")
+        if bill.refundable > 0:
+            by = f" by {_day(bill.refund_by)}" if bill.refund_by is not None else ""
+            said.append(f"If you bring it back{by}, {say(bill.refundable)} is refunded.")
+        if said:
+            out[n.notice_id] = " ".join(said)
+    return out
 
 
 def account_url(db: Session, org: Organization) -> tuple[str | None, bool]:
@@ -374,9 +477,11 @@ def _claim(db: Session, org_id, found: list[Found], now: datetime) -> int:
     return sum(1 for f in found if not f.patron.email)
 
 
-def _still_true(n: LibraryNotice) -> bool:
+def still_true(n: LibraryNotice) -> bool:
     if n.hold_id is not None:
         return n.hold is not None and n.hold.status == "ready"
+    if n.kind == "lost":
+        return n.loan is not None and n.loan.lost_at is not None and n.loan.found_at is None
     return n.loan is not None and n.loan.returned_at is None
 
 
@@ -410,12 +515,16 @@ def _send_batch(db: Session, org: Organization, settings: LibrarySettings, notic
                 now: datetime, url: str | None, can_renew: bool, result: Result) -> None:
     from app.services.email_service import get_email_service
 
-    live = [n for n in notices if _still_true(n)]
+    live = [n for n in notices if still_true(n)]
     for n in notices:
         if n not in live:
-            # The copy was collected, the loan returned: nothing to tell.
+            # The copy was collected, the loan returned or the copy found:
+            # nothing to tell.
             n.status, n.attempts = "failed", MAX_ATTEMPTS
-            n.last_error = "No longer needed: the hold or loan has closed."
+            n.last_error = (
+                "No longer needed: the copy was found." if n.kind == "lost"
+                else "No longer needed: the hold or loan has closed."
+            )
     if not live:
         return
     patron = live[0].patron
@@ -426,6 +535,7 @@ def _send_batch(db: Session, org: Organization, settings: LibrarySettings, notic
         return
     subject, html_body, text_body = compose(
         org.name, live[0].kind, live, patron, footer=settings.notices_footer, account_url=url, can_renew=can_renew,
+        details=details(db, org.organization_id, live[0].kind, live, now),
     )
     error = None
     try:
@@ -497,6 +607,7 @@ def org_ids_with_notices(db: Session) -> list:
             LibrarySettings.notices_hold_ready.is_(True),
             LibrarySettings.notices_due_soon_days.isnot(None),
             func.cardinality(LibrarySettings.notices_overdue_days) > 0,
+            LibrarySettings.notices_lost.is_(True),
         ))
     ]
 

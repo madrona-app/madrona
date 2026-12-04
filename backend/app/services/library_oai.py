@@ -435,3 +435,9 @@ def respond(repo: Repository, db: Session, args: dict[str, list[str]]) -> bytes:
                 del request.attrib[key]
         ET.SubElement(root, f"{{{OAI}}}error", {"code": exc.code}).text = str(exc)
     return b'<?xml version="1.0" encoding="UTF-8"?>\n' + ET.tostring(root, encoding="utf-8")
+
+
+# For SRU (services/library_sru.py), which serves the same public records.
+load_public = _load
+public_marc = _public_marc
+dublin_core = _dc

@@ -9,7 +9,8 @@
  * locations below it), patron category, loan type and material type; the
  * rule naming the most wins, and with no rule nothing is lent. A tester says
  * which rule applies to a copy for a patron. A loan policy may name a fine
- * policy: what loans under it are fined while overdue. Seeing all this takes
+ * policy: what loans under it are fined while overdue, and charged when
+ * declared lost. Seeing all this takes
  * library.circulation.view; changing it library.circulation.manage.
  * Backend: routers/library_circulation.py.
  */
@@ -49,7 +50,7 @@ import ConfirmDialog from '../../components/ConfirmDialog';
 import {
   CLOSED_DAY_OPTIONS, hasFallback, lendsFor, policyTerms, ruleLabel, UNIT_OPTIONS,
 } from '../../components/library/circulationText';
-import { finePolicySummary, parseMoney } from '../../components/library/fineText';
+import { finePolicySummary, lostPolicySummary, parseMoney } from '../../components/library/fineText';
 
 const focusRing = 'focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
 const fieldClass =
@@ -191,9 +192,9 @@ function PolicyForm({ policy, finePolicies, onSave, onCancel }: {
             </div>
           </div>
           <div className="sm:col-span-4">
-            <label htmlFor={`${id}-fines`} className="block text-sm font-medium text-ink mb-1">Fines while overdue</label>
+            <label htmlFor={`${id}-fines`} className="block text-sm font-medium text-ink mb-1">Fines and fees</label>
             <select id={`${id}-fines`} value={draft.fine_policy_id} onChange={(e) => set('fine_policy_id')(e.target.value)} aria-describedby={`${id}-fines-hint`} className={`${fieldClass} sm:max-w-md`}>
-              <option value="">None: loans under it are never fined</option>
+              <option value="">None: loans under it are never charged</option>
               {finePolicies.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
             </select>
             <p id={`${id}-fines-hint`} className="text-xs text-archive mt-1">Fine policies are listed below this one.</p>
@@ -240,6 +241,13 @@ interface FineDraft {
   grace_period: string;
   max_overdue_fine: string;
   count_closed_days: boolean;
+  charge_replacement_cost: boolean;
+  lost_item_fee: string;
+  lost_processing_fee: string;
+  refund_lost_fee: boolean;
+  refund_processing_fee: boolean;
+  lost_refund_days: string;
+  lost_after_days: string;
 }
 
 const toFineDraft = (f: LibraryFinePolicy | null): FineDraft => ({
@@ -250,7 +258,18 @@ const toFineDraft = (f: LibraryFinePolicy | null): FineDraft => ({
   grace_period: String(f?.grace_period ?? 0),
   max_overdue_fine: f?.max_overdue_fine ?? '',
   count_closed_days: f?.count_closed_days ?? false,
+  charge_replacement_cost: f?.charge_replacement_cost ?? true,
+  lost_item_fee: f?.lost_item_fee ?? '',
+  lost_processing_fee: f?.lost_processing_fee ?? '',
+  refund_lost_fee: f?.refund_lost_fee ?? true,
+  refund_processing_fee: f?.refund_processing_fee ?? false,
+  lost_refund_days: f?.lost_refund_days != null ? String(f.lost_refund_days) : '',
+  lost_after_days: f?.lost_after_days != null ? String(f.lost_after_days) : '',
 });
+
+/** Money typed in a field that may be left empty: the text to send, null
+ * when empty, or undefined when it isn't money. */
+const optionalMoney = (text: string): string | null | undefined => (text.trim() ? parseMoney(text) ?? undefined : null);
 
 function FinePolicyForm({ policy, currency, onSave, onCancel }: {
   policy: LibraryFinePolicy | null;
@@ -269,15 +288,32 @@ function FinePolicyForm({ policy, currency, onSave, onCancel }: {
     e.preventDefault();
     setError('');
     if (!draft.name.trim()) return setError('Give the policy a name.');
-    const fine = parseMoney(draft.overdue_fine);
-    if (!fine) return setError(`Enter the fine as an amount in ${currency}, such as 0.25.`);
+    const fine = optionalMoney(draft.overdue_fine);
+    if (fine === undefined) return setError(`Enter the fine as an amount in ${currency}, such as 0.25, or leave it empty for none.`);
     const grace = Number(draft.grace_period || '0');
     if (!Number.isInteger(grace) || grace < 0 || grace > 1000) return setError(`The grace period is a whole number of ${unit}, 0 to 1000.`);
-    const max = draft.max_overdue_fine.trim() ? parseMoney(draft.max_overdue_fine) : null;
-    if (draft.max_overdue_fine.trim() && !max) return setError('Enter the most a loan is fined as an amount, or leave it empty for no limit.');
+    const max = optionalMoney(draft.max_overdue_fine);
+    if (max === undefined) return setError('Enter the most a loan is fined as an amount, or leave it empty for no limit.');
+    const lostFee = optionalMoney(draft.lost_item_fee);
+    if (lostFee === undefined) return setError(`Enter the charge for a lost copy as an amount in ${currency}, or leave it empty.`);
+    const processing = optionalMoney(draft.lost_processing_fee);
+    if (processing === undefined) return setError(`Enter the processing fee as an amount in ${currency}, or leave it empty for none.`);
+    const days = draft.lost_refund_days.trim() ? Number(draft.lost_refund_days) : null;
+    if (days !== null && (!Number.isInteger(days) || days < 1 || days > 3650)) {
+      return setError('Refund within a whole number of days, 1 to 3650, or leave it empty for whenever it comes back.');
+    }
+    const after = draft.lost_after_days.trim() ? Number(draft.lost_after_days) : null;
+    if (after !== null && (!Number.isInteger(after) || after < 1 || after > 3650)) {
+      return setError('Count loans as lost after a whole number of days, 1 to 3650, or leave it empty.');
+    }
+    if (!fine && !draft.charge_replacement_cost && !lostFee && !processing && after === null) {
+      return setError(
+        'This policy would do nothing: give a fine for being late, say what a lost copy is charged, or when loans are counted as lost.',
+      );
+    }
     setSaving(true);
     try {
-      await onSave(fineInput(draft, fine, grace, max));
+      await onSave(fineInput(draft, { fine, grace, max, lostFee, processing, days, after }));
     } catch (err) {
       setError((err as Error).message);
       setSaving(false);
@@ -300,7 +336,8 @@ function FinePolicyForm({ policy, currency, onSave, onCancel }: {
       <div className="grid gap-4 sm:grid-cols-4">
         <div>
           <label htmlFor={`${id}-fine`} className="block text-sm font-medium text-ink mb-1">Fine ({currency})</label>
-          <input id={`${id}-fine`} inputMode="decimal" value={draft.overdue_fine} onChange={(e) => set('overdue_fine')(e.target.value)} className={fieldClass} />
+          <input id={`${id}-fine`} inputMode="decimal" value={draft.overdue_fine} onChange={(e) => set('overdue_fine')(e.target.value)} aria-describedby={`${id}-fine-hint`} className={fieldClass} />
+          <p id={`${id}-fine-hint`} className="text-xs text-archive mt-1">Empty: never fined for being late.</p>
         </div>
         <div>
           <label htmlFor={`${id}-unit`} className="block text-sm font-medium text-ink mb-1">For each</label>
@@ -330,6 +367,57 @@ function FinePolicyForm({ policy, currency, onSave, onCancel }: {
       <p className="text-xs text-archive">
         A fine is charged when a late copy is checked in or its loan renewed. Changing a policy changes only fines charged after.
       </p>
+      <fieldset className="border-t border-lichen pt-4 space-y-4">
+        <legend className="text-sm font-medium text-ink pr-2">Lost copies</legend>
+        <div className="sm:w-1/3">
+          <label htmlFor={`${id}-lost-after`} className="block text-sm font-medium text-ink mb-1">Count as lost after (days)</label>
+          <input id={`${id}-lost-after`} type="number" min={1} max={3650} value={draft.lost_after_days} onChange={(e) => set('lost_after_days')(e.target.value)} aria-describedby={`${id}-lost-after-hint`} className={fieldClass} />
+          <p id={`${id}-lost-after-hint`} className="text-xs text-archive mt-1">
+            Still out this many days after its due day: declared lost automatically and charged as below. Empty: only
+            when staff declare it lost.
+          </p>
+        </div>
+        <div className="flex items-start gap-2">
+          <input id={`${id}-replacement`} type="checkbox" checked={draft.charge_replacement_cost} onChange={(e) => set('charge_replacement_cost')(e.target.checked)} className="mt-1" />
+          <label htmlFor={`${id}-replacement`} className="text-sm text-ink">
+            Charge a copy&apos;s replacement cost, when it has one
+            <span className="block text-xs text-archive">Set on the copy, on its record.</span>
+          </label>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <div>
+            <label htmlFor={`${id}-lost-fee`} className="block text-sm font-medium text-ink mb-1">
+              {draft.charge_replacement_cost ? `Charge for a copy without one (${currency})` : `Charge for a lost copy (${currency})`}
+            </label>
+            <input id={`${id}-lost-fee`} inputMode="decimal" value={draft.lost_item_fee} onChange={(e) => set('lost_item_fee')(e.target.value)} aria-describedby={`${id}-lost-fee-hint`} className={fieldClass} />
+            <p id={`${id}-lost-fee-hint`} className="text-xs text-archive mt-1">Empty: nothing.</p>
+          </div>
+          <div>
+            <label htmlFor={`${id}-processing`} className="block text-sm font-medium text-ink mb-1">Processing fee ({currency})</label>
+            <input id={`${id}-processing`} inputMode="decimal" value={draft.lost_processing_fee} onChange={(e) => set('lost_processing_fee')(e.target.value)} aria-describedby={`${id}-processing-hint`} className={fieldClass} />
+            <p id={`${id}-processing-hint`} className="text-xs text-archive mt-1">For replacing it. Empty: none.</p>
+          </div>
+          <div>
+            <label htmlFor={`${id}-refund-days`} className="block text-sm font-medium text-ink mb-1">Refund if back within (days)</label>
+            <input id={`${id}-refund-days`} type="number" min={1} max={3650} value={draft.lost_refund_days} onChange={(e) => set('lost_refund_days')(e.target.value)} aria-describedby={`${id}-refund-days-hint`} className={fieldClass} />
+            <p id={`${id}-refund-days-hint`} className="text-xs text-archive mt-1">Of being declared lost. Empty: whenever it comes back.</p>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-x-6 gap-y-2">
+          <div className="flex items-start gap-2">
+            <input id={`${id}-refund-lost`} type="checkbox" checked={draft.refund_lost_fee} onChange={(e) => set('refund_lost_fee')(e.target.checked)} className="mt-1" />
+            <label htmlFor={`${id}-refund-lost`} className="text-sm text-ink">Refund the charge for the copy if it comes back</label>
+          </div>
+          <div className="flex items-start gap-2">
+            <input id={`${id}-refund-processing`} type="checkbox" checked={draft.refund_processing_fee} onChange={(e) => set('refund_processing_fee')(e.target.checked)} className="mt-1" />
+            <label htmlFor={`${id}-refund-processing`} className="text-sm text-ink">Refund the processing fee too</label>
+          </div>
+        </div>
+        <p className="text-xs text-archive">
+          Charged when a loan is declared lost, as the policy is then. When the copy comes back, what is refunded is no
+          longer owed, and what was paid on it is owed back to the patron. Overdue fines stand.
+        </p>
+      </fieldset>
       <div className="flex flex-wrap gap-3">
         <button type="submit" disabled={saving} className={`btn btn-primary min-h-[44px] ${focusRing}`}>{saving ? 'Saving…' : 'Save fine policy'}</button>
         <button type="button" onClick={onCancel} className={`btn btn-tertiary min-h-[44px] ${focusRing}`}>Cancel</button>
@@ -338,15 +426,25 @@ function FinePolicyForm({ policy, currency, onSave, onCancel }: {
   );
 }
 
-function fineInput(d: FineDraft, fine: string, grace: number, max: string | null) {
+function fineInput(d: FineDraft, v: {
+  fine: string | null; grace: number; max: string | null; lostFee: string | null; processing: string | null;
+  days: number | null; after: number | null;
+}) {
   return {
     name: d.name.trim(),
     description: d.description.trim() || null,
-    overdue_fine: fine,
+    overdue_fine: v.fine,
     overdue_fine_unit: d.overdue_fine_unit,
-    grace_period: grace,
-    max_overdue_fine: max,
+    grace_period: v.grace,
+    max_overdue_fine: v.max,
     count_closed_days: d.count_closed_days,
+    charge_replacement_cost: d.charge_replacement_cost,
+    lost_item_fee: v.lostFee,
+    lost_processing_fee: v.processing,
+    refund_lost_fee: d.refund_lost_fee,
+    refund_processing_fee: d.refund_processing_fee,
+    lost_refund_days: v.days,
+    lost_after_days: v.after,
   };
 }
 
@@ -686,7 +784,7 @@ export default function LibraryCirculationRulesPage() {
 
       <Section
         title="Fine policies"
-        intro={<p>What a loan is fined while overdue, for each day or hour, in {currency}. A loan policy names the fine policy its loans are fined by; with none, they are never fined.</p>}
+        intro={<p>What a loan is fined while overdue, for each day or hour, and charged if it is declared lost, in {currency}. A loan policy names the fine policy its loans are charged by; with none, they are never charged.</p>}
         action={canManage && editingFine === null && (
           <button type="button" onClick={() => setEditingFine('new')} className={`btn btn-secondary min-h-[44px] ${focusRing}`}>Add a fine policy</button>
         )}
@@ -717,7 +815,10 @@ export default function LibraryCirculationRulesPage() {
                       {f.name}
                       {f.description && <span className="block text-sm font-normal text-archive">{f.description}</span>}
                     </th>
-                    <td className={`${td} text-sm`}>{finePolicySummary(f, currency)}</td>
+                    <td className={`${td} text-sm`}>
+                      {finePolicySummary(f, currency)}
+                      <span className="block text-archive">{lostPolicySummary(f, currency)}</span>
+                    </td>
                     <td className={td}>{f.loan_policy_count}</td>
                     {canManage && (
                       <td className={td}>

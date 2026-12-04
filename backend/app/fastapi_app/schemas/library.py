@@ -7,7 +7,7 @@ from __future__ import annotations
 import re
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -104,6 +104,8 @@ class _RecordFields(BaseModel):
     notes: str | None = None
     # Hidden from the public catalog.
     suppressed: bool = False
+    # A brief record from the loan desk, waiting to be catalogued.
+    needs_cataloging: bool = False
 
     @field_validator(*_RECORD_TEXT_FIELDS, mode="before")
     @classmethod
@@ -188,6 +190,9 @@ class _ItemFields(BaseModel):
     # which, so the refusal can say why.
     status: ItemStatus | None = None
     condition_note: str | None = None
+    # What replacing the copy would cost; charged when a loan of it is
+    # declared lost, if the fine policy charges replacement costs.
+    replacement_cost: Decimal | None = None
 
     # Flags: each with the date it was set (None: not known) and a reason.
     withdrawn: bool | None = None
@@ -212,6 +217,11 @@ class _ItemFields(BaseModel):
     @classmethod
     def _strip(cls, value):
         return _blank_to_none(value)
+
+    @field_validator("replacement_cost", mode="before")
+    @classmethod
+    def _cost(cls, value):
+        return _money_in(value, "the replacement cost")
 
 
 class BibItemCreate(_ItemFields):
@@ -469,7 +479,8 @@ class LibraryPatronCategoryUpdate(LibraryTypeUpdate):
 
 # Something with an @ and a dot after it, and no spaces: enough to catch a
 # slip, without refusing an address a mail server would take.
-_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+# An email address, as the patron form and the patron loader take one.
+EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 class _PatronFields(BaseModel):
@@ -501,7 +512,7 @@ class _PatronFields(BaseModel):
     @field_validator("email")
     @classmethod
     def _email(cls, value):
-        if value is not None and not _EMAIL.match(value):
+        if value is not None and not EMAIL_PATTERN.match(value):
             raise ValueError("Enter an email address such as name@example.org")
         return value
 
@@ -526,6 +537,39 @@ class LibraryPatronCreate(_PatronFields):
 
 class LibraryPatronUpdate(_PatronFields):
     """Partial update: only the fields sent are changed."""
+
+
+class LibraryPatronLoadProblem(BaseModel):
+    # The line of the file the row starts on; the header is line 1.
+    line: int
+    message: str
+
+
+class LibraryPatronLoadChange(BaseModel):
+    line: int
+    card_number: str
+    action: Literal["create", "update"]
+    name: str
+    # The columns an update changes.
+    fields: list[str] = []
+
+
+class LibraryPatronLoadOut(BaseModel):
+    """What loading a file of patrons would do (dry_run), or did."""
+    dry_run: bool
+    # Patrons' rows in the file, and what comes of them.
+    rows: int
+    create: int
+    update: int
+    unchanged: int
+    skip: int
+    # Columns neither Madrona nor Koha names, so not read.
+    ignored_columns: list[str] = []
+    # The first 200 problems, and how many there are; any stops the load.
+    problems: list[LibraryPatronLoadProblem] = []
+    problems_total: int = 0
+    # The first 200 patrons registered or changed.
+    changes: list[LibraryPatronLoadChange] = []
 
 
 class LibraryNameOut(BaseModel):
@@ -860,7 +904,8 @@ class _FinePolicyFields(BaseModel):
 
     name: str | None = Field(default=None, max_length=200)
     description: str | None = Field(default=None, max_length=2000)
-    # Fined this much for each day, or hour, overdue.
+    # Fined this much for each day, or hour, overdue; empty: never fined for
+    # being late.
     overdue_fine: Decimal | None = None
     overdue_fine_unit: FineUnit | None = None
     # Back within this many days or hours: not fined at all.
@@ -869,6 +914,21 @@ class _FinePolicyFields(BaseModel):
     max_overdue_fine: Decimal | None = None
     # Closed days (and their hours) count too.
     count_closed_days: bool | None = None
+    # A loan declared lost is charged the copy's replacement cost, if it has
+    # one and this is on; else the lost-item fee (empty: nothing for the
+    # copy); and the processing fee.
+    charge_replacement_cost: bool | None = None
+    lost_item_fee: Decimal | None = None
+    lost_processing_fee: Decimal | None = None
+    # Refunded when the copy comes back: the charge for the copy, the
+    # processing fee; only within this many days of being declared lost
+    # (empty: whenever it does).
+    refund_lost_fee: bool | None = None
+    refund_processing_fee: bool | None = None
+    lost_refund_days: int | None = Field(default=None, ge=1, le=3650)
+    # A loan still out this many days after its due day is declared lost
+    # automatically (empty: only by staff).
+    lost_after_days: int | None = Field(default=None, ge=1, le=3650)
 
     @field_validator("name", "description", mode="before")
     @classmethod
@@ -880,6 +940,16 @@ class _FinePolicyFields(BaseModel):
     def _fine(cls, value):
         return _money_in(value, "the fine")
 
+    @field_validator("lost_item_fee", mode="before")
+    @classmethod
+    def _lost_fee(cls, value):
+        return _money_in(value, "the lost-item fee")
+
+    @field_validator("lost_processing_fee", mode="before")
+    @classmethod
+    def _processing_fee(cls, value):
+        return _money_in(value, "the processing fee")
+
     @field_validator("max_overdue_fine", mode="before")
     @classmethod
     def _max(cls, value):
@@ -888,10 +958,12 @@ class _FinePolicyFields(BaseModel):
 
 class LibraryFinePolicyCreate(_FinePolicyFields):
     name: str = Field(min_length=1, max_length=200)
-    overdue_fine: Decimal
     overdue_fine_unit: FineUnit = "day"
     grace_period: int = Field(default=0, ge=0, le=1000)
     count_closed_days: bool = False
+    charge_replacement_cost: bool = True
+    refund_lost_fee: bool = True
+    refund_processing_fee: bool = False
 
     @field_validator("name", mode="before")
     @classmethod
@@ -899,14 +971,6 @@ class LibraryFinePolicyCreate(_FinePolicyFields):
         value = _blank_to_none(value)
         if value is None:
             raise ValueError("Give the policy a name")
-        return value
-
-    @field_validator("overdue_fine", mode="before")
-    @classmethod
-    def _fine_required(cls, value):
-        value = _money_in(value, "the fine")
-        if value is None:
-            raise ValueError("Say how much a loan is fined for each day or hour overdue")
         return value
 
 
@@ -923,12 +987,19 @@ class LibraryFinePolicyOut(BaseModel):
     fine_policy_id: str
     name: str
     description: str | None = None
-    # Money as text, to the cent: "0.25".
-    overdue_fine: str
+    # Money as text, to the cent: "0.25". Empty: never fined for being late.
+    overdue_fine: str | None = None
     overdue_fine_unit: FineUnit = "day"
     grace_period: int = 0
     max_overdue_fine: str | None = None
     count_closed_days: bool = False
+    charge_replacement_cost: bool = True
+    lost_item_fee: str | None = None
+    lost_processing_fee: str | None = None
+    refund_lost_fee: bool = True
+    refund_processing_fee: bool = False
+    lost_refund_days: int | None = None
+    lost_after_days: int | None = None
     # Loan policies that name it.
     loan_policy_count: int = 0
     created_at: str | None = None
@@ -1341,13 +1412,32 @@ class LibraryLoanOut(BaseModel):
     loan_policy: LibraryLoanPolicyRef | None = None
     loaned_at: str
     loaned_by: str | None = None
+    # The self-check machine it was lent at, when not by staff.
+    lent_at_self_check: str | None = None
     due_at: str
     # Open and past its due date.
     overdue: bool = False
     renewals: int = 0
     last_renewed_at: str | None = None
+    # When the loan ended: the copy came back, or (``lost_at``) was
+    # declared lost.
     returned_at: str | None = None
     returned_by: str | None = None
+    returned_at_self_check: str | None = None
+    lost_at: str | None = None
+    # Declared lost by the schedule, its fine policy's days after it was
+    # due, not by staff.
+    lost_automatically: bool = False
+    # No longer naming the patron (services/library_privacy.py).
+    anonymized: bool = False
+    # Open loans whose fine policy says so: the day it will be declared lost
+    # automatically.
+    lost_on: str | None = None
+    # A copy declared lost that was checked in after.
+    found_at: str | None = None
+    found_by: str | None = None
+    # Open loans: what declaring it lost would charge, if anything.
+    lost_fees: "LibraryLostFeesOut | None" = None
     # Checking in only: the copy was put aside for this hold, and goes to
     # the hold shelf rather than back on the shelf.
     put_aside_for: "LibraryHoldOut | None" = None
@@ -1357,8 +1447,13 @@ class LibraryLoanOut(BaseModel):
     # Open and overdue under a policy that fines: what it would be fined if
     # it came back now.
     fine_so_far: "LibraryLoanFineOut | None" = None
-    # Checking in or renewing only: the overdue fine just charged.
+    # Checking in, renewing or declaring lost only: the overdue fine just
+    # charged.
     charged: "LibraryLoanFineOut | None" = None
+    # Declaring lost only: what was charged for the copy and processing.
+    charged_lost: list["LibraryLostChargeOut"] = []
+    # Checking in a copy declared lost only: what was refunded.
+    found: "LibraryLoanFoundOut | None" = None
 
 
 class LibraryLoanFineOut(BaseModel):
@@ -1369,11 +1464,142 @@ class LibraryLoanFineOut(BaseModel):
     charge_id: str | None = None
 
 
+class LibraryLostFeesOut(BaseModel):
+    # For the copy: its own replacement cost (``from_copy``), or the fine
+    # policy's lost-item fee.
+    for_copy: str | None = None
+    from_copy: bool = False
+    processing: str | None = None
+    # Refunded if it comes back: the charge for the copy, the processing
+    # fee, and within how many days of being declared lost (empty: any).
+    refunds_copy: bool = False
+    refunds_processing: bool = False
+    refund_days: int | None = None
+    currency: str = "USD"
+
+
+class LibraryLostChargeOut(BaseModel):
+    charge_id: str
+    kind: str
+    kind_label: str
+    amount: str
+    currency: str = "USD"
+
+
+class LibraryLoanFoundOut(BaseModel):
+    # Back in time for the policy to refund (else every charge stands).
+    in_time: bool
+    # What was still owed on the refunded charges, and no longer is.
+    no_longer_owed: str
+    # What was paid on them, now owed back to the patron.
+    refund_due: str
+    # Charges for the copy that stand.
+    kept: list[LibraryLostChargeOut] = []
+    currency: str = "USD"
+
+
 class LibraryLoanListResponse(BaseModel):
     items: list[LibraryLoanOut]
     total: int
     limit: int
     offset: int
+
+
+class LibraryCirculationCounts(BaseModel):
+    """Loans, renewals, the two together, and the patrons who borrowed or
+    renewed, each once."""
+    loans: int = 0
+    renewals: int = 0
+    circulation: int = 0
+    active_borrowers: int = 0
+
+
+class LibraryCirculationGroup(LibraryCirculationCounts):
+    # What the group is: a month (YYYY-MM), a type, category or location's
+    # name, "A deleted copy", "No …".
+    label: str
+    id: str | None = None
+    month: str | None = None
+    record_type: str | None = None
+    associated: bool | None = None
+    copy_deleted: bool | None = None
+
+
+class LibraryCirculationChannel(LibraryCirculationCounts):
+    """Where: the desk, a self-check machine (each by name), the catalog."""
+    via: Literal["desk", "self_check", "catalog"]
+    machine_id: str | None = None
+    label: str
+    returns: int = 0
+
+
+class LibraryCirculationTitle(BaseModel):
+    bib_record_id: str
+    title: str
+    label: str
+    loans: int
+    renewals: int
+    active_borrowers: int
+
+
+class LibraryCirculationTotals(LibraryCirculationCounts):
+    returns: int = 0
+    returned_late: int = 0
+    declared_lost: int = 0
+    declared_lost_automatically: int = 0
+    found: int = 0
+    holds_placed: int = 0
+    holds_filled: int = 0
+    holds_cancelled: int = 0
+    holds_expired: int = 0
+    new_registrations: int = 0
+
+
+class LibraryReportDefinitionOut(BaseModel):
+    key: str
+    title: str
+    description: str
+    # The permission running it takes.
+    permission: str
+    # What it takes: period, location, min_days, kinds.
+    params: list[str]
+
+
+class LibraryReportListResponse(BaseModel):
+    items: list[LibraryReportDefinitionOut]
+
+
+class LibraryReportColumn(BaseModel):
+    field: str
+    label: str
+
+
+class LibraryReportOut(BaseModel):
+    """A report: its first 500 rows on screen, and how many there are."""
+    key: str
+    title: str
+    subtitle: str
+    columns: list[LibraryReportColumn]
+    rows: list[dict[str, Any]]
+    total: int
+    note: str | None = None
+
+
+class LibraryCirculationStatistics(BaseModel):
+    """Circulation statistics for a period (services/library_circulation_stats.py)."""
+    start: str
+    end: str
+    # Days are counted midnight to midnight in this time zone.
+    timezone: str
+    totals: LibraryCirculationTotals
+    by_month: list[LibraryCirculationGroup]
+    by_record_type: list[LibraryCirculationGroup]
+    by_material_type: list[LibraryCirculationGroup]
+    by_loan_type: list[LibraryCirculationGroup]
+    by_category: list[LibraryCirculationGroup]
+    by_location: list[LibraryCirculationGroup]
+    by_channel: list[LibraryCirculationChannel]
+    most_borrowed: list[LibraryCirculationTitle]
 
 
 class LibraryPagingListResponse(BaseModel):
@@ -1473,6 +1699,8 @@ class BibItemOut(BaseModel):
     status: str
     status_changed_at: str | None = None
     condition_note: str | None = None
+    # Money as text, to the cent: "35.00".
+    replacement_cost: str | None = None
     withdrawn: bool = False
     withdrawn_on: str | None = None
     withdrawn_reason: str | None = None
@@ -1570,6 +1798,7 @@ class BibRecordOut(BaseModel):
     format_notes: str | None = None
     notes: str | None = None
     suppressed: bool = False
+    needs_cataloging: bool = False
     holding_count: int = 0
     item_count: int = 0
     holdings: list[BibHoldingOut] | None = None
@@ -1682,6 +1911,8 @@ class LibraryHoldOut(BaseModel):
     # Cleared once the patron, or the record, is deleted; the hold stays for
     # the statistics.
     patron: LibraryRequestPatronOut | None = None
+    # No longer naming the patron (services/library_privacy.py).
+    anonymized: bool = False
     record: LibraryHoldRecordOut | None = None
     # The copy asked for, for a hold on one copy, or the copy put aside.
     item: LibraryRequestItemOut | None = None
@@ -1774,15 +2005,20 @@ class LibrarySettingsUpdate(BaseModel):
     hold_pickup_days: int | None = Field(default=None, ge=1, le=60)
     # Notices to patrons by email: when a copy is put aside for them; this
     # many days before a loan is due (empty: none); on each of these days
-    # after it was due (up to three; empty: none); and what each ends with.
+    # after it was due (up to three; empty: none); when a loan is declared
+    # lost; and what each ends with.
     notices_hold_ready: bool | None = None
     notices_due_soon_days: int | None = Field(default=None, ge=1, le=14)
     notices_overdue_days: list[int] | None = Field(default=None, max_length=3)
+    notices_lost: bool | None = None
     notices_footer: str | None = Field(default=None, max_length=2000)
     # What fines and charges are in (ISO 4217), and what a patron may owe
     # before they can't borrow, renew or place holds (empty: no limit).
     currency: str | None = None
     fines_limit: Decimal | None = None
+    # How many days after a loan ends, or a hold closes, it stops naming the
+    # patron: 0, at the next run; empty (null), never.
+    anonymize_after_days: int | None = Field(default=None, ge=0, le=3650)
 
     @field_validator("currency", mode="before")
     @classmethod
@@ -1836,6 +2072,25 @@ class LibrarySettingsUpdate(BaseModel):
         return value
 
 
+class LibraryZ3950Connection(BaseModel):
+    """Where Z39.50 clients connect: ``address`` ("host:port") when the
+    server's runner has said, else this server's address and ``port``; the
+    database is the portal's name."""
+    address: str | None
+    port: int
+    database: str
+
+
+class LibraryConnectionsOut(BaseModel):
+    """Where other library systems reach the public catalog. None of these
+    answers while ``catalog_public`` is false."""
+    catalog_public: bool
+    catalog_url: str
+    oai_pmh_url: str
+    sru_url: str
+    z3950: LibraryZ3950Connection
+
+
 class LibrarySettingsOut(BaseModel):
     marc_org_code: str | None
     catalog_accounts_enabled: bool = False
@@ -1848,22 +2103,27 @@ class LibrarySettingsOut(BaseModel):
     notices_hold_ready: bool = False
     notices_due_soon_days: int | None = None
     notices_overdue_days: list[int] = Field(default_factory=list)
+    notices_lost: bool = False
     notices_footer: str | None = None
     currency: str = "USD"
     fines_limit: str | None = None
+    # Null: loans and holds keep naming the patron.
+    anonymize_after_days: int | None = 0
 
 
 # ============================================================================
 # Notices
 # ============================================================================
 
-NoticeKind = Literal["hold_ready", "due_soon", "overdue"]
+NoticeKind = Literal["hold_ready", "due_soon", "overdue", "lost"]
 NoticeStatus = Literal["queued", "sent", "failed", "no_address"]
 
 
 class LibraryNoticeOut(BaseModel):
     notice_id: str
     patron: LibraryRequestPatronOut | None = None
+    # About a loan or hold that no longer names the patron.
+    anonymized: bool = False
     kind: NoticeKind
     kind_label: str
     # Overdue: which of the library's notices, 1 to 3; otherwise 0.
@@ -1879,6 +2139,8 @@ class LibraryNoticeOut(BaseModel):
     last_error: str | None = None
     created_at: str
     sent_at: str | None = None
+    # A letter printed for a notice that couldn't be emailed.
+    printed_at: str | None = None
     loan_id: str | None = None
     hold_id: str | None = None
 
@@ -1907,9 +2169,12 @@ class LibraryNoticeSendOut(BaseModel):
 # Fines and charges
 # ============================================================================
 
-ChargeKind = Literal["overdue", "manual"]
-ChargeActionKind = Literal["payment", "waiver", "cancellation"]
+ChargeKind = Literal["overdue", "lost", "lost_processing", "manual"]
+ChargeActionKind = Literal["payment", "waiver", "cancellation", "found", "refund"]
 PaymentMethod = Literal["cash", "card", "cheque", "other"]
+# How a payment or refund was made: one of those, or a set-off, what was
+# owed back to the patron paying what they owe.
+ActionMethod = Literal["cash", "card", "cheque", "other", "set_off"]
 ChargeStatus = Literal["owed", "settled"]
 
 
@@ -2003,6 +2268,44 @@ class LibraryChargeWaive(_ChargesChosen):
         return value
 
 
+class LibraryChargeRefund(_ChargesChosen):
+    """Money owed back to a patron, given back."""
+    # Empty: all that is owed back on them.
+    amount: Decimal | None = None
+    method: PaymentMethod
+    # A receipt or transaction number.
+    reference: str | None = Field(default=None, max_length=200)
+    note: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("amount", mode="before")
+    @classmethod
+    def _amount(cls, value):
+        return _money_in(value, "the amount given back")
+
+    @field_validator("reference", "note", mode="before")
+    @classmethod
+    def _strip(cls, value):
+        return _blank_to_none(value)
+
+
+class LibraryChargeSetOff(_ChargesChosen):
+    """What the library owes a patron back, put towards what they owe (the
+    charges chosen, or all): no money changes hands."""
+    # Empty: as much as can be, the lesser of what is owed back and owed.
+    amount: Decimal | None = None
+    note: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("amount", mode="before")
+    @classmethod
+    def _amount(cls, value):
+        return _money_in(value, "the amount set off")
+
+    @field_validator("note", mode="before")
+    @classmethod
+    def _strip(cls, value):
+        return _blank_to_none(value)
+
+
 class LibraryChargeCancel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -2022,7 +2325,7 @@ class LibraryChargeActionOut(BaseModel):
     kind: ChargeActionKind
     kind_label: str
     amount: str
-    method: PaymentMethod | None = None
+    method: ActionMethod | None = None
     method_label: str | None = None
     reference: str | None = None
     note: str | None = None
@@ -2052,6 +2355,11 @@ class LibraryChargeOut(BaseModel):
     paid: str = "0.00"
     waived: str = "0.00"
     cancelled: str = "0.00"
+    # A lost copy that came back: what was owed and no longer is; what was
+    # paid and is owed back, and what has been given back.
+    found: str = "0.00"
+    refund_due: str = "0.00"
+    refunded: str = "0.00"
     status: ChargeStatus
     # Overdue fines: the due date missed, until when, and how much time counted.
     due_at: str | None = None
@@ -2069,22 +2377,27 @@ class LibraryChargeListResponse(BaseModel):
     limit: int
     offset: int
     currency: str = "USD"
-    # Still owed on every charge the filters find.
+    # Still owed on every charge the filters find, and owed back on them.
     outstanding_total: str = "0.00"
-    # Listing one patron's charges: what they owe, and the library's limit.
+    refund_due_total: str = "0.00"
+    # Listing one patron's charges: what they owe, and the library's limit;
+    # and what the library owes them back.
     balance: str | None = None
     fines_limit: str | None = None
+    refund_due: str | None = None
 
 
 class LibraryChargeBatchOut(BaseModel):
-    """A payment or waiver over one or more charges."""
+    """A payment, waiver or refund over one or more charges; or a set-off,
+    a refund and a payment of ``amount`` each."""
     batch_id: str
-    kind: ChargeActionKind
+    kind: ChargeActionKind | Literal["set_off"]
     amount: str
     currency: str = "USD"
     charges: list[LibraryChargeOut]
-    # What the patron owes now.
+    # What the patron owes now, and what the library owes them back.
     balance: str
+    refund_due: str = "0.00"
 
 
 class LibraryTransactionOut(LibraryChargeActionOut):
@@ -2100,8 +2413,16 @@ class LibraryTransactionTotals(BaseModel):
     payments: str = "0.00"
     waivers: str = "0.00"
     cancellations: str = "0.00"
-    # Payments by method: cash, card, cheque, other.
+    # Owed on lost copies that came back, and no longer.
+    found: str = "0.00"
+    # Money given back.
+    refunds: str = "0.00"
+    # What was owed back put towards what was owed: no money changed hands,
+    # so neither among payments nor refunds.
+    set_off: str = "0.00"
+    # Payments by method: cash, card, cheque, other; and refunds by method.
     by_method: dict[str, str] = Field(default_factory=dict)
+    refunds_by_method: dict[str, str] = Field(default_factory=dict)
     # Charged in the period, overdue fines and others.
     charged: str = "0.00"
 
@@ -2209,3 +2530,700 @@ class LibraryCalendarDaysResponse(BaseModel):
 
 class LibraryMoveDueDatesOut(BaseModel):
     moved: int
+
+
+# ============================================================================
+# Self-check machines (SIP2)
+# ============================================================================
+
+SelfCheckEncoding = Literal["utf-8", "cp850", "latin-1"]
+
+
+class _SelfCheckFields(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, max_length=200)
+    # How the library is named to the machine (SIP2 AO); empty: its MARC
+    # organization code, else its web address name.
+    institution_id: str | None = Field(default=None, max_length=64)
+    may_lend: bool | None = None
+    may_take_returns: bool | None = None
+    may_take_payments: bool | None = None
+    requires_pin: bool | None = None
+    shares_contact: bool | None = None
+    encoding: SelfCheckEncoding | None = None
+    # Addresses or networks it may sign in from; empty: anywhere.
+    allowed_networks: list[str] | None = Field(default=None, max_length=50)
+    is_active: bool | None = None
+    # The other organization that runs it (a data recipient); null: the
+    # library's own machine.
+    recipient_id: str | None = None
+
+    @field_validator("name", "institution_id", "recipient_id", mode="before")
+    @classmethod
+    def _strip(cls, value):
+        return _blank_to_none(value)
+
+    @field_validator("institution_id")
+    @classmethod
+    def _no_separator(cls, value):
+        if value is not None and "|" in value:
+            raise ValueError("The name given to machines can't contain |")
+        return value
+
+
+class LibrarySelfCheckCreate(_SelfCheckFields):
+    name: str = Field(..., min_length=1, max_length=200)
+
+
+class LibrarySelfCheckUpdate(_SelfCheckFields):
+    """Only the fields sent are changed."""
+
+
+class LibrarySelfCheckOut(BaseModel):
+    self_check_account_id: str
+    name: str
+    login: str
+    institution_id: str | None = None
+    # What machines are told the library is called (AO), now.
+    institution_sent: str
+    may_lend: bool
+    may_take_returns: bool
+    may_take_payments: bool
+    requires_pin: bool
+    shares_contact: bool
+    encoding: SelfCheckEncoding
+    allowed_networks: list[str]
+    is_active: bool
+    # The other organization that runs it; null: the library's own.
+    recipient_id: str | None = None
+    recipient_name: str | None = None
+    last_signed_in_at: str | None = None
+    last_signed_in_from: str | None = None
+    created_at: str | None = None
+    updated_at: str | None = None
+
+
+class LibrarySelfCheckCreated(LibrarySelfCheckOut):
+    # Shown this once; only its hash is kept.
+    password: str
+
+
+class LibrarySelfCheckPassword(BaseModel):
+    login: str
+    password: str
+
+
+class LibrarySelfCheckServer(BaseModel):
+    # Where machines connect ("host:port"), if the server says; else only the port.
+    address: str | None = None
+    port: int
+    tls: bool
+
+
+class LibrarySelfCheckListResponse(BaseModel):
+    items: list[LibrarySelfCheckOut]
+    server: LibrarySelfCheckServer
+
+
+# ============================================================================
+# Inventories (services/library_inventory.py)
+# ============================================================================
+
+class LibraryInventoryCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    location_id: str
+    call_number_from: str | None = Field(default=None, max_length=100)
+    call_number_to: str | None = Field(default=None, max_length=100)
+    notes: str | None = Field(default=None, max_length=4000)
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def _name_required(cls, value):
+        value = _blank_to_none(value)
+        if value is None:
+            raise ValueError("Give the inventory a name, such as Reading Room, spring")
+        return value
+
+    @field_validator("call_number_from", "call_number_to", "notes", mode="before")
+    @classmethod
+    def _blank(cls, value):
+        return _blank_to_none(value)
+
+
+class LibraryInventoryScanRequest(BaseModel):
+    """Barcodes in the order they were read: one, as scanned at the shelf, or
+    a handheld scanner's file of them."""
+    barcodes: list[str] = Field(min_length=1, max_length=1000)
+
+
+class LibraryInventoryMarkMissing(BaseModel):
+    item_ids: list[str] = Field(min_length=1, max_length=5000)
+
+
+class LibraryInventoryCounts(BaseModel):
+    scanned: int
+    copies: int
+    by_outcome: dict[str, int]
+    misplaced: int
+    out_of_order: int
+
+
+class LibraryInventoryOut(BaseModel):
+    inventory_id: str
+    name: str
+    location_id: str
+    location: str
+    call_number_from: str | None = None
+    call_number_to: str | None = None
+    notes: str | None = None
+    status: str
+    marked_missing: int
+    started_at: datetime
+    started_by: str | None = None
+    closed_at: datetime | None = None
+    closed_by: str | None = None
+    scanned: int
+
+
+class LibraryInventoryListResponse(BaseModel):
+    items: list[LibraryInventoryOut]
+
+
+class LibraryInventoryScanOut(BaseModel):
+    scan_id: str
+    barcode: str
+    outcome: str
+    outcome_label: str
+    item_status: str | None = None
+    misplaced: bool
+    belongs_at: str | None = None
+    out_of_order: bool
+    scanned_at: datetime
+    item_id: str | None = None
+    title: str | None = None
+    call_number: str | None = None
+    copy_label: str | None = None
+    location: str | None = None
+
+
+class LibraryInventoryDetail(LibraryInventoryOut):
+    counts: LibraryInventoryCounts
+    # Copies that belong here and haven't been seen yet.
+    not_seen: int
+    # The latest scans, newest first.
+    recent: list[LibraryInventoryScanOut]
+
+
+class LibraryInventoryScanResponse(BaseModel):
+    scans: list[LibraryInventoryScanOut]
+    counts: LibraryInventoryCounts
+
+
+class LibraryInventoryResultRow(BaseModel):
+    item_id: str | None = None
+    barcode: str | None = None
+    title: str | None = None
+    call_number: str | None = None
+    copy_label: str | None = None
+    location: str | None = None
+    status: str | None = None
+    outcome_label: str | None = None
+    item_status: str | None = None
+    belongs_at: str | None = None
+    scanned_at: datetime | None = None
+
+
+class LibraryInventoryResultList(BaseModel):
+    key: str
+    label: str
+    total: int
+    rows: list[LibraryInventoryResultRow]
+
+
+class LibraryInventoryResults(BaseModel):
+    lists: list[LibraryInventoryResultList]
+    # Rows shown in each list; the CSV has them all.
+    shown: int
+
+
+class LibraryInventoryMarked(BaseModel):
+    marked: int
+    # Chosen, but seen meanwhile (or not this inventory's to mark).
+    skipped: int
+    not_seen: int
+
+
+# ============================================================================
+# Labels (services/library_labels.py)
+# ============================================================================
+
+class LibraryLabelLayoutFields(BaseModel):
+    """A sheet of labels, in millimetres from the sheet's top left corner."""
+    page: Literal["letter", "a4"]
+    columns: int = Field(ge=1, le=20)
+    rows: int = Field(ge=1, le=50)
+    width: float = Field(gt=0, le=300)
+    height: float = Field(gt=0, le=300)
+    top: float = Field(ge=0, le=300)
+    left: float = Field(ge=0, le=300)
+    pitch_x: float = Field(ge=0, le=300)
+    pitch_y: float = Field(ge=0, le=300)
+
+
+class LibraryLabelLayoutOut(LibraryLabelLayoutFields):
+    key: str
+    name: str
+    per_sheet: int
+
+
+class LibraryLabelLayoutList(BaseModel):
+    items: list[LibraryLabelLayoutOut]
+
+
+class LibraryLabelsAdded(BaseModel):
+    start: date
+    end: date
+    location_id: str | None = None
+
+
+class LibraryLabelsRequest(BaseModel):
+    """Labels for the copies named by ``barcodes``, or those ``added`` in a
+    period; on a sheet ``layout`` (a key from the list, or "custom" with
+    ``custom``)."""
+    kind: Literal["spine", "barcode"]
+    layout: str = Field(default="avery-5160", max_length=50)
+    custom: LibraryLabelLayoutFields | None = None
+    start_at: int = Field(default=1, ge=1, le=1000)
+    per_copy: int = Field(default=1, ge=1, le=10)
+    symbology: Literal["code128", "code39", "codabar"] = "code128"
+    include_copy: bool = True
+    include_location_code: bool = False
+    outline: bool = False
+    barcodes: list[str] | None = Field(default=None, max_length=2000)
+    added: LibraryLabelsAdded | None = None
+    format: Literal["json", "pdf"] = "pdf"
+
+
+class LibraryLabelOut(BaseModel):
+    item_id: str
+    barcode: str | None = None
+    title: str
+    call_number: str | None = None
+    spine: list[str]
+
+
+class LibraryLabelsPreview(BaseModel):
+    labels: list[LibraryLabelOut]
+    # Labels printed: copies times labels a copy.
+    count: int
+    sheets: int
+    layout: LibraryLabelLayoutOut
+
+
+# ============================================================================
+# Batch edits of copies (services/library_batch.py)
+# ============================================================================
+
+class LibraryBatchSelect(BaseModel):
+    """The copies: ``barcodes``, or those at a location (and inside it),
+    between call numbers, of a material type, with a status."""
+    barcodes: list[str] | None = Field(default=None, max_length=5000)
+    location_id: str | None = None
+    call_number_from: str | None = Field(default=None, max_length=100)
+    call_number_to: str | None = Field(default=None, max_length=100)
+    material_type_id: str | None = None
+    status: str | None = Field(default=None, max_length=20)
+
+    @field_validator("call_number_from", "call_number_to", "location_id", "material_type_id", "status", mode="before")
+    @classmethod
+    def _blank(cls, value):
+        return _blank_to_none(value)
+
+
+class LibraryBatchFlag(BaseModel):
+    set: bool
+    # With ``set``: why; the flag's date is today.
+    reason: str | None = Field(default=None, max_length=500)
+
+    @field_validator("reason", mode="before")
+    @classmethod
+    def _blank(cls, value):
+        return _blank_to_none(value)
+
+
+class LibraryBatchNote(BaseModel):
+    note_type: str = Field(max_length=30)
+    text: str = Field(min_length=1, max_length=4000)
+    # Unsaid: private for acquisition and action notes, public otherwise.
+    is_private: bool | None = None
+
+
+class LibraryBatchChanges(BaseModel):
+    """Only the fields sent change; null clears one that may be empty (a
+    copy's own location: then it is shelved as its holding)."""
+    location_id: str | None = None
+    temporary_location_id: str | None = None
+    material_type_id: str | None = None
+    loan_type_id: str | None = None
+    temporary_loan_type_id: str | None = None
+    status: str | None = Field(default=None, max_length=20)
+    withdrawn: LibraryBatchFlag | None = None
+    damaged: LibraryBatchFlag | None = None
+    not_for_loan: LibraryBatchFlag | None = None
+    restricted: LibraryBatchFlag | None = None
+    note: LibraryBatchNote | None = None
+
+
+class LibraryBatchRequest(BaseModel):
+    select: LibraryBatchSelect
+    changes: LibraryBatchChanges
+    # False: say what would change. True: change it.
+    apply: bool = False
+
+
+class LibraryBatchChange(BaseModel):
+    field: str
+    before: str
+    after: str
+
+
+class LibraryBatchCopy(BaseModel):
+    item_id: str
+    barcode: str | None = None
+    title: str
+    call_number: str | None = None
+    changes: list[LibraryBatchChange]
+    note_added: bool = False
+    refused: str | None = None
+
+
+class LibraryBatchResult(BaseModel):
+    # The first copies; the counts are of them all.
+    copies: list[LibraryBatchCopy]
+    total: int
+    changed: int
+    unchanged: int
+    refused: int
+    applied: bool
+
+
+# ============================================================================
+# Covers by ISBN (services/library_covers.py)
+# ============================================================================
+
+class LibraryCoversOut(BaseModel):
+    enabled: bool
+    source: str
+    # Records looked up in one run.
+    per_run: int
+    with_isbn: int
+    with_cover: int
+    # With an ISBN, no cover, and not looked up lately.
+    to_check: int
+
+
+class LibraryCoversQueued(BaseModel):
+    queued: bool
+    to_check: int
+
+
+class LibraryCoverFound(BaseModel):
+    # added, has_cover, no_isbn, not_found
+    result: str
+    media_id: str | None = None
+
+
+# ============================================================================
+# Fast add at the loan desk (services/library_fast_add.py)
+# ============================================================================
+
+class LibraryFastAdd(BaseModel):
+    barcode: str = Field(min_length=1, max_length=100)
+    title: str = Field(min_length=1, max_length=1000)
+    author: str | None = Field(default=None, max_length=500)
+    call_number: str | None = Field(default=None, max_length=100)
+    record_type: RecordType = "book"
+    location_id: str | None = None
+    material_type_id: str | None = None
+    loan_type_id: str | None = None
+
+    @field_validator("author", "call_number", "location_id", "material_type_id", "loan_type_id", mode="before")
+    @classmethod
+    def _blank(cls, value):
+        return _blank_to_none(value)
+
+
+class LibraryFastAdded(BaseModel):
+    bib_record_id: str
+    holding_id: str
+    item_id: str
+    barcode: str
+    title: str
+
+
+class LibraryToCatalogRecord(BaseModel):
+    bib_record_id: str
+    title: str
+    statement_of_responsibility: str | None = None
+    record_type: str
+    barcodes: list[str]
+    created_at: datetime
+    created_by: str | None = None
+
+
+class LibraryToCatalogList(BaseModel):
+    items: list[LibraryToCatalogRecord]
+    total: int
+
+
+# ============================================================================
+# Notices printed as letters (services/library_notice_letters.py)
+# ============================================================================
+
+class LibraryNoticeLetterOut(BaseModel):
+    batch_id: str
+    kind: str
+    kind_label: str
+    patron_id: str | None = None
+    patron: str | None = None
+    card_number: str | None = None
+    has_address: bool
+    items: int
+    printed_at: datetime | None = None
+
+
+class LibraryNoticeLetters(BaseModel):
+    # Not printed yet, of notices still true.
+    waiting: list[LibraryNoticeLetterOut]
+    # Printed lately, newest first.
+    printed: list[LibraryNoticeLetterOut]
+
+
+class LibraryNoticeLettersPrint(BaseModel):
+    """Print these letters (by batch), or every letter waiting."""
+    batch_ids: list[str] | None = Field(default=None, max_length=500)
+    page: Literal["letter", "a4"] = "letter"
+
+
+# ============================================================================
+# Copies and open loans loaded from another system
+# (services/library_copy_load.py, services/library_loan_load.py)
+# ============================================================================
+
+class LibraryLoadLine(BaseModel):
+    # The line of the file the row starts on; the header is line 1.
+    line: int
+    message: str
+
+
+class LibraryCopyLoadMatched(BaseModel):
+    key: str
+    label: str
+    copies: int
+
+
+class LibraryCopyLoadPlace(BaseModel):
+    # The location's path; None: copies loaded with no location.
+    location: str | None = None
+    copies: int
+
+
+class LibraryCopyLoadStatus(BaseModel):
+    status: str
+    label: str
+    copies: int
+
+
+class LibraryCopyLoadCopy(BaseModel):
+    line: int
+    barcode: str
+    title: str
+    location: str | None = None
+    # Which identifier found its record.
+    matched_by: str
+
+
+class LibraryCopyLoadOut(BaseModel):
+    """What loading a file of copies would do (dry_run), or did."""
+    dry_run: bool
+    # Copies' rows in the file; those added; those whose barcode a copy here has, left alone.
+    rows: int
+    create: int
+    skip: int
+    new_holdings: int
+    ignored_columns: list[str] = []
+    # The first 200 problems, and how many there are; any stops the load.
+    problems: list[LibraryLoadLine] = []
+    problems_total: int = 0
+    # Counts of the copies added, to set beside the old system's.
+    matched_by: list[LibraryCopyLoadMatched] = []
+    by_location: list[LibraryCopyLoadPlace] = []
+    by_status: list[LibraryCopyLoadStatus] = []
+    withdrawn: int = 0
+    # The first 200 copies added.
+    copies: list[LibraryCopyLoadCopy] = []
+
+
+class LibraryLoanLoadPolicy(BaseModel):
+    # None: loans no rule lends, loaded without a policy.
+    policy: str | None = None
+    loans: int
+
+
+class LibraryLoanLoadLoan(BaseModel):
+    line: int
+    card_number: str
+    patron: str
+    barcode: str
+    title: str
+    loaned_at: datetime
+    due_at: datetime
+    policy: str | None = None
+
+
+class LibraryLoanLoadOut(BaseModel):
+    """What loading a file of open loans would do (dry_run), or did."""
+    dry_run: bool
+    # Loans' rows in the file; those lent; those on loan here to the patron already, left alone.
+    rows: int
+    create: int
+    skip: int
+    overdue: int
+    without_policy: int
+    ignored_columns: list[str] = []
+    problems: list[LibraryLoadLine] = []
+    problems_total: int = 0
+    # Loans that load, with something to know about them.
+    warnings: list[LibraryLoadLine] = []
+    warnings_total: int = 0
+    by_policy: list[LibraryLoanLoadPolicy] = []
+    # The first 200 loans lent.
+    loans: list[LibraryLoanLoadLoan] = []
+
+
+# ============================================================================
+# Patron data going to other organizations (services/library_sharing.py)
+# ============================================================================
+
+ConsentMethod = Literal["desk", "form", "email", "telephone"]
+
+
+class _RecipientFields(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, max_length=200)
+    # What it gets patron data for, as patrons are told when asked to agree.
+    purpose: str | None = Field(default=None, max_length=4000)
+    contact: str | None = Field(default=None, max_length=500)
+    is_active: bool | None = None
+
+    @field_validator("name", "purpose", "contact", mode="before")
+    @classmethod
+    def _strip(cls, value):
+        return _blank_to_none(value)
+
+
+class LibraryRecipientCreate(_RecipientFields):
+    name: str | None = Field(..., max_length=200)
+    purpose: str | None = Field(..., max_length=4000)
+
+    @field_validator("name", "purpose")
+    @classmethod
+    def _required(cls, value):
+        if value is None:
+            raise ValueError("Give its name and what it gets patron data for")
+        return value
+
+
+class LibraryRecipientUpdate(_RecipientFields):
+    """Only the fields sent are changed."""
+
+
+class LibraryRecipientOut(BaseModel):
+    recipient_id: str
+    name: str
+    purpose: str
+    contact: str | None = None
+    is_active: bool
+    # Patrons who consent now; SIP2 accounts it runs.
+    consenting: int
+    accounts: list[str]
+    # Whether anything names it, so it can only be taken out of use.
+    in_use: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class LibraryRecipientList(BaseModel):
+    items: list[LibraryRecipientOut]
+
+
+class LibraryConsentGive(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    recipient_id: str
+    how: ConsentMethod
+    note: str | None = Field(default=None, max_length=1000)
+
+
+class LibraryConsentWithdraw(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    how: ConsentMethod
+
+
+class LibraryConsentOut(BaseModel):
+    consent_id: str
+    recipient_id: str
+    recipient: str
+    given_at: datetime
+    given_by: str | None = None
+    given_how: ConsentMethod
+    given_how_label: str
+    note: str | None = None
+    withdrawn_at: datetime | None = None
+    withdrawn_by: str | None = None
+    withdrawn_how: ConsentMethod | None = None
+    withdrawn_how_label: str | None = None
+
+
+class LibraryDisclosureOut(BaseModel):
+    disclosure_id: str
+    at: datetime
+    channel: Literal["sip2", "export"]
+    # None: downloaded for the library's own use.
+    recipient_id: str | None = None
+    recipient: str | None = None
+    # The SIP2 account, or the staff member who downloaded it.
+    account: str | None = None
+    by: str | None = None
+    patron_id: str | None = None
+    patron: str | None = None
+    card_number: str | None = None
+    patrons: int
+    what: str
+
+
+class LibraryDisclosureList(BaseModel):
+    items: list[LibraryDisclosureOut]
+    total: int
+
+
+class LibraryPatronSharingRecipient(BaseModel):
+    recipient_id: str
+    name: str
+    purpose: str
+    is_active: bool
+    # The consent in force, if any.
+    consent: LibraryConsentOut | None = None
+
+
+class LibraryPatronSharing(BaseModel):
+    """A patron's consents, and what of their data went where."""
+    recipients: list[LibraryPatronSharingRecipient]
+    # Every consent, newest first, withdrawn ones too.
+    history: list[LibraryConsentOut]
+    # The latest disclosures about the patron (50), and how many there are.
+    disclosures: list[LibraryDisclosureOut]
+    disclosures_total: int

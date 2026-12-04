@@ -7,7 +7,7 @@ import * as libraryApi from '../../lib/api/library';
 import * as usePermissionsHook from '../../hooks/usePermissions';
 import { checkA11y } from '../a11y';
 import { lendsFor, policyTerms, ruleLabel } from '../../components/library/circulationText';
-import { finePolicySummary } from '../../components/library/fineText';
+import { finePolicySummary, lostOnForPatron, lostOnText, lostPolicySummary } from '../../components/library/fineText';
 import type { LibraryCirculationRule, LibraryFinePolicy, LibraryLoanPolicy } from '../../lib/api/library';
 
 vi.mock('../../hooks/usePermissions', () => ({ usePermissions: vi.fn() }));
@@ -52,7 +52,9 @@ const policy = (id: string, name: string, extra: Partial<LibraryLoanPolicy> = {}
 const STANDARD = policy('p1', 'Standard', { description: 'Most books', fine_policy: { id: 'f1', name: 'Daily' } });
 const DAILY: LibraryFinePolicy = {
   fine_policy_id: 'f1', name: 'Daily', description: 'Adult books', overdue_fine: '0.25', overdue_fine_unit: 'day',
-  grace_period: 2, max_overdue_fine: '5.00', count_closed_days: false, loan_policy_count: 1, created_at: null, updated_at: null,
+  grace_period: 2, max_overdue_fine: '5.00', count_closed_days: false, charge_replacement_cost: true, lost_item_fee: null,
+  lost_processing_fee: null, refund_lost_fee: true, refund_processing_fee: false, lost_refund_days: null,
+  lost_after_days: null, loan_policy_count: 1, created_at: null, updated_at: null,
 };
 const READING = policy('p2', 'Reading room only', { loanable: false, loan_period: null, loan_period_unit: null, max_renewals: 0, rule_count: 0 });
 
@@ -171,8 +173,95 @@ describe('LibraryCirculationRulesPage', () => {
     renderPage();
     const fines = await within(await screen.findByRole('region', { name: 'Fine policies' })).findByRole('table');
     const daily = within(fines).getByRole('rowheader', { name: /Daily/ }).closest('tr')!;
-    expect(daily).toHaveTextContent('DailyAdult books£0.25 a day; none if back within 2 days; at most £5.00 a loan; closed days not counted1');
+    expect(daily).toHaveTextContent(
+      'DailyAdult books£0.25 a day; none if back within 2 days; at most £5.00 a loan; closed days not counted'
+      + 'Lost: the replacement cost; the charge for the copy refunded whenever it comes back1',
+    );
     expect(screen.getByRole('region', { name: 'Fine policies' })).toHaveTextContent('in GBP');
+  });
+
+  it('says what a policy charges for lost copies', () => {
+    const lost = { ...DAILY, overdue_fine: null };
+    expect(finePolicySummary(lost, 'USD')).toBe('No fine for being late');
+    expect(lostPolicySummary({ ...lost, lost_item_fee: '20.00', lost_processing_fee: '5.00', lost_refund_days: 30 }, 'USD'))
+      .toBe('Lost: the replacement cost, else $20.00 and $5.00 processing; the charge for the copy refunded if it comes back within 30 days');
+    expect(lostPolicySummary({ ...lost, charge_replacement_cost: false, lost_item_fee: '15.00', refund_lost_fee: false }, 'USD'))
+      .toBe('Lost: $15.00; nothing refunded if it comes back');
+    expect(lostPolicySummary({ ...lost, charge_replacement_cost: false, lost_processing_fee: '2.00', refund_processing_fee: true }, 'USD'))
+      .toBe('Lost: $2.00 processing; the processing fee refunded whenever it comes back');
+    expect(lostPolicySummary({ ...lost, charge_replacement_cost: false }, 'USD')).toBe('Lost: nothing charged');
+    expect(lostPolicySummary({ ...lost, lost_after_days: 60 }, 'USD'))
+      .toBe('Lost: the replacement cost; the charge for the copy refunded whenever it comes back; counted as lost 60 days after the due day');
+    expect(lostPolicySummary({ ...lost, charge_replacement_cost: false, lost_after_days: 1 }, 'USD'))
+      .toBe('Lost: nothing charged; counted as lost 1 day after the due day');
+  });
+
+  it('says when a loan will be counted as lost, and once the day has come', () => {
+    expect(lostOnText('2027-01-09', '2026-12-31')).toBe("Counted as lost on Jan 9, 2027 if it isn't back.");
+    expect(lostOnText('2026-12-31', '2026-12-31')).toBe("Counted as lost within the hour if it isn't back.");
+    expect(lostOnForPatron('2027-01-09', '2026-12-31')).toBe("If it isn't back before Jan 9, 2027, it will be counted as lost.");
+    expect(lostOnForPatron('2026-12-30', '2026-12-31')).toBe('It is about to be counted as lost.');
+  });
+
+  it('counts loans as lost after so many days', async () => {
+    lib.updateFinePolicy.mockResolvedValue({ ...DAILY, lost_after_days: 45 });
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Change Daily' }));
+    const form = screen.getByRole('form', { name: 'Change Daily' });
+    const after = within(form).getByLabelText('Count as lost after (days)');
+    expect(after).toHaveAccessibleDescription(/declared lost automatically and charged as below/);
+    fireEvent.change(after, { target: { value: '0' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Save fine policy' }));
+    expect(await within(form).findByRole('alert')).toHaveTextContent('Count loans as lost after a whole number of days');
+    fireEvent.change(after, { target: { value: '45' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Save fine policy' }));
+    await waitFor(() => expect(lib.updateFinePolicy).toHaveBeenCalledWith('org-1', 'f1', expect.objectContaining({
+      lost_after_days: 45,
+    })));
+  });
+
+  it('adds a policy that only counts loans as lost', async () => {
+    lib.createFinePolicy.mockResolvedValue({ ...DAILY, fine_policy_id: 'f4', name: 'Counted', overdue_fine: null });
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a fine policy' }));
+    const form = screen.getByRole('form', { name: 'Add a fine policy' });
+    fireEvent.change(within(form).getByLabelText('Name'), { target: { value: 'Counted' } });
+    fireEvent.click(within(form).getByLabelText(/Charge a copy.s replacement cost/));
+    fireEvent.change(within(form).getByLabelText('Count as lost after (days)'), { target: { value: '90' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Save fine policy' }));
+    await waitFor(() => expect(lib.createFinePolicy).toHaveBeenCalledWith('org-1', expect.objectContaining({
+      name: 'Counted', overdue_fine: null, charge_replacement_cost: false, lost_item_fee: null, lost_after_days: 90,
+    })));
+  });
+
+  it('adds a policy for lost copies only, and not one that charges nothing', async () => {
+    lib.createFinePolicy.mockResolvedValue({ ...DAILY, fine_policy_id: 'f3', name: 'Fine-free', overdue_fine: null });
+    const { container } = renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a fine policy' }));
+    const form = screen.getByRole('form', { name: 'Add a fine policy' });
+    fireEvent.change(within(form).getByLabelText('Name'), { target: { value: 'Fine-free' } });
+    expect(within(form).getByLabelText('Fine (GBP)')).toHaveAccessibleDescription('Empty: never fined for being late.');
+    fireEvent.click(within(form).getByLabelText(/Charge a copy.s replacement cost/));
+    fireEvent.click(within(form).getByRole('button', { name: 'Save fine policy' }));
+    expect(await within(form).findByRole('alert')).toHaveTextContent('This policy would do nothing');
+    expect(within(form).getByLabelText('Charge for a lost copy (GBP)')).toBeInTheDocument();
+    fireEvent.click(within(form).getByLabelText(/Charge a copy.s replacement cost/));
+    fireEvent.change(within(form).getByLabelText('Charge for a copy without one (GBP)'), { target: { value: '20' } });
+    fireEvent.change(within(form).getByLabelText('Processing fee (GBP)'), { target: { value: 'five' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Save fine policy' }));
+    expect(await within(form).findByRole('alert')).toHaveTextContent('Enter the processing fee as an amount');
+    fireEvent.change(within(form).getByLabelText('Processing fee (GBP)'), { target: { value: '5' } });
+    fireEvent.change(within(form).getByLabelText('Refund if back within (days)'), { target: { value: '0' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Save fine policy' }));
+    expect(await within(form).findByRole('alert')).toHaveTextContent('Refund within a whole number of days');
+    fireEvent.change(within(form).getByLabelText('Refund if back within (days)'), { target: { value: '30' } });
+    fireEvent.click(within(form).getByLabelText('Refund the processing fee too'));
+    expect((await checkA11y(container)).violations).toEqual([]);
+    fireEvent.click(within(form).getByRole('button', { name: 'Save fine policy' }));
+    await waitFor(() => expect(lib.createFinePolicy).toHaveBeenCalledWith('org-1', expect.objectContaining({
+      name: 'Fine-free', overdue_fine: null, charge_replacement_cost: true, lost_item_fee: '20.00',
+      lost_processing_fee: '5.00', refund_lost_fee: true, refund_processing_fee: true, lost_refund_days: 30,
+    })));
   });
 
   it('adds a fine policy, checking the money, and names it on a loan policy', async () => {
@@ -194,13 +283,15 @@ describe('LibraryCirculationRulesPage', () => {
     fireEvent.click(within(form).getByRole('button', { name: 'Save fine policy' }));
     await waitFor(() => expect(lib.createFinePolicy).toHaveBeenCalledWith('org-1', {
       name: 'Hourly', description: null, overdue_fine: '0.50', overdue_fine_unit: 'hour', grace_period: 1,
-      max_overdue_fine: '10.00', count_closed_days: true,
+      max_overdue_fine: '10.00', count_closed_days: true, charge_replacement_cost: true, lost_item_fee: null,
+      lost_processing_fee: null, refund_lost_fee: true, refund_processing_fee: false, lost_refund_days: null,
+      lost_after_days: null,
     }));
     expect(await screen.findByText('Saved the fine policy Hourly.')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Change Standard' }));
     const loanForm = screen.getByRole('form', { name: 'Change Standard' });
-    const fines = within(loanForm).getByLabelText('Fines while overdue');
+    const fines = within(loanForm).getByLabelText('Fines and fees');
     expect(fines).toHaveValue('f1');
     fireEvent.change(fines, { target: { value: '' } });
     fireEvent.click(within(loanForm).getByRole('button', { name: 'Save policy' }));

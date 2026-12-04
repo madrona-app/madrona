@@ -193,6 +193,9 @@ export type BibItem = ItemFlagFields & {
   /** Since when the status holds. */
   status_changed_at: string | null;
   condition_note: string | null;
+  /** What replacing it would cost, as text to the cent: charged when a loan
+   * of it is declared lost, if the fine policy charges replacement costs. */
+  replacement_cost?: string | null;
   media_count: number;
   created_at: string | null;
   updated_at: string | null;
@@ -656,10 +659,13 @@ export interface BibRecord extends Partial<BibRecordFields> {
   copy_notes?: BibCopyNote[];
   created_at?: string | null;
   updated_at?: string | null;
+  /** A brief record made at the loan desk, waiting to be catalogued (hidden from the public catalog). */
+  needs_cataloging?: boolean;
   _restricted_fields?: string[];
 }
 
-export type BibRecordInput = Partial<BibRecordFields>;
+/** ``needs_cataloging`` false: a brief record from the loan desk is catalogued now. */
+export type BibRecordInput = Partial<BibRecordFields> & { needs_cataloging?: boolean };
 
 export interface BibHoldingInput {
   location_id?: string | null;
@@ -684,6 +690,7 @@ export type BibItemInput = Partial<ItemFlagFields> & {
   chronology?: string | null;
   status?: ItemStatus;
   condition_note?: string | null;
+  replacement_cost?: string | null;
 };
 
 const lib = (orgId: string) => `/organizations/${orgId}/library`;
@@ -927,8 +934,8 @@ export interface LibraryFinePolicy {
   fine_policy_id: string;
   name: string;
   description: string | null;
-  /** Fined this much for each day, or hour, overdue. */
-  overdue_fine: string;
+  /** Fined this much for each day, or hour, overdue; null: never fined for being late. */
+  overdue_fine: string | null;
   overdue_fine_unit: FineUnit;
   /** Back within this many days or hours: not fined at all. */
   grace_period: number;
@@ -936,6 +943,19 @@ export interface LibraryFinePolicy {
   max_overdue_fine: string | null;
   /** Closed days, and their hours, count too. */
   count_closed_days: boolean;
+  /** A loan declared lost is charged the copy's replacement cost (if it has
+   * one and this is on), else the lost-item fee (null: nothing for the
+   * copy), and the processing fee. */
+  charge_replacement_cost: boolean;
+  lost_item_fee: string | null;
+  lost_processing_fee: string | null;
+  /** Refunded when the copy comes back, within the refund days (null: whenever). */
+  refund_lost_fee: boolean;
+  refund_processing_fee: boolean;
+  lost_refund_days: number | null;
+  /** A loan still out this many days after its due day is declared lost
+   * automatically; null: only by staff. */
+  lost_after_days: number | null;
   /** Loan policies that name it. */
   loan_policy_count: number;
   created_at: string | null;
@@ -945,11 +965,18 @@ export interface LibraryFinePolicy {
 export type LibraryFinePolicyInput = Partial<{
   name: string;
   description: string | null;
-  overdue_fine: string;
+  overdue_fine: string | null;
   overdue_fine_unit: FineUnit;
   grace_period: number;
   max_overdue_fine: string | null;
   count_closed_days: boolean;
+  charge_replacement_cost: boolean;
+  lost_item_fee: string | null;
+  lost_processing_fee: string | null;
+  refund_lost_fee: boolean;
+  refund_processing_fee: boolean;
+  lost_refund_days: number | null;
+  lost_after_days: number | null;
 }>;
 
 export const libraryFinePoliciesQueryKey = (orgId: string | undefined) => ['library-fine-policies', orgId];
@@ -1099,12 +1126,16 @@ export interface LibrarySettings {
   notices_due_soon_days: number | null;
   /** Email patrons on each of these days after a loan was due (up to three). */
   notices_overdue_days: number[];
+  /** Email patrons when a loan is declared lost, with what they were charged. */
+  notices_lost: boolean;
   /** What every notice ends with: hours, address, telephone. */
   notices_footer: string | null;
   /** What fines and charges are in (ISO 4217). */
   currency: string;
   /** A patron who owes this much or more can't borrow, renew or place holds; null: no limit. */
   fines_limit: string | null;
+  /** Days after a loan ends, or a hold closes, that it stops naming the patron: 0, within the hour; null, never. */
+  anonymize_after_days?: number | null;
 }
 
 /** models.library.MARC_ORG_CODE_PATTERN: a MARC organization code ("DLC",
@@ -1118,6 +1149,29 @@ export const librarySettingsQueryKey = (orgId: string | undefined) => ['library-
 
 export function getLibrarySettings(orgId: string): Promise<LibrarySettings> {
   return apiFetch(`${lib(orgId)}/settings`);
+}
+
+/** Where other library systems (interlibrary loan, union catalogs,
+ * cataloging clients) reach the public catalog: Library > Settings >
+ * Connections. */
+export interface LibraryConnections {
+  /** The public catalog is on; while it is off, none of these answers. */
+  catalog_public: boolean;
+  /** The public catalog's page. */
+  catalog_url: string;
+  /** OAI-PMH, for harvesting records (marc21, oai_dc). */
+  oai_pmh_url: string;
+  /** SRU, for searching over HTTP with CQL. */
+  sru_url: string;
+  /** Z39.50, for searching: "host:port" when set, else this server's
+   * address and the port; the database is the portal's name. */
+  z3950: { address: string | null; port: number; database: string };
+}
+
+export const libraryConnectionsQueryKey = (orgId: string | undefined) => ['library-connections', orgId];
+
+export function getLibraryConnections(orgId: string): Promise<LibraryConnections> {
+  return apiFetch(`${lib(orgId)}/connections`);
 }
 
 /** Only the settings sent are changed. */
@@ -1251,6 +1305,56 @@ export function getLibraryPatrons(
   return apiFetch(`${lib(orgId)}/patrons${buildQueryString(params || {})}`);
 }
 
+/** What loading a CSV file of patrons would do (a preview), or did. */
+export interface LibraryPatronLoad {
+  dry_run: boolean;
+  /** Patrons' rows in the file, and what comes of them. */
+  rows: number;
+  create: number;
+  update: number;
+  unchanged: number;
+  skip: number;
+  /** Columns neither Madrona nor Koha names, so not read. */
+  ignored_columns: string[];
+  /** The first 200 problems, by the line the row starts on; any stops the load. */
+  problems: { line: number; message: string }[];
+  problems_total: number;
+  /** The first 200 patrons registered or changed, and the columns a change changes. */
+  changes: { line: number; card_number: string; action: 'create' | 'update'; name: string; fields: string[] }[];
+}
+
+/** Patrons the file matches by card number: changed by the cells filled in, or left alone. */
+export type PatronLoadExisting = 'update' | 'skip';
+
+function patronLoadForm(file: File, dryRun: boolean, existing: PatronLoadExisting) {
+  const form = new FormData();
+  form.append('file', file);
+  form.append('dry_run', dryRun ? 'true' : 'false');
+  form.append('existing', existing);
+  return form;
+}
+
+export function previewPatronLoad(orgId: string, file: File, existing: PatronLoadExisting = 'update'): Promise<LibraryPatronLoad> {
+  return apiFetch(`${lib(orgId)}/patrons/load`, { method: 'POST', body: patronLoadForm(file, true, existing) });
+}
+
+export function runPatronLoad(orgId: string, file: File, existing: PatronLoadExisting = 'update'): Promise<LibraryPatronLoad> {
+  return apiFetch(`${lib(orgId)}/patrons/load`, { method: 'POST', body: patronLoadForm(file, false, existing) });
+}
+
+/** The patrons the list's filters find (or all), as a CSV file the loader reads back. */
+export async function exportLibraryPatrons(
+  orgId: string,
+  params: { q?: string; category_id?: string; status?: PatronStatus | 'blocked'; for_recipient?: string },
+): Promise<{ blob: Blob; filename: string }> {
+  const result = await apiFetch<Blob | string>(`${lib(orgId)}/patrons/export${buildQueryString(params)}`);
+  // Spreadsheets read a CSV file as UTF-8 only with a byte-order mark.
+  const blob = result instanceof Blob ? result : new Blob([`\ufeff${result}`], { type: 'text/csv;charset=utf-8' });
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return { blob, filename: `patrons-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.csv` };
+}
+
 export function getLibraryPatron(orgId: string, patronId: string): Promise<LibraryPatron> {
   return apiFetch(`${lib(orgId)}/patrons/${patronId}`);
 }
@@ -1344,6 +1448,8 @@ export interface LibraryLoan {
   loan_policy: { id: string; name: string; max_renewals: number } | null;
   loaned_at: string;
   loaned_by: string | null;
+  /** The self-check machine it was lent at, when not by staff. */
+  lent_at_self_check?: string | null;
   due_at: string;
   /** Open and past its due date. */
   overdue: boolean;
@@ -1351,6 +1457,22 @@ export interface LibraryLoan {
   last_renewed_at: string | null;
   returned_at: string | null;
   returned_by: string | null;
+  /** The self-check machine it was checked in at, when not by staff. */
+  returned_at_self_check?: string | null;
+  /** Declared lost: the loan ended then (``returned_at`` with it). */
+  lost_at?: string | null;
+  /** Declared lost by the schedule, its fine policy's days after it was due. */
+  lost_automatically?: boolean;
+  /** No longer naming the patron (the library's privacy setting). */
+  anonymized?: boolean;
+  /** Open loans whose fine policy says so: the day (YYYY-MM-DD) it will be
+   * declared lost automatically. */
+  lost_on?: string | null;
+  /** A copy declared lost, checked in after. */
+  found_at?: string | null;
+  found_by?: string | null;
+  /** Open loans: what declaring it lost would charge, if anything. */
+  lost_fees?: LibraryLostFees | null;
   /** Checking in only: the copy was put aside for this hold; it goes to the
    * hold shelf, not back on the shelf. */
   put_aside_for?: LibraryHold | null;
@@ -1359,8 +1481,44 @@ export interface LibraryLoan {
   other_copy_now?: LibraryHoldShelving | null;
   /** Open and overdue under a policy that fines: what it would be fined if it came back now. */
   fine_so_far?: LibraryLoanFine | null;
-  /** Checking in or renewing only: the overdue fine just charged. */
+  /** Checking in, renewing or declaring lost only: the overdue fine just charged. */
   charged?: LibraryLoanFine | null;
+  /** Declaring lost only: what was charged for the copy and processing. */
+  charged_lost?: LibraryLostCharge[];
+  /** Checking in a copy declared lost only: what was refunded. */
+  found?: LibraryLoanFound | null;
+}
+
+export interface LibraryLostFees {
+  /** For the copy: its replacement cost (``from_copy``), or the policy's lost-item fee. */
+  for_copy: string | null;
+  from_copy: boolean;
+  processing: string | null;
+  /** Refunded if it comes back, within ``refund_days`` of being declared lost (null: whenever). */
+  refunds_copy: boolean;
+  refunds_processing: boolean;
+  refund_days: number | null;
+  currency: string;
+}
+
+export interface LibraryLostCharge {
+  charge_id: string;
+  kind: LibraryChargeKind;
+  kind_label: string;
+  amount: string;
+  currency: string;
+}
+
+export interface LibraryLoanFound {
+  /** Back in time for the policy to refund (else every charge stands). */
+  in_time: boolean;
+  /** Was still owed on the refunded charges, and no longer is. */
+  no_longer_owed: string;
+  /** Was paid on them, and is owed back to the patron. */
+  refund_due: string;
+  /** Charges for the copy that stand. */
+  kept: LibraryLostCharge[];
+  currency: string;
 }
 
 export interface LibraryLoanFine {
@@ -1371,7 +1529,7 @@ export interface LibraryLoanFine {
   charge_id: string | null;
 }
 
-export type LoanStatusFilter = 'open' | 'overdue' | 'returned' | 'all';
+export type LoanStatusFilter = 'open' | 'overdue' | 'returned' | 'lost' | 'all';
 
 export function getLibraryLoans(
   orgId: string,
@@ -1401,6 +1559,11 @@ export function renewLibraryLoan(orgId: string, loanId: string): Promise<Library
   return apiFetch(`${lib(orgId)}/loans/${loanId}/renew`, { method: 'POST' });
 }
 
+/** The copy isn't coming back: end the loan and charge as the fine policy says. */
+export function declareLibraryLoanLost(orgId: string, loanId: string): Promise<LibraryLoan> {
+  return apiFetch(`${lib(orgId)}/loans/${loanId}/lost`, { method: 'POST' });
+}
+
 // ---------------------------------------------------------------------------
 // Holds (backend: routers/library_holds.py)
 // ---------------------------------------------------------------------------
@@ -1414,8 +1577,10 @@ export type HoldStatusFilter = 'open' | 'waiting' | 'ready' | 'closed' | 'all';
 export interface LibraryHold {
   hold_id: string;
   status: LibraryHoldStatus;
-  /** Null once the patron (or the record) has been deleted. */
+  /** Null once the patron (or the record) has been deleted, or the closed hold no longer names them. */
   patron: LibraryRequestPatron | null;
+  /** No longer naming the patron (the library's privacy setting). */
+  anonymized?: boolean;
   record: { bib_record_id: string; title: string; statement_of_responsibility: string | null } | null;
   /** The copy asked for, for a hold on one copy, or the copy put aside. */
   item: LibraryRequestItem | null;
@@ -1502,15 +1667,17 @@ export function clearLibraryHoldShelf(
 // Notices to patrons (backend: routers/library_notices.py)
 // ---------------------------------------------------------------------------
 
-export type LibraryNoticeKind = 'hold_ready' | 'due_soon' | 'overdue';
+export type LibraryNoticeKind = 'hold_ready' | 'due_soon' | 'overdue' | 'lost';
 /** Waiting to be sent, sent, not sent (tried again up to three times), or for
  * a patron with no email address, to tell another way. */
 export type LibraryNoticeStatus = 'queued' | 'sent' | 'failed' | 'no_address';
 
 export interface LibraryNotice {
   notice_id: string;
-  /** Null once the patron has been deleted. */
+  /** Null once the patron has been deleted, or the loan or hold it was about no longer names them. */
   patron: LibraryRequestPatron | null;
+  /** About a loan or hold that no longer names the patron. */
+  anonymized?: boolean;
   kind: LibraryNoticeKind;
   kind_label: string;
   /** Overdue: which of the library's notices, 1 to 3; otherwise 0. */
@@ -1526,6 +1693,8 @@ export interface LibraryNotice {
   last_error: string | null;
   created_at: string;
   sent_at: string | null;
+  /** A letter printed for a notice that couldn't be emailed. */
+  printed_at?: string | null;
   loan_id: string | null;
   hold_id: string | null;
 }
@@ -1567,9 +1736,11 @@ export function sendLibraryNotices(orgId: string): Promise<{
 // Fines and charges (backend: routers/library_fines.py)
 // ---------------------------------------------------------------------------
 
-export type LibraryChargeKind = 'overdue' | 'manual';
-export type LibraryChargeActionKind = 'payment' | 'waiver' | 'cancellation';
+export type LibraryChargeKind = 'overdue' | 'lost' | 'lost_processing' | 'manual';
+export type LibraryChargeActionKind = 'payment' | 'waiver' | 'cancellation' | 'found' | 'refund';
 export type LibraryPaymentMethod = 'cash' | 'card' | 'cheque' | 'other';
+/** How a payment or refund was made: money, or a set-off, what was owed back paying what is owed. */
+export type LibraryActionMethod = LibraryPaymentMethod | 'set_off';
 
 export const PAYMENT_METHODS: { value: LibraryPaymentMethod; label: string }[] = [
   { value: 'cash', label: 'Cash' },
@@ -1583,11 +1754,11 @@ export interface LibraryChargeAction {
   kind: LibraryChargeActionKind;
   kind_label: string;
   amount: string;
-  method: LibraryPaymentMethod | null;
+  method: LibraryActionMethod | null;
   method_label: string | null;
   /** A receipt or transaction number. */
   reference: string | null;
-  /** Why it was waived or cancelled; a payment's note. */
+  /** Why it was waived or cancelled; a payment's or refund's note. */
   note: string | null;
   /** One payment or waiver over several charges shares this. */
   batch_id: string;
@@ -1616,6 +1787,10 @@ export interface LibraryCharge {
   paid: string;
   waived: string;
   cancelled: string;
+  /** A lost copy that came back: owed and no longer; paid and owed back; given back. */
+  found?: string;
+  refund_due?: string;
+  refunded?: string;
   status: 'owed' | 'settled';
   due_at: string | null;
   overdue_until: string | null;
@@ -1632,22 +1807,25 @@ export interface LibraryChargeList {
   limit: number;
   offset: number;
   currency: string;
-  /** Still owed on every charge the filters find. */
+  /** Still owed on every charge the filters find, and owed back on them. */
   outstanding_total: string;
-  /** Listing one patron's charges: what they owe. */
+  refund_due_total?: string;
+  /** Listing one patron's charges: what they owe, and what the library owes them back. */
   balance?: string | null;
   fines_limit: string | null;
+  refund_due?: string | null;
 }
 
-/** A payment or waiver over one or more charges. */
+/** A payment, waiver or refund over one or more charges; or a set-off, a refund and a payment of ``amount`` each. */
 export interface LibraryChargeBatch {
   batch_id: string;
-  kind: LibraryChargeActionKind;
+  kind: LibraryChargeActionKind | 'set_off';
   amount: string;
   currency: string;
   charges: LibraryCharge[];
-  /** What the patron owes now. */
+  /** What the patron owes now, and what the library owes them back. */
   balance: string;
+  refund_due?: string;
 }
 
 export interface LibraryTransaction extends LibraryChargeAction {
@@ -1671,8 +1849,15 @@ export interface LibraryTransactionList {
     payments: string;
     waivers: string;
     cancellations: string;
-    /** Payments by method. */
+    /** Owed on lost copies that came back, and no longer. */
+    found?: string;
+    /** Money given back. */
+    refunds?: string;
+    /** Owed back and put towards what was owed: no money changed hands, so neither paid nor given back. */
+    set_off?: string;
+    /** Payments, and refunds, by method. */
     by_method: Record<LibraryPaymentMethod, string>;
+    refunds_by_method?: Record<LibraryPaymentMethod, string>;
     /** Charged in the period. */
     charged: string;
   };
@@ -1683,7 +1868,7 @@ export const libraryChargesQueryKey = (orgId: string | undefined) => ['library-c
 export function getLibraryCharges(
   orgId: string,
   params?: {
-    status?: 'owed' | 'settled' | 'all';
+    status?: 'owed' | 'settled' | 'refund_due' | 'all';
     kind?: LibraryChargeKind;
     patron_id?: string;
     q?: string;
@@ -1723,16 +1908,36 @@ export function waiveLibraryCharges(
   return apiFetch(`${lib(orgId)}/fines/waive`, json('POST', body));
 }
 
+/** Give back some (``amount``) or all of what is owed back to a patron, oldest first. */
+export function refundLibraryCharges(
+  orgId: string,
+  body: {
+    patron_id: string; charge_ids?: string[]; amount?: string | null; method: LibraryPaymentMethod;
+    reference?: string | null; note?: string | null;
+  },
+): Promise<LibraryChargeBatch> {
+  return apiFetch(`${lib(orgId)}/fines/refund`, json('POST', body));
+}
+
+/** Put some (``amount``) or as much as can be of what is owed back to a patron towards what they owe
+ * (the charges chosen, or all), oldest first. No money changes hands. */
+export function setOffLibraryCharges(
+  orgId: string,
+  body: { patron_id: string; charge_ids?: string[]; amount?: string | null; note?: string | null },
+): Promise<LibraryChargeBatch> {
+  return apiFetch(`${lib(orgId)}/fines/set-off`, json('POST', body));
+}
+
 /** Cancel what is still owed on a charge made in error. */
 export function cancelLibraryCharge(orgId: string, chargeId: string, reason: string): Promise<LibraryCharge> {
   return apiFetch(`${lib(orgId)}/fines/charges/${chargeId}/cancel`, json('POST', { reason }));
 }
 
-/** Payments, waivers and cancellations between two days (the library's), newest first. */
+/** Payments, waivers, cancellations and refunds between two days (the library's), newest first. */
 export function getLibraryTransactions(
   orgId: string,
   params?: {
-    start?: string; end?: string; kind?: LibraryChargeActionKind; method?: LibraryPaymentMethod;
+    start?: string; end?: string; kind?: LibraryChargeActionKind; method?: LibraryActionMethod;
     limit?: number; offset?: number;
   },
 ): Promise<LibraryTransactionList> {
@@ -1773,6 +1978,137 @@ export function deleteLibraryVisit(orgId: string, visitId: string): Promise<{ me
 
 export function getReadingRoomStatistics(orgId: string, start: string, end: string): Promise<ReadingRoomStatistics> {
   return apiFetch(`${lib(orgId)}/requests/statistics${buildQueryString({ start, end })}`);
+}
+
+/** Loans, renewals, the two together, and the patrons who borrowed or renewed, each once. */
+export interface CirculationCounts {
+  loans: number;
+  renewals: number;
+  circulation: number;
+  active_borrowers: number;
+}
+
+/** A month (YYYY-MM), a type, category or location, a deleted copy or patron, or none. */
+export interface CirculationGroup extends CirculationCounts {
+  label: string;
+  id?: string | null;
+  month?: string | null;
+  record_type?: string | null;
+  associated?: boolean | null;
+  copy_deleted?: boolean | null;
+}
+
+/** Where: the desk, each self-check machine by name, the catalog. */
+export interface CirculationChannel extends CirculationCounts {
+  via: 'desk' | 'self_check' | 'catalog';
+  machine_id: string | null;
+  label: string;
+  returns: number;
+}
+
+export interface CirculationStatistics {
+  start: string;
+  end: string;
+  /** Days are counted midnight to midnight in this time zone. */
+  timezone: string;
+  totals: CirculationCounts & {
+    returns: number;
+    returned_late: number;
+    declared_lost: number;
+    declared_lost_automatically: number;
+    found: number;
+    holds_placed: number;
+    holds_filled: number;
+    holds_cancelled: number;
+    holds_expired: number;
+    new_registrations: number;
+  };
+  by_month: CirculationGroup[];
+  by_record_type: CirculationGroup[];
+  by_material_type: CirculationGroup[];
+  by_loan_type: CirculationGroup[];
+  by_category: CirculationGroup[];
+  by_location: CirculationGroup[];
+  by_channel: CirculationChannel[];
+  most_borrowed: { bib_record_id: string; title: string; label: string; loans: number; renewals: number; active_borrowers: number }[];
+}
+
+export function getCirculationStatistics(orgId: string, start: string, end: string): Promise<CirculationStatistics> {
+  return apiFetch(`${lib(orgId)}/loans/statistics${buildQueryString({ start, end })}`);
+}
+
+/** The same figures as a CSV file, a row each: section, group, measure, value. */
+export async function downloadCirculationStatistics(
+  orgId: string, start: string, end: string,
+): Promise<{ blob: Blob; filename: string }> {
+  const result = await apiFetch<Blob | string>(`${lib(orgId)}/loans/statistics${buildQueryString({ start, end, format: 'csv' })}`);
+  // Spreadsheets read a CSV file as UTF-8 only with a byte-order mark.
+  const blob = result instanceof Blob ? result : new Blob([`\ufeff${result}`], { type: 'text/csv;charset=utf-8' });
+  return { blob, filename: `circulation-${start}-to-${end}.csv` };
+}
+
+// ---------------------------------------------------------------------------
+// Ready-made reports (backend: routers/library_reports.py, services/library_reports.py)
+// ---------------------------------------------------------------------------
+
+export type LibraryReportParam = 'period' | 'location' | 'min_days' | 'kinds';
+export type LibraryReportFormat = 'csv' | 'excel' | 'pdf' | 'html';
+export type LibraryReportKind = 'missing' | 'lost' | 'damaged' | 'withdrawn';
+
+export interface LibraryReportDefinition {
+  key: string;
+  title: string;
+  description: string;
+  /** The permission running it takes. */
+  permission: string;
+  params: LibraryReportParam[];
+}
+
+export interface LibraryReport {
+  key: string;
+  title: string;
+  /** What the table is: the period, the location, "now". */
+  subtitle: string;
+  columns: { field: string; label: string }[];
+  /** The first 500; ``total`` says how many there are. */
+  rows: Record<string, string | number | null>[];
+  total: number;
+  note: string | null;
+}
+
+export interface LibraryReportParams {
+  start?: string;
+  end?: string;
+  location_id?: string;
+  min_days?: number;
+  kinds?: LibraryReportKind[];
+}
+
+export function getLibraryReports(orgId: string): Promise<{ items: LibraryReportDefinition[] }> {
+  return apiFetch(`${lib(orgId)}/reports`);
+}
+
+export function getLibraryReport(orgId: string, key: string, params: LibraryReportParams): Promise<LibraryReport> {
+  return apiFetch(`${lib(orgId)}/reports/${key}${buildQueryString(params)}`);
+}
+
+const REPORT_TYPES: Record<LibraryReportFormat, [string, string]> = {
+  csv: ['csv', 'text/csv;charset=utf-8'],
+  excel: ['xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+  pdf: ['pdf', 'application/pdf'],
+  html: ['html', 'text/html;charset=utf-8'],
+};
+
+/** A report as a file: every row. */
+export async function downloadLibraryReport(
+  orgId: string, key: string, format: LibraryReportFormat, params: LibraryReportParams,
+): Promise<{ blob: Blob; filename: string }> {
+  const result = await apiFetch<Blob | string>(`${lib(orgId)}/reports/${key}${buildQueryString({ ...params, format })}`);
+  const [ext, type] = REPORT_TYPES[format];
+  const blob = result instanceof Blob ? result : new Blob([format === 'csv' ? `\ufeff${result}` : result], { type });
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return { blob, filename: `${key}-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.${ext}` };
 }
 
 /** Requests waiting to be fetched, in shelf order. */
@@ -2015,4 +2351,700 @@ export function addCopiedRecord(
   allowDuplicate = false,
 ): Promise<CopyCatalogAdded> {
   return apiFetch(`${lib(orgId)}/copy-catalog/records`, json('POST', { marc, allow_duplicate: allowDuplicate }));
+}
+
+// ---------------------------------------------------------------------------
+// Self-check machines (backend: routers/library_self_check.py, app/sip2/)
+// ---------------------------------------------------------------------------
+
+export type SelfCheckEncoding = 'utf-8' | 'cp850' | 'latin-1';
+export const SELF_CHECK_ENCODINGS: { value: SelfCheckEncoding; label: string }[] = [
+  { value: 'utf-8', label: 'UTF-8' },
+  { value: 'cp850', label: 'IBM 850 (older 3M and Bibliotheca machines)' },
+  { value: 'latin-1', label: 'Latin-1 (ISO 8859-1)' },
+];
+
+export interface LibrarySelfCheckAccount {
+  self_check_account_id: string;
+  name: string;
+  /** Made by Madrona; what the machine signs in with. */
+  login: string;
+  /** How the library is named to the machine (SIP2 AO); null: the default. */
+  institution_id: string | null;
+  /** What the machine is told the library is called, now. */
+  institution_sent: string;
+  may_lend: boolean;
+  may_take_returns: boolean;
+  may_take_payments: boolean;
+  requires_pin: boolean;
+  shares_contact: boolean;
+  encoding: SelfCheckEncoding;
+  /** Addresses or networks it may sign in from; empty: anywhere. */
+  allowed_networks: string[];
+  is_active: boolean;
+  /** The other organization that runs it; null: the library's own machine. */
+  recipient_id: string | null;
+  recipient_name: string | null;
+  last_signed_in_at: string | null;
+  last_signed_in_from: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export type LibrarySelfCheckInput = Partial<{
+  name: string;
+  institution_id: string | null;
+  may_lend: boolean;
+  may_take_returns: boolean;
+  may_take_payments: boolean;
+  requires_pin: boolean;
+  shares_contact: boolean;
+  encoding: SelfCheckEncoding;
+  allowed_networks: string[];
+  is_active: boolean;
+  recipient_id: string | null;
+}>;
+
+export interface LibrarySelfCheckServer {
+  /** Where machines connect ("host:port"), if the server says. */
+  address: string | null;
+  port: number;
+  tls: boolean;
+}
+
+export const librarySelfCheckQueryKey = (orgId: string) => ['library-self-check', orgId] as const;
+
+export function getLibrarySelfCheckAccounts(
+  orgId: string,
+): Promise<{ items: LibrarySelfCheckAccount[]; server: LibrarySelfCheckServer }> {
+  return apiFetch(`${lib(orgId)}/self-check`);
+}
+
+/** Add an account. The answer has its password: the only time it is seen. */
+export function addLibrarySelfCheckAccount(
+  orgId: string, body: LibrarySelfCheckInput & { name: string },
+): Promise<LibrarySelfCheckAccount & { password: string }> {
+  return apiFetch(`${lib(orgId)}/self-check`, json('POST', body));
+}
+
+export function updateLibrarySelfCheckAccount(
+  orgId: string, accountId: string, body: LibrarySelfCheckInput,
+): Promise<LibrarySelfCheckAccount> {
+  return apiFetch(`${lib(orgId)}/self-check/${accountId}`, json('PATCH', body));
+}
+
+/** A new password, seen once; the old one stops working at once. */
+export function newLibrarySelfCheckPassword(orgId: string, accountId: string): Promise<{ login: string; password: string }> {
+  return apiFetch(`${lib(orgId)}/self-check/${accountId}/password`, { method: 'POST' });
+}
+
+export function removeLibrarySelfCheckAccount(orgId: string, accountId: string): Promise<{ message: string }> {
+  return apiFetch(`${lib(orgId)}/self-check/${accountId}`, { method: 'DELETE' });
+}
+
+// ---------------------------------------------------------------------------
+// Inventories (backend: routers/library_inventory.py, services/library_inventory.py)
+// ---------------------------------------------------------------------------
+
+/** What a scan found. */
+export type LibraryInventoryOutcome =
+  | 'shelf' | 'on_loan' | 'status' | 'found' | 'lost' | 'withdrawn' | 'unknown' | 'again';
+
+export interface LibraryInventory {
+  inventory_id: string;
+  name: string;
+  location_id: string;
+  /** The location's path: "Main Library, Stacks". */
+  location: string;
+  call_number_from: string | null;
+  call_number_to: string | null;
+  notes: string | null;
+  status: 'open' | 'closed';
+  /** How many copies it marked missing. */
+  marked_missing: number;
+  started_at: string;
+  started_by: string | null;
+  closed_at: string | null;
+  closed_by: string | null;
+  scanned: number;
+}
+
+export interface LibraryInventoryCounts {
+  scanned: number;
+  /** Copies scanned, not counting unknown barcodes or scans of a copy again. */
+  copies: number;
+  by_outcome: Record<LibraryInventoryOutcome, number>;
+  misplaced: number;
+  out_of_order: number;
+}
+
+export interface LibraryInventoryScan {
+  scan_id: string;
+  barcode: string;
+  outcome: LibraryInventoryOutcome;
+  outcome_label: string;
+  /** The copy's status when scanned. */
+  item_status: string | null;
+  /** Shelved outside the inventory's location or call numbers; belongs_at says where. */
+  misplaced: boolean;
+  belongs_at: string | null;
+  /** Files before the copy scanned on the shelf just before it. */
+  out_of_order: boolean;
+  scanned_at: string;
+  item_id: string | null;
+  title: string | null;
+  call_number: string | null;
+  copy_label: string | null;
+  location: string | null;
+}
+
+export interface LibraryInventoryDetail extends LibraryInventory {
+  counts: LibraryInventoryCounts;
+  /** Copies that belong here and haven't been seen yet. */
+  not_seen: number;
+  /** The latest scans, newest first. */
+  recent: LibraryInventoryScan[];
+}
+
+export interface LibraryInventoryInput {
+  name: string;
+  location_id: string;
+  call_number_from?: string | null;
+  call_number_to?: string | null;
+  notes?: string | null;
+}
+
+export type LibraryInventoryListKey =
+  | 'not_seen' | 'misplaced' | 'out_of_order' | 'on_loan' | 'status' | 'found' | 'lost' | 'withdrawn' | 'unknown';
+
+export interface LibraryInventoryResultRow {
+  item_id: string | null;
+  barcode: string | null;
+  title: string | null;
+  call_number: string | null;
+  copy_label: string | null;
+  location: string | null;
+  /** The copy's status now. */
+  status: string | null;
+  outcome_label: string | null;
+  item_status: string | null;
+  belongs_at: string | null;
+  scanned_at: string | null;
+}
+
+export interface LibraryInventoryResults {
+  lists: { key: LibraryInventoryListKey; label: string; total: number; rows: LibraryInventoryResultRow[] }[];
+  /** Rows shown in each list; the CSV has them all. */
+  shown: number;
+}
+
+export const libraryInventoriesQueryKey = (orgId: string | undefined) => ['library-inventories', orgId];
+export const libraryInventoryQueryKey = (orgId: string | undefined, inventoryId: string | undefined) =>
+  ['library-inventory', orgId, inventoryId];
+export const libraryInventoryResultsQueryKey = (orgId: string | undefined, inventoryId: string | undefined) =>
+  ['library-inventory-results', orgId, inventoryId];
+
+export function getLibraryInventories(orgId: string): Promise<{ items: LibraryInventory[] }> {
+  return apiFetch(`${lib(orgId)}/inventories`);
+}
+
+export function startLibraryInventory(orgId: string, body: LibraryInventoryInput): Promise<LibraryInventoryDetail> {
+  return apiFetch(`${lib(orgId)}/inventories`, json('POST', body));
+}
+
+export function getLibraryInventory(orgId: string, inventoryId: string): Promise<LibraryInventoryDetail> {
+  return apiFetch(`${lib(orgId)}/inventories/${inventoryId}`);
+}
+
+/** Barcodes in the order they were read: at most 1,000 at a time. */
+export function scanLibraryInventory(
+  orgId: string, inventoryId: string, barcodes: string[],
+): Promise<{ scans: LibraryInventoryScan[]; counts: LibraryInventoryCounts }> {
+  return apiFetch(`${lib(orgId)}/inventories/${inventoryId}/scans`, json('POST', { barcodes }));
+}
+
+export function getLibraryInventoryResults(orgId: string, inventoryId: string): Promise<LibraryInventoryResults> {
+  return apiFetch(`${lib(orgId)}/inventories/${inventoryId}/results`);
+}
+
+export async function downloadLibraryInventoryResults(
+  orgId: string, inventory: Pick<LibraryInventory, 'inventory_id' | 'started_at'>,
+): Promise<{ blob: Blob; filename: string }> {
+  const result = await apiFetch<Blob | string>(
+    `${lib(orgId)}/inventories/${inventory.inventory_id}/results${buildQueryString({ format: 'csv' })}`,
+  );
+  const blob = result instanceof Blob ? result : new Blob([`\ufeff${result}`], { type: 'text/csv;charset=utf-8' });
+  return { blob, filename: `inventory-${inventory.started_at.slice(0, 10)}.csv` };
+}
+
+export function markLibraryInventoryMissing(
+  orgId: string, inventoryId: string, itemIds: string[],
+): Promise<{ marked: number; skipped: number; not_seen: number }> {
+  return apiFetch(`${lib(orgId)}/inventories/${inventoryId}/mark-missing`, json('POST', { item_ids: itemIds }));
+}
+
+export function closeLibraryInventory(orgId: string, inventoryId: string): Promise<LibraryInventoryDetail> {
+  return apiFetch(`${lib(orgId)}/inventories/${inventoryId}/close`, { method: 'POST' });
+}
+
+export function deleteLibraryInventory(orgId: string, inventoryId: string): Promise<void> {
+  return apiFetch(`${lib(orgId)}/inventories/${inventoryId}`, { method: 'DELETE' });
+}
+
+// ---------------------------------------------------------------------------
+// Labels (backend: routers/library_labels.py, services/library_labels.py)
+// ---------------------------------------------------------------------------
+
+/** A sheet of labels, in millimetres from the sheet's top left corner. */
+export interface LibraryLabelLayoutFields {
+  page: 'letter' | 'a4';
+  columns: number;
+  rows: number;
+  width: number;
+  height: number;
+  top: number;
+  left: number;
+  /** From one label to the next, across and down. */
+  pitch_x: number;
+  pitch_y: number;
+}
+
+export interface LibraryLabelLayout extends LibraryLabelLayoutFields {
+  key: string;
+  name: string;
+  per_sheet: number;
+}
+
+export type LibraryLabelKind = 'spine' | 'barcode';
+export type LibraryLabelSymbology = 'code128' | 'code39' | 'codabar';
+
+export interface LibraryLabelsRequest {
+  kind: LibraryLabelKind;
+  /** A key from the list of sheets, or "custom" with ``custom``. */
+  layout: string;
+  custom?: LibraryLabelLayoutFields;
+  start_at: number;
+  per_copy: number;
+  symbology: LibraryLabelSymbology;
+  include_copy: boolean;
+  include_location_code: boolean;
+  outline: boolean;
+  /** The copies: by barcode, or those added in a period. */
+  barcodes?: string[];
+  added?: { start: string; end: string; location_id?: string | null };
+}
+
+export interface LibraryLabel {
+  item_id: string;
+  barcode: string | null;
+  title: string;
+  call_number: string | null;
+  /** The spine label's lines. */
+  spine: string[];
+}
+
+export interface LibraryLabelsPreview {
+  labels: LibraryLabel[];
+  /** Labels printed: copies times labels a copy. */
+  count: number;
+  sheets: number;
+  layout: LibraryLabelLayout;
+}
+
+export function getLibraryLabelLayouts(orgId: string): Promise<{ items: LibraryLabelLayout[] }> {
+  return apiFetch(`${lib(orgId)}/labels/layouts`);
+}
+
+export function previewLibraryLabels(orgId: string, body: LibraryLabelsRequest): Promise<LibraryLabelsPreview> {
+  return apiFetch(`${lib(orgId)}/labels`, json('POST', { ...body, format: 'json' }));
+}
+
+export async function downloadLibraryLabels(
+  orgId: string, body: LibraryLabelsRequest,
+): Promise<{ blob: Blob; filename: string }> {
+  const result = await apiFetch<Blob | string>(`${lib(orgId)}/labels`, json('POST', { ...body, format: 'pdf' }));
+  const blob = result instanceof Blob ? result : new Blob([result], { type: 'application/pdf' });
+  return { blob, filename: `${body.kind}-labels.pdf` };
+}
+
+// ---------------------------------------------------------------------------
+// Batch edits of copies (backend: routers/library_batch.py, services/library_batch.py)
+// ---------------------------------------------------------------------------
+
+export interface LibraryBatchSelect {
+  barcodes?: string[];
+  location_id?: string | null;
+  call_number_from?: string | null;
+  call_number_to?: string | null;
+  material_type_id?: string | null;
+  status?: string | null;
+}
+
+export interface LibraryBatchFlag {
+  set: boolean;
+  reason?: string | null;
+}
+
+/** Only the fields sent change; null clears one that may be empty. */
+export interface LibraryBatchChanges {
+  location_id?: string | null;
+  temporary_location_id?: string | null;
+  material_type_id?: string | null;
+  loan_type_id?: string | null;
+  temporary_loan_type_id?: string | null;
+  status?: string;
+  withdrawn?: LibraryBatchFlag;
+  damaged?: LibraryBatchFlag;
+  not_for_loan?: LibraryBatchFlag;
+  restricted?: LibraryBatchFlag;
+  note?: { note_type: CopyNoteType; text: string; is_private?: boolean | null };
+}
+
+export interface LibraryBatchCopy {
+  item_id: string;
+  barcode: string | null;
+  title: string;
+  call_number: string | null;
+  changes: { field: string; before: string; after: string }[];
+  note_added: boolean;
+  /** Why this copy can't be changed. */
+  refused: string | null;
+}
+
+export interface LibraryBatchResult {
+  /** The first copies; the counts are of them all. */
+  copies: LibraryBatchCopy[];
+  total: number;
+  changed: number;
+  unchanged: number;
+  refused: number;
+  applied: boolean;
+}
+
+export function batchEditLibraryItems(
+  orgId: string, select: LibraryBatchSelect, changes: LibraryBatchChanges, apply: boolean,
+): Promise<LibraryBatchResult> {
+  return apiFetch(`${lib(orgId)}/items/batch`, json('POST', { select, changes, apply }));
+}
+
+// ---------------------------------------------------------------------------
+// Covers by ISBN (backend: routers/library_covers.py, services/library_covers.py)
+// ---------------------------------------------------------------------------
+
+export interface LibraryCovers {
+  /** Covers by ISBN are on for this server. */
+  enabled: boolean;
+  source: string;
+  /** Records looked up in one run. */
+  per_run: number;
+  with_isbn: number;
+  with_cover: number;
+  /** With an ISBN, no cover, and not looked up lately. */
+  to_check: number;
+}
+
+export type LibraryCoverResult = 'added' | 'has_cover' | 'no_isbn' | 'not_found';
+
+export const libraryCoversQueryKey = (orgId: string | undefined) => ['library-covers', orgId];
+
+export function getLibraryCovers(orgId: string): Promise<LibraryCovers> {
+  return apiFetch(`${lib(orgId)}/covers`);
+}
+
+export function startLibraryCoverRun(orgId: string): Promise<{ queued: boolean; to_check: number }> {
+  return apiFetch(`${lib(orgId)}/covers/fetch`, { method: 'POST' });
+}
+
+export function findLibraryRecordCover(
+  orgId: string, recordId: string,
+): Promise<{ result: LibraryCoverResult; media_id: string | null }> {
+  return apiFetch(`${lib(orgId)}/records/${recordId}/cover`, { method: 'POST' });
+}
+
+// ---------------------------------------------------------------------------
+// Fast add at the loan desk (backend: routers/library_fast_add.py, services/library_fast_add.py)
+// ---------------------------------------------------------------------------
+
+export interface LibraryFastAddInput {
+  barcode: string;
+  title: string;
+  author?: string | null;
+  call_number?: string | null;
+  record_type?: RecordType;
+  location_id?: string | null;
+  material_type_id?: string | null;
+  loan_type_id?: string | null;
+}
+
+export interface LibraryFastAdded {
+  bib_record_id: string;
+  holding_id: string;
+  item_id: string;
+  barcode: string;
+  title: string;
+}
+
+export interface LibraryToCatalogRecord {
+  bib_record_id: string;
+  title: string;
+  statement_of_responsibility: string | null;
+  record_type: string;
+  barcodes: string[];
+  created_at: string;
+  created_by: string | null;
+}
+
+/** The desk's answer for a barcode no copy has (routers/library_loans.py). */
+export const NO_SUCH_COPY = 'No copy in this library has that barcode';
+
+export const libraryToCatalogQueryKey = (orgId: string | undefined) => ['library-to-catalog', orgId];
+
+export function fastAddLibraryCopy(orgId: string, body: LibraryFastAddInput): Promise<LibraryFastAdded> {
+  return apiFetch(`${lib(orgId)}/fast-add`, json('POST', body));
+}
+
+export function getLibraryToCatalog(orgId: string): Promise<{ items: LibraryToCatalogRecord[]; total: number }> {
+  return apiFetch(`${lib(orgId)}/to-catalog`);
+}
+
+// ---------------------------------------------------------------------------
+// Notices printed as letters (backend: routers/library_notices.py /letters,
+// services/library_notice_letters.py)
+// ---------------------------------------------------------------------------
+
+export interface LibraryNoticeLetter {
+  batch_id: string;
+  kind: LibraryNoticeKind;
+  kind_label: string;
+  patron_id: string | null;
+  patron: string | null;
+  card_number: string | null;
+  /** The patron has a postal address to send it to. */
+  has_address: boolean;
+  /** Loans or holds the letter is about. */
+  items: number;
+  printed_at?: string | null;
+}
+
+export const libraryNoticeLettersQueryKey = (orgId: string | undefined) => ['library-notice-letters', orgId];
+
+export function getLibraryNoticeLetters(
+  orgId: string,
+): Promise<{ waiting: LibraryNoticeLetter[]; printed: LibraryNoticeLetter[] }> {
+  return apiFetch(`${lib(orgId)}/notices/letters`);
+}
+
+/** Print letters: those named (printed before or not), or every one waiting. Each is marked printed. */
+export async function printLibraryNoticeLetters(
+  orgId: string, body: { batch_ids?: string[]; page: 'letter' | 'a4' },
+): Promise<{ blob: Blob; filename: string }> {
+  const result = await apiFetch<Blob | string>(`${lib(orgId)}/notices/letters`, json('POST', body));
+  const blob = result instanceof Blob ? result : new Blob([result], { type: 'application/pdf' });
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return { blob, filename: `notices-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.pdf` };
+}
+
+// ---------------------------------------------------------------------------
+// Moving from another system: copies and open loans (routers/library_loads.py)
+// ---------------------------------------------------------------------------
+
+/** Rows one load takes: a larger file is previewed whole, then loaded in parts of this many. */
+export const LOAD_PART_ROWS = 5000;
+
+export interface LibraryLoadLine {
+  /** The line of the file the row starts on; the header is line 1. */
+  line: number;
+  message: string;
+}
+
+export interface LibraryCopyLoad {
+  dry_run: boolean;
+  /** Copies' rows in the file; those added; those whose barcode a copy here has, left alone. */
+  rows: number;
+  create: number;
+  skip: number;
+  new_holdings: number;
+  ignored_columns: string[];
+  /** The first 200 problems, by line; any stops the load. */
+  problems: LibraryLoadLine[];
+  problems_total: number;
+  /** Counts of the copies added, to set beside the old system's own. */
+  matched_by: { key: string; label: string; copies: number }[];
+  by_location: { location: string | null; copies: number }[];
+  by_status: { status: string; label: string; copies: number }[];
+  withdrawn: number;
+  /** The first 200 copies added. */
+  copies: { line: number; barcode: string; title: string; location: string | null; matched_by: string }[];
+}
+
+export interface LibraryLoanLoad {
+  dry_run: boolean;
+  /** Loans' rows in the file; those lent; those on loan here to the patron already, left alone. */
+  rows: number;
+  create: number;
+  skip: number;
+  overdue: number;
+  without_policy: number;
+  ignored_columns: string[];
+  problems: LibraryLoadLine[];
+  problems_total: number;
+  /** Loans that load, with something to know about them. */
+  warnings: LibraryLoadLine[];
+  warnings_total: number;
+  /** policy null: loans no circulation rule lends, loaded without a policy. */
+  by_policy: { policy: string | null; loans: number }[];
+  /** The first 200 loans lent. */
+  loans: {
+    line: number; card_number: string; patron: string; barcode: string; title: string;
+    loaned_at: string; due_at: string; policy: string | null;
+  }[];
+}
+
+function loadForm(file: File, dryRun: boolean) {
+  const form = new FormData();
+  form.append('file', file);
+  form.append('dry_run', dryRun ? 'true' : 'false');
+  return form;
+}
+
+export function previewCopyLoad(orgId: string, file: File): Promise<LibraryCopyLoad> {
+  return apiFetch(`${lib(orgId)}/items/load`, { method: 'POST', body: loadForm(file, true) });
+}
+
+export function runCopyLoad(orgId: string, file: File): Promise<LibraryCopyLoad> {
+  return apiFetch(`${lib(orgId)}/items/load`, { method: 'POST', body: loadForm(file, false) });
+}
+
+export function previewLoanLoad(orgId: string, file: File): Promise<LibraryLoanLoad> {
+  return apiFetch(`${lib(orgId)}/loans/load`, { method: 'POST', body: loadForm(file, true) });
+}
+
+export function runLoanLoad(orgId: string, file: File): Promise<LibraryLoanLoad> {
+  return apiFetch(`${lib(orgId)}/loans/load`, { method: 'POST', body: loadForm(file, false) });
+}
+
+// ---------------------------------------------------------------------------
+// Patron data going to other organizations (routers/library_sharing.py)
+// ---------------------------------------------------------------------------
+
+export type ConsentMethod = 'desk' | 'form' | 'email' | 'telephone';
+export const CONSENT_METHODS: { value: ConsentMethod; label: string }[] = [
+  { value: 'desk', label: 'At the desk' },
+  { value: 'form', label: 'On a signed form' },
+  { value: 'email', label: 'By email' },
+  { value: 'telephone', label: 'By telephone' },
+];
+
+export interface LibraryRecipient {
+  recipient_id: string;
+  name: string;
+  /** What it gets patron data for, as patrons are told when asked to agree. */
+  purpose: string;
+  contact: string | null;
+  is_active: boolean;
+  /** Patrons who consent now. */
+  consenting: number;
+  /** The SIP2 accounts it runs. */
+  accounts: string[];
+  /** Named by consents, accounts or the log: it can only be taken out of use. */
+  in_use: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export type LibraryRecipientInput = Partial<{ name: string; purpose: string; contact: string | null; is_active: boolean }>;
+
+export interface LibraryConsent {
+  consent_id: string;
+  recipient_id: string;
+  recipient: string;
+  given_at: string;
+  given_by: string | null;
+  given_how: ConsentMethod;
+  given_how_label: string;
+  note: string | null;
+  withdrawn_at: string | null;
+  withdrawn_by: string | null;
+  withdrawn_how: ConsentMethod | null;
+  withdrawn_how_label: string | null;
+}
+
+export interface LibraryDisclosure {
+  disclosure_id: string;
+  at: string;
+  channel: 'sip2' | 'export';
+  /** null: downloaded for the library's own use. */
+  recipient_id: string | null;
+  recipient: string | null;
+  /** The SIP2 account, or the staff member who downloaded it. */
+  account: string | null;
+  by: string | null;
+  patron_id: string | null;
+  patron: string | null;
+  card_number: string | null;
+  patrons: number;
+  what: string;
+}
+
+export interface LibraryPatronSharing {
+  recipients: { recipient_id: string; name: string; purpose: string; is_active: boolean; consent: LibraryConsent | null }[];
+  /** Every consent, newest first, withdrawn ones too. */
+  history: LibraryConsent[];
+  /** The latest 50 disclosures about the patron, and how many there are. */
+  disclosures: LibraryDisclosure[];
+  disclosures_total: number;
+}
+
+export const libraryRecipientsQueryKey = (orgId: string) => ['library-recipients', orgId] as const;
+
+export function getLibraryRecipients(orgId: string): Promise<{ items: LibraryRecipient[] }> {
+  return apiFetch(`${lib(orgId)}/recipients`);
+}
+
+export function addLibraryRecipient(
+  orgId: string, body: LibraryRecipientInput & { name: string; purpose: string },
+): Promise<LibraryRecipient> {
+  return apiFetch(`${lib(orgId)}/recipients`, json('POST', body));
+}
+
+export function updateLibraryRecipient(orgId: string, recipientId: string, body: LibraryRecipientInput): Promise<LibraryRecipient> {
+  return apiFetch(`${lib(orgId)}/recipients/${recipientId}`, json('PATCH', body));
+}
+
+export function removeLibraryRecipient(orgId: string, recipientId: string): Promise<{ message: string }> {
+  return apiFetch(`${lib(orgId)}/recipients/${recipientId}`, { method: 'DELETE' });
+}
+
+export function getPatronSharing(orgId: string, patronId: string): Promise<LibraryPatronSharing> {
+  return apiFetch(`${lib(orgId)}/patrons/${patronId}/sharing`);
+}
+
+export function givePatronConsent(
+  orgId: string, patronId: string, body: { recipient_id: string; how: ConsentMethod; note?: string | null },
+): Promise<LibraryPatronSharing> {
+  return apiFetch(`${lib(orgId)}/patrons/${patronId}/consents`, json('POST', body));
+}
+
+export function withdrawPatronConsent(
+  orgId: string, patronId: string, consentId: string, how: ConsentMethod,
+): Promise<LibraryPatronSharing> {
+  return apiFetch(`${lib(orgId)}/patrons/${patronId}/consents/${consentId}/withdraw`, json('POST', { how }));
+}
+
+export interface LibraryDisclosureFilters {
+  patron_id?: string;
+  recipient_id?: string;
+  channel?: 'sip2' | 'export';
+  own_use?: boolean;
+  start?: string;
+  end?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export function getLibraryDisclosures(
+  orgId: string, filters: LibraryDisclosureFilters = {},
+): Promise<{ items: LibraryDisclosure[]; total: number }> {
+  return apiFetch(`${lib(orgId)}/disclosures${buildQueryString(filters)}`);
 }

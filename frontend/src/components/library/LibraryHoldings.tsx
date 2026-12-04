@@ -28,6 +28,7 @@ import { SlideOver } from '../ui/SlideOver';
 import { AddArea } from './AddArea';
 import { LibraryMedia } from './LibraryMedia';
 import { holdingLabel, itemLabel } from './labels';
+import { parseMoney } from './fineText';
 
 const focusRing = 'focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
 const fieldClass =
@@ -263,6 +264,7 @@ type ItemDraft = {
   chronology: string;
   status: ItemStatus;
   condition_note: string;
+  replacement_cost: string;
   flags: Record<ItemFlag, FlagDraft>;
 };
 
@@ -276,7 +278,7 @@ const emptyItem: ItemDraft = {
   location_id: '', temporary_location_id: '', call_number: '',
   material_type_id: '', loan_type_id: '', temporary_loan_type_id: '',
   barcode: '', copy_number: '', enumeration: '', chronology: '', status: 'available', condition_note: '',
-  flags: flagDrafts(),
+  replacement_cost: '', flags: flagDrafts(),
 };
 
 /** Today in the person's own time zone, as a date input wants it. */
@@ -305,6 +307,7 @@ function itemDraft(i: BibItem): ItemDraft {
     chronology: i.chronology ?? '',
     status: i.status,
     condition_note: i.condition_note ?? '',
+    replacement_cost: i.replacement_cost ?? '',
     flags: flagDrafts(i),
   };
 }
@@ -323,6 +326,7 @@ function itemInput(d: ItemDraft): BibItemInput {
     chronology: orNull(d.chronology),
     status: d.status,
     condition_note: orNull(d.condition_note),
+    replacement_cost: d.replacement_cost.trim() ? parseMoney(d.replacement_cost) : null,
   };
   for (const { value } of ITEM_FLAGS) {
     const flag = d.flags[value];
@@ -530,7 +534,7 @@ function ItemTypeFields({
     queryKey: ['library-types', orgId, 'loan-types', 'active'],
     queryFn: () => getLibraryTypes(orgId, 'loan-types'),
   });
-  const typesPage = <Link to={`/organizations/${orgId}/library/types`} className={`text-bark underline rounded ${focusRing}`}>Material and loan types</Link>;
+  const typesPage = <Link to={`/organizations/${orgId}/library/types`} className={`text-copper-dark underline rounded ${focusRing}`}>Material and loan types</Link>;
   return (
     <fieldset className="sm:col-span-2 border border-lichen rounded-lg p-3">
       <legend className="px-1 text-sm font-medium text-ink">What it is and how it lends</legend>
@@ -602,6 +606,10 @@ function ItemForm({
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setError('');
+    if (draft.replacement_cost.trim() && !parseMoney(draft.replacement_cost)) {
+      setError('Enter the replacement cost as an amount, such as 35.00, or leave it empty.');
+      return;
+    }
     try {
       await onSave(itemInput(draft));
       // Adding: ready for the next copy, as copies are often added in a run.
@@ -655,6 +663,13 @@ function ItemForm({
         </select>
       </div>
       <TextField id={`${id}-condition`} label="Condition note" value={draft.condition_note} onChange={set('condition_note')} multiline />
+      <TextField
+        id={`${id}-cost`}
+        label="Replacement cost (optional)"
+        hint="What replacing it would cost: charged if a loan of it is declared lost, when the fine policy charges replacement costs."
+        value={draft.replacement_cost}
+        onChange={set('replacement_cost')}
+      />
       <ItemWhereFields id={id} orgId={orgId} holding={holding} draft={draft} current={current} onChange={set} />
       <ItemTypeFields id={id} orgId={orgId} draft={draft} current={current} onChange={set} />
       <ItemFlagsFields id={id} flags={draft.flags} onChange={setFlag} />

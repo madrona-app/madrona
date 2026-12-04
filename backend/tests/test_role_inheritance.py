@@ -138,9 +138,13 @@ class TestNoCycles:
             )
 
     def test_all_chains_terminate_at_viewer(self):
-        """All inheritance chains should terminate at viewer (base role)."""
+        """The organization roles' chains end at viewer (the base role); the
+        library staff roles stand alone, inheriting nothing."""
         for role in InternalRole:
             chain = get_role_inheritance_chain(role.value)
+            if role.value.startswith("library_"):
+                assert chain == [role.value], f"{role.value} should inherit nothing, got {chain}"
+                continue
             assert chain[-1] == "viewer", (
                 f"Chain for {role.value} should end at viewer, got {chain[-1]}"
             )

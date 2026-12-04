@@ -6,15 +6,28 @@ import LibrarySettingsPage from '../../pages/library/LibrarySettingsPage';
 import * as libraryApi from '../../lib/api/library';
 import { checkA11y } from '../a11y';
 
-const permissions = { manage: true };
+// manage: may change the settings, by the organization's settings permission,
+// or (viaLibrary) by library.manage alone.
+const permissions = { manage: true, viaLibrary: false };
 vi.mock('../../hooks/usePermissions', () => ({
-  usePermissions: () => ({ hasPermission: (key: string) => key === 'org.manage_settings' && permissions.manage }),
+  usePermissions: () => ({
+    hasPermission: (key: string) => permissions.manage
+      && (key === 'library.edit' || key === (permissions.viaLibrary ? 'library.manage' : 'org.manage_settings')),
+  }),
 }));
 vi.mock('../../lib/api/library', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../lib/api/library')>();
-  return { ...actual, getLibrarySettings: vi.fn(), updateLibrarySettings: vi.fn() };
+  return { ...actual, getLibrarySettings: vi.fn(), updateLibrarySettings: vi.fn(), getLibraryConnections: vi.fn(), getLibraryCovers: vi.fn(), startLibraryCoverRun: vi.fn() };
 });
 const lib = vi.mocked(libraryApi);
+const COVERS: libraryApi.LibraryCovers = { enabled: true, source: 'Open Library', per_run: 300, with_isbn: 120, with_cover: 80, to_check: 30 };
+const CONNECTIONS: libraryApi.LibraryConnections = {
+  catalog_public: true, catalog_url: 'https://lib.example.org/c/town/library',
+  oai_pmh_url: 'https://lib.example.org/api/discover/town/library/oai',
+  sru_url: 'https://lib.example.org/api/discover/town/library/sru',
+  z3950: { address: null, port: 210, database: 'town' },
+};
+const connectionsSection = () => screen.getByRole('region', { name: 'Connections' });
 
 const settings = (code: string | null, extra: Partial<libraryApi.LibrarySettings> = {}): libraryApi.LibrarySettings => ({
   marc_org_code: code, catalog_accounts_enabled: false, catalog_pins_enabled: false, catalog_renewals_enabled: false,
@@ -41,7 +54,10 @@ function renderPage() {
 beforeEach(() => {
   vi.clearAllMocks();
   permissions.manage = true;
+  permissions.viaLibrary = false;
   lib.getLibrarySettings.mockResolvedValue(settings(null));
+  lib.getLibraryConnections.mockResolvedValue(CONNECTIONS);
+  lib.getLibraryCovers.mockResolvedValue(COVERS);
 });
 
 describe('LibrarySettingsPage', () => {
@@ -108,8 +124,16 @@ describe('LibrarySettingsPage', () => {
     renderPage();
     const input = await screen.findByDisplayValue('XxMadT');
     expect(input).toHaveAttribute('readonly');
-    expect(input).toHaveAccessibleDescription(/requires permission to manage organization settings/);
+    expect(input).toHaveAccessibleDescription(/requires permission to manage the library's settings/);
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+  });
+
+  it("is changed by a library administrator, with library.manage alone", async () => {
+    permissions.viaLibrary = true;
+    lib.getLibrarySettings.mockResolvedValue(settings('XxMadT'));
+    renderPage();
+    const input = await screen.findByDisplayValue('XxMadT');
+    expect(input).not.toHaveAttribute('readonly');
   });
 
   it('turns on patron accounts, then what patrons may do there, with what they are told', async () => {
@@ -174,5 +198,89 @@ describe('LibrarySettingsPage', () => {
     lib.getLibrarySettings.mockRejectedValue(new Error('Network down'));
     renderPage();
     expect(await screen.findByRole('alert')).toHaveTextContent('The settings could not be loaded');
+  });
+
+  describe('connections', () => {
+    const writeText = vi.fn();
+    beforeEach(() => {
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+      writeText.mockResolvedValue(undefined);
+    });
+
+    it('gives out where other library systems reach the catalog, and copies each', async () => {
+      const { container } = renderPage();
+      const section = await screen.findByRole('region', { name: 'Connections' });
+      expect(await within(section).findByText('https://lib.example.org/api/discover/town/library/sru')).toBeInTheDocument();
+      expect(within(section).getByText('https://lib.example.org/c/town/library')).toBeInTheDocument();
+      expect(within(section).getByText('https://lib.example.org/api/discover/town/library/oai')).toBeInTheDocument();
+      expect(within(section).getByText(/This server.s address, port/)).toHaveTextContent("This server's address, port 210");
+      expect(within(section).getByText('town')).toBeInTheDocument();
+      expect(within(section).queryByText(/public catalog is off/)).not.toBeInTheDocument();
+      expect(lib.getLibraryConnections).toHaveBeenCalledWith('org-1');
+      expect((await checkA11y(container)).violations).toEqual([]);
+
+      fireEvent.click(within(section).getByRole('button', { name: 'Copy the SRU address' }));
+      await waitFor(() => expect(writeText).toHaveBeenCalledWith('https://lib.example.org/api/discover/town/library/sru'));
+      expect(await within(section).findByRole('status')).toHaveTextContent('Copied the SRU address.');
+      fireEvent.click(within(section).getByRole('button', { name: 'Copy the Z39.50 database' }));
+      await waitFor(() => expect(writeText).toHaveBeenLastCalledWith('town'));
+    });
+
+    it('warns while the catalog is off, gives the Z39.50 host when set, and says when copying fails', async () => {
+      lib.getLibraryConnections.mockResolvedValue({
+        ...CONNECTIONS, catalog_public: false, z3950: { address: 'z.example.org:2210', port: 210, database: 'town' },
+      });
+      writeText.mockRejectedValue(new Error('denied'));
+      renderPage();
+      const section = await screen.findByRole('region', { name: 'Connections' });
+      expect(await within(section).findByText(/public catalog is off, so none of these answers yet/)).toBeInTheDocument();
+      expect(within(section).queryByText(/This server.s address/)).not.toBeInTheDocument();
+      fireEvent.click(within(section).getByRole('button', { name: 'Copy the Z39.50 host and port' }));
+      expect(await within(section).findByRole('status'))
+        .toHaveTextContent('The Z39.50 host and port could not be copied: select it and copy it instead.');
+      expect(writeText).toHaveBeenCalledWith('z.example.org:2210');
+    });
+
+    it('says when they could not be loaded', async () => {
+      lib.getLibraryConnections.mockRejectedValue(new Error('Network down'));
+      renderPage();
+      expect(await within(await screen.findByRole('region', { name: 'Connections' })).findByRole('alert'))
+        .toHaveTextContent('The connections could not be loaded: Network down');
+      expect(connectionsSection()).toBeInTheDocument();
+    });
+  });
+
+  describe('covers', () => {
+    it('says how far the catalog has got, and starts a run', async () => {
+      lib.startLibraryCoverRun.mockResolvedValue({ queued: true, to_check: 30 });
+      const { container } = renderPage();
+      const section = await screen.findByRole('region', { name: 'Covers' });
+      expect(await within(section).findByText(/80 records have a cover\. 120 have an ISBN; 30 without a cover are still to look up\./))
+        .toBeInTheDocument();
+      expect(within(section).getByText(/only the ISBN is sent/)).toBeInTheDocument();
+      expect((await checkA11y(container)).violations).toEqual([]);
+      fireEvent.click(within(section).getByRole('button', { name: 'Look up covers' }));
+      await waitFor(() => expect(lib.startLibraryCoverRun).toHaveBeenCalledWith('org-1'));
+      expect(await within(section).findByRole('status')).toHaveTextContent('Looking covers up in the background');
+    });
+
+    it('nothing to look up, turned off, and no permission to run', async () => {
+      lib.getLibraryCovers.mockResolvedValue({ ...COVERS, to_check: 0 });
+      const { unmount } = renderPage();
+      const section = await screen.findByRole('region', { name: 'Covers' });
+      expect(await within(section).findByRole('button', { name: 'Look up covers' })).toBeDisabled();
+      unmount();
+      lib.getLibraryCovers.mockResolvedValue({ ...COVERS, enabled: false });
+      const off = renderPage();
+      expect(await within(await screen.findByRole('region', { name: 'Covers' }))
+        .findByText(/turned off on this server/)).toBeInTheDocument();
+      off.unmount();
+      lib.getLibraryCovers.mockResolvedValue(COVERS);
+      permissions.manage = false;
+      renderPage();
+      const readOnly = await screen.findByRole('region', { name: 'Covers' });
+      expect(await within(readOnly).findByText(/80 records have a cover/)).toBeInTheDocument();
+      expect(within(readOnly).queryByRole('button', { name: 'Look up covers' })).not.toBeInTheDocument();
+    });
   });
 });

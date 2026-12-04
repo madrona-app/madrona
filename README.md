@@ -315,6 +315,18 @@ docker compose -f docker-compose.yml -f docker-compose.release.yml up -d
 
 Pin to a tag in production. `main` carries unreleased work.
 
+## Running it
+
+[docs/operations](docs/operations/) is for whoever runs a Madrona install:
+
+- [Backup and restore](docs/operations/backup-and-restore.md): what to back
+  up, nightly dumps or continuous archiving (restore to any moment), restoring,
+  and the daily check that the backups are there.
+- [Environments](docs/operations/environments.md): production, staging,
+  development and recovery, and what differs between them.
+- [Runbooks](docs/operations/runbooks.md): incidents, changes, and what to
+  do after an incident.
+
 ## Key Design Decisions
 
 - **Multi-tenant via RLS**: Every authenticated request sets `app.current_organization_id` on the PostgreSQL session. Row-level security policies filter data at the database layer.

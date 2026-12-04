@@ -82,8 +82,13 @@ class Settings(BaseSettings):
     # Background task processing
     redis_url: str = Field(default="redis://localhost:6379/0", alias="REDIS_URL")
 
-    # Backup verification (no-op when empty — local dev environments)
+    # Backup verification (app/tasks/backup.py; no-op when the bucket is
+    # empty). The endpoint is for an S3-compatible store other than AWS; the
+    # keys, when both are set, are the check's own, else boto3's usual chain.
     backup_s3_bucket: str = Field(default="", alias="BACKUP_S3_BUCKET")
+    backup_s3_endpoint_url: str = Field(default="", alias="BACKUP_S3_ENDPOINT_URL")
+    backup_s3_access_key_id: str = Field(default="", alias="BACKUP_S3_ACCESS_KEY_ID")
+    backup_s3_secret_access_key: str = Field(default="", alias="BACKUP_S3_SECRET_ACCESS_KEY")
     backup_alert_emails: str = Field(default="", alias="BACKUP_ALERT_EMAILS")
 
     # Redis Cache Settings
@@ -205,6 +210,36 @@ class Settings(BaseSettings):
     # outbound internet. Open Library can take several seconds to answer.
     library_copy_catalog_sources: str = Field(default="loc,openlibrary", alias="LIBRARY_COPY_CATALOG_SOURCES")
     library_copy_catalog_timeout_seconds: float = Field(default=15.0, alias="LIBRARY_COPY_CATALOG_TIMEOUT_SECONDS")
+    # Covers for records by ISBN (services/library_covers.py): "openlibrary"
+    # (the Open Library Covers API) or empty, off. The server fetches each
+    # cover once and keeps it; only the ISBN is sent.
+    library_covers_source: str = Field(default="openlibrary", alias="LIBRARY_COVERS_SOURCE")
+
+    # Library self-check machines and other SIP2 clients (app/sip2/): the
+    # server is its own process (python -m app.sip2; the "sip2" service in
+    # docker-compose.yml). With a certificate and key it speaks TLS only.
+    # A connection quiet for sip2_idle_seconds is closed. sip2_public_address
+    # is what the Self-check page tells staff to connect to ("host:port");
+    # empty, it says to use this server's address and the port.
+    sip2_host: str = Field(default="0.0.0.0", alias="SIP2_HOST")
+    sip2_port: int = Field(default=6001, alias="SIP2_PORT")
+    sip2_tls_cert_file: str = Field(default="", alias="SIP2_TLS_CERT_FILE")
+    sip2_tls_key_file: str = Field(default="", alias="SIP2_TLS_KEY_FILE")
+    sip2_idle_seconds: int = Field(default=600, alias="SIP2_IDLE_SECONDS")
+    sip2_public_address: str = Field(default="", alias="SIP2_PUBLIC_ADDRESS")
+
+    # Other library systems searching the public catalog over Z39.50
+    # (app/z3950/): its own process (python -m app.z3950; the "z3950"
+    # service in docker-compose.yml), read-only, the public catalog only.
+    # Z39.50's usual port is 210; the container listens on z3950_port and
+    # the host's z3950_host_port goes to it. The library settings tell staff
+    # what to give out (routers/library_settings.py): z3950_public_address
+    # ("host:port") when set, else this server's address and z3950_host_port.
+    z3950_host: str = Field(default="0.0.0.0", alias="Z3950_HOST")
+    z3950_port: int = Field(default=2100, alias="Z3950_PORT")
+    z3950_host_port: int = Field(default=210, alias="Z3950_HOST_PORT")
+    z3950_idle_seconds: int = Field(default=600, alias="Z3950_IDLE_SECONDS")
+    z3950_public_address: str = Field(default="", alias="Z3950_PUBLIC_ADDRESS")
 
     # HTTP Cache Headers (seconds)
     cache_control_private_seconds: int = Field(default=300, alias="CACHE_CONTROL_PRIVATE_SECONDS")  # 5 min

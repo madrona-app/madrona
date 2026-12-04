@@ -25,6 +25,15 @@ x-worker-environment: &worker-environment
       SES_NOTIFICATIONS_FROM: ${SES_NOTIFICATIONS_FROM:-}
       SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      # Backup verification (app/tasks/backup.py), which a worker runs once a
+      # day: see "Backup verification" in .env.example.
+      BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:-}
+      BACKUP_S3_ENDPOINT_URL: ${BACKUP_S3_ENDPOINT_URL:-}
+      BACKUP_S3_ACCESS_KEY_ID: ${BACKUP_S3_ACCESS_KEY_ID:-}
+      BACKUP_S3_SECRET_ACCESS_KEY: ${BACKUP_S3_SECRET_ACCESS_KEY:-}
+      BACKUP_ALERT_EMAILS: ${BACKUP_ALERT_EMAILS:-}
+      # Library covers by ISBN, which the worker fetches (services/library_covers.py).
+      LIBRARY_COVERS_SOURCE: ${LIBRARY_COVERS_SOURCE-openlibrary}
       # AWS credentials for S3 and MediaConvert
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-madrona-s3}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-madrona-s3-changeme}
@@ -194,6 +203,20 @@ services:
       # Library copy cataloging. "-" not ":-": an empty value turns it off.
       LIBRARY_COPY_CATALOG_SOURCES: ${LIBRARY_COPY_CATALOG_SOURCES-loc,openlibrary}
       LIBRARY_COPY_CATALOG_TIMEOUT_SECONDS: ${LIBRARY_COPY_CATALOG_TIMEOUT_SECONDS:-15}
+      # Library covers by ISBN. "-" not ":-": an empty value turns it off.
+      LIBRARY_COVERS_SOURCE: ${LIBRARY_COVERS_SOURCE-openlibrary}
+      # The sip2 service's settings, which Library > Self-check describes.
+      SIP2_PORT: ${SIP2_PORT:-6001}
+      SIP2_PUBLIC_ADDRESS: ${SIP2_PUBLIC_ADDRESS:-}
+      SIP2_TLS_CERT_FILE: ${SIP2_TLS_CERT_FILE:-}
+      SIP2_TLS_KEY_FILE: ${SIP2_TLS_KEY_FILE:-}
+      SIP2_IDLE_SECONDS: ${SIP2_IDLE_SECONDS:-600}
+      # The z3950 service's settings, as for SIP2; the library settings give
+      # out where it is reached.
+      Z3950_PORT: ${Z3950_PORT:-2100}
+      Z3950_HOST_PORT: ${Z3950_HOST_PORT:-210}
+      Z3950_PUBLIC_ADDRESS: ${Z3950_PUBLIC_ADDRESS:-}
+      Z3950_IDLE_SECONDS: ${Z3950_IDLE_SECONDS:-600}
     depends_on:
       postgres:
         condition: service_healthy
@@ -252,6 +275,45 @@ services:
     networks:
       - madrona-network
 
+  celery-beat:
+    # The scheduler. It sends the periodic tasks in celery_app.beat_schedule
+    # to the workers when they are due: Library notices, overdue loans
+    # declared lost, loans anonymized as each library's privacy settings say,
+    # publishing schedules, backup verification, token clean-up and the rest.
+    # A worker only runs what it is sent; without this, none of those ever
+    # runs.
+    #
+    # Exactly one per installation. A second scheduler sends every task twice:
+    # two notices for each overdue loan.
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: madrona-backend:latest
+    container_name: madrona-celery-beat
+    environment:
+      <<: *worker-environment
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    # The schedule (when each task last ran) goes in /tmp: the image runs as
+    # an unprivileged user, and losing it on a restart only means interval
+    # tasks run once at start-up.
+    command: celery -A app.celery_app beat --loglevel=info --schedule /tmp/celerybeat-schedule
+    # The image's own check polls the API. The scheduler rewrites its schedule
+    # file whenever it sends a task, and some are due every minute, so a file
+    # untouched for ten minutes means it has stopped.
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import os, sys, time; sys.exit(0 if time.time() - os.path.getmtime('/tmp/celerybeat-schedule') < 600 else 1)\""]
+      interval: 60s
+      timeout: 10s
+      start_period: 120s
+      retries: 3
+    restart: unless-stopped
+    networks:
+      - madrona-network
+
   pipeline-worker:
     # Bridge's pipeline runs. Separate from celery-worker on purpose: this is a
     # polling loop over the `jobs` table, not a Celery consumer, so no broker
@@ -294,6 +356,83 @@ services:
       # while the worker is fine — and neither would notice the failure that
       # matters, which is the loop thread dying while the process lives on.
       test: ["CMD-SHELL", "python -c \"import os,sys,time; p='/tmp/madrona-worker-heartbeat'; sys.exit(0 if os.path.exists(p) and time.time()-os.path.getmtime(p) < 180 else 1)\""]
+      interval: 60s
+      timeout: 10s
+      start_period: 30s
+      retries: 3
+    restart: unless-stopped
+    networks:
+      - madrona-network
+
+  sip2:
+    # Library self-check machines, payment kiosks and proxy servers speak
+    # SIP2 (backend/app/sip2/). Off unless asked for:
+    #
+    #   docker compose --profile sip2 up -d sip2
+    #
+    # Machines connect to SIP2_PORT (6001), signing in with an account made on
+    # Library > Self-check. SIP2 sends passwords and patron PINs as they are:
+    # give it a certificate and key (SIP2_TLS_CERT_FILE, SIP2_TLS_KEY_FILE,
+    # paths inside the container; mount them in), or keep the port on a
+    # private network, or both.
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: madrona-backend:latest
+    container_name: madrona-sip2
+    profiles: ["sip2"]
+    environment:
+      <<: *worker-environment
+      SIP2_PORT: ${SIP2_PORT:-6001}
+      SIP2_TLS_CERT_FILE: ${SIP2_TLS_CERT_FILE:-}
+      SIP2_TLS_KEY_FILE: ${SIP2_TLS_KEY_FILE:-}
+      SIP2_IDLE_SECONDS: ${SIP2_IDLE_SECONDS:-600}
+    command: python -m app.sip2
+    ports:
+      - "${SIP2_PORT:-6001}:${SIP2_PORT:-6001}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # The image's own check polls the API; this one sees the port answer.
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import os, socket; socket.create_connection(('127.0.0.1', int(os.environ['SIP2_PORT'])), 3).close()\""]
+      interval: 60s
+      timeout: 10s
+      start_period: 30s
+      retries: 3
+    restart: unless-stopped
+    networks:
+      - madrona-network
+
+  z3950:
+    # Other library systems (interlibrary loan, union catalogs, cataloging
+    # clients) search the public catalog over Z39.50 (backend/app/z3950/).
+    # Read-only, and only what the public catalog shows; each library is the
+    # database named by its portal slug. Off unless asked for:
+    #
+    #   docker compose --profile z3950 up -d z3950
+    #
+    # Z39.50's usual port is 210: the host's Z3950_HOST_PORT (210) goes to
+    # the container's Z3950_PORT (2100).
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: madrona-backend:latest
+    container_name: madrona-z3950
+    profiles: ["z3950"]
+    environment:
+      <<: *worker-environment
+      Z3950_PORT: ${Z3950_PORT:-2100}
+      Z3950_IDLE_SECONDS: ${Z3950_IDLE_SECONDS:-600}
+    command: python -m app.z3950
+    ports:
+      - "${Z3950_HOST_PORT:-210}:${Z3950_PORT:-2100}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # The image's own check polls the API; this one sees the port answer.
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import os, socket; socket.create_connection(('127.0.0.1', int(os.environ['Z3950_PORT'])), 3).close()\""]
       interval: 60s
       timeout: 10s
       start_period: 30s

@@ -15,7 +15,7 @@ import {
 import { formatNumber } from '@/lib/formatters';
 
 const focusRing = 'focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
-const linkClass = `text-bark hover:text-copper-dark underline underline-offset-2 rounded ${focusRing}`;
+const linkClass = `text-copper-dark hover:text-ink underline underline-offset-2 rounded ${focusRing}`;
 const KIND_LABEL: Record<CopyCatalogIdentifier, string> = { isbn: 'ISBN', lccn: 'LCCN' };
 
 interface Query {
@@ -96,7 +96,7 @@ function Candidate({ orgId, candidate }: { orgId: string; candidate: CopyCatalog
         </div>
       )}
       <details className="text-sm">
-        <summary className={`cursor-pointer text-bark rounded ${focusRing}`}>MARC record</summary>
+        <summary className={`cursor-pointer text-copper-dark rounded ${focusRing}`}>MARC record</summary>
         {/* Focusable so keyboard users can scroll a wide table (axe scrollable-region-focusable). */}
         {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
         <div className="overflow-x-auto mt-2" role="region" aria-labelledby={`${id}-marc`} tabIndex={0}>

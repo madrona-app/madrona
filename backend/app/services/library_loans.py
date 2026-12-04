@@ -25,6 +25,8 @@ the renewal by the policy, and is never earlier than the one it replaces.
 
 Checking in is always allowed, whatever the patron's state.
 
+A loan may instead end by being declared lost (services/library_lost.py).
+
 A loan that comes back, or is renewed, after it was due is fined for the
 time it was overdue if its policy names a fine policy
 (services/library_fines.py): the fine is charged before the due date moves.
@@ -42,9 +44,11 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import exists
 from sqlalchemy.orm import Session
 
-from app.models import BibHolding, BibItem, LibraryCharge, LibraryLoan, LibraryLoanPolicy, LibraryPatron
+from app.models import (
+    BibHolding, BibItem, LibraryCharge, LibraryLoan, LibraryLoanPolicy, LibraryLoanRenewal, LibraryPatron,
+)
 from app.services import library_circulation_rules as rules
-from app.services import library_fines, library_holds, library_items, library_patrons
+from app.services import library_fines, library_holds, library_items, library_patrons, library_privacy
 from app.services.library_calendar import Calendar
 
 
@@ -90,27 +94,43 @@ def check_out(
     today: date,
     zone: ZoneInfo,
     calendar: Calendar,
+    to_patron: bool = False,
 ) -> LibraryLoan:
-    """Lend ``item`` to ``patron``, or raise ``LoanRefused`` saying why not."""
-    problem = _patron_problem(patron, today, "borrowing", "borrow") or library_fines.owing_problem(
-        db, org_id, patron, "borrow",
-    )
+    """Lend ``item`` to ``patron``, or raise ``LoanRefused`` saying why not.
+    ``to_patron``: said to the patron, borrowing at a self-check machine,
+    who is told what to do and never another patron's name or a policy's."""
+    if to_patron:
+        problem = library_patrons.problem_told_to_patron(patron, today, "borrow")
+    else:
+        problem = _patron_problem(patron, today, "borrowing", "borrow")
+    problem = problem or library_fines.owing_problem(db, org_id, patron, "borrow", online=to_patron)
     if problem:
         raise LoanRefused(problem)
     held = library_holds.ready_hold_on(db, org_id, item.item_id)
     if held is not None and held.patron_id != patron.patron_id:
+        if to_patron:
+            raise LoanRefused("This item is being kept for someone else. Please take it to the desk.")
         for_whom = library_patrons.display_name(held.patron) if held.patron is not None else "another patron"
         raise LoanRefused(
             f"This copy is on the hold shelf for {for_whom}, to collect by {held.pickup_by.isoformat()}."
         )
     if item.status != "available" and held is None:
+        if to_patron:
+            raise LoanRefused("This item can't be borrowed now. Please take it to the desk.")
         label = library_items.STATUS_LABELS.get(item.status, item.status)
         raise LoanRefused(f"This copy is “{label}”, so it can't be lent now.")
     resolution = rules.resolve(db, org_id, item, patron)
     if not resolution.loanable:
-        raise LoanRefused(resolution.reason)
+        raise LoanRefused(
+            "This item can't be borrowed. Please ask at the desk." if to_patron else resolution.reason
+        )
     policy = resolution.policy
     if policy.max_loans is not None and open_loans_under(db, org_id, patron.patron_id, policy.loan_policy_id) >= policy.max_loans:
+        if to_patron:
+            raise LoanRefused(
+                f"You have {policy.max_loans} item{'s' if policy.max_loans != 1 else ''} like this "
+                "on loan already, as many as the library lends at once."
+            )
         raise LoanRefused(
             f"{library_patrons.display_name(patron)} has {policy.max_loans} "
             f"loan{'s' if policy.max_loans != 1 else ''} under “{policy.name}” already, the most it allows."
@@ -123,6 +143,10 @@ def check_out(
         loaned_at=now,
         loaned_by_id=user_id,
         due_at=rules.due_at(policy, now, zone, calendar),
+        # Kept for the statistics after the loan stops naming the patron
+        # (services/library_privacy.py).
+        patron_category_id=patron.category_id,
+        borrower_key=library_privacy.borrower_key(org_id, patron.patron_id),
     )
     loan.loan_policy = policy
     item.status = "checked_out"
@@ -137,6 +161,9 @@ def renewal_problem(
     public catalog, who is told what they can do and never a policy's name;
     their registration and blocks are the caller's to tell them about."""
     if not is_open(loan):
+        if loan.lost_at is not None:
+            return ("This item can't be renewed. Ask the library." if online
+                    else "This loan ended when the copy was declared lost."), None
         return ("This copy has been returned already." if online
                 else "This loan is closed: the copy was checked in."), None
     patron, item = loan.patron, loan.item
@@ -170,17 +197,30 @@ def renewal_problem(
 
 def renew(
     db: Session, org_id: UUID, loan: LibraryLoan, *, now: datetime, today: date, zone: ZoneInfo, calendar: Calendar,
-    online: bool = False, user_id: UUID | None = None,
+    online: bool = False, user_id: UUID | None = None, self_check_id: UUID | None = None,
 ) -> LibraryCharge | None:
     """Renew an open loan, or raise ``LoanRefused`` saying why not
     (``online``: to the patron, see ``renewal_problem``). An overdue loan is
     fined first, under the policy it was lent under; the fine, if any, is
-    returned."""
+    returned. The renewal is recorded (``LibraryLoanRenewal``): at the
+    self-check machine ``self_check_id``, else by the patron in the catalog
+    when ``online``, else by staff at the desk."""
     problem, policy = renewal_problem(db, org_id, loan, today=today, online=online)
     if problem:
         raise LoanRefused(problem)
     charge = library_fines.charge_overdue(db, org_id, loan, until=now, user_id=user_id, zone=zone, calendar=calendar)
+    due_before = loan.due_at
     loan.due_at = max(rules.due_at(policy, now, zone, calendar), loan.due_at)
+    db.add(LibraryLoanRenewal(
+        organization_id=org_id,
+        loan_id=loan.loan_id,
+        renewed_at=now,
+        via="self_check" if self_check_id is not None else "catalog" if online else "desk",
+        renewed_by_id=user_id,
+        self_check_account_id=self_check_id,
+        due_before=due_before,
+        due_after=loan.due_at,
+    ))
     loan.renewals += 1
     loan.last_renewed_at = now
     loan.loan_policy_id = policy.loan_policy_id

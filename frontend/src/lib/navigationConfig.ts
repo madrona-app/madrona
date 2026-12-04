@@ -1,7 +1,9 @@
 import {
   CalendarDays,
+  Printer,
   Bookmark,
   Mail,
+  FileBarChart,
   Coins,
   ArrowLeftRight,
   Workflow,
@@ -636,6 +638,48 @@ export const products: Product[] = [
         icon: Mail,
         requiresPermission: 'library.circulation.view',
       },
+      // Ready-made reports: copies and records for anyone in the app, loans
+      // and patrons with the circulation permission (each report says).
+      {
+        id: 'library-reports',
+        label: 'Reports',
+        path: '/organizations/:orgId/library/reports',
+        icon: FileBarChart,
+        requiresPermission: 'library.view',
+      },
+      // Stocktaking: scanning the shelves of a location for what is missing,
+      // misplaced or out of order.
+      {
+        id: 'library-inventory',
+        label: 'Inventory',
+        path: '/organizations/:orgId/library/inventory',
+        icon: ClipboardCheck,
+        requiresPermission: 'library.view',
+      },
+      // Spine and barcode labels for copies, on sheets of labels.
+      {
+        id: 'library-labels',
+        label: 'Labels',
+        path: '/organizations/:orgId/library/labels',
+        icon: Printer,
+        requiresPermission: 'library.view',
+      },
+      // Brief records added at the loan desk, waiting to be catalogued.
+      {
+        id: 'library-to-catalog',
+        label: 'To catalog',
+        path: '/organizations/:orgId/library/to-catalog',
+        icon: ClipboardList,
+        requiresPermission: 'library.view',
+      },
+      // Changing many copies at once: location, types, status, flags, notes.
+      {
+        id: 'library-batch-edit',
+        label: 'Batch edit',
+        path: '/organizations/:orgId/library/batch-edit',
+        icon: ListChecks,
+        requiresPermission: 'library.edit',
+      },
       // The library's own authority files and shelving locations: not
       // Collections' people, subjects or storage locations.
       {
@@ -681,6 +725,30 @@ export const products: Product[] = [
         path: '/organizations/:orgId/library/calendar',
         icon: CalendarDays,
         requiresPermission: 'library.circulation.view',
+      },
+      // Self-check machines, payment kiosks and proxy servers (SIP2).
+      {
+        id: 'library-self-check',
+        label: 'Self-check',
+        path: '/organizations/:orgId/library/self-check',
+        icon: ScanBarcode,
+        requiresPermission: 'library.circulation.manage',
+      },
+      // Patron data going to other organizations: with consent, and logged.
+      {
+        id: 'library-sharing',
+        label: 'Sharing patron data',
+        path: '/organizations/:orgId/library/sharing',
+        icon: Share2,
+        requiresPermission: 'library.patrons.view',
+      },
+      // Moving here from another system: records, patrons, copies, open loans.
+      {
+        id: 'library-move',
+        label: 'Move from another system',
+        path: '/organizations/:orgId/library/move',
+        icon: Truck,
+        requiresPermission: 'library.create',
       },
       {
         id: 'library-settings',

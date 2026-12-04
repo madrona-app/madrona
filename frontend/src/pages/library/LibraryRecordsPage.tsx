@@ -318,7 +318,7 @@ export default function LibraryRecordsPage() {
                 </li>
               ))}
             </ul>
-            <button type="button" onClick={clearFilters} className={`mt-2 text-sm text-bark underline rounded ${focusRing}`}>
+            <button type="button" onClick={clearFilters} className={`mt-2 text-sm text-copper-dark underline rounded ${focusRing}`}>
               Clear all filters
             </button>
           </div>
@@ -402,7 +402,7 @@ export default function LibraryRecordsPage() {
                   <th scope="row" className="px-4 py-3 text-left font-normal">
                     <Link
                       to={`/organizations/${orgId}/library/${r.bib_record_id}`}
-                      className={`text-bark hover:text-copper-dark font-medium rounded ${focusRing}`}
+                      className={`text-copper-dark hover:text-ink font-medium rounded ${focusRing}`}
                     >
                       {r.title || 'Untitled'}
                     </Link>
@@ -441,7 +441,7 @@ export default function LibraryRecordsPage() {
             {exporting ? 'Exporting…' : filtered ? `Export ${plural(total, 'matching record', 'matching records')}` : `Export all ${plural(total, 'record', 'records')}`}
           </button>
           {exported && !exportError && (
-            <a href={exported.url} download={exported.filename} className={`text-sm text-bark hover:text-copper-dark underline rounded ${focusRing}`}>
+            <a href={exported.url} download={exported.filename} className={`text-sm text-copper-dark hover:text-ink underline rounded ${focusRing}`}>
               Download {exported.filename} again
             </a>
           )}

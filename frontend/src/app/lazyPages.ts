@@ -95,6 +95,9 @@ export const LibraryTypesPage = React.lazy(() => import('../pages/library/Librar
 export const LibraryPatronsPage = React.lazy(() => import('../pages/library/LibraryPatronsPage'));
 export const LibraryPatronPage = React.lazy(() => import('../pages/library/LibraryPatronWorkspacePage'));
 export const LibraryPatronCategoriesPage = React.lazy(() => import('../pages/library/LibraryPatronCategoriesPage'));
+export const LibraryPatronLoadPage = React.lazy(() => import('../pages/library/LibraryPatronLoadPage'));
+export const LibraryMovePage = React.lazy(() => import('../pages/library/LibraryMovePage'));
+export const LibrarySharingPage = React.lazy(() => import('../pages/library/LibrarySharingPage'));
 export const LibraryRequestsPage = React.lazy(() => import('../pages/library/LibraryRequestsPage'));
 export const LibraryPagingListPage = React.lazy(() => import('../pages/library/LibraryPagingListPage'));
 export const LibraryReadingRoomStatsPage = React.lazy(() => import('../pages/library/LibraryReadingRoomStatsPage'));
@@ -102,9 +105,17 @@ export const LibraryVisitsPage = React.lazy(() => import('../pages/library/Libra
 export const LibraryCirculationRulesPage = React.lazy(() => import('../pages/library/LibraryCirculationRulesPage'));
 export const LibraryCalendarPage = React.lazy(() => import('../pages/library/LibraryCalendarPage'));
 export const LibraryLoansPage = React.lazy(() => import('../pages/library/LibraryLoansPage'));
+export const LibraryCirculationStatsPage = React.lazy(() => import('../pages/library/LibraryCirculationStatsPage'));
+export const LibraryReportsPage = React.lazy(() => import('../pages/library/LibraryReportsPage'));
+export const LibraryInventoriesPage = React.lazy(() => import('../pages/library/LibraryInventoriesPage'));
+export const LibraryInventoryPage = React.lazy(() => import('../pages/library/LibraryInventoryPage'));
+export const LibraryLabelsPage = React.lazy(() => import('../pages/library/LibraryLabelsPage'));
+export const LibraryBatchEditPage = React.lazy(() => import('../pages/library/LibraryBatchEditPage'));
+export const LibraryToCatalogPage = React.lazy(() => import('../pages/library/LibraryToCatalogPage'));
 export const LibraryHoldsPage = React.lazy(() => import('../pages/library/LibraryHoldsPage'));
 export const LibraryNoticesPage = React.lazy(() => import('../pages/library/LibraryNoticesPage'));
 export const LibraryFinesPage = React.lazy(() => import('../pages/library/LibraryFinesPage'));
+export const LibrarySelfCheckPage = React.lazy(() => import('../pages/library/LibrarySelfCheckPage'));
 export const LibraryImportPage = React.lazy(() => import('../pages/library/LibraryImportPage'));
 export const LibraryCopyCatalogPage = React.lazy(() => import('../pages/library/LibraryCopyCatalogPage'));
 export const LibrarySettingsPage = React.lazy(() => import('../pages/library/LibrarySettingsPage'));

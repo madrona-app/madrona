@@ -71,7 +71,7 @@ export default function LibraryPagingListPage() {
 
   return (
     <div className="max-w-5xl mx-auto">
-      <Link to={`${base}/requests`} className={`inline-flex items-center gap-1 text-sm text-bark hover:text-copper-dark mb-3 rounded print:hidden ${focusRing}`}>
+      <Link to={`${base}/requests`} className={`inline-flex items-center gap-1 text-sm text-copper-dark hover:text-ink mb-3 rounded print:hidden ${focusRing}`}>
         <ArrowLeft size={16} aria-hidden="true" />
         Reading room
       </Link>

@@ -9,22 +9,27 @@
  * renew and check in; overdue ones; returned ones. Whether and for how long
  * a copy is lent comes from the circulation rules. A copy checked in that a
  * hold is waiting for is put aside for it: the desk is told to take it to
- * the hold shelf, for whom, and until when. Seeing loans takes
- * library.circulation.view; lending, renewing and checking in
- * library.circulation.edit.
+ * the hold shelf, for whom, and until when. A copy that isn't coming back
+ * may be declared lost: the loan ends and the patron is charged as its fine
+ * policy says; if it turns up, checking it in finds it and says what was
+ * refunded. Seeing loans takes library.circulation.view; lending,
+ * renewing, checking in and declaring lost library.circulation.edit.
  */
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeftRight, Scale } from 'lucide-react';
+import { ArrowLeftRight, BarChart3, Scale } from 'lucide-react';
 import {
   checkInLibraryCopy,
   checkInLibraryLoan,
   checkOutLibraryLoan,
+  declareLibraryLoanLost,
   getLibraryLoans,
   getLibraryPatron,
   renewLibraryLoan,
+  type LibraryFastAdded,
   type LibraryLoan,
+  NO_SUCH_COPY,
   type LoanStatusFilter,
 } from '../../lib/api/library';
 import { formatDateShort, formatNumber, formatTime } from '@/lib/formatters';
@@ -32,7 +37,11 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
 import { copyLabel } from '../../components/library/libraryRequests';
 import { holdShelfNotice, shelvingNotice } from '../../components/library/holdText';
-import { finedText, fineSoFarText } from '../../components/library/fineText';
+import {
+  finedText, fineSoFarText, formatMoney, foundText, lostChargedText, lostFeesLines, lostOnText, lostRefundText, overdueText,
+} from '../../components/library/fineText';
+import ConfirmDialog from '../../components/ConfirmDialog';
+import FastAdd from '../../components/library/FastAdd';
 
 const LIMIT = 25;
 const focusRing = 'focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
@@ -44,13 +53,18 @@ const SHOW: { value: LoanStatusFilter; label: string }[] = [
   { value: 'open', label: 'On loan' },
   { value: 'overdue', label: 'Overdue' },
   { value: 'returned', label: 'Checked in' },
+  { value: 'lost', label: 'Lost' },
   { value: 'all', label: 'All' },
 ];
 
-function CheckOut({ orgId, patronId, onLent }: { orgId: string; patronId: string | null; onLent: (loan: LibraryLoan) => void }) {
+function CheckOut({ orgId, patronId, onLent, canFastAdd = false }: {
+  orgId: string; patronId: string | null; onLent: (loan: LibraryLoan) => void; canFastAdd?: boolean;
+}) {
   const uid = useId();
   const [card, setCard] = useState('');
   const [barcode, setBarcode] = useState('');
+  // A barcode no copy has, which staff may add quickly and lend.
+  const [unknown, setUnknown] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const cardRef = useRef<HTMLInputElement>(null);
@@ -77,23 +91,43 @@ function CheckOut({ orgId, patronId, onLent }: { orgId: string; patronId: string
       return;
     }
     setSaving(true);
+    setUnknown(null);
     try {
-      const loan = await checkOutLibraryLoan(orgId, {
-        ...(forPatron ? { patron_id: forPatron.patron_id } : { card_number: card.trim() }),
-        barcode: barcode.trim(),
-      });
-      setBarcode('');
-      onLent(loan);
-      // The same patron often borrows several: keep the card, scan the next copy.
-      barcodeRef.current?.focus();
+      await lend(barcode.trim());
     } catch (err) {
-      setError((err as Error).message);
+      const message = (err as Error).message;
+      setError(message);
+      if (canFastAdd && message.includes(NO_SUCH_COPY)) setUnknown(barcode.trim());
     } finally {
       setSaving(false);
     }
   };
 
+  const lend = async (code: string) => {
+    const loan = await checkOutLibraryLoan(orgId, {
+      ...(forPatron ? { patron_id: forPatron.patron_id } : { card_number: card.trim() }),
+      barcode: code,
+    });
+    setBarcode('');
+    onLent(loan);
+    // The same patron often borrows several: keep the card, scan the next copy.
+    barcodeRef.current?.focus();
+  };
+
+  // Added at the desk: lend it now. If the loan is refused (the patron is
+  // blocked, say), the copy stays added and the desk says why.
+  const added = async (copy: LibraryFastAdded) => {
+    setUnknown(null);
+    setError('');
+    try {
+      await lend(copy.barcode);
+    } catch (err) {
+      setError(`${copy.barcode} was added, but not lent: ${(err as Error).message}`);
+    }
+  };
+
   return (
+    <div>
     <form onSubmit={(e) => void submit(e)} noValidate aria-labelledby={`${uid}-title`} className="bg-parchment border border-lichen rounded-lg px-6 py-4">
       <h2 id={`${uid}-title`} className="text-lg font-medium text-ink mb-3">Check out{forPatron ? ` to ${forPatron.display_name}` : ''}</h2>
       {forPatron?.blocked && <p className="mb-3 text-sm text-semantic-error">{forPatron.display_name} is blocked, so they can&apos;t borrow until the block ends or is lifted.</p>}
@@ -113,12 +147,17 @@ function CheckOut({ orgId, patronId, onLent }: { orgId: string; patronId: string
       <div className="flex flex-wrap items-center gap-3 mt-4">
         <button type="submit" disabled={saving} className={`btn btn-primary min-h-[44px] ${focusRing}`}>{saving ? 'Lending…' : 'Check out'}</button>
         {forPatron ? (
-          <Link to="." className={`text-sm text-bark hover:text-copper-dark rounded ${focusRing}`}>Lend to someone else</Link>
+          <Link to="." className={`text-sm text-copper-dark hover:text-ink rounded ${focusRing}`}>Lend to someone else</Link>
         ) : card && (
           <button type="button" onClick={() => { setCard(''); cardRef.current?.focus(); }} className={`btn btn-tertiary min-h-[44px] ${focusRing}`}>Next patron</button>
         )}
       </div>
     </form>
+    {unknown && (
+      <FastAdd orgId={orgId} barcode={unknown} onAdded={added}
+        onCancel={() => { setUnknown(null); barcodeRef.current?.focus(); }} />
+    )}
+    </div>
   );
 }
 
@@ -189,6 +228,7 @@ export default function LibraryLoansPage() {
   const [said, setSaid] = useState('');
   const [notice, setNotice] = useState('');
   const [failure, setFailure] = useState('');
+  const [losing, setLosing] = useState<LibraryLoan | null>(null);
 
   useEffect(() => {
     const t = setTimeout(() => { setDebounced(search.trim()); setOffset(0); }, 300);
@@ -233,6 +273,7 @@ export default function LibraryLoansPage() {
   const backFor = (loan: LibraryLoan, message: string) => {
     const hold = loan.put_aside_for;
     const shown = [
+      loan.found ? foundText(loan.found, copyLabel(loan.item)) : '',
       loan.charged ? finedText(loan.charged) : '',
       hold ? `${copyLabel(loan.item)}: ${holdShelfNotice(hold)}` : '',
     ].filter(Boolean).join(' ');
@@ -243,6 +284,24 @@ export default function LibraryLoansPage() {
     setFailure('');
     try {
       done(message(await work()));
+    } catch (err) {
+      setFailure((err as Error).message);
+    }
+  };
+  const declareLost = async () => {
+    const row = losing;
+    setLosing(null);
+    if (!row) return;
+    setFailure('');
+    try {
+      const loan = await declareLibraryLoanLost(orgId, row.loan_id);
+      const shown = [
+        `Declared lost: ${copyLabel(loan.item)}${loan.patron ? `, lent to ${loan.patron.display_name}` : ''}.`,
+        loan.charged ? finedText(loan.charged) : '',
+        lostChargedText(loan.charged_lost ?? []),
+      ].filter(Boolean).join(' ');
+      done(shown, shown);
+      void queryClient.invalidateQueries({ queryKey: ['library-charges', orgId] });
     } catch (err) {
       setFailure((err as Error).message);
     }
@@ -271,10 +330,16 @@ export default function LibraryLoansPage() {
             </div>
           </div>
           {hasPermission('library.circulation.view') && (
-            <Link to={`${base}/circulation-rules`} className={`btn btn-tertiary flex items-center gap-2 min-h-[44px] ${focusRing}`}>
-              <Scale size={18} aria-hidden="true" />
-              Circulation rules
-            </Link>
+            <div className="flex flex-wrap gap-3">
+              <Link to={`${base}/loans/statistics`} className={`btn btn-tertiary flex items-center gap-2 min-h-[44px] ${focusRing}`}>
+                <BarChart3 size={18} aria-hidden="true" />
+                Statistics
+              </Link>
+              <Link to={`${base}/circulation-rules`} className={`btn btn-tertiary flex items-center gap-2 min-h-[44px] ${focusRing}`}>
+                <Scale size={18} aria-hidden="true" />
+                Circulation rules
+              </Link>
+            </div>
           )}
         </div>
         <p className="text-sm text-archive leading-relaxed">
@@ -298,6 +363,7 @@ export default function LibraryLoansPage() {
             key={patronId ?? 'desk'}
             orgId={orgId}
             patronId={patronId}
+            canFastAdd={hasPermission('library.create')}
             onLent={(loan) => {
               const message = `Checked out: ${copyLabel(loan.item)}, to ${loan.patron?.display_name ?? 'the patron'}, due ${dueText(loan)}.`;
               const other = loan.other_copy_now ? `The copy put aside for them before: ${shelvingNotice(loan.other_copy_now)}` : '';
@@ -338,7 +404,7 @@ export default function LibraryLoansPage() {
               <tr>
                 <th scope="col" className={th}>Copy</th>
                 <th scope="col" className={th}>Patron</th>
-                <th scope="col" className={th}>{show === 'returned' ? 'Checked in' : 'Due'}</th>
+                <th scope="col" className={th}>{show === 'returned' ? 'Checked in' : show === 'lost' ? 'Declared lost' : 'Due'}</th>
                 <th scope="col" className={th}>Renewed</th>
                 {canAct && <th scope="col" className={th}><span className="sr-only">Actions</span></th>}
               </tr>
@@ -350,22 +416,36 @@ export default function LibraryLoansPage() {
                   <tr key={loan.loan_id} className="align-top">
                     <th scope="row" className="px-4 py-3 text-left font-normal">
                       {loan.item ? (
-                        <Link to={`${base}/${loan.item.bib_record_id}`} className={`text-bark hover:text-copper-dark font-medium rounded ${focusRing}`}>{copy}</Link>
+                        <Link to={`${base}/${loan.item.bib_record_id}`} className={`text-copper-dark hover:text-ink font-medium rounded ${focusRing}`}>{copy}</Link>
                       ) : <span className="text-archive">{copy}</span>}
                       {loan.item?.barcode && <span className="block text-sm text-archive">Barcode {loan.item.barcode}</span>}
                       {loan.loan_policy && <span className="block text-sm text-archive">{loan.loan_policy.name}</span>}
                     </th>
                     <td className="px-4 py-3 text-ink">
-                      {!loan.patron ? <span className="text-archive">A deleted patron</span> : canSeePatrons ? (
-                        <Link to={`${base}/patrons/${loan.patron.patron_id}`} className={`text-bark hover:text-copper-dark rounded ${focusRing}`}>{loan.patron.display_name}</Link>
+                      {!loan.patron ? <span className="text-archive">{loan.anonymized ? 'Patron not kept' : 'A deleted patron'}</span> : canSeePatrons ? (
+                        <Link to={`${base}/patrons/${loan.patron.patron_id}`} className={`text-copper-dark hover:text-ink rounded ${focusRing}`}>{loan.patron.display_name}</Link>
                       ) : loan.patron.display_name}
                       {loan.patron?.card_number && <span className="block text-sm text-archive">Card {loan.patron.card_number}</span>}
                       {loan.patron?.blocked && !loan.returned_at && <span className="block text-sm text-semantic-error">Blocked: can&apos;t renew</span>}
                     </td>
                     <td className="px-4 py-3 text-ink">
+                      {loan.lost_at && show !== 'lost' && (
+                        <span className="block text-sm font-medium text-semantic-error">
+                          {loan.lost_automatically ? 'Declared lost automatically' : 'Declared lost'}
+                        </span>
+                      )}
                       {loan.returned_at ? formatDateShort(loan.returned_at) : dueText(loan)}
+                      {loan.lost_automatically && show === 'lost' && <span className="block text-sm text-archive">Automatically</span>}
+                      {loan.found_at && <span className="block text-sm text-archive">Came back {formatDateShort(loan.found_at)}</span>}
                       {loan.overdue && <span className="block text-sm font-medium text-semantic-error">Overdue</span>}
+                      {loan.overdue && loan.lost_on && <span className="block text-sm text-archive">{lostOnText(loan.lost_on)}</span>}
                       {loan.fine_so_far && <span className="block text-sm text-archive">{fineSoFarText(loan.fine_so_far)}</span>}
+                      {loan.lent_at_self_check && (
+                        <span className="block text-sm text-archive">Lent at {loan.lent_at_self_check}</span>
+                      )}
+                      {loan.returned_at && !loan.lost_at && loan.returned_at_self_check && (
+                        <span className="block text-sm text-archive">Checked in at {loan.returned_at_self_check}</span>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-ink">
                       {loan.loan_policy ? `${loan.renewals} of ${loan.loan_policy.max_renewals}` : loan.renewals}
@@ -390,7 +470,25 @@ export default function LibraryLoansPage() {
                             >
                               Check in
                             </button>
+                            <button
+                              type="button"
+                              onClick={() => setLosing(loan)}
+                              aria-label={`Declare ${copy} lost`}
+                              className={`btn btn-tertiary min-h-[44px] ${focusRing}`}
+                            >
+                              Declare lost
+                            </button>
                           </div>
+                        )}
+                        {loan.lost_at && !loan.found_at && (
+                          <button
+                            type="button"
+                            onClick={() => void checkInRow(loan)}
+                            aria-label={`${copy} came back: check it in`}
+                            className={`btn btn-tertiary min-h-[44px] ${focusRing}`}
+                          >
+                            It came back
+                          </button>
                         )}
                       </td>
                     )}
@@ -408,6 +506,42 @@ export default function LibraryLoansPage() {
           <span className="text-sm text-archive">{`${offset + 1}–${Math.min(offset + LIMIT, total)} of ${total}`}</span>
           <button type="button" disabled={offset + LIMIT >= total} onClick={() => setOffset(offset + LIMIT)} className={`btn btn-secondary min-h-[44px] ${focusRing}`}>Next</button>
         </nav>
+      )}
+
+      <ConfirmDialog
+        isOpen={losing !== null}
+        onClose={() => setLosing(null)}
+        onConfirm={() => void declareLost()}
+        title={losing ? `Declare ${copyLabel(losing.item)} lost?` : 'Declare this copy lost?'}
+        message={losing ? <LostMessage loan={losing} /> : ''}
+        confirmText="Declare lost"
+        confirmStyle="danger"
+      />
+    </div>
+  );
+}
+
+/** What declaring a loan lost will do, for the dialog. */
+function LostMessage({ loan }: { loan: LibraryLoan }) {
+  const fees = loan.lost_fees;
+  const who = loan.patron?.display_name ?? 'The patron';
+  return (
+    <div className="space-y-2">
+      <p>The loan ends and the copy is marked lost.</p>
+      {loan.fine_so_far && Number(loan.fine_so_far.amount) > 0 && (
+        <p>
+          {who} is fined {formatMoney(loan.fine_so_far.amount, loan.fine_so_far.currency)} for it being{' '}
+          {overdueText(loan.fine_so_far.units, loan.fine_so_far.unit)}.
+        </p>
+      )}
+      {fees ? (
+        <>
+          <p>{who} will be charged:</p>
+          <ul className="list-disc pl-5">{lostFeesLines(fees).map((line) => <li key={line}>{line}</li>)}</ul>
+          <p>{lostRefundText(fees)} Check it in if it turns up.</p>
+        </>
+      ) : (
+        <p>Its fine policy charges nothing for a lost copy. Check it in if it turns up.</p>
       )}
     </div>
   );

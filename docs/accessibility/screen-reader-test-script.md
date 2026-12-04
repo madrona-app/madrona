@@ -36,7 +36,8 @@ Use the results table at the end. Results feed the Accessibility Conformance
 Reports. Record only what was actually observed, failures included.
 
 Start each workflow signed in as the role shown, at the Collections home
-page, with the screen reader's default verbosity.
+page (the Library workflows: the Library app), with the screen reader's
+default verbosity.
 
 ---
 
@@ -144,6 +145,43 @@ Role: public visitor (signed out).
 3. Open an object. Check: the breadcrumb leads back to the exact results; the metadata is read as label/value pairs; images have meaningful alternative text; the preferred citation and external links are read.
 4. Download the results as CSV. Check: the control says how many results it downloads.
 
+## Library
+
+Start each Library workflow in the Library app (its own navigation), signed in
+with the Library role shown. On arriving at each page, check that the page
+title read is the page's heading followed by "Library · Madrona"; in the
+public catalog, followed by "Library catalog".
+
+### 17. Lend and take back at the desk
+Role: Circulation staff.
+1. Library → Loans. Enter a patron's card number and a copy's barcode and choose "Check out". Check: both fields are labelled; the result (due date, or why the loan was refused) is announced without moving focus away from the barcode field, so the next barcode can be scanned.
+2. Check the copy in by its barcode. Check: the result is announced, including a fine charged or a hold the copy is now kept for.
+3. In the loans list, renew a loan. Check: each button names its title ("Renew The River at Night"), and the new due date is announced.
+
+### 18. Copy a record from the Library of Congress
+Role: Cataloger.
+1. Library → Copy a record. Search by ISBN. Check: the search field is labelled; the result count and each result's title, author and date are read.
+2. Open the MARC record of a result, then copy it into the catalog. Check: the disclosure ("MARC record") says whether it is expanded; the new record's page is announced by its title.
+3. On the record, add a holding and a copy with a barcode. Check: every field is labelled, errors are announced next to their field, and the saved state ("Saved") is announced.
+
+### 19. Search the public catalog and place a hold
+Role: patron (signed out, then signed in).
+1. Open the library catalog and search for a title. Check: the result count is announced; facets are labelled with their value and count; each result's availability is read with it.
+2. Open a record. Check: the copies table has column headers read with each cell; each copy's status is read in words, not by colour.
+3. Sign in to the library account and place a hold. Check: the sign-in form is labelled and errors are announced; the hold's confirmation, and later its place in the queue on the account page, are read.
+
+### 20. Take an inventory
+Role: Library administrator.
+1. Library → Inventory. Start an inventory of a shelving location. Check: the range fields are labelled and their purpose explained.
+2. Scan (type) barcodes one after another. Check: each scan's outcome (on the shelf; on loan or another status; shelved in the wrong place; not a known barcode) is announced, and focus stays in the barcode field.
+3. Close the inventory and list the copies not seen. Check: the list has a caption and column headers; marking them missing asks for confirmation and announces the result.
+
+### 21. Record a patron's consent to sharing their data
+Role: Library administrator.
+1. Open a patron, then "Sharing their data". Check: each organization is read with what it gets the data for and whether the patron agreed.
+2. Record their agreement on a signed form, with a note, then withdraw it. Check: the form is labelled; each change is announced; "Consents withdrawn" says whether it is expanded.
+3. Library → Sharing patron data. Filter the log by organization. Check: the filters are labelled; the entry count is announced; the log table has column headers.
+
 ---
 
 ## Results
@@ -166,5 +204,10 @@ Role: public visitor (signed out).
 | 14 Export a report | | | | | |
 | 15 Spreadsheet import | | | | | |
 | 16 Public portal | | | | | |
+| 17 Library: desk | | | | | |
+| 18 Library: copy cataloguing | | | | | |
+| 19 Library: public catalog and hold | | | | | |
+| 20 Library: inventory | | | | | |
+| 21 Library: patron consent | | | | | |
 
 Tester: ______  Date: ______  Screen reader versions: ______  Browser versions: ______

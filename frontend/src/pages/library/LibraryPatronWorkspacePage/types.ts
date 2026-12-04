@@ -76,7 +76,10 @@ export const SECTION_GROUP_DEFS: SectionGroup[] = [
     label: 'Admin',
     icon: History,
     defaultExpanded: false,
-    sections: [{ id: 'history', label: 'Change history', dataKey: 'history' }],
+    sections: [
+      { id: 'sharing', label: 'Sharing their data', dataKey: 'sharing' },
+      { id: 'history', label: 'Change history', dataKey: 'history' },
+    ],
   },
 ];
 

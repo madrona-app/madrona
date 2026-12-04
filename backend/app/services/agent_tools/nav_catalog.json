@@ -1169,6 +1169,23 @@
       "appKey": "guide"
     },
     {
+      "id": "library:library-batch-edit",
+      "product": "library",
+      "label": "Batch edit",
+      "pathPattern": "/organizations/:orgId/library/batch-edit",
+      "breadcrumb": [
+        "Batch edit"
+      ],
+      "keywords": [
+        "batch",
+        "batch edit",
+        "edit",
+        "library"
+      ],
+      "permission": "library.edit",
+      "appKey": "library"
+    },
+    {
       "id": "library:library-calendar",
       "product": "library",
       "label": "Calendar",
@@ -1289,6 +1306,36 @@
       "appKey": "library"
     },
     {
+      "id": "library:library-inventory",
+      "product": "library",
+      "label": "Inventory",
+      "pathPattern": "/organizations/:orgId/library/inventory",
+      "breadcrumb": [
+        "Inventory"
+      ],
+      "keywords": [
+        "inventory",
+        "library"
+      ],
+      "permission": "library.view",
+      "appKey": "library"
+    },
+    {
+      "id": "library:library-labels",
+      "product": "library",
+      "label": "Labels",
+      "pathPattern": "/organizations/:orgId/library/labels",
+      "breadcrumb": [
+        "Labels"
+      ],
+      "keywords": [
+        "labels",
+        "library"
+      ],
+      "permission": "library.view",
+      "appKey": "library"
+    },
+    {
       "id": "library:library-loans",
       "product": "library",
       "label": "Loans",
@@ -1329,6 +1376,25 @@
         "shelving locations"
       ],
       "permission": "library.view",
+      "appKey": "library"
+    },
+    {
+      "id": "library:library-move",
+      "product": "library",
+      "label": "Move from another system",
+      "pathPattern": "/organizations/:orgId/library/move",
+      "breadcrumb": [
+        "Move from another system"
+      ],
+      "keywords": [
+        "another",
+        "from",
+        "library",
+        "move",
+        "move from another system",
+        "system"
+      ],
+      "permission": "library.create",
       "appKey": "library"
     },
     {
@@ -1391,6 +1457,21 @@
       "appKey": "library"
     },
     {
+      "id": "library:library-reports",
+      "product": "library",
+      "label": "Reports",
+      "pathPattern": "/organizations/:orgId/library/reports",
+      "breadcrumb": [
+        "Reports"
+      ],
+      "keywords": [
+        "library",
+        "reports"
+      ],
+      "permission": "library.view",
+      "appKey": "library"
+    },
+    {
       "id": "library:library-requests",
       "product": "library",
       "label": "Reading room",
@@ -1423,6 +1504,33 @@
       "appKey": "library"
     },
     {
+      "id": "library:library-self-check",
+      "product": "library",
+      "label": "Self-check",
+      "pathPattern": "/organizations/:orgId/library/self-check",
+      "breadcrumb": [
+        "Self-check"
+      ],
+      "keywords": [
+        "automated materials handling",
+        "check",
+        "ezproxy",
+        "kiosk",
+        "library",
+        "payment kiosk",
+        "returns machine",
+        "rfid",
+        "self",
+        "self check",
+        "self-check",
+        "self-service",
+        "sip",
+        "sip2"
+      ],
+      "permission": "library.circulation.manage",
+      "appKey": "library"
+    },
+    {
       "id": "library:library-settings",
       "product": "library",
       "label": "Settings",
@@ -1442,6 +1550,24 @@
       "appKey": "library"
     },
     {
+      "id": "library:library-sharing",
+      "product": "library",
+      "label": "Sharing patron data",
+      "pathPattern": "/organizations/:orgId/library/sharing",
+      "breadcrumb": [
+        "Sharing patron data"
+      ],
+      "keywords": [
+        "data",
+        "library",
+        "patron",
+        "sharing",
+        "sharing patron data"
+      ],
+      "permission": "library.patrons.view",
+      "appKey": "library"
+    },
+    {
       "id": "library:library-subjects",
       "product": "library",
       "label": "Subjects",
@@ -1452,6 +1578,23 @@
       "keywords": [
         "library",
         "subjects"
+      ],
+      "permission": "library.view",
+      "appKey": "library"
+    },
+    {
+      "id": "library:library-to-catalog",
+      "product": "library",
+      "label": "To catalog",
+      "pathPattern": "/organizations/:orgId/library/to-catalog",
+      "breadcrumb": [
+        "To catalog"
+      ],
+      "keywords": [
+        "catalog",
+        "library",
+        "to",
+        "to catalog"
       ],
       "permission": "library.view",
       "appKey": "library"

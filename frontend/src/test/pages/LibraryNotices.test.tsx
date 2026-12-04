@@ -17,14 +17,26 @@ vi.mock('../../lib/api/library', async (importOriginal) => {
   return {
     ...actual,
     getLibraryNotices: vi.fn(),
+    getLibraryNoticeLetters: vi.fn(),
+    printLibraryNoticeLetters: vi.fn(),
     sendLibraryNotices: vi.fn(),
     getLibraryPatron: vi.fn(),
     getLibrarySettings: vi.fn(),
+    getLibraryConnections: vi.fn(),
+    getLibraryCovers: vi.fn(),
+    startLibraryCoverRun: vi.fn(),
     updateLibrarySettings: vi.fn(),
   };
 });
 
 const lib = vi.mocked(libraryApi);
+const COVERS: libraryApi.LibraryCovers = { enabled: true, source: 'Open Library', per_run: 300, with_isbn: 120, with_cover: 80, to_check: 30 };
+const CONNECTIONS: libraryApi.LibraryConnections = {
+  catalog_public: true, catalog_url: 'https://lib.example.org/c/town/library',
+  oai_pmh_url: 'https://lib.example.org/api/discover/town/library/oai',
+  sru_url: 'https://lib.example.org/api/discover/town/library/sru',
+  z3950: { address: null, port: 210, database: 'town' },
+};
 const perms = vi.mocked(usePermissionsHook.usePermissions);
 
 function grant(keys: string[] | 'all') {
@@ -50,14 +62,15 @@ const LIST: LibraryNoticeList = {
     notice('n2', { kind: 'hold_ready', kind_label: 'Ready to collect', stage: 0, title: 'Atlas', item_label: null, about_on: '2026-12-08', loan_id: null, hold_id: 'h1' }),
     notice('n3', { patron: BEN, kind: 'due_soon', kind_label: 'Due soon', stage: 0, status: 'no_address', status_label: 'No email address', sent_at: null, attempts: 0 }),
     notice('n4', { status: 'failed', status_label: 'Not sent', sent_at: null, attempts: 2, last_error: 'The email service did not send it.' }),
+    notice('n5', { patron: BEN, kind: 'overdue', kind_label: 'Overdue', status: 'no_address', status_label: 'No email address', sent_at: null, attempts: 0, printed_at: '2026-12-02T15:00:00Z' }),
   ],
-  total: 4, limit: 25, offset: 0, email_enabled: true, notices_on: true,
+  total: 5, limit: 25, offset: 0, email_enabled: true, notices_on: true,
 };
 
 const SETTINGS: LibrarySettings = {
   marc_org_code: null, catalog_accounts_enabled: false, catalog_pins_enabled: false, catalog_renewals_enabled: false, catalog_holds_enabled: false,
   catalog_requests_enabled: false, catalog_requests_note: null, hold_pickup_days: 7,
-  notices_hold_ready: false, notices_due_soon_days: null, notices_overdue_days: [], notices_footer: null,
+  notices_hold_ready: false, notices_due_soon_days: null, notices_overdue_days: [], notices_lost: false, notices_footer: null,
   currency: 'USD', fines_limit: null,
 };
 
@@ -81,6 +94,9 @@ beforeEach(() => {
   grant('all');
   lib.getLibraryNotices.mockResolvedValue(LIST);
   lib.getLibrarySettings.mockResolvedValue(SETTINGS);
+  lib.getLibraryNoticeLetters.mockResolvedValue({ waiting: [], printed: [] });
+  lib.getLibraryConnections.mockResolvedValue(CONNECTIONS);
+  lib.getLibraryCovers.mockResolvedValue(COVERS);
 });
 
 describe('LibraryNoticesPage', () => {
@@ -92,11 +108,20 @@ describe('LibraryNoticesPage', () => {
     expect(within(rows[0]).getByRole('link', { name: 'Okafor, Ada' })).toHaveAttribute('href', '/organizations/org-1/library/patrons/p1');
     expect(rows[0]).toHaveTextContent('Field guide, copy 1: was due Nov 30, 2026');
     expect(rows[1]).toHaveTextContent(/Ready to collect.*Atlas: collect by Dec 8, 2026/);
-    expect(rows[2]).toHaveTextContent(/Due soon.*Lund, Ben.*No email address.*Tell them by telephone or post\./);
+    expect(rows[2]).toHaveTextContent(/Due soon.*Lund, Ben.*No email address.*Tell them by telephone, or print a letter\./);
     expect(rows[3]).toHaveTextContent('Not sent');
     expect(rows[3]).toHaveTextContent('The email service did not send it. Tried 2 times.');
+    expect(rows[4]).toHaveTextContent(/Overdue.*Lund, Ben.*No email address.*Letter printed/);
     expect(screen.queryByText(/Email is turned off/)).not.toBeInTheDocument();
     expect((await checkA11y(container)).violations).toEqual([]);
+  });
+
+  it('says when a notice is about a loan that no longer names its patron', async () => {
+    lib.getLibraryNotices.mockResolvedValue({ ...LIST, items: [notice('n8', { patron: null, anonymized: true }), notice('n9', { patron: null })], total: 2 });
+    renderAt('/organizations/org-1/library/notices');
+    const rows = within(await screen.findByRole('table')).getAllByRole('row').slice(1);
+    expect(rows[0]).toHaveTextContent('Patron not kept');
+    expect(rows[1]).toHaveTextContent('A deleted patron');
   });
 
   it('shows the notices asked for', async () => {
@@ -146,7 +171,8 @@ describe('notice settings', () => {
 
   it('turns notices on, with the days and the closing words', async () => {
     lib.updateLibrarySettings.mockResolvedValue({
-      ...SETTINGS, notices_hold_ready: true, notices_due_soon_days: 3, notices_overdue_days: [1, 7], notices_footer: 'Open 10 to 5.',
+      ...SETTINGS, notices_hold_ready: true, notices_due_soon_days: 3, notices_overdue_days: [1, 7], notices_lost: true,
+      notices_footer: 'Open 10 to 5.',
     });
     renderAt('/organizations/org-1/library/settings');
     const region = await screen.findByRole('region', { name: 'Notices to patrons' });
@@ -155,14 +181,19 @@ describe('notice settings', () => {
     const overdue = within(region).getByRole('group', { name: 'Overdue notices: days after the due day (optional)' });
     fireEvent.change(within(overdue).getByLabelText('First'), { target: { value: '7' } });
     fireEvent.change(within(overdue).getByLabelText('Second'), { target: { value: '1' } });
+    const lost = within(region).getByRole('checkbox', { name: 'When a loan is declared lost' });
+    expect(lost).toHaveAccessibleDescription(/with what the patron was charged/);
+    fireEvent.click(lost);
     fireEvent.change(within(region).getByLabelText('What every notice ends with (optional)'), { target: { value: ' Open 10 to 5. ' } });
     expect((await checkA11y(region)).violations).toEqual([]);
     fireEvent.click(within(region).getByRole('button', { name: 'Save notice settings' }));
     await waitFor(() => expect(lib.updateLibrarySettings).toHaveBeenCalledWith('org-1', {
-      notices_hold_ready: true, notices_due_soon_days: 3, notices_overdue_days: [7, 1], notices_footer: 'Open 10 to 5.',
+      notices_hold_ready: true, notices_due_soon_days: 3, notices_overdue_days: [7, 1], notices_lost: true,
+      notices_footer: 'Open 10 to 5.',
     }));
     expect(await within(section()).findByText(
-      'Saved. Patrons are emailed when a copy is ready to collect; 3 days before a loan is due; 1, 7 days after a loan was due.',
+      'Saved. Patrons are emailed when a copy is ready to collect; 3 days before a loan is due; 1, 7 days after a loan '
+      + 'was due; when a loan is declared lost.',
     )).toBeInTheDocument();
     // As the server keeps them: in order.
     expect(within(overdue).getByLabelText('First')).toHaveValue(1);
@@ -189,7 +220,7 @@ describe('notice settings', () => {
   });
 
   it('turns them off', async () => {
-    lib.getLibrarySettings.mockResolvedValue({ ...SETTINGS, notices_due_soon_days: 2, notices_overdue_days: [5] });
+    lib.getLibrarySettings.mockResolvedValue({ ...SETTINGS, notices_due_soon_days: 2, notices_overdue_days: [5], notices_lost: true });
     lib.updateLibrarySettings.mockResolvedValue(SETTINGS);
     renderAt('/organizations/org-1/library/settings');
     const region = await screen.findByRole('region', { name: 'Notices to patrons' });
@@ -197,9 +228,12 @@ describe('notice settings', () => {
     await waitFor(() => expect(soon).toHaveValue(2));
     fireEvent.change(soon, { target: { value: '' } });
     fireEvent.change(within(region).getByLabelText('First'), { target: { value: '' } });
+    const lost = within(region).getByRole('checkbox', { name: 'When a loan is declared lost' });
+    expect(lost).toBeChecked();
+    fireEvent.click(lost);
     fireEvent.click(within(region).getByRole('button', { name: 'Save notice settings' }));
     await waitFor(() => expect(lib.updateLibrarySettings).toHaveBeenCalledWith('org-1', {
-      notices_hold_ready: false, notices_due_soon_days: null, notices_overdue_days: [], notices_footer: null,
+      notices_hold_ready: false, notices_due_soon_days: null, notices_overdue_days: [], notices_lost: false, notices_footer: null,
     }));
     expect(await within(section()).findByText('Saved. No notices are sent.')).toBeInTheDocument();
   });
@@ -209,7 +243,9 @@ describe('notice settings', () => {
     lib.getLibrarySettings.mockResolvedValue({ ...SETTINGS, notices_hold_ready: true, notices_due_soon_days: 2 });
     renderAt('/organizations/org-1/library/settings');
     const region = await screen.findByRole('region', { name: 'Notices to patrons' });
-    expect(await within(region).findByRole('checkbox')).toBeDisabled();
+    const boxes = await within(region).findAllByRole('checkbox');
+    expect(boxes).toHaveLength(2);
+    boxes.forEach((box) => expect(box).toBeDisabled());
     expect(within(region).getByLabelText('Days before a loan is due (optional)')).toHaveAttribute('readonly');
     expect(within(region).queryByRole('button')).not.toBeInTheDocument();
   });
@@ -233,6 +269,9 @@ describe('noticeText', () => {
     expect(noticeName({ kind: 'due_soon', kind_label: 'Due soon', stage: 0 })).toBe('Due soon');
     expect(noticeAbout({ kind: 'due_soon', title: null, item_label: 'v.2', about_on: '2026-12-10' }))
       .toBe('An item no longer in the catalog, v.2: due Dec 10, 2026');
+    expect(noticeName({ kind: 'lost', kind_label: 'Lost', stage: 0 })).toBe('Lost');
+    expect(noticeAbout({ kind: 'lost', title: 'Field guide', item_label: 'copy 1', about_on: '2026-11-02' }))
+      .toBe('Field guide, copy 1: was due Nov 2, 2026');
   });
 
   it('says what sending did, or why it did nothing', () => {

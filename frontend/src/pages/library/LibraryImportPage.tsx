@@ -228,7 +228,7 @@ export default function LibraryImportPage() {
           <Notices title="Records that could not be read" items={result.errors} tone="error" />
           <Notices title="Warnings" items={result.warnings} tone="warning" />
           <p className="text-sm">
-            <Link to={`/organizations/${orgId}/library`} className={`text-bark hover:text-copper-dark underline underline-offset-2 rounded ${focusRing}`}>
+            <Link to={`/organizations/${orgId}/library`} className={`text-copper-dark hover:text-ink underline underline-offset-2 rounded ${focusRing}`}>
               Go to the catalog
             </Link>
           </p>

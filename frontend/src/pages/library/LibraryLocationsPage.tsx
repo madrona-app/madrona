@@ -293,7 +293,7 @@ export default function LibraryLocationsPage() {
                         type="button"
                         onClick={() => setPanel({ mode: 'edit', loc })}
                         aria-label={`${loc.path}${loc.is_active ? '' : ', not in use'}`}
-                        className={`text-left text-bark hover:text-copper-dark font-medium rounded ${focusRing}`}
+                        className={`text-left text-copper-dark hover:text-ink font-medium rounded ${focusRing}`}
                       >
                         {loc.name}
                       </button>
@@ -307,7 +307,7 @@ export default function LibraryLocationsPage() {
                       <button
                         type="button"
                         onClick={() => setPanel({ mode: 'new', parentId: loc.location_id })}
-                        aria-label={`Add a location inside ${loc.path}`}
+                        aria-label={`Add inside ${loc.path}`}
                         className={`btn btn-tertiary min-h-[44px] ${focusRing}`}
                       >
                         Add inside

@@ -51,7 +51,7 @@ export default function PatronNotices({ orgId, patronId, hasEmail }: { orgId: st
           {data && data.total > notices.length && (
             <p className="text-sm text-archive mt-2">
               {formatNumber(notices.length)} of {formatNumber(data.total)}.{' '}
-              <Link to={all} className={`text-bark underline rounded ${focusRing}`}>All their notices</Link>
+              <Link to={all} className={`text-copper-dark underline rounded ${focusRing}`}>All their notices</Link>
             </p>
           )}
         </>

@@ -149,6 +149,9 @@ BIB_ITEM_MEDIA_USAGE_TYPES = ("binding", "bookplate", "inscription", "condition"
 MARC_ORG_CODE_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9:/-]{0,15}$"
 # An ISO 4217 currency code: "USD", "GBP", "EUR".
 CURRENCY_CODE_PATTERN = r"^[A-Z]{3}$"
+# Money: up to 99,999,999.99 in the library's currency
+# (LibrarySettings.currency).
+MONEY = Numeric(10, 2)
 
 
 def _in_list(column: str, values: tuple[str, ...]) -> str:
@@ -241,6 +244,9 @@ class BibRecord(Base):
     # Hidden from the public catalog. The catalog shows every other record:
     # libraries publish their catalog whole and hide by exception.
     suppressed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
+    # A brief record made at the loan desk for a copy with no record yet
+    # (services/library_fast_add.py): to be catalogued, then cleared.
+    needs_cataloging: Mapped[bool] = _flag()
 
     created_at: Mapped[datetime] = timestamp_now()
     created_by_id: Mapped[uuid.UUID | None] = _user_fk("created_by")
@@ -264,6 +270,9 @@ class BibRecord(Base):
     )
 
     __table_args__ = (
+        Index(
+            "ix_bib_records_needs_cataloging", "organization_id", postgresql_where=text("needs_cataloging"),
+        ),
         CheckConstraint(_in_list("record_type", BIB_RECORD_TYPES), name="check_bib_record_type"),
         CheckConstraint(
             "date_earliest IS NULL OR date_latest IS NULL OR date_latest >= date_earliest",
@@ -339,6 +348,11 @@ class BibItem(Base):
     ``temporary_location_id`` is where it is for now (on display, at the
     bindery, on a reserve shelf). services/library_holdings.py works out the
     effective values.
+
+    ``last_seen_at``: when staff last had the copy in hand: lent, taken
+    back, put aside for a hold, handed out or back in the reading room, or
+    scanned in an inventory (services/library_inventory.py). Unknown for
+    copies not handled since it was recorded.
     """
 
     __tablename__ = "bib_items"
@@ -376,6 +390,10 @@ class BibItem(Base):
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="available")
     status_changed_at: Mapped[datetime] = timestamp_now()
     condition_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # What replacing the copy would cost the library: what a patron is
+    # charged when their loan of it is declared lost, if their fine policy
+    # charges replacement costs (services/library_lost.py).
+    replacement_cost: Mapped[Decimal | None] = mapped_column(MONEY, nullable=True)
 
     withdrawn: Mapped[bool] = _flag()
     withdrawn_on: Mapped[date | None] = mapped_column(Date, nullable=True)
@@ -389,6 +407,8 @@ class BibItem(Base):
     restricted: Mapped[bool] = _flag()
     restricted_on: Mapped[date | None] = mapped_column(Date, nullable=True)
     restricted_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
+
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     created_at: Mapped[datetime] = timestamp_now()
     created_by_id: Mapped[uuid.UUID | None] = _user_fk("created_by")
@@ -411,6 +431,9 @@ class BibItem(Base):
         # NULL barcodes (pieces not yet barcoded) do not collide.
         UniqueConstraint("organization_id", "barcode", name="uq_bib_items_org_barcode"),
         CheckConstraint(_in_list("status", BIB_ITEM_STATUSES), name="check_bib_item_status"),
+        CheckConstraint(
+            "replacement_cost IS NULL OR replacement_cost > 0", name="check_bib_item_replacement_cost",
+        ),
         *(
             CheckConstraint(
                 f"{flag} OR ({flag}_on IS NULL AND {flag}_reason IS NULL)", name=f"check_bib_item_{flag}_set",
@@ -903,25 +926,34 @@ LOAN_PERIOD_UNITS = ("hours", "days", "weeks", "months")
 # or as it falls (services/library_calendar.py).
 CLOSED_DAY_DUE_RULES = ("next_open_day", "previous_open_day", "keep")
 
-# Money: up to 99,999,999.99 in the library's currency
-# (LibrarySettings.currency).
-MONEY = Numeric(10, 2)
 # Overdue fines are charged for each day, or each hour, a loan is overdue.
 LIBRARY_FINE_UNITS = ("day", "hour")
 
 
 class LibraryFinePolicy(Base):
-    """What a loan is fined while it is overdue, named and reused: "Adult
-    books, 0.25 a day, at most 5.00". Loan policies name one
-    (``LibraryLoanPolicy.fine_policy_id``).
+    """What a loan is charged when it is late or lost, named and reused:
+    "Adult books, 0.25 a day, at most 5.00; lost: replacement cost and 5.00
+    processing". Loan policies name one (``LibraryLoanPolicy.fine_policy_id``).
 
-    A loan is fined ``overdue_fine`` for each ``overdue_fine_unit`` (day or
-    hour) it is overdue. One back within ``grace_period`` of those units is
-    not fined at all; one later is fined for all of them. A loan's overdue
-    fines together come to no more than ``max_overdue_fine`` (empty: no
-    limit). Time the library is closed (services/library_calendar.py) is not
-    counted unless ``count_closed_days``. How it is counted, and when a fine
-    is charged, is services/library_fines.py.
+    Overdue. A loan is fined ``overdue_fine`` for each ``overdue_fine_unit``
+    (day or hour) it is overdue; empty: never fined for being late, as in a
+    library that charges only for lost copies. One back within
+    ``grace_period`` of those units is not fined at all; one later is fined
+    for all of them. A loan's overdue fines together come to no more than
+    ``max_overdue_fine`` (empty: no limit). Time the library is closed
+    (services/library_calendar.py) is not counted unless
+    ``count_closed_days``. How it is counted, and when a fine is charged, is
+    services/library_fines.py.
+
+    Lost. A loan declared lost is charged for the copy: its own
+    replacement cost if ``charge_replacement_cost`` and it has one, else
+    ``lost_item_fee`` (empty: nothing); and ``lost_processing_fee``. When the
+    copy comes back within ``lost_refund_days`` of being declared lost
+    (empty: whenever it does), the charge for the copy is refunded if
+    ``refund_lost_fee``, and the processing fee if ``refund_processing_fee``.
+    A loan still out ``lost_after_days`` days after its due day is declared
+    lost automatically (empty: only staff declare loans lost). How, is
+    services/library_lost.py.
     """
 
     __tablename__ = "fine_policies"
@@ -930,13 +962,22 @@ class LibraryFinePolicy(Base):
     organization_id: Mapped[uuid.UUID] = _org_fk()
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
-    overdue_fine: Mapped[Decimal] = mapped_column(MONEY, nullable=False)
+    overdue_fine: Mapped[Decimal | None] = mapped_column(MONEY, nullable=True)
     overdue_fine_unit: Mapped[str] = mapped_column(
         String(10), nullable=False, default="day", server_default=text("'day'"),
     )
     grace_period: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
     max_overdue_fine: Mapped[Decimal | None] = mapped_column(MONEY, nullable=True)
     count_closed_days: Mapped[bool] = _flag()
+    charge_replacement_cost: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=text("true"),
+    )
+    lost_item_fee: Mapped[Decimal | None] = mapped_column(MONEY, nullable=True)
+    lost_processing_fee: Mapped[Decimal | None] = mapped_column(MONEY, nullable=True)
+    refund_lost_fee: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=text("true"))
+    refund_processing_fee: Mapped[bool] = _flag()
+    lost_refund_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    lost_after_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     created_at: Mapped[datetime] = timestamp_now()
     updated_at: Mapped[datetime] = timestamp_now()
@@ -944,7 +985,17 @@ class LibraryFinePolicy(Base):
     updated_by_id: Mapped[uuid.UUID | None] = _user_fk("updated_by")
 
     __table_args__ = (
-        CheckConstraint("overdue_fine > 0", name="check_fine_policies_overdue_fine"),
+        CheckConstraint("overdue_fine IS NULL OR overdue_fine > 0", name="check_fine_policies_overdue_fine"),
+        CheckConstraint("lost_item_fee IS NULL OR lost_item_fee > 0", name="check_fine_policies_lost_item_fee"),
+        CheckConstraint(
+            "lost_processing_fee IS NULL OR lost_processing_fee > 0", name="check_fine_policies_lost_processing_fee",
+        ),
+        CheckConstraint(
+            "lost_refund_days IS NULL OR lost_refund_days BETWEEN 1 AND 3650", name="check_fine_policies_lost_refund_days",
+        ),
+        CheckConstraint(
+            "lost_after_days IS NULL OR lost_after_days BETWEEN 1 AND 3650", name="check_fine_policies_lost_after_days",
+        ),
         CheckConstraint(_in_list("overdue_fine_unit", LIBRARY_FINE_UNITS), name="check_fine_policies_unit"),
         CheckConstraint("grace_period BETWEEN 0 AND 1000", name="check_fine_policies_grace_period"),
         CheckConstraint(
@@ -1077,13 +1128,39 @@ class LibraryCirculationRule(Base):
     )
 
 
+# How a loan was lent, renewed or taken back: by staff at the desk, at a
+# self-check machine (app/sip2/), or, renewing only, by the patron in the
+# public catalog. Kept on the loan and its renewals themselves, so the
+# statistics still say so after a machine's account is removed.
+LIBRARY_LOAN_CHANNELS = ("desk", "self_check")
+LIBRARY_RENEWAL_CHANNELS = ("desk", "self_check", "catalog")
+
+
 class LibraryLoan(Base):
-    """A copy lent to a patron, from check-out until it is checked in.
+    """A copy lent to a patron, from check-out until it is checked in, or
+    declared lost.
 
     The due date comes from the loan policy the circulation rules chose when
     it was lent (``loan_policy_id``) and moves on with each renewal. While a
     loan is open the copy is checked out; one open loan holds a copy at a
     time (a partial unique index).
+
+    A loan declared lost ends then (``lost_at``, and ``returned_at`` and
+    ``returned_by_id`` with it: the loan is over, though the copy didn't come
+    back), and the copy is lost (services/library_lost.py): by staff, or
+    ``lost_automatically`` when it was still out its fine policy's
+    ``lost_after_days`` after its due day. If the copy turns up and is
+    checked in, the loan says when (``found_at``).
+
+    ``lent_via`` says where it was lent, and ``returned_via`` where it was
+    checked in (empty while it is out, and for a loan declared lost); each
+    renewal is a ``LibraryLoanRenewal``.
+
+    A loan that has ended stops naming its patron as the library's settings
+    say (``anonymized_at``; services/library_privacy.py). For statistics it
+    keeps the patron's category when lent (``patron_category_id``) and
+    ``borrower_key``, a code that tells one patron's loans from another's
+    without saying whose.
 
     Like requests, a loan is its own record of who borrowed what, kept out of
     the audit history. Deleting the patron, or the copy, clears them from
@@ -1110,15 +1187,62 @@ class LibraryLoan(Base):
     last_renewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     returned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     returned_by_id: Mapped[uuid.UUID | None] = _user_fk("returned_by")
+    # Lent, or taken back, at a self-check machine rather than by staff
+    # (app/sip2/). Deleting the machine's account clears it.
+    lent_at_self_check_id: Mapped[uuid.UUID | None] = _fk(
+        f"{SCHEMA}.self_check_accounts.self_check_account_id", ondelete="SET NULL", nullable=True,
+    )
+    returned_at_self_check_id: Mapped[uuid.UUID | None] = _fk(
+        f"{SCHEMA}.self_check_accounts.self_check_account_id", ondelete="SET NULL", nullable=True,
+    )
+    lost_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    found_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    found_by_id: Mapped[uuid.UUID | None] = _user_fk("found_by")
+    lost_automatically: Mapped[bool] = _flag()
+    lent_via: Mapped[str] = mapped_column(String(20), nullable=False, default="desk", server_default=text("'desk'"))
+    returned_via: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    patron_category_id: Mapped[uuid.UUID | None] = _fk(
+        f"{SCHEMA}.patron_categories.patron_category_id", ondelete="SET NULL", nullable=True,
+    )
+    borrower_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    anonymized_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     patron: Mapped["LibraryPatron | None"] = relationship("LibraryPatron")
     item: Mapped["BibItem | None"] = relationship("BibItem")
     loan_policy: Mapped["LibraryLoanPolicy | None"] = relationship("LibraryLoanPolicy")
+    lent_at_self_check: Mapped["LibrarySelfCheckAccount | None"] = relationship(
+        "LibrarySelfCheckAccount", foreign_keys=[lent_at_self_check_id],
+    )
+    returned_at_self_check: Mapped["LibrarySelfCheckAccount | None"] = relationship(
+        "LibrarySelfCheckAccount", foreign_keys=[returned_at_self_check_id],
+    )
 
     __table_args__ = (
         CheckConstraint("due_at > loaned_at", name="check_loans_due_after_loaned"),
         CheckConstraint("returned_at IS NULL OR returned_at >= loaned_at", name="check_loans_returned"),
         CheckConstraint("renewals >= 0", name="check_loans_renewals"),
+        CheckConstraint("lost_at IS NULL OR lost_at = returned_at", name="check_loans_lost"),
+        CheckConstraint("found_at IS NULL OR (lost_at IS NOT NULL AND found_at >= lost_at)", name="check_loans_found"),
+        CheckConstraint("NOT lost_automatically OR lost_at IS NOT NULL", name="check_loans_lost_automatically"),
+        CheckConstraint(_in_list("lent_via", LIBRARY_LOAN_CHANNELS), name="check_loans_lent_via"),
+        CheckConstraint(
+            f"returned_via IS NULL OR ({_in_list('returned_via', LIBRARY_LOAN_CHANNELS)} "
+            "AND returned_at IS NOT NULL AND lost_at IS NULL)",
+            name="check_loans_returned_via",
+        ),
+        CheckConstraint(
+            "anonymized_at IS NULL OR (patron_id IS NULL AND returned_at IS NOT NULL)", name="check_loans_anonymized",
+        ),
+        # Loans still naming their patron, for the run that anonymizes them.
+        Index(
+            "ix_loans_org_named_returned", "organization_id", "returned_at",
+            postgresql_where=text("patron_id IS NOT NULL AND returned_at IS NOT NULL"),
+        ),
+        # A copy's loan declared lost and not yet found: one at a time.
+        Index(
+            "uq_loans_lost_item", "item_id", unique=True,
+            postgresql_where=text("lost_at IS NOT NULL AND found_at IS NULL AND item_id IS NOT NULL"),
+        ),
         # One open loan holds a copy at a time.
         Index(
             "uq_loans_open_item", "item_id", unique=True,
@@ -1127,6 +1251,40 @@ class LibraryLoan(Base):
         Index("ix_loans_patron_open", "patron_id", postgresql_where=text("returned_at IS NULL AND patron_id IS NOT NULL")),
         Index("ix_loans_org_due_open", "organization_id", "due_at", postgresql_where=text("returned_at IS NULL")),
         Index("ix_loans_org_loaned", "organization_id", "loaned_at"),
+        {"schema": SCHEMA},
+    )
+
+
+class LibraryLoanRenewal(Base):
+    """One renewal of a loan: when, ``via`` what (staff at the desk, a
+    self-check machine, the patron in the public catalog), by whom or at
+    which machine, and the due date it moved from and to. Counted by the
+    circulation statistics (services/library_circulation_stats.py); never
+    changed. Deleting the loan takes its renewals.
+    """
+
+    __tablename__ = "loan_renewals"
+
+    renewal_id: Mapped[uuid.UUID] = uuid_pk()
+    organization_id: Mapped[uuid.UUID] = _org_fk()
+    loan_id: Mapped[uuid.UUID] = _fk(f"{SCHEMA}.loans.loan_id", ondelete="CASCADE")
+    renewed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    via: Mapped[str] = mapped_column(String(20), nullable=False)
+    renewed_by_id: Mapped[uuid.UUID | None] = _user_fk("renewed_by")
+    self_check_account_id: Mapped[uuid.UUID | None] = _fk(
+        f"{SCHEMA}.self_check_accounts.self_check_account_id", ondelete="SET NULL", nullable=True,
+    )
+    due_before: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    due_after: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+    loan: Mapped["LibraryLoan"] = relationship("LibraryLoan")
+
+    __table_args__ = (
+        CheckConstraint(_in_list("via", LIBRARY_RENEWAL_CHANNELS), name="check_loan_renewals_via"),
+        CheckConstraint("via = 'self_check' OR self_check_account_id IS NULL", name="check_loan_renewals_machine"),
+        CheckConstraint("due_after >= due_before", name="check_loan_renewals_due"),
+        Index("ix_loan_renewals_org_renewed", "organization_id", "renewed_at"),
+        Index("ix_loan_renewals_loan", "loan_id"),
         {"schema": SCHEMA},
     )
 
@@ -1158,6 +1316,7 @@ class LibraryHold(Base):
     Like loans, a hold is its own record, kept out of the audit history.
     Deleting the patron, the record or the copy clears them from closed
     holds; while a hold is open they cannot be deleted (the API says so).
+    A closed hold stops naming its patron as loans do (``anonymized_at``).
     """
 
     __tablename__ = "holds"
@@ -1191,12 +1350,16 @@ class LibraryHold(Base):
     loan_id: Mapped[uuid.UUID | None] = _fk(f"{SCHEMA}.loans.loan_id", ondelete="SET NULL", nullable=True)
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     closed_by_id: Mapped[uuid.UUID | None] = _user_fk("closed_by")
+    anonymized_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     patron: Mapped["LibraryPatron | None"] = relationship("LibraryPatron")
     record: Mapped["BibRecord | None"] = relationship("BibRecord")
     item: Mapped["BibItem | None"] = relationship("BibItem")
 
     __table_args__ = (
+        CheckConstraint(
+            "anonymized_at IS NULL OR (patron_id IS NULL AND closed_at IS NOT NULL)", name="check_holds_anonymized",
+        ),
         CheckConstraint(_in_list("status", LIBRARY_HOLD_STATUSES), name="check_holds_status"),
         CheckConstraint(
             f"({_in_list('status', LIBRARY_HOLD_CLOSED_STATUSES)}) = (closed_at IS NOT NULL)",
@@ -1236,7 +1399,7 @@ class LibraryHold(Base):
     )
 
 
-LIBRARY_NOTICE_KINDS = ("hold_ready", "due_soon", "overdue")
+LIBRARY_NOTICE_KINDS = ("hold_ready", "due_soon", "overdue", "lost")
 LIBRARY_NOTICE_STATUSES = ("queued", "sent", "failed", "no_address")
 #: Overdue notices a library may send for one loan, at the days it chooses.
 LIBRARY_OVERDUE_NOTICE_STAGES = 3
@@ -1244,8 +1407,9 @@ LIBRARY_OVERDUE_NOTICE_STAGES = 3
 
 class LibraryNotice(Base):
     """A notice to a patron about one loan or hold: a copy put aside for
-    them (``hold_ready``), a loan due soon (``due_soon``), or overdue
-    (``overdue``, at ``stage`` 1 to 3) (services/library_notices.py).
+    them (``hold_ready``), a loan due soon (``due_soon``), overdue
+    (``overdue``, at ``stage`` 1 to 3), or declared lost and what they were
+    charged for it (``lost``) (services/library_notices.py).
 
     Each is sent once: for a hold, once; for a loan, once for each due day
     and stage, so a renewed loan can be told of its new due day. A patron's
@@ -1257,8 +1421,9 @@ class LibraryNotice(Base):
     ``status``: ``queued`` until the email is sent, then ``sent``, or
     ``failed`` (tried again, up to three ``attempts``); ``no_address`` when
     the patron has no email address, for the library to tell them another
-    way. Like loans, notices are their own log, kept out of the audit
-    history.
+    way: a printed letter (services/library_notice_letters.py), when it was
+    printed and by whom in ``printed_at`` and ``printed_by_id``. Like loans,
+    notices are their own log, kept out of the audit history.
     """
 
     __tablename__ = "notices"
@@ -1279,6 +1444,8 @@ class LibraryNotice(Base):
     last_error: Mapped[str | None] = mapped_column(String(500), nullable=True)
     created_at: Mapped[datetime] = timestamp_now()
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    printed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    printed_by_id: Mapped[uuid.UUID | None] = _user_fk("printed_by")
 
     patron: Mapped["LibraryPatron | None"] = relationship("LibraryPatron")
     loan: Mapped["LibraryLoan | None"] = relationship("LibraryLoan")
@@ -1293,6 +1460,8 @@ class LibraryNotice(Base):
             name="check_notices_stage",
         ),
         CheckConstraint("(status = 'sent') = (sent_at IS NOT NULL)", name="check_notices_sent_at"),
+        # A letter is printed for a notice that couldn't be emailed.
+        CheckConstraint("printed_at IS NULL OR status = 'no_address'", name="check_notices_printed"),
         # Once for a hold; once for a loan's due day and stage.
         Index("uq_notices_hold", "hold_id", "kind", unique=True, postgresql_where=text("hold_id IS NOT NULL")),
         Index(
@@ -1310,13 +1479,23 @@ class LibraryNotice(Base):
 # Fines and fees
 # ============================================================================
 
-# What a charge is for: an overdue fine (services/library_fines.py), or one
-# staff add by hand (a lost card, a damaged copy, photocopies).
-LIBRARY_CHARGE_KINDS = ("overdue", "manual")
+# What a charge is for: an overdue fine (services/library_fines.py); a lost
+# copy, and the fee for processing its replacement (services/library_lost.py);
+# or one staff add by hand (a lost card, a damaged copy, photocopies).
+LIBRARY_CHARGE_KINDS = ("overdue", "lost", "lost_processing", "manual")
+LIBRARY_LOST_CHARGE_KINDS = ("lost", "lost_processing")
 # What brings a charge down: money paid; a waiver, the library forgiving
-# it; a cancellation, the charge made in error.
-LIBRARY_CHARGE_ACTION_KINDS = ("payment", "waiver", "cancellation")
+# it; a cancellation, the charge made in error; the lost copy charged for
+# coming back (``found``), so what was still owed no longer is. A
+# ``refund`` gives back money paid on a charge that is owed back.
+LIBRARY_CHARGE_ACTION_KINDS = ("payment", "waiver", "cancellation", "found", "refund")
+# Actions that move money, and so say how: in, or back out.
+LIBRARY_MONEY_ACTION_KINDS = ("payment", "refund")
 LIBRARY_PAYMENT_METHODS = ("cash", "card", "cheque", "other")
+# A set-off moves no money: what the library owes a patron back pays what
+# they owe, a refund and a payment by ``set_off`` in one batch
+# (services/library_fines.py, ``set_off``).
+LIBRARY_ACTION_METHODS = LIBRARY_PAYMENT_METHODS + ("set_off",)
 
 
 class LibraryCharge(Base):
@@ -1336,6 +1515,12 @@ class LibraryCharge(Base):
     never deleted: the ledger is the record of what was owed and paid, kept
     out of the audit history like loans. Deleting the patron clears them
     from it; a patron who owes anything can't be deleted.
+
+    A ``lost`` or ``lost_processing`` charge is about the loan declared lost
+    (one of each per loan, a unique index). When the copy comes back and the
+    policy refunds it, what is still owed no longer is (a ``found`` action)
+    and what was paid on it is owed back to the patron (``refund_due``),
+    until the library gives it back (a ``refund``).
     """
 
     __tablename__ = "charges"
@@ -1355,6 +1540,7 @@ class LibraryCharge(Base):
     overdue_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     overdue_units: Mapped[int | None] = mapped_column(Integer, nullable=True)
     overdue_unit: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    refund_due: Mapped[Decimal] = mapped_column(MONEY, nullable=False, default=0, server_default=text("0"))
     created_at: Mapped[datetime] = timestamp_now()
     created_by_id: Mapped[uuid.UUID | None] = _user_fk("created_by")
 
@@ -1370,6 +1556,7 @@ class LibraryCharge(Base):
         CheckConstraint(_in_list("kind", LIBRARY_CHARGE_KINDS), name="check_charges_kind"),
         CheckConstraint("amount > 0", name="check_charges_amount"),
         CheckConstraint("outstanding >= 0 AND outstanding <= amount", name="check_charges_outstanding"),
+        CheckConstraint("refund_due >= 0 AND refund_due <= amount", name="check_charges_refund_due"),
         CheckConstraint(
             "(kind = 'overdue' AND due_at IS NOT NULL AND overdue_until > due_at AND overdue_units >= 1 AND "
             f"{_in_list('overdue_unit', LIBRARY_FINE_UNITS)}) OR "
@@ -1382,6 +1569,12 @@ class LibraryCharge(Base):
             "uq_charges_overdue", "loan_id", "due_at", unique=True,
             postgresql_where=text("kind = 'overdue' AND loan_id IS NOT NULL"),
         ),
+        # One charge for a lost copy, and one processing fee, per loan.
+        Index(
+            "uq_charges_lost", "loan_id", "kind", unique=True,
+            postgresql_where=text(f"{_in_list('kind', LIBRARY_LOST_CHARGE_KINDS)} AND loan_id IS NOT NULL"),
+        ),
+        Index("ix_charges_refund_due", "patron_id", postgresql_where=text("refund_due > 0")),
         Index("ix_charges_org_created", "organization_id", "created_at"),
         Index("ix_charges_patron", "patron_id", postgresql_where=text("patron_id IS NOT NULL")),
         {"schema": SCHEMA},
@@ -1389,11 +1582,15 @@ class LibraryCharge(Base):
 
 
 class LibraryChargeAction(Base):
-    """One thing done to a charge that brings it down: a ``payment``
-    (``method``, and the receipt or transaction ``reference`` if any), a
-    ``waiver`` or a ``cancellation`` (each with a ``note`` saying why). One
-    payment, waiver or cancellation over several charges is a row for each,
-    sharing a ``batch_id``. Never changed or deleted.
+    """One thing done to a charge: a ``payment`` (``method``, and the
+    receipt or transaction ``reference`` if any), a ``waiver`` or a
+    ``cancellation`` (each with a ``note`` saying why), or ``found`` (the
+    lost copy came back), each bringing down what is owed; or a ``refund``
+    (``method`` and ``reference``), money paid given back. One payment,
+    waiver, cancellation or refund over several charges is a row for each,
+    sharing a ``batch_id``. A set-off is a refund and a payment by
+    ``set_off`` sharing one: what was owed back paying what is owed, no
+    money changing hands. Never changed or deleted.
     """
 
     __tablename__ = "charge_actions"
@@ -1416,11 +1613,13 @@ class LibraryChargeAction(Base):
         CheckConstraint(_in_list("kind", LIBRARY_CHARGE_ACTION_KINDS), name="check_charge_actions_kind"),
         CheckConstraint("amount > 0", name="check_charge_actions_amount"),
         CheckConstraint(
-            f"(kind = 'payment' AND {_in_list('method', LIBRARY_PAYMENT_METHODS)}) "
-            "OR (kind <> 'payment' AND method IS NULL AND reference IS NULL)",
+            f"({_in_list('kind', LIBRARY_MONEY_ACTION_KINDS)} AND {_in_list('method', LIBRARY_ACTION_METHODS)}) "
+            f"OR (NOT {_in_list('kind', LIBRARY_MONEY_ACTION_KINDS)} AND method IS NULL AND reference IS NULL)",
             name="check_charge_actions_method",
         ),
-        CheckConstraint("kind = 'payment' OR note IS NOT NULL", name="check_charge_actions_note"),
+        CheckConstraint(
+            "kind IN ('payment', 'refund', 'found') OR note IS NOT NULL", name="check_charge_actions_note",
+        ),
         Index("ix_charge_actions_org_created", "organization_id", "created_at"),
         Index("ix_charge_actions_charge", "charge_id"),
         Index("ix_charge_actions_batch", "batch_id"),
@@ -1811,12 +2010,17 @@ class LibrarySettings(Base):
     the library turns it on: ``notices_hold_ready`` when a copy is put aside
     for them; ``notices_due_soon_days`` days before a loan is due;
     ``notices_overdue_days``, up to three days after the due day, one notice
-    each. ``notices_footer`` ends every notice: the library's hours, address,
-    telephone.
+    each; ``notices_lost`` when a loan is declared lost, saying what they were
+    charged. ``notices_footer`` ends every notice: the library's hours,
+    address, telephone.
 
     ``currency`` is what the library's fines and charges are in (ISO 4217).
     A patron who owes ``fines_limit`` or more can't borrow, renew or place
     holds until they pay it down (empty: what they owe never stops them).
+
+    ``anonymize_after_days``: how long after a loan ends, or a hold closes,
+    it stops naming the patron (services/library_privacy.py); 0, as soon as
+    the next run comes; empty, never, the patron keeps their history.
     """
 
     __tablename__ = "library_settings"
@@ -1840,9 +2044,13 @@ class LibrarySettings(Base):
     notices_overdue_days: Mapped[list[int]] = mapped_column(
         ARRAY(SmallInteger), nullable=False, default=list, server_default=text("'{}'::smallint[]"),
     )
+    notices_lost: Mapped[bool] = _flag()
     notices_footer: Mapped[str | None] = mapped_column(Text, nullable=True)
     currency: Mapped[str] = mapped_column(String(3), nullable=False, default="USD", server_default=text("'USD'"))
     fines_limit: Mapped[Decimal | None] = mapped_column(MONEY, nullable=True)
+    anonymize_after_days: Mapped[int | None] = mapped_column(
+        SmallInteger, nullable=True, default=0, server_default=text("0"),
+    )
     updated_at: Mapped[datetime] = timestamp_now()
     updated_by: Mapped[uuid.UUID | None] = _user_fk("updated_by")
 
@@ -1857,6 +2065,10 @@ class LibrarySettings(Base):
         ),
         CheckConstraint("hold_pickup_days BETWEEN 1 AND 60", name="check_library_settings_hold_pickup_days"),
         CheckConstraint(
+            "anonymize_after_days IS NULL OR anonymize_after_days BETWEEN 0 AND 3650",
+            name="check_library_settings_anonymize_after_days",
+        ),
+        CheckConstraint(
             "notices_due_soon_days IS NULL OR notices_due_soon_days BETWEEN 1 AND 14",
             name="check_library_settings_notices_due_soon_days",
         ),
@@ -1867,6 +2079,332 @@ class LibrarySettings(Base):
         ),
         CheckConstraint(f"currency ~ '{CURRENCY_CODE_PATTERN}'", name="check_library_settings_currency"),
         CheckConstraint("fines_limit IS NULL OR fines_limit > 0", name="check_library_settings_fines_limit"),
+        {"schema": SCHEMA},
+    )
+
+
+#: The character sets a self-check machine may speak.
+LIBRARY_SELF_CHECK_ENCODINGS = ("utf-8", "cp850", "latin-1")
+
+
+class LibrarySelfCheckAccount(Base):
+    """A self-check machine, or another SIP2 client (a payment kiosk, a
+    proxy server checking patrons), and what it may do (app/sip2/).
+
+    It signs in with ``login`` and a password the library is shown once;
+    only the password's hash is kept. ``login`` is made by Madrona and is
+    unique on the server, since a machine signs in before it says which
+    library it is. A machine may sign in only from ``allowed_networks``
+    (addresses or networks; empty: from anywhere).
+
+    What it may do: ``may_lend`` lend and renew (and keep a card, which
+    blocks the patron), ``may_take_returns`` check copies in,
+    ``may_take_payments`` take payments towards what patrons owe. Patron
+    details go to it only when ``requires_pin`` is off or the patron's PIN
+    was given and right, and their address, email and telephone only when
+    ``shares_contact`` is on. ``institution_id`` is how the library is named
+    to it (SIP2 field AO; empty: the library's MARC organization code, else
+    its web address name). ``encoding`` is the character set it speaks.
+
+    ``recipient_id``: the other organization that runs it (an interlibrary
+    loan system checking patrons, say); empty: the library's own machine.
+    One another organization runs is told about a patron, and acts for
+    them, only if they consented to their data going to it
+    (LibraryPatronConsent), and each time is logged (LibraryDisclosure).
+    """
+
+    __tablename__ = "self_check_accounts"
+
+    self_check_account_id: Mapped[uuid.UUID] = uuid_pk()
+    organization_id: Mapped[uuid.UUID] = _org_fk()
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    login: Mapped[str] = mapped_column(String(64), nullable=False)
+    password_hash: Mapped[str] = mapped_column(String(100), nullable=False)
+    institution_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    may_lend: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=text("true"))
+    may_take_returns: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=text("true"))
+    may_take_payments: Mapped[bool] = _flag()
+    requires_pin: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=text("true"))
+    shares_contact: Mapped[bool] = _flag()
+    encoding: Mapped[str] = mapped_column(String(16), nullable=False, default="utf-8", server_default=text("'utf-8'"))
+    allowed_networks: Mapped[list[str]] = mapped_column(
+        ARRAY(String(64)), nullable=False, default=list, server_default=text("'{}'::varchar[]"),
+    )
+    # No ON DELETE: a recipient an account names can't be deleted, so an
+    # account never becomes the library's own by its recipient going.
+    recipient_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{SCHEMA}.data_recipients.recipient_id"), nullable=True,
+    )
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=text("true"))
+    last_signed_in_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_signed_in_from: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = timestamp_now()
+    created_by_id: Mapped[uuid.UUID | None] = _user_fk("created_by")
+    updated_at: Mapped[datetime] = timestamp_now()
+    updated_by_id: Mapped[uuid.UUID | None] = _user_fk("updated_by")
+
+    __table_args__ = (
+        CheckConstraint(
+            "encoding IN (" + ", ".join(f"'{e}'" for e in LIBRARY_SELF_CHECK_ENCODINGS) + ")",
+            name="check_self_check_accounts_encoding",
+        ),
+        CheckConstraint("login ~ '^[a-z0-9]{6,64}$'", name="check_self_check_accounts_login"),
+        Index("uq_self_check_accounts_login", text("lower(login)"), unique=True),
+        Index("uq_self_check_accounts_org_name", "organization_id", text("lower(name)"), unique=True),
+        Index("ix_self_check_accounts_recipient", "recipient_id", postgresql_where=text("recipient_id IS NOT NULL")),
+        {"schema": SCHEMA},
+    )
+
+    recipient: Mapped["LibraryDataRecipient | None"] = relationship("LibraryDataRecipient")
+
+
+# ============================================================================
+# Patron data going to other organizations
+# ============================================================================
+
+# How a patron's consent was given or withdrawn.
+LIBRARY_CONSENT_METHODS = ("desk", "form", "email", "telephone")
+# How patron data left: told to a SIP2 account another organization runs, or
+# downloaded by staff.
+LIBRARY_DISCLOSURE_CHANNELS = ("sip2", "export")
+
+
+class LibraryDataRecipient(Base):
+    """Another organization the library may give patron data to, and what
+    for: an interlibrary loan system checking patrons, a consortium, a
+    service that prints and posts notices (services/library_sharing.py).
+
+    Patron data goes to it only for the patrons who consented
+    (LibraryPatronConsent), and each time it does is logged
+    (LibraryDisclosure). A SIP2 account it runs names it
+    (LibrarySelfCheckAccount.recipient_id). One that consents, accounts or
+    the log name can't be deleted, only taken out of use (``is_active``
+    off), when nothing more goes to it.
+    """
+
+    __tablename__ = "data_recipients"
+
+    recipient_id: Mapped[uuid.UUID] = uuid_pk()
+    organization_id: Mapped[uuid.UUID] = _org_fk()
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    # What it gets patron data for, as patrons are told when asked to agree.
+    purpose: Mapped[str] = mapped_column(Text, nullable=False)
+    # Who there answers for it: a name, an address.
+    contact: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=text("true"))
+    created_at: Mapped[datetime] = timestamp_now()
+    created_by_id: Mapped[uuid.UUID | None] = _user_fk("created_by")
+    updated_at: Mapped[datetime] = timestamp_now()
+    updated_by_id: Mapped[uuid.UUID | None] = _user_fk("updated_by")
+
+    __table_args__ = (
+        CheckConstraint("btrim(name) <> ''", name="check_data_recipients_name"),
+        CheckConstraint("btrim(purpose) <> ''", name="check_data_recipients_purpose"),
+        Index("uq_data_recipients_org_name", "organization_id", text("lower(name)"), unique=True),
+        {"schema": SCHEMA},
+    )
+
+
+class LibraryPatronConsent(Base):
+    """A patron's consent to their data going to a recipient: when and how
+    it was given and who recorded it, and when and how it was withdrawn.
+
+    A consent withdrawn is kept, so the history says what was agreed when;
+    agreeing again makes a new one. At most one is current (not withdrawn)
+    for each patron and recipient. Deleting the patron deletes their
+    consents.
+    """
+
+    __tablename__ = "patron_consents"
+
+    consent_id: Mapped[uuid.UUID] = uuid_pk()
+    organization_id: Mapped[uuid.UUID] = _org_fk()
+    patron_id: Mapped[uuid.UUID] = _fk(f"{SCHEMA}.patrons.patron_id", ondelete="CASCADE")
+    # No ON DELETE: a recipient with consents can't be deleted (checked at
+    # the end of the statement, so deleting an organization takes both).
+    recipient_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{SCHEMA}.data_recipients.recipient_id"), nullable=False,
+    )
+    given_at: Mapped[datetime] = timestamp_now()
+    given_by_id: Mapped[uuid.UUID | None] = _user_fk("given_by")
+    given_how: Mapped[str] = mapped_column(String(20), nullable=False)
+    note: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    withdrawn_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    withdrawn_by_id: Mapped[uuid.UUID | None] = _user_fk("withdrawn_by")
+    withdrawn_how: Mapped[str | None] = mapped_column(String(20), nullable=True)
+
+    recipient: Mapped["LibraryDataRecipient"] = relationship("LibraryDataRecipient")
+
+    __table_args__ = (
+        CheckConstraint(_in_list("given_how", LIBRARY_CONSENT_METHODS), name="check_patron_consents_given_how"),
+        CheckConstraint(
+            f"(withdrawn_at IS NULL) = (withdrawn_how IS NULL) AND "
+            f"(withdrawn_how IS NULL OR {_in_list('withdrawn_how', LIBRARY_CONSENT_METHODS)})",
+            name="check_patron_consents_withdrawn",
+        ),
+        CheckConstraint("withdrawn_at IS NULL OR withdrawn_at >= given_at", name="check_patron_consents_order"),
+        Index(
+            "uq_patron_consents_current", "patron_id", "recipient_id", unique=True,
+            postgresql_where=text("withdrawn_at IS NULL"),
+        ),
+        Index("ix_patron_consents_recipient", "organization_id", "recipient_id",
+              postgresql_where=text("withdrawn_at IS NULL")),
+        {"schema": SCHEMA},
+    )
+
+
+class LibraryDisclosure(Base):
+    """Patron data that left the library: when, through what, to whom,
+    about whom, and what.
+
+    Written by the SIP2 server each time an account another organization
+    runs is told about a patron or acts for them (one a patron), and by each
+    download of patron data by staff: patrons, or a report naming them. A
+    download for a recipient is logged once for each patron in it; one for
+    the library's own use (no recipient) once, with how many patrons. A
+    patron's entries stay when the patron is deleted, without saying who.
+    """
+
+    __tablename__ = "disclosures"
+
+    disclosure_id: Mapped[uuid.UUID] = uuid_pk()
+    organization_id: Mapped[uuid.UUID] = _org_fk()
+    at: Mapped[datetime] = timestamp_now()
+    channel: Mapped[str] = mapped_column(String(20), nullable=False)
+    # None: downloaded for the library's own use.
+    recipient_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{SCHEMA}.data_recipients.recipient_id"), nullable=True,
+    )
+    self_check_account_id: Mapped[uuid.UUID | None] = _fk(
+        f"{SCHEMA}.self_check_accounts.self_check_account_id", ondelete="SET NULL", nullable=True,
+    )
+    user_id: Mapped[uuid.UUID | None] = _user_fk("user_id")
+    patron_id: Mapped[uuid.UUID | None] = _fk(f"{SCHEMA}.patrons.patron_id", ondelete="SET NULL", nullable=True)
+    # How many patrons: 1 for one patron's entry.
+    patrons: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default=text("1"))
+    what: Mapped[str] = mapped_column(String(500), nullable=False)
+
+    recipient: Mapped["LibraryDataRecipient | None"] = relationship("LibraryDataRecipient")
+    self_check_account: Mapped["LibrarySelfCheckAccount | None"] = relationship("LibrarySelfCheckAccount")
+
+    __table_args__ = (
+        CheckConstraint(_in_list("channel", LIBRARY_DISCLOSURE_CHANNELS), name="check_disclosures_channel"),
+        CheckConstraint("patrons >= 0", name="check_disclosures_patrons"),
+        CheckConstraint("channel <> 'sip2' OR recipient_id IS NOT NULL", name="check_disclosures_sip2_recipient"),
+        Index("ix_disclosures_org_at", "organization_id", text("at DESC")),
+        Index("ix_disclosures_patron", "patron_id", text("at DESC"), postgresql_where=text("patron_id IS NOT NULL")),
+        Index("ix_disclosures_recipient", "recipient_id", text("at DESC"),
+              postgresql_where=text("recipient_id IS NOT NULL")),
+        {"schema": SCHEMA},
+    )
+
+
+# ============================================================================
+# Inventory
+# ============================================================================
+
+# What a scan in an inventory found (services/library_inventory.py).
+LIBRARY_INVENTORY_OUTCOMES = (
+    "shelf",       # on the shelf, as its status says
+    "on_loan",     # on loan: never checked in
+    "status",      # its status puts it elsewhere: paged, in use, on the hold shelf, in transit, in processing
+    "found",       # was missing: on the shelf again
+    "lost",        # declared lost: to be taken back at the desk, which settles its charges
+    "withdrawn",   # withdrawn from the collection
+    "unknown",     # no copy has this barcode
+    "again",       # scanned already in this inventory
+)
+LIBRARY_INVENTORY_STATUSES = ("open", "closed")
+
+
+class LibraryInventory(Base):
+    """An inventory (stocktaking) of a shelving location and those inside it,
+    from ``call_number_from`` to ``call_number_to`` when given (shelf order:
+    services/library_call_numbers.py).
+
+    Staff scan what is there; each scan says what the copy is doing
+    (``LibraryInventoryScan``). What should be there and was not seen is
+    what services/library_inventory.py lists, and staff may mark it missing
+    (``marked_missing`` counts how many were). Once ``closed``, nothing more
+    is scanned or marked.
+    """
+
+    __tablename__ = "inventories"
+
+    inventory_id: Mapped[uuid.UUID] = uuid_pk()
+    organization_id: Mapped[uuid.UUID] = _org_fk()
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    location_id: Mapped[uuid.UUID] = _fk(f"{SCHEMA}.shelving_locations.location_id", ondelete="RESTRICT")
+    call_number_from: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    call_number_to: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="open", server_default="open")
+    marked_missing: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    started_by_id: Mapped[uuid.UUID | None] = _user_fk("started_by")
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    closed_by_id: Mapped[uuid.UUID | None] = _user_fk("closed_by")
+
+    location: Mapped["ShelvingLocation"] = relationship("ShelvingLocation", foreign_keys=[location_id])
+
+    __table_args__ = (
+        CheckConstraint(_in_list("status", LIBRARY_INVENTORY_STATUSES), name="check_inventories_status"),
+        CheckConstraint("(status = 'closed') = (closed_at IS NOT NULL)", name="check_inventories_closed"),
+        CheckConstraint("marked_missing >= 0", name="check_inventories_marked_missing"),
+        Index("ix_inventories_org_started", "organization_id", "started_at"),
+        {"schema": SCHEMA},
+    )
+
+
+class LibraryInventoryScan(Base):
+    """One barcode scanned in an inventory, and what it found: ``outcome``
+    (LIBRARY_INVENTORY_OUTCOMES); ``misplaced``, shelved outside the
+    inventory's location or call numbers (``belongs_at`` says where, as it
+    was then); ``out_of_order``, before the copy scanned on the shelf just
+    before it; ``item_status``, the copy's status when scanned. A copy that
+    is deleted later leaves its scan, without the copy.
+    """
+
+    __tablename__ = "inventory_scans"
+
+    scan_id: Mapped[uuid.UUID] = uuid_pk()
+    organization_id: Mapped[uuid.UUID] = _org_fk()
+    inventory_id: Mapped[uuid.UUID] = _fk(f"{SCHEMA}.inventories.inventory_id", ondelete="CASCADE")
+    barcode: Mapped[str] = mapped_column(String(100), nullable=False)
+    item_id: Mapped[uuid.UUID | None] = _fk(f"{SCHEMA}.bib_items.item_id", ondelete="SET NULL", nullable=True)
+    outcome: Mapped[str] = mapped_column(String(20), nullable=False)
+    item_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    misplaced: Mapped[bool] = _flag()
+    belongs_at: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    out_of_order: Mapped[bool] = _flag()
+    scanned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    scanned_by_id: Mapped[uuid.UUID | None] = _user_fk("scanned_by")
+
+    item: Mapped["BibItem | None"] = relationship("BibItem")
+
+    __table_args__ = (
+        CheckConstraint(_in_list("outcome", LIBRARY_INVENTORY_OUTCOMES), name="check_inventory_scans_outcome"),
+        Index("ix_inventory_scans_inventory", "inventory_id", "scanned_at"),
+        Index("ix_inventory_scans_item", "item_id"),
+        {"schema": SCHEMA},
+    )
+
+
+class LibraryCoverCheck(Base):
+    """When a record was last looked up for a cover by its ISBN and none was
+    found (services/library_covers.py), kept apart from the record so the
+    lookup is neither in its history nor a change harvesters collect."""
+
+    __tablename__ = "cover_checks"
+
+    bib_record_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{SCHEMA}.bib_records.bib_record_id", ondelete="CASCADE"), primary_key=True,
+    )
+    organization_id: Mapped[uuid.UUID] = _org_fk()
+    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+    __table_args__ = (
+        Index("ix_cover_checks_org", "organization_id"),
         {"schema": SCHEMA},
     )
 
@@ -1886,8 +2424,13 @@ __all__ = [
     "CURRENCY_CODE_PATTERN",
     "LIBRARY_CHARGE_ACTION_KINDS",
     "LIBRARY_CHARGE_KINDS",
+    "LIBRARY_LOST_CHARGE_KINDS",
+    "LIBRARY_MONEY_ACTION_KINDS",
     "LIBRARY_FINE_UNITS",
     "LIBRARY_PAYMENT_METHODS",
+    "LIBRARY_ACTION_METHODS",
+    "LIBRARY_LOAN_CHANNELS",
+    "LIBRARY_RENEWAL_CHANNELS",
     "LIBRARY_HOLD_CLOSED_STATUSES",
     "LIBRARY_HOLD_OPEN_STATUSES",
     "LIBRARY_HOLD_STATUSES",
@@ -1919,6 +2462,7 @@ __all__ = [
     "LibraryFinePolicy",
     "LibraryHold",
     "LibraryLoan",
+    "LibraryLoanRenewal",
     "LibraryLoanPolicy",
     "LibraryLoanType",
     "LibraryMaterialType",
@@ -1934,4 +2478,16 @@ __all__ = [
     "LibrarySubject",
     "LibraryVisit",
     "ShelvingLocation",
+    "LIBRARY_SELF_CHECK_ENCODINGS",
+    "LibrarySelfCheckAccount",
+    "LIBRARY_CONSENT_METHODS",
+    "LIBRARY_DISCLOSURE_CHANNELS",
+    "LibraryDataRecipient",
+    "LibraryDisclosure",
+    "LibraryPatronConsent",
+    "LIBRARY_INVENTORY_OUTCOMES",
+    "LIBRARY_INVENTORY_STATUSES",
+    "LibraryInventory",
+    "LibraryInventoryScan",
+    "LibraryCoverCheck",
 ]

@@ -362,7 +362,7 @@ export function ListSection({
                       type="button"
                       onClick={() => onOpen(t)}
                       aria-label={`${t.name}${t.is_active ? '' : ', not in use'}`}
-                      className={`text-left text-bark hover:text-copper-dark font-medium rounded ${focusRing}`}
+                      className={`text-left text-copper-dark hover:text-ink font-medium rounded ${focusRing}`}
                     >
                       {t.name}
                     </button>

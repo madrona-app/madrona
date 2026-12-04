@@ -28,6 +28,26 @@ services:
     image: ${MADRONA_REGISTRY:-ghcr.io/madrona-app}/madrona-backend:${MADRONA_VERSION:-latest}
     pull_policy: always
 
+  celery-beat:
+    # The scheduler for the periodic tasks; also the backend's image.
+    image: ${MADRONA_REGISTRY:-ghcr.io/madrona-app}/madrona-backend:${MADRONA_VERSION:-latest}
+    pull_policy: always
+
+  pipeline-worker:
+    # Runs queued pipeline jobs; also the backend's image.
+    image: ${MADRONA_REGISTRY:-ghcr.io/madrona-app}/madrona-backend:${MADRONA_VERSION:-latest}
+    pull_policy: always
+
+  sip2:
+    # The SIP2 server, for self-check machines; also the backend's image.
+    image: ${MADRONA_REGISTRY:-ghcr.io/madrona-app}/madrona-backend:${MADRONA_VERSION:-latest}
+    pull_policy: always
+
+  z3950:
+    # The Z39.50 server, for other library systems; also the backend's image.
+    image: ${MADRONA_REGISTRY:-ghcr.io/madrona-app}/madrona-backend:${MADRONA_VERSION:-latest}
+    pull_policy: always
+
   frontend:
     image: ${MADRONA_REGISTRY:-ghcr.io/madrona-app}/madrona-frontend:${MADRONA_VERSION:-latest}
     pull_policy: always

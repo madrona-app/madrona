@@ -162,7 +162,7 @@ function PatronName({ visit, base, linked }: { visit: LibraryVisit; base: string
   return (
     <>
       {linked ? (
-        <Link to={`${base}/patrons/${visit.patron.patron_id}`} className={`text-bark hover:text-copper-dark font-medium rounded ${focusRing}`}>
+        <Link to={`${base}/patrons/${visit.patron.patron_id}`} className={`text-copper-dark hover:text-ink font-medium rounded ${focusRing}`}>
           {visit.patron.display_name}
         </Link>
       ) : <span className="font-medium">{visit.patron.display_name}</span>}
@@ -237,7 +237,7 @@ export default function LibraryVisitsPage() {
 
   return (
     <div className="max-w-6xl mx-auto">
-      <Link to={`${base}/requests`} className={`inline-flex items-center gap-1 text-sm text-bark hover:text-copper-dark mb-3 rounded ${focusRing}`}>
+      <Link to={`${base}/requests`} className={`inline-flex items-center gap-1 text-sm text-copper-dark hover:text-ink mb-3 rounded ${focusRing}`}>
         <ArrowLeft size={16} aria-hidden="true" />
         Reading room
       </Link>
