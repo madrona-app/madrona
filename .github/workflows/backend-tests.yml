@@ -105,6 +105,10 @@ jobs:
       DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/madrona_test
       SECRET_KEY: "ci-dummy-secret-key-not-used-for-signing-anything-real"
       CANONICAL_VALIDATION_MODE: error
+      # The Z39.50 server is checked against YAZ's zoomsh, a client other
+      # library systems build on (tests/test_library_z3950.py). Locally that
+      # test skips where YAZ isn't installed; here it must run.
+      REQUIRE_YAZ: "1"
 
     steps:
       - uses: actions/checkout@v7
@@ -115,6 +119,12 @@ jobs:
                       /opt/hostedtoolcache/CodeQL /usr/local/share/boost
           sudo docker image prune --all --force >/dev/null 2>&1 || true
           df -h /
+
+      - name: Install YAZ (a standard Z39.50 client, for the conformance test)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends yaz
+          command -v zoomsh
 
       - name: Set up Python
         uses: actions/setup-python@v7

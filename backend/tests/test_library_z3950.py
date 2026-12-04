@@ -18,8 +18,13 @@ Invariants under test:
   * what can't be done is a Bib-1 diagnostic: unknown database, two
     databases, query type, use attribute, relation, attribute set,
     proximity, result set, present range, record syntax;
+  * records in the EXTERNAL form the standard gives their syntax: MARC 21
+    and MARCXML octet-aligned, SUTRS (an ASN.1 type) as single-ASN1-type;
   * over a socket: a session, Close, a quiet connection closed, garbage and
     an oversized request closed;
+  * a standard client, YAZ's zoomsh, connects, searches and reads records
+    in each syntax (skipped where YAZ isn't installed, unless REQUIRE_YAZ
+    is set, as in CI);
   * what staff give other library systems (Library > Settings >
     Connections): the catalog's page, OAI-PMH, SRU and Z39.50 addresses,
     which answer, and whether the catalog is public; library staff only.
@@ -27,7 +32,10 @@ Invariants under test:
 from __future__ import annotations
 
 import asyncio
+import os
+import shutil
 import socket
+import subprocess
 import threading
 import time
 from contextlib import contextmanager
@@ -98,7 +106,17 @@ def records(node) -> list[tuple[str, bytes]]:
     out = []
     for npr in holder.children if holder is not None else []:
         external = npr.ctx(1).children[0].children[0]
-        out.append((external.children[0].oid(), external.children[1].value))
+        syntax, encoding = external.children[0].oid(), external.children[1]
+        if syntax == protocol.SUTRS:
+            # single-ASN1-type: [0] holding the record, a GeneralString.
+            assert (encoding.cls, encoding.tag, encoding.constructed) == (C, 0, True)
+            [text] = encoding.children
+            assert (text.cls, text.tag) == (U, ber.GENERAL_STRING)
+            out.append((syntax, text.value))
+        else:
+            # octet-aligned: [1] holding the record's own bytes.
+            assert (encoding.cls, encoding.tag, encoding.constructed) == (C, 1, False)
+            out.append((syntax, encoding.value))
     return out
 
 
@@ -307,24 +325,34 @@ class TestDiagnostics:
         assert diagnostic(ask(session(lib), search_request(term("book"), [closed.slug]))[0]) == 235
 
 
+@contextmanager
+def listening(lib, idle_seconds=2):
+    """The server on a port of its own, in a thread; the port."""
+    server = Z3950Server(lambda: Connection(lib.sessions), idle_seconds=idle_seconds)
+    loop = asyncio.new_event_loop()
+    ready = threading.Event()
+    state = {}
+
+    def run():
+        asyncio.set_event_loop(loop)
+        state["server"] = loop.run_until_complete(server.start("127.0.0.1", 0))
+        state["port"] = state["server"].sockets[0].getsockname()[1]
+        ready.set()
+        loop.run_forever()
+
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    assert ready.wait(5)
+    try:
+        yield state["port"]
+    finally:
+        loop.call_soon_threadsafe(state["server"].close)
+        loop.call_soon_threadsafe(loop.stop)
+        thread.join(5)
+
+
 class TestOverASocket:
     def test_a_session_close_and_what_gets_a_connection_closed(self, lib):
-        server = Z3950Server(lambda: Connection(lib.sessions), idle_seconds=2)
-        loop = asyncio.new_event_loop()
-        ready = threading.Event()
-        state = {}
-
-        def run():
-            asyncio.set_event_loop(loop)
-            state["server"] = loop.run_until_complete(server.start("127.0.0.1", 0))
-            state["port"] = state["server"].sockets[0].getsockname()[1]
-            ready.set()
-            loop.run_forever()
-
-        thread = threading.Thread(target=run, daemon=True)
-        thread.start()
-        assert ready.wait(5)
-
         def read(sock) -> ber.Node:
             data = b""
             while True:
@@ -336,8 +364,8 @@ class TestOverASocket:
                     raise ConnectionError("closed")
                 data += chunk
 
-        try:
-            with socket.create_connection(("127.0.0.1", state["port"]), timeout=5) as sock:
+        with listening(lib) as port:
+            with socket.create_connection(("127.0.0.1", port), timeout=5) as sock:
                 sock.sendall(init_request())
                 assert read(sock).tag == protocol.INIT_RESPONSE
                 # A request sent in two pieces is read whole.
@@ -351,7 +379,7 @@ class TestOverASocket:
                 assert read(sock).tag == protocol.CLOSE
                 assert sock.recv(10) == b""
             # A connection left quiet is closed, saying why.
-            with socket.create_connection(("127.0.0.1", state["port"]), timeout=5) as sock:
+            with socket.create_connection(("127.0.0.1", port), timeout=5) as sock:
                 started = time.monotonic()
                 closing = read(sock)
                 assert closing.tag == protocol.CLOSE and closing.ctx(211).int() == protocol.LACK_OF_ACTIVITY
@@ -359,16 +387,55 @@ class TestOverASocket:
             # What isn't a request, and a request too large, are closed at once.
             for garbage in (b"GET / HTTP/1.1\r\n\r\n", b"\xb4\x80\x00\x00", b"\xb6\x03\x02\x01\x00",
                             ber.tlv(C, 22, b"x" * 70_000, constructed=True)[:100]):
-                with socket.create_connection(("127.0.0.1", state["port"]), timeout=5) as sock:
+                with socket.create_connection(("127.0.0.1", port), timeout=5) as sock:
                     started = time.monotonic()
                     sock.sendall(garbage)
                     closing = read(sock)
                     assert closing.tag == protocol.CLOSE and closing.ctx(211).int() == protocol.PROTOCOL_ERROR
                     assert time.monotonic() - started < 1.5
-        finally:
-            loop.call_soon_threadsafe(state["server"].close)
-            loop.call_soon_threadsafe(loop.stop)
-            thread.join(5)
+
+
+class TestWithAStandardClient:
+    """YAZ (Index Data), the toolkit most library systems' Z39.50 clients
+    are built on: its zoomsh, through ZOOM, as they would search us."""
+
+    @pytest.fixture
+    def zoomsh(self):
+        found = shutil.which("zoomsh")
+        if found is None:
+            if os.environ.get("REQUIRE_YAZ"):
+                pytest.fail("REQUIRE_YAZ is set, but YAZ's zoomsh isn't installed")
+            pytest.skip("YAZ's zoomsh isn't installed")
+        return found
+
+    @staticmethod
+    def run(zoomsh, *commands) -> str:
+        done = subprocess.run([zoomsh, *commands, "quit"], capture_output=True, text=True, timeout=30, check=False)
+        return done.stdout + done.stderr
+
+    def test_searching_and_reading_records_in_each_syntax(self, lib, zoomsh):
+        with listening(lib, idle_seconds=10) as port:
+            here = f"127.0.0.1:{port}/{lib.slug}"
+            # ISBN, in either form, then the record as MARC 21.
+            out = self.run(zoomsh, "set preferredRecordSyntax usmarc", "set elementSetName F",
+                           f"connect {here}", "search @attr 1=7 978-0-13-110362-7", "show 0 1")
+            assert f"{here}: 1 hits" in out and "syntax=USmarc" in out, out
+            assert "245 " in out and "The C programming language" in out, out
+            # The same as MARCXML.
+            out = self.run(zoomsh, "set preferredRecordSyntax xml", f"connect {here}",
+                           "search @attr 1=1003 kernighan", "show 0 1")
+            assert f"{here}: 1 hits" in out and "syntax=XML" in out, out
+            assert '<record xmlns="http://www.loc.gov/MARC21/slim"' in out and "The C programming language" in out, out
+            # And as SUTRS, which the client must decode as ASN.1.
+            out = self.run(zoomsh, "set preferredRecordSyntax sutrs", f"connect {here}",
+                           "search @and @attr 1=4 public @attr 1=4 book", "show 0 1")
+            assert f"{here}: 1 hits" in out and "syntax=SUTRS" in out, out
+            assert "=245" in out and "A public book" in out and "error" not in out.lower(), out
+            # Only what is public; an unknown database is a diagnostic.
+            out = self.run(zoomsh, f"connect {here}", "search @attr 1=4 hidden")
+            assert f"{here}: 0 hits" in out, out
+            out = self.run(zoomsh, f"connect 127.0.0.1:{port}/no-such-library", "search birds")
+            assert "Database does not exist (Bib-1:235)" in out, out
 
 
 class TestConnections:

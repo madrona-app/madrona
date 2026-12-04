@@ -298,11 +298,17 @@ def _records(records: list[tuple[str, str, bytes]], database: str) -> bytes:
     """Response records: (syntax OID, kind, bytes) each, as NamePlusRecord."""
     out = []
     for syntax, _kind, data in records:
-        external = ber.constructed(
-            UNIVERSAL, ber.EXTERNAL,
-            ber.uni_oid(syntax),
-            ber.tlv(CONTEXT, 1, data),
-        )
+        if syntax == SUTRS:
+            # SUTRS is an ASN.1 type (InternationalString), so it goes as
+            # one: single-ASN1-type, [0] holding a GeneralString. Clients
+            # read octet-aligned content of a syntax they know as that
+            # syntax's own BER, which plain text isn't; YAZ and ZOOM refuse
+            # it ("Required data element missing").
+            encoding = ber.constructed(CONTEXT, 0, ber.tlv(UNIVERSAL, ber.GENERAL_STRING, data))
+        else:
+            # MARC 21 and MARCXML aren't ASN.1: their bytes go as they are.
+            encoding = ber.tlv(CONTEXT, 1, data)
+        external = ber.constructed(UNIVERSAL, ber.EXTERNAL, ber.uni_oid(syntax), encoding)
         out.append(ber.constructed(
             UNIVERSAL, ber.SEQUENCE,
             ber.ctx_text(0, database),
