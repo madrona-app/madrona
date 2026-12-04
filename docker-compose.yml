@@ -25,6 +25,13 @@ x-worker-environment: &worker-environment
       SES_NOTIFICATIONS_FROM: ${SES_NOTIFICATIONS_FROM:-}
       SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      # Backup verification (app/tasks/backup.py), which a worker runs once a
+      # day: see "Backup verification" in .env.example.
+      BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:-}
+      BACKUP_S3_ENDPOINT_URL: ${BACKUP_S3_ENDPOINT_URL:-}
+      BACKUP_S3_ACCESS_KEY_ID: ${BACKUP_S3_ACCESS_KEY_ID:-}
+      BACKUP_S3_SECRET_ACCESS_KEY: ${BACKUP_S3_SECRET_ACCESS_KEY:-}
+      BACKUP_ALERT_EMAILS: ${BACKUP_ALERT_EMAILS:-}
       # Library covers by ISBN, which the worker fetches (services/library_covers.py).
       LIBRARY_COVERS_SOURCE: ${LIBRARY_COVERS_SOURCE-openlibrary}
       # AWS credentials for S3 and MediaConvert

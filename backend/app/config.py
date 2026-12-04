@@ -82,8 +82,13 @@ class Settings(BaseSettings):
     # Background task processing
     redis_url: str = Field(default="redis://localhost:6379/0", alias="REDIS_URL")
 
-    # Backup verification (no-op when empty — local dev environments)
+    # Backup verification (app/tasks/backup.py; no-op when the bucket is
+    # empty). The endpoint is for an S3-compatible store other than AWS; the
+    # keys, when both are set, are the check's own, else boto3's usual chain.
     backup_s3_bucket: str = Field(default="", alias="BACKUP_S3_BUCKET")
+    backup_s3_endpoint_url: str = Field(default="", alias="BACKUP_S3_ENDPOINT_URL")
+    backup_s3_access_key_id: str = Field(default="", alias="BACKUP_S3_ACCESS_KEY_ID")
+    backup_s3_secret_access_key: str = Field(default="", alias="BACKUP_S3_SECRET_ACCESS_KEY")
     backup_alert_emails: str = Field(default="", alias="BACKUP_ALERT_EMAILS")
 
     # Redis Cache Settings

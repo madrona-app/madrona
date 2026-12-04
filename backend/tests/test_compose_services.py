@@ -15,13 +15,21 @@ Invariants under test:
     twice), from the backend's image, restarted if it stops;
   * every scheduled task goes to a queue some worker consumes;
   * every service built from source has a published image in the release
-    override, the same one the base builds.
+    override, the same one the base builds;
+  * the backup overlay (docker-compose.backup.yml) archives WAL where the
+    daily check (app/tasks/backup.py) looks; base-backup.sh and
+    prepare-recovery.sh use the same layout, COMPLETE written last; the
+    scripts are mounted, executable and valid bash.
 """
 
 from __future__ import annotations
 
+import os
 import pathlib
+import re
 import shlex
+import shutil
+import subprocess
 
 import pytest
 import yaml
@@ -107,3 +115,61 @@ class TestTheReleaseOverride:
             image = release[name]["image"]
             assert f"/{published[context]}:" in image and "${MADRONA_VERSION" in image, (name, image)
             assert release[name].get("pull_policy") == "always", name
+
+
+class TestTheBackupOverlay:
+    @pytest.fixture(scope="class")
+    def postgres(self) -> dict:
+        overlay = _services("docker-compose.backup.yml")
+        assert set(overlay) == {"postgres"}, "the overlay changes only the database"
+        return overlay["postgres"]
+
+    @staticmethod
+    def _script(name: str) -> pathlib.Path:
+        return _ROOT / "docker" / "postgres" / "backup" / name
+
+    def test_archiving_is_on_and_goes_where_the_check_looks(self, postgres):
+        settings = dict(arg.split("=", 1) for arg in postgres["command"] if "=" in arg)
+        assert postgres["command"][0] == "postgres"
+        assert settings["archive_mode"] == "on" and settings["wal_level"] in ("replica", "logical")
+        assert 0 < int(settings["archive_timeout"]) <= 300
+        assert '"s3://$$BACKUP_S3_BUCKET/wal/%f"' in settings["archive_command"]
+        # The AWS CLI in the image is too old to read an endpoint from the
+        # environment, so the command passes it when one is set.
+        assert "$${BACKUP_S3_ENDPOINT_URL:+--endpoint-url $$BACKUP_S3_ENDPOINT_URL}" in settings["archive_command"]
+
+    def test_the_bucket_and_keys_are_required_and_documented(self, postgres):
+        env = postgres["environment"]
+        for name, source in (("BACKUP_S3_BUCKET", "BACKUP_S3_BUCKET"),
+                             ("AWS_ACCESS_KEY_ID", "BACKUP_S3_ACCESS_KEY_ID"),
+                             ("AWS_SECRET_ACCESS_KEY", "BACKUP_S3_SECRET_ACCESS_KEY")):
+            assert env[name].startswith("${" + source + ":?"), name
+        example = (_ROOT / ".env.example").read_text()
+        for name in ("BACKUP_S3_BUCKET", "BACKUP_S3_ENDPOINT_URL", "BACKUP_S3_ACCESS_KEY_ID",
+                     "BACKUP_S3_SECRET_ACCESS_KEY", "BACKUP_ALERT_EMAILS"):
+            assert re.search(rf"^#?{name}=", example, re.MULTILINE), name
+
+    def test_the_scripts_are_mounted_executable_and_valid(self, postgres):
+        assert "./docker/postgres/backup:/backup:ro" in postgres["volumes"]
+        bash = shutil.which("bash")
+        for name in ("base-backup.sh", "prepare-recovery.sh"):
+            script = self._script(name)
+            assert os.access(script, os.X_OK), f"{name} isn't executable"
+            assert "set -euo pipefail" in script.read_text(), name
+            if bash:
+                checked = subprocess.run([bash, "-n", str(script)], capture_output=True, text=True, check=False)
+                assert checked.returncode == 0, checked.stderr
+
+    def test_the_layout_matches_the_daily_check(self):
+        from app.tasks import backup
+
+        made = self._script("base-backup.sh").read_text()
+        assert "stamp=$(date -u +%Y%m%d_%H%M%S)" in made
+        assert backup._BASE_BACKUP.match("20261204_164455")
+        assert 'where="s3://${BACKUP_S3_BUCKET}/basebackup/${stamp}"' in made
+        # COMPLETE only after the whole backup has arrived.
+        assert made.index('"${where}/base.tar.gz"') < made.index('"${where}/COMPLETE"')
+        read = self._script("prepare-recovery.sh").read_text()
+        assert "basebackup/([0-9]{8}_[0-9]{6})/COMPLETE$" in read
+        assert "basebackup/${base}/base.tar.gz" in read
+        assert "s3://${BACKUP_S3_BUCKET}/wal/%f %p" in read

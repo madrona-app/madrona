@@ -1,14 +1,42 @@
 """
-Backup verification task.
+Backup verification.
 
-Periodically checks that database backups exist, are recent, and WAL
-archives are flowing.  Sends an email alert if any check fails.
+Checks, once a day (celery_app.beat_schedule), that the database's backups
+are where docs/operations/backup-and-restore.md puts them, in the bucket
+BACKUP_S3_BUCKET:
 
-This task is a no-op when BACKUP_S3_BUCKET is not configured (local dev).
+    basebackup/<YYYYMMDD_HHMMSS>/   a base backup (pg_basebackup), and
+                                    COMPLETE once it has all arrived
+    wal/<segment>                   each WAL segment, as archive_command
+                                    sends it
+
+docker-compose.backup.yml and docker/postgres/backup/base-backup.sh put
+them there.
+
+1. The newest complete base backup is less than
+   ``BASE_BACKUP_MAX_AGE_DAYS`` old. One without COMPLETE didn't finish and
+   doesn't count.
+2. The WAL archive has caught up with the database: its newest segment is
+   at most ``WAL_MAX_SEGMENTS_BEHIND`` behind the one the database is
+   writing, and the database's archiver hasn't failed since it last
+   succeeded. A quiet database writes no WAL, so this asks the database
+   where it is rather than how old the newest file is, and doesn't cry wolf
+   overnight.
+
+A failed check is emailed to BACKUP_ALERT_EMAILS. Nothing is checked when
+BACKUP_S3_BUCKET isn't set. BACKUP_S3_ENDPOINT_URL points the check at an
+S3-compatible store other than AWS (SeaweedFS, MinIO, Backblaze B2, ...);
+BACKUP_S3_ACCESS_KEY_ID and BACKUP_S3_SECRET_ACCESS_KEY give it keys of its
+own, else boto3's usual chain (AWS_ACCESS_KEY_ID and so on).
 """
 
+from __future__ import annotations
+
+import html
 import logging
-from datetime import datetime, timezone, timedelta
+import re
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 
 from app.celery_app import celery_app
 from app.sentry_crons import cron_monitor
@@ -16,10 +44,138 @@ from app.tasks.base import SystemTask
 
 logger = logging.getLogger(__name__)
 
-# Thresholds
-BASE_BACKUP_MAX_AGE_DAYS = 8  # Weekly schedule → 8 days = one missed window
-WAL_ARCHIVE_MAX_GAP_MINUTES = 10  # archive_timeout=300s + buffer
-WAL_MIN_COUNT_24H = 12  # Sanity: at least 12 WAL files in 24h
+BASE_BACKUP_MAX_AGE_DAYS = 8  # a weekly base backup, and a day's grace
+# The segment being written, the one just finished (being archived), and one
+# more of slack for the moment a segment switches.
+WAL_MAX_SEGMENTS_BEHIND = 2
+
+_SEGMENT = re.compile(r"^[0-9A-F]{24}$")
+_BASE_BACKUP = re.compile(r"^\d{8}_\d{6}$")
+
+
+@dataclass
+class DatabaseWal:
+    """Where the database's WAL is, from the database itself."""
+
+    current: str  # the segment being written, as pg_walfile_name names it
+    segment_bytes: int
+    last_archived_wal: str | None
+    last_archived_at: datetime | None
+    last_failed_wal: str | None
+    last_failed_at: datetime | None
+
+
+def segment_number(name: str, segment_bytes: int) -> int:
+    """A WAL segment file's place in the WAL, whatever its timeline.
+
+    A name is the timeline, then the log and segment numbers, eight hex
+    digits each; a log holds 4 GiB of WAL.
+    """
+    per_log = 0x1_0000_0000 // segment_bytes
+    return int(name[8:16], 16) * per_log + int(name[16:24], 16)
+
+
+def _client(settings):
+    import boto3
+
+    options: dict = {"region_name": settings.aws_region}
+    if settings.backup_s3_endpoint_url:
+        options["endpoint_url"] = settings.backup_s3_endpoint_url
+    if settings.backup_s3_access_key_id and settings.backup_s3_secret_access_key:
+        options["aws_access_key_id"] = settings.backup_s3_access_key_id
+        options["aws_secret_access_key"] = settings.backup_s3_secret_access_key
+    return boto3.client("s3", **options)
+
+
+def _database_wal() -> DatabaseWal:
+    from sqlalchemy import text
+
+    from app.tasks.rls_helpers import admin_db_session
+
+    with admin_db_session() as db:
+        row = db.execute(text(
+            "SELECT pg_walfile_name(pg_current_wal_lsn()),"
+            " (SELECT setting::bigint FROM pg_settings WHERE name = 'wal_segment_size'),"
+            " a.last_archived_wal, a.last_archived_time, a.last_failed_wal, a.last_failed_time"
+            " FROM pg_stat_archiver a"
+        )).one()
+    return DatabaseWal(*row)
+
+
+def _base_backups(s3, bucket: str) -> list[str]:
+    """The base backups that finished: those with COMPLETE."""
+    names = []
+    for page in s3.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix="basebackup/"):
+        for obj in page.get("Contents", []):
+            parts = obj["Key"].split("/")
+            if len(parts) == 3 and parts[2] == "COMPLETE" and _BASE_BACKUP.match(parts[1]):
+                names.append(parts[1])
+    return names
+
+
+def _wal_segments(s3, bucket: str) -> list[tuple[str, datetime]]:
+    """Every archived segment (not .backup or .history files), all pages of them."""
+    found = []
+    for page in s3.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix="wal/"):
+        for obj in page.get("Contents", []):
+            name = obj["Key"].rsplit("/", 1)[-1]
+            if _SEGMENT.match(name):
+                found.append((name, obj["LastModified"]))
+    return found
+
+
+def _check_base_backup(s3, bucket: str, now: datetime, checks: dict, failures: list) -> None:
+    names = _base_backups(s3, bucket)
+    if not names:
+        checks["base_backup"] = "FAIL: no complete base backups in basebackup/"
+        failures.append("No complete base backups found in basebackup/")
+        return
+    newest = max(names)
+    taken = datetime.strptime(newest, "%Y%m%d_%H%M%S").replace(tzinfo=UTC)
+    age_days = (now - taken).total_seconds() / 86400
+    if age_days > BASE_BACKUP_MAX_AGE_DAYS:
+        checks["base_backup"] = f"FAIL: {newest} is {age_days:.1f} days old (threshold {BASE_BACKUP_MAX_AGE_DAYS})"
+        failures.append(
+            f"The newest base backup, {newest}, is {age_days:.1f} days old; "
+            f"the threshold is {BASE_BACKUP_MAX_AGE_DAYS} days"
+        )
+    else:
+        checks["base_backup"] = f"OK: {newest} ({age_days:.1f} days old)"
+
+
+def _check_wal(s3, bucket: str, now: datetime, checks: dict, failures: list) -> None:
+    segments = _wal_segments(s3, bucket)
+    day = sum(1 for _, modified in segments if modified >= now - timedelta(hours=24))
+    checks["wal_last_24h"] = f"{day} segments archived in the last 24 hours"
+    try:
+        database = _database_wal()
+    except Exception as error:  # noqa: BLE001 - reported, not raised
+        checks["wal_archive"] = f"ERROR: could not ask the database: {error}"
+        failures.append(f"Could not ask the database where its WAL is: {error}")
+        return
+    if (database.last_failed_at is not None
+            and (database.last_archived_at is None or database.last_failed_at > database.last_archived_at)):
+        checks["wal_archive"] = f"FAIL: archiving {database.last_failed_wal} failed at {database.last_failed_at}"
+        failures.append(
+            f"The database failed to archive {database.last_failed_wal} at "
+            f"{database.last_failed_at:%Y-%m-%d %H:%M UTC} and has archived nothing since: "
+            "check archive_command and the bucket"
+        )
+        return
+    if not segments:
+        checks["wal_archive"] = "FAIL: no WAL segments in wal/"
+        failures.append("No WAL segments found in wal/: is archive_command sending them here?")
+        return
+    newest = max((name for name, _ in segments), key=lambda name: (segment_number(name, database.segment_bytes), name))
+    behind = segment_number(database.current, database.segment_bytes) - segment_number(newest, database.segment_bytes)
+    if behind > WAL_MAX_SEGMENTS_BEHIND:
+        checks["wal_archive"] = f"FAIL: newest archived {newest} is {behind} segments behind {database.current}"
+        failures.append(
+            f"The newest archived WAL segment, {newest}, is {behind} segments behind the one "
+            f"the database is writing, {database.current}"
+        )
+    else:
+        checks["wal_archive"] = f"OK: {newest} archived; the database is writing {database.current}"
 
 
 @celery_app.task(
@@ -33,153 +189,33 @@ WAL_MIN_COUNT_24H = 12  # Sanity: at least 12 WAL files in 24h
 )
 @cron_monitor("verify-backups")
 def verify_backups() -> dict:
-    """
-    Verify database backups are healthy.
+    """Check the database's backups; email BACKUP_ALERT_EMAILS if they fail."""
+    from botocore.exceptions import BotoCoreError, ClientError
 
-    Checks:
-    1. Latest base backup in S3 is < 8 days old
-    2. WAL files exist within the last 10 minutes
-    3. At least N WAL files archived in the last 24 hours
-
-    Returns a dict with check results.  Sends email on failure.
-    """
     from app.config import get_settings
 
     settings = get_settings()
     bucket = settings.backup_s3_bucket
-
     if not bucket:
         logger.info("backup_verify_skipped: BACKUP_S3_BUCKET not configured")
         return {'status': 'skipped', 'reason': 'BACKUP_S3_BUCKET not set'}
 
-    import boto3
-    from botocore.exceptions import ClientError
-
-    s3 = boto3.client('s3', region_name=settings.aws_region)
-    now = datetime.now(timezone.utc)
+    s3 = _client(settings)
+    now = datetime.now(UTC)
     checks: dict = {}
     failures: list[str] = []
+    for name, check in (("base_backup", _check_base_backup), ("wal_archive", _check_wal)):
+        try:
+            check(s3, bucket, now, checks, failures)
+        except (BotoCoreError, ClientError) as error:
+            checks[name] = f"ERROR: {error}"
+            failures.append(f"Could not read the bucket {bucket}: {error}")
 
-    # ── Check 1: Base backup recency ──────────────────────────────────
-    try:
-        response = s3.list_objects_v2(
-            Bucket=bucket,
-            Prefix='basebackup/',
-            Delimiter='/',
-        )
-        prefixes = response.get('CommonPrefixes', [])
-        if not prefixes:
-            checks['base_backup'] = 'FAIL: no base backups found'
-            failures.append('No base backups found in S3')
-        else:
-            # Prefixes look like 'basebackup/20260215_020001/'
-            latest_prefix = sorted(p['Prefix'] for p in prefixes)[-1]
-            # Extract timestamp from prefix
-            ts_str = latest_prefix.rstrip('/').split('/')[-1]
-            try:
-                backup_time = datetime.strptime(ts_str, '%Y%m%d_%H%M%S').replace(
-                    tzinfo=timezone.utc
-                )
-                age = now - backup_time
-                age_days = age.total_seconds() / 86400
-
-                if age_days > BASE_BACKUP_MAX_AGE_DAYS:
-                    checks['base_backup'] = (
-                        f'FAIL: latest backup is {age_days:.1f} days old '
-                        f'(threshold: {BASE_BACKUP_MAX_AGE_DAYS}d)'
-                    )
-                    failures.append(
-                        f'Latest base backup ({ts_str}) is {age_days:.1f} days old, '
-                        f'exceeds {BASE_BACKUP_MAX_AGE_DAYS}-day threshold'
-                    )
-                else:
-                    checks['base_backup'] = (
-                        f'OK: {ts_str} ({age_days:.1f} days old)'
-                    )
-            except ValueError:
-                checks['base_backup'] = f'WARN: could not parse timestamp from {ts_str}'
-    except ClientError as e:
-        checks['base_backup'] = f'ERROR: {e}'
-        failures.append(f'S3 error checking base backups: {e}')
-
-    # ── Check 2: WAL archive recency ─────────────────────────────────
-    try:
-        # List WAL files in reverse order to find the most recent
-        response = s3.list_objects_v2(
-            Bucket=bucket,
-            Prefix='wal/',
-            MaxKeys=100,
-        )
-        wal_objects = response.get('Contents', [])
-
-        if not wal_objects:
-            checks['wal_recency'] = 'FAIL: no WAL files found'
-            failures.append('No WAL archive files found in S3')
-        else:
-            latest_wal = max(wal_objects, key=lambda o: o['LastModified'])
-            wal_age = now - latest_wal['LastModified']
-            wal_age_minutes = wal_age.total_seconds() / 60
-
-            if wal_age_minutes > WAL_ARCHIVE_MAX_GAP_MINUTES:
-                checks['wal_recency'] = (
-                    f'FAIL: latest WAL is {wal_age_minutes:.0f} min old '
-                    f'(threshold: {WAL_ARCHIVE_MAX_GAP_MINUTES}min)'
-                )
-                failures.append(
-                    f'Latest WAL archive is {wal_age_minutes:.0f} minutes old, '
-                    f'exceeds {WAL_ARCHIVE_MAX_GAP_MINUTES}-minute threshold'
-                )
-            else:
-                checks['wal_recency'] = (
-                    f'OK: latest WAL {wal_age_minutes:.0f} min ago '
-                    f'({latest_wal["Key"]})'
-                )
-    except ClientError as e:
-        checks['wal_recency'] = f'ERROR: {e}'
-        failures.append(f'S3 error checking WAL recency: {e}')
-
-    # ── Check 3: WAL volume in last 24h ──────────────────────────────
-    try:
-        cutoff = now - timedelta(hours=24)
-        # Count WAL files modified in the last 24 hours
-        # Use pagination in case there are many files
-        paginator = s3.get_paginator('list_objects_v2')
-        wal_count_24h = 0
-        for page in paginator.paginate(Bucket=bucket, Prefix='wal/'):
-            for obj in page.get('Contents', []):
-                if obj['LastModified'] >= cutoff:
-                    wal_count_24h += 1
-
-        if wal_count_24h < WAL_MIN_COUNT_24H:
-            checks['wal_volume_24h'] = (
-                f'FAIL: only {wal_count_24h} WAL files in last 24h '
-                f'(threshold: {WAL_MIN_COUNT_24H})'
-            )
-            failures.append(
-                f'Only {wal_count_24h} WAL files in last 24h, '
-                f'expected at least {WAL_MIN_COUNT_24H}'
-            )
-        else:
-            checks['wal_volume_24h'] = (
-                f'OK: {wal_count_24h} WAL files in last 24h'
-            )
-    except ClientError as e:
-        checks['wal_volume_24h'] = f'ERROR: {e}'
-        failures.append(f'S3 error checking WAL volume: {e}')
-
-    # ── Report results ────────────────────────────────────────────────
     if failures:
-        logger.error(
-            "backup_verify_failed",
-            extra={'checks': checks, 'failures': failures},
-        )
+        logger.error("backup_verify_failed", extra={'checks': checks, 'failures': failures})
         _send_alert(settings, failures, checks)
         return {'status': 'failed', 'checks': checks, 'failures': failures}
-
-    logger.info(
-        "backup_verify_passed",
-        extra={'checks': checks},
-    )
+    logger.info("backup_verify_passed", extra={'checks': checks})
     return {'status': 'passed', 'checks': checks}
 
 
@@ -201,25 +237,29 @@ def _send_alert(settings, failures: list[str], checks: dict) -> None:
 
     failure_lines = '\n'.join(f'  - {f}' for f in failures)
     check_lines = '\n'.join(f'  {k}: {v}' for k, v in checks.items())
+    when = datetime.now(UTC).isoformat()
+    bucket = settings.backup_s3_bucket
 
     subject = 'Madrona Backup Verification FAILED'
     text = (
-        f'Backup verification failed at {datetime.now(timezone.utc).isoformat()}\n\n'
+        f'Backup verification failed at {when}\n\n'
         f'Failures:\n{failure_lines}\n\n'
         f'All checks:\n{check_lines}\n\n'
-        f'Bucket: {settings.backup_s3_bucket}\n'
+        f'Bucket: {bucket}\n'
         f'Action required: Investigate immediately.\n'
     )
-    html = (
+    # What goes in comes from the bucket and the database: escape it.
+    e = html.escape
+    page = (
         f'<h2>Backup Verification Failed</h2>'
-        f'<p>Time: {datetime.now(timezone.utc).isoformat()}</p>'
+        f'<p>Time: {e(when)}</p>'
         f'<h3>Failures</h3><ul>'
-        + ''.join(f'<li>{f}</li>' for f in failures)
+        + ''.join(f'<li>{e(f)}</li>' for f in failures)
         + '</ul>'
-        f'<h3>All Checks</h3><ul>'
-        + ''.join(f'<li><strong>{k}</strong>: {v}</li>' for k, v in checks.items())
+        '<h3>All Checks</h3><ul>'
+        + ''.join(f'<li><strong>{e(k)}</strong>: {e(str(v))}</li>' for k, v in checks.items())
         + '</ul>'
-        f'<p>Bucket: <code>{settings.backup_s3_bucket}</code></p>'
+        f'<p>Bucket: <code>{e(bucket)}</code></p>'
         f'<p><strong>Action required:</strong> Investigate immediately.</p>'
     )
 
@@ -228,7 +268,7 @@ def _send_alert(settings, failures: list[str], checks: dict) -> None:
         channel='notifications',
         to=recipients,
         subject=subject,
-        html=html,
+        html=page,
         text=text,
         tags={'type': 'backup-alert'},
     )

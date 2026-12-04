@@ -19,15 +19,25 @@ docker compose exec -T postgres \
   > madrona-$(date +%Y%m%d-%H%M).dump
 ```
 
-Keep it somewhere that is not the server you are upgrading.
+Keep it somewhere that is not the server you are upgrading. If you run
+[continuous archiving](docs/operations/backup-and-restore.md#continuous-archiving),
+take a base backup instead (`docker compose exec -T postgres /backup/base-backup.sh`)
+and note the time: you can restore to any moment before the upgrade.
 
 **Back up your uploaded files** if you use the bundled object store rather
-than S3. They live in the `seaweedfs_data` volume:
+than S3. They live in the `<project>_seaweedfs_data` volume, where
+`<project>` is the Compose project name: the checkout's folder name unless you
+set one (`docker volume ls` lists them). Stop the store while archiving it:
 
 ```bash
+docker compose stop seaweedfs
 docker run --rm -v madrona_seaweedfs_data:/data -v "$PWD":/backup alpine \
   tar czf /backup/madrona-media-$(date +%Y%m%d-%H%M).tar.gz -C /data .
+docker compose start seaweedfs
 ```
+
+[Backup and restore](docs/operations/backup-and-restore.md) covers backups in
+general: what to keep, continuous archiving, restoring and rehearsing.
 
 You do **not** need to back up OpenSearch. It is a derived index and can be
 rebuilt from the database; a fresh instance will be empty until you reindex.
@@ -114,14 +124,18 @@ tool, not a recovery plan. To go back:
 
 ```bash
 docker compose down
-docker volume rm madrona_postgres_data
+docker volume rm madrona_postgres_data   # <project>_postgres_data
 docker compose up -d postgres      # recreates an empty volume
 docker compose exec -T postgres \
-  pg_restore -U "${POSTGRES_USER:-madrona}" -d "${POSTGRES_DB:-madrona}" --clean \
+  pg_restore -U "${POSTGRES_USER:-madrona}" -d "${POSTGRES_DB:-madrona}" \
+    --clean --if-exists --single-transaction --exit-on-error \
   < madrona-YYYYMMDD-HHMM.dump
 ```
 
-Then start the previous version's images.
+The restore prints nothing when it succeeds, and stops at the first error
+without leaving a half-restored database. Then start the previous version's
+images. With continuous archiving, restore to the moment before the upgrade
+instead: [To a moment](docs/operations/backup-and-restore.md#to-a-moment-continuous-archiving).
 
 This is why the backup is first and why it is not optional.
 
