@@ -137,9 +137,12 @@ class Connection:
         except Diagnostic as diagnostic:
             return protocol.present_response(request, diagnostic=diagnostic)
         following = request.start + count
+        # The next record that can be presented: one of those kept, of at
+        # most MAX_KEPT, however many were found.
+        kept = min(result.count, len(result.ids))
         return protocol.present_response(
             request, records=records, database=result.database,
-            next_position=following if following <= result.count else 0,
+            next_position=following if following <= kept else 0,
         )
 
     # -- Records --------------------------------------------------------------

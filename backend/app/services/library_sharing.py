@@ -18,8 +18,12 @@ Where data goes, and the log (LibraryDisclosure):
 - A SIP2 account another organization runs (its ``recipient_id``) is told
   nothing about a patron who hasn't consented to that organization, not
   even that the card is valid: it is answered as for an unknown card, and
-  can't act for them (app/sip2/handlers.py). Each message about a patron
-  who has is logged: the recipient, the account, the patron, what.
+  can't act for them (app/sip2/handlers.py). Messages about a patron who
+  has are logged: the recipient, the account, the patron, what, and the
+  library's day (``at`` is its start), once a day for each kind. The day,
+  not the moment: a loan made at that moment could be found by it, and
+  the patron with it, after the loan stops naming them
+  (services/library_privacy.py).
 - A download of patron data by staff is logged: who, what, how many
   patrons. A patrons file made for a recipient holds only the patrons who
   consented to it, and is logged once for each of them, so each patron's
@@ -34,7 +38,7 @@ disclosure; changes to it are in its history (services/entity_audit.py).
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, time
 from uuid import UUID
 
 from sqlalchemy import exists, insert
@@ -142,13 +146,33 @@ def sip2_what(code: str, account: LibrarySelfCheckAccount) -> str:
     return what
 
 
+def sip2_day(db: Session, org_id: UUID, now: datetime) -> datetime:
+    """The start of the library's day ``now`` falls in: when a SIP2
+    disclosure is logged as made."""
+    from app.services import library_time
+
+    zone = library_time.zone(db, org_id)
+    return datetime.combine(now.astimezone(zone).date(), time(0), tzinfo=zone)
+
+
 def log_sip2(db: Session, account: LibrarySelfCheckAccount, patron_id: UUID, code: str, now: datetime) -> None:
     """An account another organization runs was told about a patron, or
-    acted for them."""
-    db.add(LibraryDisclosure(
-        organization_id=account.organization_id, at=now, channel="sip2", recipient_id=account.recipient_id,
-        self_check_account_id=account.self_check_account_id, patron_id=patron_id, patrons=1,
-        what=sip2_what(code, account),
+    acted for them: logged once a day for each patron, account and kind of
+    message, by the day, not the moment. A loan made at that moment would
+    otherwise be found by it, and the patron with it, after the loan stops
+    naming them (services/library_privacy.py)."""
+    day = sip2_day(db, account.organization_id, now)
+    what = sip2_what(code, account)
+    D = LibraryDisclosure
+    logged = db.query(D.disclosure_id).filter(
+        D.organization_id == account.organization_id, D.channel == "sip2", D.patron_id == patron_id,
+        D.self_check_account_id == account.self_check_account_id, D.at == day, D.what == what,
+    ).first()
+    if logged is not None:
+        return
+    db.add(D(
+        organization_id=account.organization_id, at=day, channel="sip2", recipient_id=account.recipient_id,
+        self_check_account_id=account.self_check_account_id, patron_id=patron_id, patrons=1, what=what,
     ))
 
 

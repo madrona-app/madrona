@@ -686,6 +686,13 @@ class TestPayments:
         assert self._pay(lib, "5.00").get("AF") == "That's more than is owed on that charge ($2.00)."
         assert self._pay(lib, "1.00", currency="EUR").get("AF") == "Payments here are in USD."
         assert self._pay(lib, "lots").get("AF") == "The amount couldn't be read. Please ask at the desk."
+        # Decimal reads these; none is an amount. Answered, and the
+        # connection stays open.
+        for not_an_amount in ("NaN", "sNaN", "Infinity", "-Infinity", "1e999999"):
+            answer = self._pay(lib, not_an_amount)
+            assert (answer.code, answer.fixed[0], answer.close) == ("38", "N", False), not_an_amount
+            assert answer.get("AF") == "The amount couldn't be read. Please ask at the desk.", not_an_amount
+        assert self._pay(lib, "1e20").get("AF") == "That's more than is owed on that charge ($2.00)."
         assert self._pay(lib, "1.00", pin="0000").get("AF").startswith("That PIN isn't right")
         assert self._pay(lib, "1.00", fee="not-a-charge").get("AF") == "That charge isn't known here. Please ask at the desk."
         assert self._pay(lib, "1.00", fee=str(uuid.uuid4())).fixed[0] == "N"

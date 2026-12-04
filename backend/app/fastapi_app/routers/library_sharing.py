@@ -231,11 +231,14 @@ def _disclosures_out(db: Session, rows: list[LibraryDisclosure]) -> list[dict]:
             LibraryPatron.patron_id.in_({d.patron_id for d in rows if d.patron_id is not None}),
         )
     } if any(d.patron_id for d in rows) else {}
+    # SIP2 disclosures are logged by the library's day (services/library_sharing.py).
+    zone = library_time.zone(db, rows[0].organization_id) if any(d.channel == "sip2" for d in rows) else None
     out = []
     for d in rows:
         patron = patrons.get(d.patron_id)
         out.append({
             "disclosure_id": str(d.disclosure_id), "at": d.at, "channel": d.channel,
+            "on": d.at.astimezone(zone).date() if d.channel == "sip2" else None,
             "recipient_id": str(d.recipient_id) if d.recipient_id else None,
             "recipient": d.recipient.name if d.recipient is not None else None,
             "account": d.self_check_account.name if d.self_check_account is not None else None,
