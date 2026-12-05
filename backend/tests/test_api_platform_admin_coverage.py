@@ -951,12 +951,13 @@ class TestSSOEdges:
     def test_update_sso_stores_oidc_client_secret_encrypted(
         self, auth_setup, other_org, client, db_session, monkeypatch
     ):
-        from cryptography.fernet import Fernet
         from app.models import SSOConfiguration
+        from app.services import staff_sso
         from app.services.storage import factory
 
-        key = Fernet.generate_key().decode()
-        monkeypatch.setattr(factory, "STORAGE_CREDENTIALS_KEY", key)
+        # Kept with a key made from SECRET_KEY (services/staff_sso.py), so
+        # the storage credentials key isn't needed.
+        monkeypatch.setattr(factory, "STORAGE_CREDENTIALS_KEY", "")
         _client, _org, user = auth_setup
         token = _token_with_mfa(user.user_id, other_org.organization_id)
         url = f"/api/platform/organizations/{other_org.organization_id}/sso"
@@ -968,7 +969,8 @@ class TestSSOEdges:
         db_session.expire_all()
         row = db_session.query(SSOConfiguration).filter_by(organization_id=other_org.organization_id).one()
         assert row.client_secret_encrypted is not None
-        assert Fernet(key.encode()).decrypt(bytes(row.client_secret_encrypted)) == b"s3cret-value"
+        assert b"s3cret-value" not in bytes(row.client_secret_encrypted)
+        assert staff_sso.decrypt_secret(row.client_secret_encrypted) == "s3cret-value"
         resp = client.put(url, json={"provider": "oidc", "client_secret": ""},
                           headers={"Authorization": f"Bearer {token}"})
         assert resp.status_code == 200
@@ -976,18 +978,27 @@ class TestSSOEdges:
         assert db_session.query(SSOConfiguration).filter_by(
             organization_id=other_org.organization_id).one().client_secret_encrypted is None
 
-    def test_update_sso_client_secret_without_key_400(
+    def test_update_sso_reads_a_secret_kept_under_the_storage_key(
         self, auth_setup, other_org, client, db_session, monkeypatch
     ):
+        """A secret saved before, under the storage credentials key, still reads."""
+        from cryptography.fernet import Fernet
+        from app.services import staff_sso
         from app.services.storage import factory
 
-        monkeypatch.setattr(factory, "STORAGE_CREDENTIALS_KEY", "")
+        key = Fernet.generate_key().decode()
+        monkeypatch.setattr(factory, "STORAGE_CREDENTIALS_KEY", key)
+        assert staff_sso.decrypt_secret(Fernet(key.encode()).encrypt(b"old-secret")) == "old-secret"
+
+    def test_update_sso_refuses_an_oidc_service_on_without_its_address(
+        self, auth_setup, other_org, client, db_session
+    ):
         _client, _org, user = auth_setup
         token = _token_with_mfa(user.user_id, other_org.organization_id)
         resp = client.put(f"/api/platform/organizations/{other_org.organization_id}/sso",
-                          json={"provider": "oidc", "client_secret": "x"},
+                          json={"provider": "oidc", "enabled": True, "client_id": "x"},
                           headers={"Authorization": f"Bearer {token}"})
-        assert resp.status_code == 400
+        assert resp.status_code == 422
 
     def test_update_sso_creates_then_updates(
         self, auth_setup, other_org, client, db_session

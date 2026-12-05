@@ -21,6 +21,8 @@ CSRF_EXEMPT_PREFIXES = (
     "/api/auth/email-verification/",
     "/api/auth/activate",
     "/api/auth/refresh",
+    # Pre-auth and read-only: which single sign-on an email uses.
+    "/api/auth/sso/discover",
     "/api/webhooks/",
     "/api/discover/",
     "/api/gallery/",

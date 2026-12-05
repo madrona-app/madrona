@@ -8,6 +8,7 @@ import * as useAuthModule from '../../hooks/useAuth';
 
 // Mock the apiClient module
 vi.mock('../../lib/apiClient', () => ({
+  API_BASE_URL: '/api',
   apiFetch: vi.fn(),
   ApiError: class ApiError extends Error {
     status: number;
@@ -299,5 +300,20 @@ describe('ActivateAccountPage', () => {
 
       expect(mockNavigate).toHaveBeenCalledWith('/', { replace: true });
     });
+  });
+
+  it('an invitee kept to single sign-on is sent to it, with no password to set', async () => {
+    const refused = new (MockApiError as unknown as new (s: number, t: string, m: string) => Error)(
+      403, 'Forbidden', 'Sign in with A sign-in.');
+    Object.assign(refused, { code: 'sso_required', details: { org_slug: 'a-lib', label: 'A sign-in' } });
+    mockApiFetch.mockRejectedValueOnce(refused);
+    renderActivateAccountPage('tok');
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'Password-1234!' } });
+    fireEvent.change(screen.getByLabelText('Confirm password'), { target: { value: 'Password-1234!' } });
+    fireEvent.click(screen.getByRole('button', { name: /activate account/i }));
+    const link = await screen.findByRole('link', { name: 'Sign in with A sign-in' });
+    expect(link).toHaveAttribute('href', '/api/auth/sso/a-lib/start');
+    expect(screen.getByText(/there's no password to set/)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Password')).not.toBeInTheDocument();
   });
 });

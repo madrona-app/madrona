@@ -58,7 +58,12 @@ class SSOConfigBody(BaseModel):
     discovery_url: str | None = None
     auto_provision_users: bool | None = None
     default_app_roles: dict | None = None
+    # The organization's own email domains, on a platform administrator's
+    # say (services/staff_sso.py): replaces those shown so far.
     allowed_domains: list[str] | None = None
+    label: str | None = None
+    require_sso: bool | None = None
+    break_glass_user_id: UUID | None = None
 
 
 class SSOTestBody(BaseModel):
@@ -350,6 +355,10 @@ class SSOConfigOut(BaseModel):
     auto_provision_users: bool | None = None
     default_app_roles: Any = None
     allowed_domains: list[str] | None = None
+    label: str | None = None
+    require_sso: bool = False
+    break_glass_user_id: str | None = None
+    has_client_secret: bool = False
     created_at: str | None = None
     updated_at: str | None = None
 

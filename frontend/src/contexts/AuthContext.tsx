@@ -64,6 +64,9 @@ export interface User {
   primary_department_id?: string | null;
   mfa_factors?: MfaFactors | null;  // Enrolled MFA factors; null if Cognito lookup failed
   mfa_available?: boolean;          // false under local password auth: no MFA provider
+  // Set when this session was signed in with the organization's single
+  // sign-on: checking again for sensitive actions goes through it.
+  sso?: { org_slug: string; label: string } | null;
   ai_tagging_enabled?: boolean;     // deployment can auto-tag media
   transcription_enabled?: boolean;  // deployment can transcribe audio/video
 }
@@ -183,8 +186,11 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
    */
   const logout = useCallback(async () => {
     try {
-      await apiFetch('/auth/logout', { method: 'POST' });
+      const res = await apiFetch<{ sso_logout_url?: string }>('/auth/logout', { method: 'POST' });
       setUser(null);
+      // Signed in with the organization's single sign-on: out of it too,
+      // where it offers that (it comes back to the sign-in page).
+      if (res?.sso_logout_url) window.location.assign(res.sso_logout_url);
     } catch (err) {
       logger.error('[AuthContext] Logout error:', err);
       // Clear user even if logout request fails

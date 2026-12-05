@@ -155,8 +155,8 @@ of `.env` in a password manager or vault, not in the backup bucket.
 
 | Setting | Without the original value |
 |---|---|
-| `SECRET_KEY` | Everyone is signed out. **Every API key stops working**: keys are stored as an HMAC under this key, so integrations need new ones. Password-reset and email-verification links already sent stop working. |
-| `STORAGE_CREDENTIALS_ENCRYPTION_KEY`, if your deployment sets it | Credentials stored encrypted can't be read: an organization's own storage bucket, SSO client secrets, CDN signing keys. They have to be entered again. |
+| `SECRET_KEY` | Everyone is signed out. **Every API key stops working**: keys are stored as an HMAC under this key, so integrations need new ones. Password-reset and email-verification links already sent stop working. Client secrets for sign-in services (staff single sign-on, and a library's catalog sign-in service) can't be read and have to be entered again. |
+| `STORAGE_CREDENTIALS_ENCRYPTION_KEY`, if your deployment sets it | Credentials stored encrypted can't be read: an organization's own storage bucket, CDN signing keys. They have to be entered again. |
 | `POSTGRES_PASSWORD`, `DB_APP_PASSWORD` | A restored volume keeps its roles' passwords; `.env` must match them. A dump restored into a new volume uses the passwords in `.env`. |
 | `BACKUP_S3_*` | Needed to reach the backups at all. Keep them where you can reach them when the server is gone. |
 

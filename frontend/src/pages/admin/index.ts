@@ -13,6 +13,7 @@ export { default as PermissionManagementPage } from './PermissionManagementPage'
 export { default as RelationshipDefinitionsPage } from './RelationshipDefinitionsPage';
 export { default as RoleManagementPage } from './RoleManagementPage';
 export { default as SSOConfigurationPage } from './SSOConfigurationPage';
+export { default as SingleSignOnPage } from './SingleSignOnPage';
 export { default as ServerManagementPage } from './ServerManagementPage';
 
 export { default as SystemPromptsPage } from './SystemPromptsPage';

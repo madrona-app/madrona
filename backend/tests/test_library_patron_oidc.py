@@ -33,6 +33,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 
 from app.services import library_patron_oidc as oidc
 from app.services import library_patron_sessions as sessions
+from app.services import oidc_client
 
 # The PIN tests' library: catalog accounts on with PINs; Ada (P-1, PIN 2468)
 # and Ben (P-2, no PIN) (the lib fixture, which every test here takes, hence
@@ -87,17 +88,17 @@ def svc(lib, monkeypatch):
     from app.models import LibrarySettings
 
     fake = FakeService()
-    oidc._discovered.clear()
-    monkeypatch.setattr(oidc, "_http_get_json", fake.get_json)
-    monkeypatch.setattr(oidc, "_http_post_form", fake.post_form)
-    monkeypatch.setattr(oidc, "_signing_key", fake.signing_key)
+    oidc_client.forget_discovered()
+    monkeypatch.setattr(oidc_client, "_http_get_json", fake.get_json)
+    monkeypatch.setattr(oidc_client, "_http_post_form", fake.post_form)
+    monkeypatch.setattr(oidc_client, "_signing_key", fake.signing_key)
     lib.db.query(LibrarySettings).filter(LibrarySettings.organization_id == lib.oid).update({
         "catalog_oidc_enabled": True, "catalog_oidc_issuer": ISSUER, "catalog_oidc_client_id": CLIENT,
         "catalog_oidc_label": "Statewide sign-in", "catalog_oidc_client_secret_encrypted": oidc.encrypt_secret("s3cret"),
     })
     lib.db.commit()
     yield fake
-    oidc._discovered.clear()
+    oidc_client.forget_discovered()
 
 
 def _start(lib, svc, link=False):

@@ -21,7 +21,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
-from app.database import get_admin_db, get_db
+from app.database import brief_admin_session, get_admin_db, get_db
 from app.fastapi_app.dependencies.auth import (
     AuthContext,
     require_auth,
@@ -197,6 +197,38 @@ def _require_cognito_mfa():
                 "message": "MFA is unavailable under AUTH_PROVIDER=local; it requires the cognito auth provider.",
             },
         )
+
+
+def _refuse_password_if_sso_required(admin_db: Session, email: str) -> None:
+    """403 ``sso_required`` when the email's organization keeps its staff to
+    its single sign-on (services/staff_sso.py): the password isn't tried."""
+    from app.services import staff_sso
+
+    required = staff_sso.password_refused(admin_db, email)
+    if required is not None:
+        raise HTTPException(status_code=403, detail={
+            "code": "sso_required",
+            "message": f"Sign in with {required.label}.",
+            "details": {"org_slug": required.org_slug, "label": required.label},
+        })
+
+
+def _sso_config_of_session(db: Session, sso_org_id, user_id):
+    """The single sign-on a session was signed in with, if it is still on.
+    Read in that organization's row-level security scope, which this ends
+    the request in: call it last."""
+    from app.services import staff_sso
+    from app.services.rls import set_rls_context_for_session
+
+    set_rls_context_for_session(db, organization_id=str(sso_org_id), user_id=str(user_id))
+    return staff_sso.config_for_org(db, sso_org_id)
+
+
+def _session_sso(db: Session, token_record) -> dict | None:
+    if token_record.sso_organization_id is None:
+        return None
+    cfg = _sso_config_of_session(db, token_record.sso_organization_id, token_record.user_id)
+    return {"org_slug": cfg.org_slug, "label": cfg.label} if cfg is not None else None
 
 
 def _set_refresh_cookie(response: JSONResponse, token: str) -> JSONResponse:
@@ -394,6 +426,11 @@ def login(body: LoginRequest, request: Request, db: Session = Depends(get_db)):
                 status_code=429,
                 content={"error": "Too many login attempts. Please try again later.", "retry_after": int(ip_limit.retry_after or 60)},
             )
+
+    # Which organization's domain the email is on can only be asked across
+    # organizations, so on the owner's connection, for this question only.
+    with brief_admin_session(request.app) as owner_db:
+        _refuse_password_if_sso_required(owner_db, email)
 
     # Local provider: verify against users.password_hash, then the same
     # session tail as the cognito path. MFA is unavailable under local auth.
@@ -833,16 +870,29 @@ def logout(request: Request, db: Session = Depends(get_db)):
     from app.models import RefreshToken, User
 
     refresh_token_value = request.cookies.get("refresh_token")
+    sso_logout_url = None
 
     if refresh_token_value:
         token_hash = hash_refresh_token(refresh_token_value)
         token_record = db.query(RefreshToken).filter_by(token_hash=token_hash, revoked_at=None).first()
         if token_record:
+            sso_org_id, user_id = token_record.sso_organization_id, token_record.user_id
             token_record.revoked_at = datetime.now(timezone.utc)
             db.commit()
             invalidate_session_cache(token_hash)
+            if sso_org_id is not None:
+                # Signed in with the organization's service: out of it too,
+                # where it offers that.
+                cfg = _sso_config_of_session(db, sso_org_id, user_id)
+                if cfg is not None:
+                    from app.services import staff_sso
 
-    response = JSONResponse(content={"message": "Logged out"})
+                    sso_logout_url = staff_sso.logout_url(cfg)
+
+    content = {"message": "Logged out"}
+    if sso_logout_url:
+        content["sso_logout_url"] = sso_logout_url
+    response = JSONResponse(content=content)
     return _clear_refresh_cookie(response)
 
 
@@ -1322,6 +1372,9 @@ def activate_account(
         raise HTTPException(status_code=400, detail={"code": "bad_request", "message": "User account is not in invited status"})
     if user.email.lower() != invitation.email.lower():
         raise HTTPException(status_code=400, detail={"code": "bad_request", "message": "Email mismatch"})
+    # Kept to the organization's single sign-on: they come in through it
+    # (which takes the invitation's place), with no password to set.
+    _refuse_password_if_sso_required(db, user.email)
 
     try:
         if get_settings().resolved_auth_provider == "cognito":
@@ -1953,7 +2006,7 @@ def get_current_user(request: Request, db: Session = Depends(get_db)):
     except Exception:
         logger.warning("Failed to load MFA factors for %s", user.email, exc_info=True)
 
-    return {
+    response = {
         "user_id": str(user.user_id),
         "email": user.email,
         "email_verified_at": user.email_verified_at.isoformat() if user.email_verified_at else None,
@@ -1993,6 +2046,9 @@ def get_current_user(request: Request, db: Session = Depends(get_db)):
             for membership, org, role in memberships
         ],
     }
+    # Last: it reads in the scope of the organization whose single sign-on it was.
+    response["sso"] = _session_sso(db, token_record)
+    return response
 
 
 @router.put("/api/me", response_model=UpdateProfileResponse, summary="Update current user")

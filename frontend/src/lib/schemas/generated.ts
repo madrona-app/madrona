@@ -3577,6 +3577,13 @@ export const MFAFactorsOutSchema = z.object({
 
 export type MFAFactorsOut = z.infer<typeof MFAFactorsOutSchema>;
 
+export const SSOSessionOutSchema = z.object({
+  org_slug: z.string(),
+  label: z.string(),
+}).passthrough();
+
+export type SSOSessionOut = z.infer<typeof SSOSessionOutSchema>;
+
 export const CurrentUserResponseSchema = z.object({
   user_id: z.string(),
   email: z.string(),
@@ -3603,6 +3610,7 @@ export const CurrentUserResponseSchema = z.object({
   organizations: z.array(z.any()).optional(),
   mfa_factors: MFAFactorsOutSchema.nullable().optional(),
   mfa_available: z.boolean().optional(),
+  sso: SSOSessionOutSchema.nullable().optional(),
 }).passthrough();
 
 export type CurrentUserResponse = z.infer<typeof CurrentUserResponseSchema>;
@@ -13197,6 +13205,9 @@ export const SSOConfigBodySchema = z.object({
   auto_provision_users: z.boolean().nullable().optional(),
   default_app_roles: z.any().nullable().optional(),
   allowed_domains: z.array(z.string()).nullable().optional(),
+  label: z.string().nullable().optional(),
+  require_sso: z.boolean().nullable().optional(),
+  break_glass_user_id: z.string().nullable().optional(),
 }).passthrough();
 
 export type SSOConfigBody = z.infer<typeof SSOConfigBodySchema>;
@@ -13214,6 +13225,10 @@ export const SSOConfigOutSchema = z.object({
   auto_provision_users: z.boolean().nullable().optional(),
   default_app_roles: z.any().optional(),
   allowed_domains: z.array(z.string()).nullable().optional(),
+  label: z.string().nullable().optional(),
+  require_sso: z.boolean().optional(),
+  break_glass_user_id: z.string().nullable().optional(),
+  has_client_secret: z.boolean().optional(),
   created_at: z.string().nullable().optional(),
   updated_at: z.string().nullable().optional(),
 }).passthrough();

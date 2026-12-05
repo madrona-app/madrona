@@ -11,6 +11,7 @@ import AuthLayout, {
   AuthFooter,
 } from '../../components/AuthLayout';
 import { logger } from '../../lib/logger';
+import { ssoStartUrl } from '../../lib/api/staffSso';
 
 export default function ActivateAccountPage() {
   const [searchParams] = useSearchParams();
@@ -19,6 +20,9 @@ export default function ActivateAccountPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+  // The organization signs its staff in with its single sign-on: no
+  // password to set, they come in through it.
+  const [sso, setSso] = useState<{ org_slug: string; label: string } | null>(null);
 
   const navigate = useNavigate();
   const auth = useAuth();
@@ -74,7 +78,9 @@ export default function ActivateAccountPage() {
         navigate('/', { replace: true });
       }, 2000);
     } catch (err) {
-      if (err instanceof ApiError) {
+      if (err instanceof ApiError && err.code === 'sso_required' && err.details?.org_slug) {
+        setSso({ org_slug: err.details.org_slug, label: err.details.label || 'single sign-on' });
+      } else if (err instanceof ApiError) {
         setError(err.message);
       } else {
         setError('An unexpected error occurred');
@@ -120,6 +126,25 @@ export default function ActivateAccountPage() {
           <p className="text-archive">
             Your account has been successfully activated. Redirecting to your dashboard...
           </p>
+        </div>
+      </AuthLayout>
+    );
+  }
+
+  if (sso) {
+    return (
+      <AuthLayout title="Sign in with your organization" subtitle="">
+        <div className="space-y-4 text-center">
+          <p className="text-archive">
+            Your organization signs its staff in with {sso.label}, so there&apos;s no password to set. Sign in with it
+            to start.
+          </p>
+          <a
+            href={ssoStartUrl(sso.org_slug)}
+            className="btn-primary block w-full font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2"
+          >
+            Sign in with {sso.label}
+          </a>
         </div>
       </AuthLayout>
     );

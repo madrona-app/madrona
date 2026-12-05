@@ -14,6 +14,7 @@ import AuthLayout, {
 import { logger } from '../../lib/logger';
 import { safeRedirect } from '../../lib/safeRedirect';
 import { useInstallRedirect } from '../../hooks/useInstallRedirect';
+import { discoverSso, ssoErrorMessage, ssoStartUrl, type SsoHint } from '../../lib/api/staffSso';
 
 // MFA flow states
 type MfaState =
@@ -27,10 +28,20 @@ export default function SignInPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [mfaState, setMfaState] = useState<MfaState>({ type: 'none' });
+  // The organization's single sign-on for the email entered, if it has one;
+  // and the email it was looked up for.
+  const [sso, setSso] = useState<SsoHint | null>(null);
+  const [ssoFor, setSsoFor] = useState('');
 
   const navigate = useNavigate();
   const location = useLocation();
   const auth = useAuth();
+
+  // Back from the organization's single sign-on without a session: why, or
+  // that an administrator has the person's request.
+  const params = new URLSearchParams(location.search);
+  const ssoError = params.get('sso_error');
+  const ssoPendingOrg = params.get('sso') === 'pending' ? params.get('org') || 'the organization' : null;
 
   // Resolve the post-login destination. Two possible sources:
   //   1. URL ?redirect= (set by nginx when an unauthenticated request hit a
@@ -57,12 +68,13 @@ export default function SignInPage() {
     [navigate],
   );
 
-  // If already authenticated, redirect to intended destination
+  // If already authenticated, redirect to intended destination — unless
+  // signing in again with single sign-on didn't work, which they should hear.
   useEffect(() => {
-    if (auth.isAuthenticated && !auth.isLoading) {
+    if (auth.isAuthenticated && !auth.isLoading && !ssoError) {
       goTo(from);
     }
-  }, [auth.isAuthenticated, auth.isLoading, goTo, from]);
+  }, [auth.isAuthenticated, auth.isLoading, goTo, from, ssoError]);
 
   // A fresh install has nobody to sign in as — send them to the wizard.
   useInstallRedirect(!auth.isAuthenticated && !auth.isLoading);
@@ -81,8 +93,24 @@ export default function SignInPage() {
     }
   };
 
+  const lookUpSso = async (value: string) => {
+    const typed = value.trim().toLowerCase();
+    if (!typed.includes('@') || typed === ssoFor) return;
+    setSsoFor(typed);
+    try {
+      setSso(await discoverSso(typed));
+    } catch (err) {
+      // Not knowing leaves the password: the server still refuses it where
+      // single sign-on is required, and says which.
+      setSso(null);
+      logger.info('Single sign-on lookup failed:', err);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (sso?.required) return;
 
     if (!email || !password) {
       setError('Please enter your email and password');
@@ -123,7 +151,12 @@ export default function SignInPage() {
       // Normal login success - the server has set the HttpOnly cookie
       await completeLogin();
     } catch (err) {
-      if (err instanceof ApiError) {
+      if (err instanceof ApiError && err.code === 'sso_required' && err.details?.org_slug) {
+        setSso({ org_slug: err.details.org_slug, label: err.details.label || 'single sign-on', required: true });
+        setSsoFor(email.trim().toLowerCase());
+        setPassword('');
+        setError(null);
+      } else if (err instanceof ApiError) {
         if (err.status === 401) {
           setError('Invalid email or password. Please try again.');
         } else if (err.status === 400) {
@@ -194,6 +227,19 @@ export default function SignInPage() {
     setError('MFA setup complete. Please sign in again with your new authenticator code.');
   };
 
+  // Signed in, and signing in again with single sign-on didn't work: say
+  // so, and nothing changed.
+  if (auth.isAuthenticated && !auth.isLoading && ssoError) {
+    return (
+      <AuthLayout title="Signing in again didn’t work" subtitle="You’re still signed in.">
+        <div className="space-y-6">
+          <AuthError message={ssoErrorMessage(ssoError)} />
+          <AuthButton type="button" onClick={() => goTo(from)}>Go back</AuthButton>
+        </div>
+      </AuthLayout>
+    );
+  }
+
   // Don't render form if already authenticated
   if (auth.isAuthenticated && !auth.isLoading) {
     return null;
@@ -237,47 +283,81 @@ export default function SignInPage() {
   return (
     <AuthLayout title="Welcome back" subtitle="Sign in to your account">
       <form onSubmit={handleSubmit} className="space-y-6">
+        {ssoPendingOrg && (
+          <AuthSuccess
+            message={`You signed in, and your request to join ${ssoPendingOrg} is waiting for an administrator. You can sign in once they approve it.`}
+          />
+        )}
+        {ssoError && <AuthError message={ssoErrorMessage(ssoError)} />}
+
         <AuthInput
           id="email"
           label="Email address"
           type="email"
           value={email}
-          onChange={(e) => setEmail(e.target.value)}
+          onChange={(e) => {
+            setEmail(e.target.value);
+            if (e.target.value.trim().toLowerCase() !== ssoFor) {
+              setSso(null);
+              setSsoFor('');
+            }
+          }}
+          onBlur={(e) => { void lookUpSso(e.target.value); }}
           placeholder="your@email.com"
           required
           disabled={isLoading}
           autoComplete="email"
         />
 
-        <AuthInput
-          id="password"
-          label="Password"
-          type="password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          placeholder="Enter your password"
-          required
-          disabled={isLoading}
-          autoComplete="current-password"
-        />
-
-        <div className="flex justify-end">
-          <AuthLink href="/forgot-password" className="text-sm">
-            Forgot password?
-          </AuthLink>
-        </div>
-
-        {error && (
-          isSuccessMessage ? (
-            <AuthSuccess message={error} />
-          ) : (
-            <AuthError message={error} />
-          )
+        {sso && (
+          <div className="space-y-2">
+            <a
+              href={ssoStartUrl(sso.org_slug, { returnTo: from })}
+              className="btn-primary block w-full text-center font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2"
+            >
+              Sign in with {sso.label}
+            </a>
+            <p className="text-sm text-archive text-center">
+              {sso.required
+                ? `Your organization signs its staff in with ${sso.label}.`
+                : 'Or sign in with your password.'}
+            </p>
+          </div>
         )}
 
-        <AuthButton type="submit" disabled={isLoading}>
-          {isLoading ? 'Signing in...' : 'Sign in'}
-        </AuthButton>
+        {!sso?.required && (
+          <>
+            <AuthInput
+              id="password"
+              label="Password"
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Enter your password"
+              required
+              disabled={isLoading}
+              autoComplete="current-password"
+            />
+
+            <div className="flex justify-end">
+              <AuthLink href="/forgot-password" className="text-sm">
+                Forgot password?
+              </AuthLink>
+            </div>
+
+            {error && (
+              isSuccessMessage ? (
+                <AuthSuccess message={error} />
+              ) : (
+                <AuthError message={error} />
+              )
+            )}
+
+            <AuthButton type="submit" disabled={isLoading} variant={sso ? 'secondary' : 'primary'}>
+              {isLoading ? 'Signing in...' : 'Sign in'}
+            </AuthButton>
+          </>
+        )}
       </form>
 
     </AuthLayout>

@@ -123,6 +123,22 @@ def get_admin_db() -> Generator[Session, None, None]:
 
 
 @contextmanager
+def brief_admin_session(app) -> Generator[Session, None, None]:
+    """An owner (BYPASSRLS) session for one short pre-auth lookup in a
+    request that otherwise works on the app role's session (``get_db``),
+    given back as soon as the lookup is done rather than held for the whole
+    request. It comes from the ``get_admin_db`` dependency as the app
+    resolves it (overrides included), so the lookup sees what the rest of
+    the request does."""
+    provider = getattr(app, "dependency_overrides", {}).get(get_admin_db, get_admin_db)
+    sessions = provider()
+    try:
+        yield next(sessions)
+    finally:
+        sessions.close()
+
+
+@contextmanager
 def get_session() -> Generator[Session, None, None]:
     """Standalone session for service/task code (not FastAPI dependency injection)."""
     SessionLocal = get_session_factory()
