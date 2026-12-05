@@ -330,7 +330,7 @@ def get_entity_audit_history(
 
         events_data.append(event_dict)
 
-    return {
+    out = {
         "entity_type": entity_type,
         "entity_id": str(entity_id),
         "items": events_data,
@@ -338,6 +338,16 @@ def get_entity_audit_history(
         "limit": limit,
         "offset": offset,
     }
+    if entity_type == "library_patron":
+        # Who saw a patron's details is logged (services/library_reads.py).
+        from app.models import LibraryPatron
+        from app.services import library_reads
+
+        here = db.query(LibraryPatron.patron_id).filter(
+            LibraryPatron.organization_id == organization_id, LibraryPatron.patron_id == entity_id,
+        ).first()
+        return library_reads.shown(db, organization_id, auth.user_id, [entity_id] if here else [], "history", out)
+    return out
 
 
 # ============================================================================

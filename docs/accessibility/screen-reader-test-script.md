@@ -181,6 +181,7 @@ Role: Library administrator.
 1. Open a patron, then "Sharing their data". Check: each organization is read with what it gets the data for and whether the patron agreed.
 2. Record their agreement on a signed form, with a note, then withdraw it. Check: the form is labelled; each change is announced; "Consents withdrawn" says whether it is expanded.
 3. Library → Sharing patron data. Filter the log by organization. Check: the filters are labelled; the entry count is announced; the log table has column headers.
+4. Library → Who saw patrons' details. Filter by staff member and by what was seen, then download the log. Check: the filters are labelled; the entry count is announced; each row's staff member is read as its row header; the download is announced. On the patron's page, open "Who saw their details". Check: the table has a caption and column headers.
 
 ---
 

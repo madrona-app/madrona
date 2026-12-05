@@ -2021,6 +2021,9 @@ class LibrarySettingsUpdate(BaseModel):
     # How many days after a loan ends, or a hold closes, it stops naming the
     # patron: 0, at the next run; empty (null), never.
     anonymize_after_days: int | None = Field(default=None, ge=0, le=3650)
+    # How long the log of staff shown patrons' details keeps a day; empty
+    # (null), for good.
+    patron_reads_kept_days: int | None = Field(default=None, ge=1, le=3650)
 
     @field_validator("currency", mode="before")
     @classmethod
@@ -2111,6 +2114,8 @@ class LibrarySettingsOut(BaseModel):
     fines_limit: str | None = None
     # Null: loans and holds keep naming the patron.
     anonymize_after_days: int | None = 0
+    # Null: the log of staff shown patrons' details keeps every day.
+    patron_reads_kept_days: int | None = 365
 
 
 # ============================================================================
@@ -3213,6 +3218,43 @@ class LibraryDisclosureOut(BaseModel):
 class LibraryDisclosureList(BaseModel):
     items: list[LibraryDisclosureOut]
     total: int
+
+
+# ============================================================================
+# Staff shown patrons' details (services/library_reads.py)
+# ============================================================================
+
+class LibraryPatronReadOut(BaseModel):
+    read_id: str
+    # The library's day: the log keeps no moment.
+    day: date
+    user_id: str | None = None
+    # None: the member of staff was deleted.
+    by: str | None = None
+    # None: the patron was deleted.
+    patron_id: str | None = None
+    patron: str | None = None
+    card_number: str | None = None
+    what: str
+    what_label: str
+    times: int
+
+
+class LibraryPatronReadList(BaseModel):
+    items: list[LibraryPatronReadOut]
+    total: int
+    # How long the library keeps a day of the log; None: for good.
+    kept_days: int | None = None
+
+
+class LibraryPatronReadStaff(BaseModel):
+    user_id: str
+    name: str
+
+
+class LibraryPatronReadStaffList(BaseModel):
+    """The staff the log names, by name."""
+    items: list[LibraryPatronReadStaff]
 
 
 class LibraryPatronSharingRecipient(BaseModel):

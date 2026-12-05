@@ -62,7 +62,7 @@ from app.models import (
     User,
 )
 from app.permissions import Permission
-from app.services import library_calendar, library_holds, library_time
+from app.services import library_calendar, library_holds, library_reads, library_time
 from app.services.api_security import escape_ilike
 from app.services.library_locations import location_paths
 from app.services.validation_utils import parse_uuid_or_raise
@@ -260,7 +260,8 @@ def list_holds(
             LibraryHold.pickup_by, LibraryHold.placed_at, LibraryHold.closed_at.desc(), LibraryHold.hold_id,
         )
     holds = query.options(*_loads()).order_by(*order).offset(offset).limit(limit).all()
-    return {"items": serialize_holds(db, org_id, holds), "total": total, "limit": limit, "offset": offset}
+    out = {"items": serialize_holds(db, org_id, holds), "total": total, "limit": limit, "offset": offset}
+    return library_reads.shown(db, org_id, auth.user_id, library_reads.named_in(out["items"]), "holds", out)
 
 
 @router.post(_BASE, status_code=201, response_model=LibraryHoldOut, summary="Place a hold")
@@ -319,7 +320,8 @@ def copies_to_pull(org_id: UUID, auth: AuthContext = Depends(_VIEW), db: Session
         (r["item"]["location_path"] or "").lower(), (r["item"]["call_number"] or "").lower(),
         r["item"]["barcode"] or "", r["hold"]["placed_at"],
     ))
-    return {"items": rows}
+    patrons = library_reads.named_in([r["hold"] for r in rows])
+    return library_reads.shown(db, org_id, auth.user_id, patrons, "holds", {"items": rows})
 
 
 @router.post(_BASE + "/put-aside", response_model=LibraryHoldOut, summary="Put a copy aside for its next hold")
@@ -368,7 +370,8 @@ def clear_shelf(org_id: UUID, auth: AuthContext = Depends(_EDIT), db: Session = 
 
 @router.get(_BASE + "/{hold_id}", response_model=LibraryHoldOut, summary="Get a hold")
 def get_hold(org_id: UUID, hold_id: UUID, auth: AuthContext = Depends(_VIEW), db: Session = Depends(get_db)):
-    return serialize_holds(db, org_id, [_get(db, org_id, hold_id)])[0]
+    out = serialize_holds(db, org_id, [_get(db, org_id, hold_id)])[0]
+    return library_reads.shown(db, org_id, auth.user_id, library_reads.named_in([out]), "holds", out)
 
 
 @router.patch(_BASE + "/{hold_id}", response_model=LibraryHoldOut, summary="Change a hold")

@@ -63,7 +63,14 @@ from app.models import (
     User,
 )
 from app.permissions import Permission
-from app.services import library_holdings, library_patrons, library_reading_room_stats, library_requests, library_time
+from app.services import (
+    library_holdings,
+    library_patrons,
+    library_reading_room_stats,
+    library_reads,
+    library_requests,
+    library_time,
+)
 from app.services.api_security import escape_ilike
 from app.services.library_locations import location_paths
 from app.services.validation_utils import parse_uuid_or_raise
@@ -310,7 +317,8 @@ def list_requests(
         order = (LibraryRequest.created_at.desc(), LibraryRequest.request_id)
     total = query.count()
     requests = query.options(*_loads()).order_by(*order).offset(offset).limit(limit).all()
-    return {"items": _many(db, org_id, requests), "total": total, "limit": limit, "offset": offset}
+    out = {"items": _many(db, org_id, requests), "total": total, "limit": limit, "offset": offset}
+    return library_reads.shown(db, org_id, auth.user_id, library_reads.named_in(out["items"]), "requests", out)
 
 
 @router.get(_BASE + "/paging", response_model=LibraryPagingListResponse, summary="Paging list")
@@ -354,11 +362,12 @@ def paging_list(
     requests.sort(key=shelf_order)
     names = _user_names(db, requests, detail=False)
     today = library_time.today(db, org_id)
-    return {
+    out = {
         "items": [_serialize(r, paths, names, today) for r in requests[:_PAGING_LIMIT]],
         "total": len(requests),
         "through": through.isoformat(),
     }
+    return library_reads.shown(db, org_id, auth.user_id, library_reads.named_in(out["items"]), "requests", out)
 
 
 # A decade is more than any report asks for, and keeps one query bounded.
@@ -428,7 +437,8 @@ def get_request(
     auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_CIRCULATION_VIEW)),
     db: Session = Depends(get_db),
 ):
-    return _one(db, org_id, request_id)
+    out = _one(db, org_id, request_id)
+    return library_reads.shown(db, org_id, auth.user_id, library_reads.named_in([out]), "requests", out)
 
 
 @router.patch(_BASE + "/{request_id}", response_model=LibraryRequestOut, summary="Change a reading-room request")

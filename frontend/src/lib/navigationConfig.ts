@@ -60,6 +60,7 @@ import {
   Tags,
   FolderHeart,
   Share2,
+  Eye,
   Droplets,
   Activity,
   Globe,
@@ -741,6 +742,14 @@ export const products: Product[] = [
         path: '/organizations/:orgId/library/sharing',
         icon: Share2,
         requiresPermission: 'library.patrons.view',
+      },
+      // Staff shown patrons' details: who saw whose, and what, by the day.
+      {
+        id: 'library-patron-reads',
+        label: "Who saw patrons' details",
+        path: '/organizations/:orgId/library/patron-reads',
+        icon: Eye,
+        requiresPermission: 'library.manage',
       },
       // Moving here from another system: records, patrons, copies, open loans.
       {

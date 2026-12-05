@@ -62,7 +62,8 @@ from.
 
 ### Notices aren't sent, or scheduled work isn't done
 
-Library notices, overdue loans declared lost, loan anonymization, publishing
+Library notices, overdue loans declared lost, loan anonymization (with the
+deleting of old days from the log of who saw patrons' details), publishing
 schedules and the backup check are scheduled tasks. `celery-beat` sends them
 when they are due, and `celery-worker` runs them.
 

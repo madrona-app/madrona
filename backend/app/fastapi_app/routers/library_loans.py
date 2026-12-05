@@ -82,6 +82,7 @@ from app.services import (
     library_fines,
     library_loans,
     library_lost,
+    library_reads,
     library_time,
 )
 from app.services.api_security import escape_ilike
@@ -316,7 +317,8 @@ def list_loans(
         else (LibraryLoan.returned_at.is_(None).desc(), LibraryLoan.due_at, LibraryLoan.loan_id)
     )
     loans = query.options(*_loads()).order_by(*order).offset(offset).limit(limit).all()
-    return {"items": _many(db, org_id, loans), "total": total, "limit": limit, "offset": offset}
+    out = {"items": _many(db, org_id, loans), "total": total, "limit": limit, "offset": offset}
+    return library_reads.shown(db, org_id, auth.user_id, library_reads.named_in(out["items"]), "loans", out)
 
 
 @router.post(_BASE, status_code=201, response_model=LibraryLoanOut, summary="Check a copy out")
@@ -428,7 +430,8 @@ def circulation_statistics(
 
 @router.get(_BASE + "/{loan_id}", response_model=LibraryLoanOut, summary="Get a loan")
 def get_loan(org_id: UUID, loan_id: UUID, auth: AuthContext = Depends(_VIEW), db: Session = Depends(get_db)):
-    return _many(db, org_id, [_get(db, org_id, loan_id)])[0]
+    out = _many(db, org_id, [_get(db, org_id, loan_id)])[0]
+    return library_reads.shown(db, org_id, auth.user_id, library_reads.named_in([out]), "loans", out)
 
 
 @router.post(_BASE + "/{loan_id}/renew", response_model=LibraryLoanOut, summary="Renew a loan")

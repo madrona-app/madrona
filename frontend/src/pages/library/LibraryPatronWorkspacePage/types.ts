@@ -78,6 +78,7 @@ export const SECTION_GROUP_DEFS: SectionGroup[] = [
     defaultExpanded: false,
     sections: [
       { id: 'sharing', label: 'Sharing their data', dataKey: 'sharing' },
+      { id: 'reads', label: 'Who saw their details', dataKey: 'reads' },
       { id: 'history', label: 'Change history', dataKey: 'history' },
     ],
   },

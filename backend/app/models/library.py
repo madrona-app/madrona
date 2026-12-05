@@ -2026,6 +2026,9 @@ class LibrarySettings(Base):
     ``anonymize_after_days``: how long after a loan ends, or a hold closes,
     it stops naming the patron (services/library_privacy.py); 0, as soon as
     the next run comes; empty, never, the patron keeps their history.
+
+    ``patron_reads_kept_days``: how long the log of staff shown patrons'
+    details keeps a day (services/library_reads.py); empty, for good.
     """
 
     __tablename__ = "library_settings"
@@ -2056,6 +2059,9 @@ class LibrarySettings(Base):
     anonymize_after_days: Mapped[int | None] = mapped_column(
         SmallInteger, nullable=True, default=0, server_default=text("0"),
     )
+    patron_reads_kept_days: Mapped[int | None] = mapped_column(
+        SmallInteger, nullable=True, default=365, server_default=text("365"),
+    )
     updated_at: Mapped[datetime] = timestamp_now()
     updated_by: Mapped[uuid.UUID | None] = _user_fk("updated_by")
 
@@ -2072,6 +2078,10 @@ class LibrarySettings(Base):
         CheckConstraint(
             "anonymize_after_days IS NULL OR anonymize_after_days BETWEEN 0 AND 3650",
             name="check_library_settings_anonymize_after_days",
+        ),
+        CheckConstraint(
+            "patron_reads_kept_days IS NULL OR patron_reads_kept_days BETWEEN 1 AND 3650",
+            name="check_library_settings_patron_reads_kept_days",
         ),
         CheckConstraint(
             "notices_due_soon_days IS NULL OR notices_due_soon_days BETWEEN 1 AND 14",
@@ -2304,6 +2314,57 @@ class LibraryDisclosure(Base):
     )
 
 
+#: What of a patron's a member of staff was shown (services/library_reads.py).
+LIBRARY_PATRON_READ_WHAT = (
+    "record",    # their record
+    "list",      # their row in the list of patrons
+    "loans",
+    "holds",
+    "requests",  # reading-room requests
+    "charges",
+    "notices",
+    "visits",    # the sign-in register
+    "blocks",
+    "sharing",   # their consents, and the log of their data going elsewhere
+    "history",   # the changes to their record
+    "reports",   # a report on screen naming them
+    "reads",     # this log
+)
+
+
+class LibraryPatronRead(Base):
+    """A member of staff shown a patron's details: who, whose, what, and on
+    what day of the library's, with how many times that day
+    (services/library_reads.py).
+
+    The day, not the moment: a moment could be matched to a loan made then,
+    and the patron found by it after the loan stops naming them
+    (services/library_privacy.py). A patron's rows stay when the patron is
+    deleted, without saying who; a member of staff's, when they are.
+    """
+
+    __tablename__ = "patron_reads"
+
+    read_id: Mapped[uuid.UUID] = uuid_pk()
+    organization_id: Mapped[uuid.UUID] = _org_fk()
+    patron_id: Mapped[uuid.UUID | None] = _fk(f"{SCHEMA}.patrons.patron_id", ondelete="SET NULL", nullable=True)
+    user_id: Mapped[uuid.UUID | None] = _user_fk("user_id")
+    day: Mapped[date] = mapped_column(Date, nullable=False)
+    what: Mapped[str] = mapped_column(String(20), nullable=False)
+    times: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default=text("1"))
+
+    __table_args__ = (
+        CheckConstraint(_in_list("what", LIBRARY_PATRON_READ_WHAT), name="check_patron_reads_what"),
+        CheckConstraint("times >= 1", name="check_patron_reads_times"),
+        # Once a day for each member of staff, patron and what; both are
+        # always there when a row is written.
+        Index("uq_patron_reads_day", "patron_id", "user_id", "day", "what", unique=True),
+        Index("ix_patron_reads_org_day", "organization_id", text("day DESC")),
+        Index("ix_patron_reads_user", "user_id", text("day DESC"), postgresql_where=text("user_id IS NOT NULL")),
+        {"schema": SCHEMA},
+    )
+
+
 # ============================================================================
 # Inventory
 # ============================================================================
@@ -2490,6 +2551,8 @@ __all__ = [
     "LibraryDataRecipient",
     "LibraryDisclosure",
     "LibraryPatronConsent",
+    "LIBRARY_PATRON_READ_WHAT",
+    "LibraryPatronRead",
     "LIBRARY_INVENTORY_OUTCOMES",
     "LIBRARY_INVENTORY_STATUSES",
     "LibraryInventory",

@@ -33,7 +33,7 @@
  * Backend: routers/library_settings.py, services/library_privacy.py.
  */
 import { useId, useRef, useState, type FormEvent } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, Settings } from 'lucide-react';
 import { getFriendlyErrorMessage } from '../../lib/apiClient';
@@ -720,6 +720,121 @@ function PrivacyForm({ orgId, saved, canManage }: { orgId: string; saved: number
   );
 }
 
+type Keep = 'days' | 'forever';
+
+/** How long the log of staff shown patrons' details keeps a day (services/library_reads.py). */
+function ReadsKeptForm({ orgId, saved, canManage }: { orgId: string; saved: number | null; canManage: boolean }) {
+  const id = useId();
+  const queryClient = useQueryClient();
+  const daysRef = useRef<HTMLInputElement>(null);
+  const [keep, setKeep] = useState<Keep>(saved === null ? 'forever' : 'days');
+  const [days, setDays] = useState(String(saved ?? 365));
+  const [error, setError] = useState('');
+  const [failure, setFailure] = useState('');
+  const [status, setStatus] = useState('');
+
+  const mutation = useMutation({
+    mutationFn: (body: Partial<LibrarySettings>) => updateLibrarySettings(orgId, body),
+    onSuccess: (next) => {
+      queryClient.setQueryData(librarySettingsQueryKey(orgId), next);
+      setFailure('');
+      const kept = next.patron_reads_kept_days ?? null;
+      setStatus(kept === null
+        ? 'Saved. The log keeps every day.'
+        : `Saved. The log keeps each day for ${kept} ${kept === 1 ? 'day' : 'days'}.`);
+    },
+    onError: (err) => {
+      setStatus('');
+      setFailure(`How long the log keeps could not be saved: ${getFriendlyErrorMessage(err)}`);
+    },
+  });
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (mutation.isPending) return;
+    setStatus('');
+    if (keep === 'days') {
+      const n = Number(days.trim());
+      if (!/^\d+$/.test(days.trim()) || n < 1 || n > 3650) {
+        setError('Enter a whole number of days, 1 to 3650.');
+        daysRef.current?.focus();
+        return;
+      }
+      setError('');
+      mutation.mutate({ patron_reads_kept_days: n });
+      return;
+    }
+    setError('');
+    mutation.mutate({ patron_reads_kept_days: null });
+  };
+
+  const options: [Keep, string][] = [
+    ['days', 'For a number of days'],
+    ['forever', 'For good'],
+  ];
+  return (
+    <>
+      <form onSubmit={submit} noValidate aria-label="How long the log of who saw patrons' details keeps" className="space-y-5">
+        <p className="text-sm text-archive">
+          Each time staff are shown a patron&apos;s details, the{' '}
+          <Link to={`/organizations/${orgId}/library/patron-reads`} className={`text-copper-dark hover:text-ink underline underline-offset-2 rounded ${focusRing}`}>
+            log of who saw them
+          </Link>{' '}
+          says who, whose, what and on what day. Older days are deleted within the hour after they pass this.
+        </p>
+        <fieldset>
+          <legend className="text-sm font-medium text-ink mb-2">How long the log keeps a day</legend>
+          <div className="space-y-2">
+            {options.map(([value, label]) => (
+              <div key={value} className="flex items-center gap-2">
+                <input
+                  type="radio"
+                  id={`${id}-keep-${value}`}
+                  name={`${id}-keep`}
+                  value={value}
+                  checked={keep === value}
+                  onChange={() => { setKeep(value); setError(''); setStatus(''); }}
+                  disabled={!canManage}
+                  className="h-4 w-4"
+                />
+                <label htmlFor={`${id}-keep-${value}`} className="text-sm text-ink">{label}</label>
+              </div>
+            ))}
+          </div>
+        </fieldset>
+        {keep === 'days' && (
+          <div className="max-w-xs">
+            <label htmlFor={`${id}-kept-days`} className="block text-sm font-medium text-ink mb-1">Days</label>
+            <input
+              id={`${id}-kept-days`}
+              ref={daysRef}
+              inputMode="numeric"
+              value={days}
+              onChange={(e) => setDays(e.target.value)}
+              readOnly={!canManage}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? `${id}-kept-days-error` : undefined}
+              className={fieldClass}
+            />
+            {error && <p id={`${id}-kept-days-error`} className="text-sm text-semantic-error mt-1">{error}</p>}
+          </div>
+        )}
+        {failure && <p role="alert" className="text-sm text-semantic-error">{failure}</p>}
+        {canManage ? (
+          <button type="submit" className={`btn-primary text-sm min-h-[44px] ${focusRing}`} aria-disabled={mutation.isPending || undefined}>
+            {mutation.isPending ? 'Saving…' : 'Save how long the log keeps'}
+          </button>
+        ) : (
+          <p className="text-sm text-accessible-gray">Changing this requires permission to manage the library's settings.</p>
+        )}
+      </form>
+      <div role="status" aria-live="polite" className="text-sm text-semantic-success min-h-[1.25rem]">
+        {status}
+      </div>
+    </>
+  );
+}
+
 function FinesForm({ orgId, saved, canManage }: {
   orgId: string; saved: { currency: string; fines_limit: string | null }; canManage: boolean;
 }) {
@@ -1120,6 +1235,15 @@ export default function LibrarySettingsPage() {
               saved={settings.data.anonymize_after_days === undefined ? 0 : settings.data.anonymize_after_days}
               canManage={canManage}
             />
+          )}
+          {settings.data && (
+            <div className="pt-4 border-t border-lichen">
+              <ReadsKeptForm
+                orgId={orgId}
+                saved={settings.data.patron_reads_kept_days === undefined ? 365 : settings.data.patron_reads_kept_days}
+                canManage={canManage}
+              />
+            </div>
           )}
         </div>
       </section>

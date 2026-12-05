@@ -8708,6 +8708,42 @@ export const LibraryPatronPinSetSchema = z.object({
 
 export type LibraryPatronPinSet = z.infer<typeof LibraryPatronPinSetSchema>;
 
+export const LibraryPatronReadOutSchema = z.object({
+  read_id: z.string(),
+  day: z.string(),
+  user_id: z.string().nullable().optional(),
+  by: z.string().nullable().optional(),
+  patron_id: z.string().nullable().optional(),
+  patron: z.string().nullable().optional(),
+  card_number: z.string().nullable().optional(),
+  what: z.string(),
+  what_label: z.string(),
+  times: z.number(),
+}).passthrough();
+
+export type LibraryPatronReadOut = z.infer<typeof LibraryPatronReadOutSchema>;
+
+export const LibraryPatronReadListSchema = z.object({
+  items: z.array(LibraryPatronReadOutSchema),
+  total: z.number(),
+  kept_days: z.number().nullable().optional(),
+}).passthrough();
+
+export type LibraryPatronReadList = z.infer<typeof LibraryPatronReadListSchema>;
+
+export const LibraryPatronReadStaffSchema = z.object({
+  user_id: z.string(),
+  name: z.string(),
+}).passthrough();
+
+export type LibraryPatronReadStaff = z.infer<typeof LibraryPatronReadStaffSchema>;
+
+export const LibraryPatronReadStaffListSchema = z.object({
+  items: z.array(LibraryPatronReadStaffSchema),
+}).passthrough();
+
+export type LibraryPatronReadStaffList = z.infer<typeof LibraryPatronReadStaffListSchema>;
+
 export const LibraryPatronSharingRecipientSchema = z.object({
   recipient_id: z.string(),
   name: z.string(),
@@ -9092,6 +9128,7 @@ export const LibrarySettingsOutSchema = z.object({
   currency: z.string().optional(),
   fines_limit: z.string().nullable().optional(),
   anonymize_after_days: z.number().nullable().optional(),
+  patron_reads_kept_days: z.number().nullable().optional(),
 }).passthrough();
 
 export type LibrarySettingsOut = z.infer<typeof LibrarySettingsOutSchema>;
@@ -9113,6 +9150,7 @@ export const LibrarySettingsUpdateSchema = z.object({
   currency: z.string().nullable().optional(),
   fines_limit: z.any().nullable().optional(),
   anonymize_after_days: z.number().nullable().optional(),
+  patron_reads_kept_days: z.number().nullable().optional(),
 }).passthrough();
 
 export type LibrarySettingsUpdate = z.infer<typeof LibrarySettingsUpdateSchema>;

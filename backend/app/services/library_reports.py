@@ -78,6 +78,11 @@ class Params:
     kinds: list[str] = field(default_factory=list)
 
 
+# A row's key naming the patron it is about, for the log of staff shown
+# patrons' details (services/library_reads.py): not a column, never shown.
+PATRON_ID = "_patron_id"
+
+
 @dataclass
 class Report:
     title: str
@@ -191,6 +196,7 @@ def overdue(db: Session, org_id: UUID, p: Params, now: datetime) -> Report:
         item, patron = loan.item, loan.patron
         shelved = (item.location_id or item.holding.location_id) if item is not None else None
         rows.append({
+            PATRON_ID: patron.patron_id if patron is not None else None,
             "patron": library_patrons.display_name(patron) if patron is not None else "A deleted patron",
             "card_number": patron.card_number if patron is not None else "",
             "category": patron.category.name if patron is not None and patron.category is not None else "",

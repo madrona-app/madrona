@@ -32,7 +32,9 @@ Where data goes, and the log (LibraryDisclosure):
   use.
 
 Staff or the patron reading the patron's record in Madrona is not a
-disclosure; changes to it are in its history (services/entity_audit.py).
+disclosure: staff shown it are in the log of who saw patrons' details
+(services/library_reads.py), and changes to it are in its history
+(services/entity_audit.py).
 """
 
 from __future__ import annotations

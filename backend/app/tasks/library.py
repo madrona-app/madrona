@@ -14,7 +14,9 @@ on the next run.
 ``anonymize_library_loans`` runs every hour: for every library, whether or
 not the Library app is on, the loans that have ended and the holds that
 have closed stop naming the patron as the library's settings say
-(services/library_privacy.py). A miss heals on the next run.
+(services/library_privacy.py), and the log of staff shown patrons' details
+forgets the days older than the library keeps (services/library_reads.py).
+A miss heals on the next run.
 """
 import logging
 from typing import Any
@@ -71,13 +73,20 @@ def age_library_loans_task() -> dict[str, Any]:
     time_limit=300,
 )
 def anonymize_library_loans_task() -> dict[str, Any]:
-    from app.services import library_privacy
+    from app.services import library_privacy, library_reads
     from app.tasks.rls_helpers import admin_db_session
 
     # Across libraries, as the owner: every query names its organization.
     with admin_db_session() as db:
         totals = library_privacy.run_scheduled(db)
-    if totals["loans"] or totals["holds"] or totals["failed"]:
+        try:
+            totals["reads_forgotten"] = library_reads.forget_old(db)
+        except Exception:  # noqa: BLE001 - the loans are done; the log goes on next hour
+            db.rollback()
+            totals["reads_forgotten"] = 0
+            totals["failed"] += 1
+            logger.exception("Forgetting old days of the log of staff shown patrons' details failed")
+    if totals["loans"] or totals["holds"] or totals["failed"] or totals["reads_forgotten"]:
         logger.info("Library loans and holds anonymized: %s", totals)
     return totals
 
