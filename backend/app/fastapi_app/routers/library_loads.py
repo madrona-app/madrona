@@ -2,14 +2,16 @@
 
   POST /api/organizations/{org_id}/library/items/load   library.create
   POST /api/organizations/{org_id}/library/loans/load   library.circulation.manage
+  POST /api/organizations/{org_id}/library/loans/history/load   library.circulation.manage
 
 Each takes a CSV file (multipart: file, dry_run default true). With dry_run
 it says what loading the file would do and what is wrong with it, line by
 line, for a whole export at once; without, it loads, all or nothing, a part
 of at most 5,000 rows at a time (MAX_LOAD). A library moving here loads its
 records (MARC), its patrons (/patrons/load), then its copies, then its open
-loans. What and why: services/library_copy_load.py,
-services/library_loan_load.py.
+loans, and, if it wants its statistics to reach back, its past loans (in
+parts of at most 20,000 rows). What and why: services/library_copy_load.py,
+services/library_loan_load.py, services/library_history_load.py.
 """
 
 from __future__ import annotations
@@ -25,9 +27,9 @@ from app.database import get_db
 from app.fastapi_app.dependencies.apps import require_app_permission
 from app.fastapi_app.dependencies.auth import AuthContext
 from app.fastapi_app.integrity_errors import integrity_http_error
-from app.fastapi_app.schemas.library import LibraryCopyLoadOut, LibraryLoanLoadOut
+from app.fastapi_app.schemas.library import LibraryCopyLoadOut, LibraryHistoryLoadOut, LibraryLoanLoadOut
 from app.permissions import Permission
-from app.services import library_copy_load, library_loan_load
+from app.services import library_copy_load, library_history_load, library_loan_load
 from app.services.library_csv import FileRefused
 
 logger = logging.getLogger(__name__)
@@ -92,3 +94,23 @@ async def load_loans(
     problem by line, and warns of loans no circulation rule covers."""
     data = await file.read(library_loan_load.MAX_BYTES + 1)
     return _run(db, org_id, data, dry_run, auth.user_id, library_loan_load, "loans")
+
+
+@router.post(_BASE + "/loans/history/load", response_model=LibraryHistoryLoadOut,
+             summary="Load past loans from another system's file (preview first)")
+async def load_loan_history(
+    org_id: UUID,
+    file: UploadFile = File(...),
+    dry_run: bool = Form(True),
+    auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_CIRCULATION_MANAGE)),
+    db: Session = Depends(get_db),
+):
+    """Preview (dry_run, the default) or load a CSV file of loans that had
+    ended in the old system: a copy's barcode, when it was lent and when it
+    came back, and if the file has them when it was due, the patron's card
+    number, their category and how often it was renewed. They come in
+    already anonymized: no patron is kept. If any row is wrong nothing is
+    loaded; the preview lists every problem by line, and the loans of
+    copies not here, which are skipped."""
+    data = await file.read(library_history_load.MAX_BYTES + 1)
+    return _run(db, org_id, data, dry_run, auth.user_id, library_history_load, "past loans")

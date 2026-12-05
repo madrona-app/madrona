@@ -6,7 +6,7 @@ import LibraryMovePage from '../../pages/library/LibraryMovePage';
 import * as libraryApi from '../../lib/api/library';
 import * as usePermissionsHook from '../../hooks/usePermissions';
 import { checkA11y } from '../a11y';
-import type { LibraryCopyLoad, LibraryLoanLoad } from '../../lib/api/library';
+import type { LibraryCopyLoad, LibraryHistoryLoad, LibraryLoanLoad } from '../../lib/api/library';
 
 vi.mock('../../hooks/usePermissions', () => ({ usePermissions: vi.fn() }));
 vi.mock('../../lib/api/library', async (importOriginal) => {
@@ -17,6 +17,8 @@ vi.mock('../../lib/api/library', async (importOriginal) => {
     runCopyLoad: vi.fn(),
     previewLoanLoad: vi.fn(),
     runLoanLoad: vi.fn(),
+    previewHistoryLoad: vi.fn(),
+    runHistoryLoad: vi.fn(),
   };
 });
 
@@ -52,6 +54,18 @@ const LOANS: LibraryLoanLoad = {
   loans: [
     { line: 2, card_number: 'P-1', patron: 'Okafor, Ada', barcode: 'R-1', title: 'The River at Night',
       loaned_at: '2026-11-10T19:05:00Z', due_at: '2026-12-01T04:59:00Z', policy: 'Three weeks' },
+  ],
+};
+
+const HISTORY: LibraryHistoryLoad = {
+  dry_run: true, rows: 5, create: 3, skip: 1, unknown: 1, with_borrower: 2, ignored_columns: ['branchcode'],
+  problems: [], problems_total: 0,
+  warnings: [{ line: 6, message: 'No copy here has barcode GONE-7, so this loan is skipped.' }], warnings_total: 1,
+  by_year: [{ year: 2024, loans: 1 }, { year: 2025, loans: 2 }],
+  by_category: [{ category: 'Adult', loans: 2 }, { category: null, loans: 1 }],
+  loans: [
+    { line: 2, barcode: 'R-1', title: 'The River at Night', loaned_at: '2025-03-01T15:00:00Z',
+      returned_at: '2025-03-20T19:30:00Z', category: 'Adult' },
   ],
 };
 
@@ -93,7 +107,7 @@ describe('LibraryMovePage', () => {
     renderPage();
     expect(screen.getByRole('heading', { level: 1, name: 'Move from another system' })).toBeInTheDocument();
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(
-      ['1. Records', '2. Patrons', '3. Copies', '4. Open loans'],
+      ['1. Records', '2. Patrons', '3. Copies', '4. Open loans', '5. Past loans (if you want them)'],
     );
     expect(screen.getByRole('link', { name: 'import the records' })).toHaveAttribute('href', '/organizations/org-1/library/import');
     expect(screen.getByRole('link', { name: 'Load the patrons' })).toHaveAttribute('href', '/organizations/org-1/library/patrons/load');
@@ -213,11 +227,36 @@ describe('LibraryMovePage', () => {
     await waitFor(() => expect(lib.runLoanLoad).toHaveBeenCalledTimes(1));
   });
 
+  it('previews past loans, with counts by year and category, then loads them', async () => {
+    lib.previewHistoryLoad.mockResolvedValue(HISTORY);
+    lib.runHistoryLoad.mockResolvedValue({ ...HISTORY, dry_run: false });
+    const { container } = renderPage();
+    const past = step(/5\. Past loans/);
+    expect(past).toHaveTextContent('a card number is used only to count that patron once with their later loans');
+    choose(past, 'barcode,issuedate,returndate\nR-1,2025-03-01,2025-03-20\n', 'history.csv');
+    expect(within(past).getByText(/Up to 200,000 past loans and 20 MB/)).toBeInTheDocument();
+    fireEvent.click(within(past).getByRole('button', { name: 'Preview' }));
+    expect(await within(past).findByRole('heading', { name: 'Preview: 5 past loans in the file' })).toBeInTheDocument();
+    expect(within(past).getByText(
+      '3 past loans to add, 1 here already, left as they are and 1 of copies not here, skipped.',
+    )).toBeInTheDocument();
+    expect(within(past).getByText('Line 6: No copy here has barcode GONE-7, so this loan is skipped.')).toBeInTheDocument();
+    expect(within(past).getByText(/2 loans have a card number of a patron here/)).toBeInTheDocument();
+    const byYear = within(past).getByRole('table', { name: 'By year lent' });
+    expect(within(byYear).getByRole('rowheader', { name: '2025' })).toBeInTheDocument();
+    expect(within(past).getByRole('table', { name: 'By category' })).toHaveTextContent('No category');
+    expect(within(past).getByRole('table', { name: 'Past loans to add (first 1)' })).toHaveTextContent('The River at Night (R-1)');
+    expect((await checkA11y(container)).violations).toEqual([]);
+    fireEvent.click(within(past).getByRole('button', { name: 'Load 3 past loans' }));
+    expect(await within(past).findByText(/^3 past loans added/)).toBeInTheDocument();
+    await waitFor(() => expect(lib.runHistoryLoad).toHaveBeenCalledTimes(1));
+  });
+
   it('says which permission each load takes', () => {
     grant(['library.view']);
     renderPage();
     expect(screen.getByText('Loading copies takes the permission to add records.')).toBeInTheDocument();
-    expect(screen.getByText('Loading loans takes the permission to set circulation policies.')).toBeInTheDocument();
+    expect(screen.getAllByText('Loading loans takes the permission to set circulation policies.')).toHaveLength(2);
     expect(screen.queryByLabelText(/CSV file of/)).not.toBeInTheDocument();
   });
 });

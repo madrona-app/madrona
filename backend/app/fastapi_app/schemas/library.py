@@ -3217,6 +3217,49 @@ class LibraryLoanLoadOut(BaseModel):
     loans: list[LibraryLoanLoadLoan] = []
 
 
+class LibraryHistoryLoadYear(BaseModel):
+    year: int
+    loans: int
+
+
+class LibraryHistoryLoadCategory(BaseModel):
+    # None: loans counted under no category.
+    category: str | None = None
+    loans: int
+
+
+class LibraryHistoryLoadLoan(BaseModel):
+    line: int
+    barcode: str
+    title: str
+    loaned_at: datetime
+    returned_at: datetime
+    category: str | None = None
+
+
+class LibraryHistoryLoadOut(BaseModel):
+    """What loading a file of past loans would do (dry_run), or did
+    (services/library_history_load.py)."""
+    dry_run: bool
+    # Loans' rows in the file; those added; those here already, left alone;
+    # those of copies not here, skipped.
+    rows: int
+    create: int
+    skip: int
+    unknown: int
+    # Added with a borrower key (the card number is a patron's here).
+    with_borrower: int
+    ignored_columns: list[str] = []
+    problems: list[LibraryLoadLine] = []
+    problems_total: int = 0
+    warnings: list[LibraryLoadLine] = []
+    warnings_total: int = 0
+    by_year: list[LibraryHistoryLoadYear] = []
+    by_category: list[LibraryHistoryLoadCategory] = []
+    # The first 200 loans added.
+    loans: list[LibraryHistoryLoadLoan] = []
+
+
 # ============================================================================
 # Patron data going to other organizations (services/library_sharing.py)
 # ============================================================================

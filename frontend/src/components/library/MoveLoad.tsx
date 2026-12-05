@@ -1,24 +1,29 @@
 /**
- * MoveLoad — one step of moving a library here: copies, or the loans still
- * open, loaded from the old system's CSV file (LibraryMovePage).
+ * MoveLoad — one step of moving a library here: copies, the loans still
+ * open, or past loans, loaded from the old system's CSV file
+ * (LibraryMovePage).
  *
  * The whole file is previewed at once: what loading it would do, counts to
  * set beside the old system's own, and every line that is wrong. It then
- * loads in parts of LOAD_PART_ROWS rows, one after another; a part loaded
+ * loads in parts of LOAD_PART_ROWS rows (past loans HISTORY_PART_ROWS), one after another; a part loaded
  * again leaves what is here already as it is, so a load cut short finishes
  * by loading the file again.
  * Backend: routers/library_loads.py, services/library_copy_load.py,
- * services/library_loan_load.py.
+ * services/library_loan_load.py, services/library_history_load.py.
  */
 import { useId, useRef, useState } from 'react';
 import { getFriendlyErrorMessage } from '../../lib/apiClient';
 import {
+  HISTORY_PART_ROWS,
   LOAD_PART_ROWS,
   previewCopyLoad,
+  previewHistoryLoad,
   previewLoanLoad,
   runCopyLoad,
+  runHistoryLoad,
   runLoanLoad,
   type LibraryCopyLoad,
+  type LibraryHistoryLoad,
   type LibraryLoanLoad,
 } from '../../lib/api/library';
 import { formatDateTime, formatNumber } from '@/lib/formatters';
@@ -29,9 +34,29 @@ const plural = (n: number, one: string, many: string) => `${formatNumber(n)} ${n
 const th = 'px-3 py-2 text-left font-medium text-ink';
 const td = 'px-3 py-2 text-ink';
 
-type Kind = 'copies' | 'loans';
-type Preview = LibraryCopyLoad | LibraryLoanLoad;
-interface Totals { create: number; skip: number; holdings: number }
+type Kind = 'copies' | 'loans' | 'history';
+type Preview = LibraryCopyLoad | LibraryLoanLoad | LibraryHistoryLoad;
+interface Totals { create: number; skip: number; holdings: number; unknown: number }
+interface Counted { create: number; skip: number; new_holdings?: number; unknown?: number }
+
+const NOUNS: Record<Kind, readonly [string, string]> = {
+  copies: ['copy', 'copies'], loans: ['loan', 'loans'], history: ['past loan', 'past loans'],
+};
+const HINTS: Record<Kind, string> = {
+  copies: 'Up to 150,000 copies and 30 MB',
+  loans: 'Up to 50,000 loans and 10 MB',
+  history: 'Up to 200,000 past loans and 20 MB',
+};
+
+function previewFile(kind: Kind, orgId: string, file: File): Promise<Preview> {
+  if (kind === 'copies') return previewCopyLoad(orgId, file);
+  return kind === 'loans' ? previewLoanLoad(orgId, file) : previewHistoryLoad(orgId, file);
+}
+
+function loadFile(kind: Kind, orgId: string, file: File): Promise<Preview> {
+  if (kind === 'copies') return runCopyLoad(orgId, file);
+  return kind === 'loans' ? runLoanLoad(orgId, file) : runHistoryLoad(orgId, file);
+}
 
 function readText(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -42,19 +67,26 @@ function readText(file: File): Promise<string> {
   });
 }
 
-function summary(kind: Kind, p: { create: number; skip: number; new_holdings?: number }, done = false): string {
+function summary(kind: Kind, p: Counted, done = false): string {
   const parts = kind === 'copies'
     ? [
       p.create > 0 && `${plural(p.create, 'copy', 'copies')} ${done ? 'added' : 'to add'}${p.new_holdings
         ? ` (with ${plural(p.new_holdings, 'new holding', 'new holdings')})` : ''}`,
       p.skip > 0 && `${formatNumber(p.skip)} with a barcode a copy here has already, left as they are`,
     ]
-    : [
-      p.create > 0 && `${plural(p.create, 'loan', 'loans')} ${done ? 'made' : 'to make'}`,
-      p.skip > 0 && `${formatNumber(p.skip)} on loan here to the same patron already, left as they are`,
-    ];
+    : kind === 'loans'
+      ? [
+        p.create > 0 && `${plural(p.create, 'loan', 'loans')} ${done ? 'made' : 'to make'}`,
+        p.skip > 0 && `${formatNumber(p.skip)} on loan here to the same patron already, left as they are`,
+      ]
+      : [
+        p.create > 0 && `${plural(p.create, 'past loan', 'past loans')} ${done ? 'added' : 'to add'}`,
+        p.skip > 0 && `${formatNumber(p.skip)} here already, left as they are`,
+        (p.unknown ?? 0) > 0 && `${formatNumber(p.unknown ?? 0)} of copies not here, skipped`,
+      ];
   const said = parts.filter(Boolean) as string[];
-  return said.length ? `${said.join(' and ')}.` : 'Nothing to load.';
+  const listed = said.length > 2 ? `${said.slice(0, -1).join(', ')} and ${said[said.length - 1]}` : said.join(' and ');
+  return said.length ? `${listed}.` : 'Nothing to load.';
 }
 
 function Counts({ caption, rows }: { caption: string; rows: [string, number][] }) {
@@ -85,7 +117,8 @@ export default function MoveLoad({ orgId, kind }: { orgId: string; kind: Kind })
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
-  const noun = kind === 'copies' ? ['copy', 'copies'] as const : ['loan', 'loans'] as const;
+  const noun = NOUNS[kind];
+  const partRows = kind === 'history' ? HISTORY_PART_ROWS : LOAD_PART_ROWS;
 
   const focusResult = () => requestAnimationFrame(() => resultRef.current?.focus());
   const reset = () => { setPreview(null); setTotals(null); setProgress(null); setError(''); setStatus(''); };
@@ -102,7 +135,7 @@ export default function MoveLoad({ orgId, kind }: { orgId: string; kind: Kind })
     setTotals(null);
     setStatus('Reading the file');
     try {
-      const r = kind === 'copies' ? await previewCopyLoad(orgId, file) : await previewLoanLoad(orgId, file);
+      const r = await previewFile(kind, orgId, file);
       setPreview(r);
       setStatus(r.problems_total > 0
         ? `Preview ready: ${plural(r.problems_total, 'problem', 'problems')} to put right before loading.`
@@ -121,27 +154,28 @@ export default function MoveLoad({ orgId, kind }: { orgId: string; kind: Kind })
     if (!file || !preview || blocked) return;
     setBusy(true);
     setError('');
-    const sum: Totals = { create: 0, skip: 0, holdings: 0 };
+    const sum: Totals = { create: 0, skip: 0, holdings: 0, unknown: 0 };
     let parts: ReturnType<typeof csvParts> = [];
     let at = 0;
     try {
-      parts = csvParts(await readText(file), LOAD_PART_ROWS);
+      parts = csvParts(await readText(file), partRows);
       let done = 0;
       for (; at < parts.length; at += 1) {
         const part = parts[at];
         setProgress({ done, rows: preview.rows, part: at + 1, parts: parts.length });
         setStatus(parts.length > 1 ? `Loading part ${at + 1} of ${parts.length}` : 'Loading');
         const body = new File([part.text], file.name, { type: 'text/csv' });
-        const r = kind === 'copies' ? await runCopyLoad(orgId, body) : await runLoanLoad(orgId, body);
+        const r = await loadFile(kind, orgId, body);
         sum.create += r.create;
         sum.skip += r.skip;
         sum.holdings += 'new_holdings' in r ? r.new_holdings : 0;
+        sum.unknown += 'unknown' in r ? r.unknown : 0;
         done += part.rows;
       }
       setProgress(null);
       setPreview(null);
       setTotals(sum);
-      setStatus(`Loaded: ${summary(kind, { create: sum.create, skip: sum.skip, new_holdings: sum.holdings }, true)}`);
+      setStatus(`Loaded: ${summary(kind, { create: sum.create, skip: sum.skip, new_holdings: sum.holdings, unknown: sum.unknown }, true)}`);
       focusResult();
     } catch (e) {
       const m = getFriendlyErrorMessage(e);
@@ -150,7 +184,7 @@ export default function MoveLoad({ orgId, kind }: { orgId: string; kind: Kind })
         ? `The file could not be loaded: ${m}`
         : `Part ${at + 1} of ${parts.length}, from line ${formatNumber(parts[at].firstLine)}, could not be loaded: ${m} `
           + `${at === 1 ? 'The first part is' : `The first ${formatNumber(at)} parts are`} loaded: `
-          + `${summary(kind, { create: sum.create, skip: sum.skip, new_holdings: sum.holdings }, true)} `
+          + `${summary(kind, { create: sum.create, skip: sum.skip, new_holdings: sum.holdings, unknown: sum.unknown }, true)} `
           + 'Load the file again to finish: what is here already is left as it is.';
       setProgress(null);
       setError(said);
@@ -162,7 +196,8 @@ export default function MoveLoad({ orgId, kind }: { orgId: string; kind: Kind })
 
   const copies = kind === 'copies' && preview ? preview as LibraryCopyLoad : null;
   const loans = kind === 'loans' && preview ? preview as LibraryLoanLoad : null;
-  const parts = preview ? Math.ceil(preview.rows / LOAD_PART_ROWS) : 0;
+  const history = kind === 'history' && preview ? preview as LibraryHistoryLoad : null;
+  const parts = preview ? Math.ceil(preview.rows / partRows) : 0;
 
   return (
     <div className="space-y-4">
@@ -181,8 +216,8 @@ export default function MoveLoad({ orgId, kind }: { orgId: string; kind: Kind })
             className="block text-sm text-ink file:mr-3 file:btn-secondary"
           />
           <p id={`${id}-hint`} className="text-xs text-archive mt-1">
-            {kind === 'copies' ? 'Up to 150,000 copies and 30 MB' : 'Up to 50,000 loans and 10 MB'}, the cells separated
-            by commas, semicolons or tabs. Previewed whole, then loaded {formatNumber(LOAD_PART_ROWS)} rows at a time.
+            {HINTS[kind]}, the cells separated by commas, semicolons or tabs. Previewed whole, then loaded{' '}
+            {formatNumber(partRows)} rows at a time.
           </p>
         </div>
         {error && <p id={`${id}-err`} role="alert" className="text-sm text-semantic-error">{error}</p>}
@@ -233,6 +268,24 @@ export default function MoveLoad({ orgId, kind }: { orgId: string; kind: Kind })
               </ul>
             </div>
           )}
+          {history && history.warnings_total > 0 && (
+            <div className="text-sm rounded p-3 text-ink bg-semantic-warning/10">
+              <p className="font-medium">{plural(history.warnings_total, 'row', 'rows')} to know about</p>
+              <ul className="list-disc ml-5">
+                {history.warnings.map((w) => <li key={`${w.line}-${w.message}`}>Line {formatNumber(w.line)}: {w.message}</li>)}
+                {history.warnings_total > history.warnings.length && (
+                  <li>and {formatNumber(history.warnings_total - history.warnings.length)} more</li>
+                )}
+              </ul>
+            </div>
+          )}
+          {history && history.create > 0 && (
+            <p className="text-sm text-ink">
+              They come in without their patrons, as loans that have ended here stop naming them.{' '}
+              {plural(history.with_borrower, 'loan has', 'loans have')} a card number of a patron here, so the
+              statistics count that patron once with their later loans.
+            </p>
+          )}
           <div className="flex flex-wrap gap-4 items-start">
             {copies && (
               <>
@@ -245,6 +298,12 @@ export default function MoveLoad({ orgId, kind }: { orgId: string; kind: Kind })
               </>
             )}
             {loans && <Counts caption="By loan policy" rows={loans.by_policy.map((p) => [p.policy ?? 'No policy', p.loans])} />}
+            {history && (
+              <>
+                <Counts caption="By year lent" rows={history.by_year.map((y) => [String(y.year), y.loans])} />
+                <Counts caption="By category" rows={history.by_category.map((c) => [c.category ?? 'No category', c.loans])} />
+              </>
+            )}
           </div>
           {!blocked && (
             <div className="space-y-1">
@@ -335,6 +394,36 @@ export default function MoveLoad({ orgId, kind }: { orgId: string; kind: Kind })
               </table>
             </div>
           )}
+          {history && history.loans.length > 0 && (
+            // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+            <div className="overflow-x-auto" role="region" aria-labelledby={`${id}-cap`} tabIndex={0}>
+              <table className="w-full text-sm border border-lichen rounded-lg">
+                <caption id={`${id}-cap`} className="text-left text-sm font-medium text-ink mb-1">
+                  Past loans to add{history.create > history.loans.length ? ` (first ${formatNumber(history.loans.length)})` : ''}
+                </caption>
+                <thead className="bg-stone/50">
+                  <tr>
+                    <th scope="col" className={th}>Line</th>
+                    <th scope="col" className={th}>Copy</th>
+                    <th scope="col" className={th}>Lent</th>
+                    <th scope="col" className={th}>Returned</th>
+                    <th scope="col" className={th}>Category</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {history.loans.map((l) => (
+                    <tr key={l.line} className="border-t border-lichen align-top">
+                      <td className="px-3 py-2 text-archive">{formatNumber(l.line)}</td>
+                      <th scope="row" className="px-3 py-2 text-left font-normal text-ink">{l.title} ({l.barcode})</th>
+                      <td className={td}>{formatDateTime(l.loaned_at)}</td>
+                      <td className={td}>{formatDateTime(l.returned_at)}</td>
+                      <td className={td}>{l.category ?? 'No category'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </section>
       )}
 
@@ -344,7 +433,7 @@ export default function MoveLoad({ orgId, kind }: { orgId: string; kind: Kind })
             Loaded
           </h3>
           <p className="text-sm text-ink">
-            {summary(kind, { create: totals.create, skip: totals.skip, new_holdings: totals.holdings }, true)}
+            {summary(kind, { create: totals.create, skip: totals.skip, new_holdings: totals.holdings, unknown: totals.unknown }, true)}
           </p>
         </section>
       )}

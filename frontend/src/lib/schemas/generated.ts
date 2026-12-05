@@ -7628,6 +7628,50 @@ export const LibraryFinePolicyUpdateSchema = z.object({
 
 export type LibraryFinePolicyUpdate = z.infer<typeof LibraryFinePolicyUpdateSchema>;
 
+export const LibraryHistoryLoadCategorySchema = z.object({
+  category: z.string().nullable().optional(),
+  loans: z.number(),
+}).passthrough();
+
+export type LibraryHistoryLoadCategory = z.infer<typeof LibraryHistoryLoadCategorySchema>;
+
+export const LibraryHistoryLoadLoanSchema = z.object({
+  line: z.number(),
+  barcode: z.string(),
+  title: z.string(),
+  loaned_at: z.string(),
+  returned_at: z.string(),
+  category: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryHistoryLoadLoan = z.infer<typeof LibraryHistoryLoadLoanSchema>;
+
+export const LibraryHistoryLoadYearSchema = z.object({
+  year: z.number(),
+  loans: z.number(),
+}).passthrough();
+
+export type LibraryHistoryLoadYear = z.infer<typeof LibraryHistoryLoadYearSchema>;
+
+export const LibraryHistoryLoadOutSchema = z.object({
+  dry_run: z.boolean(),
+  rows: z.number(),
+  create: z.number(),
+  skip: z.number(),
+  unknown: z.number(),
+  with_borrower: z.number(),
+  ignored_columns: z.array(z.string()).optional(),
+  problems: z.array(LibraryLoadLineSchema).optional(),
+  problems_total: z.number().optional(),
+  warnings: z.array(LibraryLoadLineSchema).optional(),
+  warnings_total: z.number().optional(),
+  by_year: z.array(LibraryHistoryLoadYearSchema).optional(),
+  by_category: z.array(LibraryHistoryLoadCategorySchema).optional(),
+  loans: z.array(LibraryHistoryLoadLoanSchema).optional(),
+}).passthrough();
+
+export type LibraryHistoryLoadOut = z.infer<typeof LibraryHistoryLoadOutSchema>;
+
 export const LibraryHoldCancelSchema = z.object({
   reason: z.string().nullable().optional(),
 }).passthrough();
