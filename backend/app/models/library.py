@@ -1477,6 +1477,41 @@ class LibraryNotice(Base):
     )
 
 
+class LibraryNoticeText(Base):
+    """A library's own words for one kind of notice, and for overdue notices
+    one stage of them: the subject, the paragraph that opens it and the one
+    that closes it (services/library_notice_texts.py). A column left empty
+    (NULL) is Madrona's own words; an empty opening or closing, none.
+    """
+
+    __tablename__ = "notice_texts"
+
+    notice_text_id: Mapped[uuid.UUID] = uuid_pk()
+    organization_id: Mapped[uuid.UUID] = _org_fk()
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    stage: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0, server_default=text("0"))
+    subject: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    opening: Mapped[str | None] = mapped_column(Text, nullable=True)
+    closing: Mapped[str | None] = mapped_column(Text, nullable=True)
+    updated_at: Mapped[datetime] = timestamp_now()
+    updated_by: Mapped[uuid.UUID | None] = _user_fk("updated_by")
+
+    __table_args__ = (
+        CheckConstraint(_in_list("kind", LIBRARY_NOTICE_KINDS), name="check_notice_texts_kind"),
+        CheckConstraint(
+            f"(kind = 'overdue' AND stage BETWEEN 1 AND {LIBRARY_OVERDUE_NOTICE_STAGES}) "
+            "OR (kind <> 'overdue' AND stage = 0)",
+            name="check_notice_texts_stage",
+        ),
+        # A subject is one line: it goes in the email's header.
+        CheckConstraint(
+            "subject IS NULL OR (subject <> '' AND subject !~ '[\\r\\n]')", name="check_notice_texts_subject",
+        ),
+        Index("uq_notice_texts_kind", "organization_id", "kind", "stage", unique=True),
+        {"schema": SCHEMA},
+    )
+
+
 # ============================================================================
 # Fines and fees
 # ============================================================================
@@ -2534,6 +2569,7 @@ __all__ = [
     "LibraryMaterialType",
     "LibraryName",
     "LibraryNotice",
+    "LibraryNoticeText",
     "LibraryPatron",
     "LibraryPatronBlock",
     "LibraryPatronCategory",

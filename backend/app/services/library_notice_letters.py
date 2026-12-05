@@ -26,7 +26,7 @@ from uuid import UUID
 from sqlalchemy.orm import Session, selectinload
 
 from app.models import LibraryLoan, LibraryNotice, LibraryPatron, LibrarySettings, Organization
-from app.services import library_notices, library_time
+from app.services import library_notice_texts, library_notices, library_time
 
 MM = 72 / 25.4
 INCH = 72.0
@@ -132,6 +132,7 @@ def compose(db: Session, org: Organization, letters: list[Letter], now: datetime
         letter.subject, _html, letter.body = library_notices.compose(
             org.name, letter.kind, letter.notices, letter.patron, footer=footer, account_url=url,
             can_renew=can_renew, details=more,
+            texts=library_notice_texts.words(db, org.organization_id, library_notice_texts.key_for(letter.notices)),
         )
 
 

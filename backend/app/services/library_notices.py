@@ -24,6 +24,11 @@ loan declared lost once.
 It is claimed, by its row, before its email goes, and a library's notices
 are sent by one run at a time (an advisory lock), so none goes twice.
 
+The words: each notice's subject, opening and closing are the library's own
+where it has worded them, Madrona's where not, and the same in a printed
+letter (services/library_notice_texts.py). An email about overdue loans at
+different stages is in the words of the latest stage among them.
+
 A patron's notices of one kind found together go in one email. A patron
 without an email address gets ``no_address`` notices, for the library to
 tell them another way. An email the service doesn't take is tried again on
@@ -59,7 +64,7 @@ from app.models import (
     LibrarySettings,
     Organization,
 )
-from app.services import library_fines, library_lost, library_time
+from app.services import library_fines, library_lost, library_notice_texts, library_time
 
 logger = logging.getLogger(__name__)
 
@@ -278,41 +283,36 @@ def _day(d: date) -> str:
 
 
 def _greeting(patron: LibraryPatron | None) -> str:
-    name = " ".join(p for p in (patron.given_names, patron.family_name) if p) if patron is not None else ""
+    name = _patron_name(patron)
     return f"Dear {name}," if name else "Hello,"
 
 
-_WORDS = {
-    "hold_ready": (
-        "Ready for you at {org}",
-        "These are ready for you to collect at the library:",
-        "collect by {day}",
-    ),
-    "due_soon": (
-        "Due back soon at {org}",
-        "These are due back at the library soon:",
-        "due {day}",
-    ),
-    "overdue": (
-        "Overdue at {org}",
-        "These were due back at the library and are overdue. Please return them as soon as you can:",
-        "was due {day}",
-    ),
-    "lost": (
-        "Counted as lost at {org}",
-        "These are now counted as lost. If you still have them, please bring them back to the library:",
-        "was due {day}",
-    ),
+# What each notice says of each copy's day.
+_WHEN = {
+    "hold_ready": "collect by {day}",
+    "due_soon": "due {day}",
+    "overdue": "was due {day}",
+    "lost": "was due {day}",
 }
+
+
+def _patron_name(patron: LibraryPatron | None) -> str:
+    return " ".join(p for p in (patron.given_names, patron.family_name) if p) if patron is not None else ""
 
 
 def compose(org_name: str, kind: str, notices: list[LibraryNotice], patron: LibraryPatron | None, *,
             footer: str | None, account_url: str | None, can_renew: bool,
-            details: dict | None = None) -> tuple[str, str, str]:
+            details: dict | None = None, texts: library_notice_texts.Texts | None = None) -> tuple[str, str, str]:
     """Subject, HTML and text of one email about ``notices`` (one kind).
-    ``details``: notice id -> a sentence more about it."""
-    subject_t, intro, when_t = _WORDS[kind]
-    subject = subject_t.format(org=org_name)
+    ``details``: notice id -> a sentence more about it. ``texts``: the
+    library's words for it (services/library_notice_texts.py); None,
+    Madrona's."""
+    texts = texts or library_notice_texts.STANDARD[library_notice_texts.key_for(notices)]
+    name = _patron_name(patron)
+    subject = library_notice_texts.fill(texts.subject, library=org_name, name="")
+    intro = library_notice_texts.fill(texts.opening, library=org_name, name=name).strip()
+    closing = library_notice_texts.fill(texts.closing, library=org_name, name=name).strip()
+    when_t = _WHEN[kind]
     details = details or {}
     lines = []
     for n in sorted(notices, key=lambda n: (n.about_on, (n.title or "").lower())):
@@ -334,13 +334,15 @@ def compose(org_name: str, kind: str, notices: list[LibraryNotice], patron: Libr
     elif account_url:
         after.append(("See your holds in your library account:", account_url))
 
-    text_lines = [_greeting(patron), "", intro, ""]
+    text_lines = [_greeting(patron), ""] + ([intro, ""] if intro else [])
     for what, when, more in lines:
         text_lines.append(f"- {what} ({when})")
         if more:
             text_lines.append(f"  {more}")
     for words, url in after:
         text_lines += ["", words] + ([url] if url else [])
+    if closing:
+        text_lines += ["", closing]
     if footer:
         text_lines += ["", footer]
     text_lines += ["", org_name]
@@ -358,19 +360,20 @@ def compose(org_name: str, kind: str, notices: list[LibraryNotice], patron: Libr
         + "</p>"
         for words, url in after
     )
-    foot = (
-        '<p style="margin:0 0 16px 0;font-size:16px;line-height:1.6;color:#1C1C1A;white-space:pre-line;">'
-        f"{esc(footer)}</p>"
-    ) if footer else ""
+    pre = '<p style="margin:0 0 16px 0;font-size:16px;line-height:1.6;color:#1C1C1A;white-space:pre-line;">'
+    foot = f"{pre}{esc(footer)}</p>" if footer else ""
+    opening_html = f"{pre}{esc(intro)}</p>" if intro else ""
+    closing_html = f"{pre}{esc(closing)}</p>" if closing else ""
     html_body = f"""<!DOCTYPE html>
 <html lang="en">
 <head><meta charset="UTF-8"><title>{esc(subject)}</title></head>
 <body style="margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;background-color:#ffffff;">
   <div style="max-width:600px;margin:0 auto;padding:40px 20px;">
     <p {p}>{esc(_greeting(patron))}</p>
-    <p {p}>{esc(intro)}</p>
+    {opening_html}
     <ul style="margin:0 0 16px 0;padding-left:20px;font-size:16px;line-height:1.6;color:#1C1C1A;">{items}</ul>
     {rest}
+    {closing_html}
     {foot}
     <p {p}>{esc(org_name)}</p>
   </div>
@@ -536,6 +539,7 @@ def _send_batch(db: Session, org: Organization, settings: LibrarySettings, notic
     subject, html_body, text_body = compose(
         org.name, live[0].kind, live, patron, footer=settings.notices_footer, account_url=url, can_renew=can_renew,
         details=details(db, org.organization_id, live[0].kind, live, now),
+        texts=library_notice_texts.words(db, org.organization_id, library_notice_texts.key_for(live)),
     )
     error = None
     try:

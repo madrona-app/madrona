@@ -17,7 +17,7 @@ vi.mock('../../hooks/usePermissions', () => ({
 }));
 vi.mock('../../lib/api/library', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../lib/api/library')>();
-  return { ...actual, getLibrarySettings: vi.fn(), updateLibrarySettings: vi.fn(), getLibraryConnections: vi.fn(), getLibraryCovers: vi.fn(), startLibraryCoverRun: vi.fn() };
+  return { ...actual, getLibrarySettings: vi.fn(), updateLibrarySettings: vi.fn(), getLibraryConnections: vi.fn(), getLibraryCovers: vi.fn(), startLibraryCoverRun: vi.fn(), getLibraryNoticeTexts: vi.fn() };
 });
 const lib = vi.mocked(libraryApi);
 const COVERS: libraryApi.LibraryCovers = { enabled: true, source: 'Open Library', per_run: 300, with_isbn: 120, with_cover: 80, to_check: 30 };
@@ -58,6 +58,7 @@ beforeEach(() => {
   lib.getLibrarySettings.mockResolvedValue(settings(null));
   lib.getLibraryConnections.mockResolvedValue(CONNECTIONS);
   lib.getLibraryCovers.mockResolvedValue(COVERS);
+  lib.getLibraryNoticeTexts.mockResolvedValue({ items: [], placeholders: {} });
 });
 
 describe('LibrarySettingsPage', () => {

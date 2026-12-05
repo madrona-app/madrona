@@ -26,6 +26,9 @@ vi.mock('../../lib/api/library', async (importOriginal) => {
     getLibraryCovers: vi.fn(),
     startLibraryCoverRun: vi.fn(),
     updateLibrarySettings: vi.fn(),
+    getLibraryNoticeTexts: vi.fn(),
+    saveLibraryNoticeText: vi.fn(),
+    previewLibraryNoticeText: vi.fn(),
   };
 });
 
@@ -74,6 +77,21 @@ const SETTINGS: LibrarySettings = {
   currency: 'USD', fines_limit: null,
 };
 
+const words = (subject: string, opening: string, closing = '') => ({ subject, opening, closing });
+const text = (kind: libraryApi.LibraryNoticeKind, stage: number, label: string, standard: libraryApi.LibraryNoticeWords,
+  own: Partial<libraryApi.LibraryNoticeWords> | null = null): libraryApi.LibraryNoticeText => ({
+  kind, stage, label, standard, ...standard, ...(own ?? {}), own: own !== null,
+});
+const OVERDUE = words('Overdue at {library}', 'These were due back at the library and are overdue.');
+const TEXTS: libraryApi.LibraryNoticeText[] = [
+  text('hold_ready', 0, 'Ready to collect', words('Ready for you at {library}', 'These are ready for you to collect:')),
+  text('due_soon', 0, 'Due soon', words('Due back soon at {library}', 'These are due back soon:')),
+  text('overdue', 1, 'Overdue: first notice', OVERDUE, { subject: 'A reminder from {library}' }),
+  text('overdue', 2, 'Overdue: second notice', OVERDUE),
+  text('overdue', 3, 'Overdue: third notice', OVERDUE),
+  text('lost', 0, 'Counted as lost', words('Counted as lost at {library}', 'These are now counted as lost.')),
+];
+
 function renderAt(path: string) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   return render(
@@ -97,6 +115,7 @@ beforeEach(() => {
   lib.getLibraryNoticeLetters.mockResolvedValue({ waiting: [], printed: [] });
   lib.getLibraryConnections.mockResolvedValue(CONNECTIONS);
   lib.getLibraryCovers.mockResolvedValue(COVERS);
+  lib.getLibraryNoticeTexts.mockResolvedValue({ items: TEXTS, placeholders: { library: "The library's name", name: "The patron's name" } });
 });
 
 describe('LibraryNoticesPage', () => {
@@ -248,6 +267,84 @@ describe('notice settings', () => {
     boxes.forEach((box) => expect(box).toBeDisabled());
     expect(within(region).getByLabelText('Days before a loan is due (optional)')).toHaveAttribute('readonly');
     expect(within(region).queryByRole('button')).not.toBeInTheDocument();
+  });
+});
+
+describe('notice words', () => {
+  const editor = async () => {
+    renderAt('/organizations/org-1/library/settings');
+    const region = await screen.findByRole('region', { name: 'Notices to patrons' });
+    await within(region).findByLabelText('Notice');
+    return region;
+  };
+
+  it('shows each notice, marking those in the library\'s words, and saves new words', async () => {
+    lib.saveLibraryNoticeText.mockImplementation(async (_org, kind, stage, body) => ({
+      ...TEXTS.find((t) => t.kind === kind && t.stage === stage)!, ...body, own: true,
+    }) as libraryApi.LibraryNoticeText);
+    const { container } = renderAt('/organizations/org-1/library/settings');
+    const region = await screen.findByRole('region', { name: 'Notices to patrons' });
+    const which = await within(region).findByLabelText('Notice');
+    expect(within(which).getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'Ready to collect', 'Due soon', 'Overdue: first notice (your words)', 'Overdue: second notice',
+      'Overdue: third notice', 'Counted as lost',
+    ]);
+    const form = within(region).getByRole('form', { name: 'Words of the ready to collect notice' });
+    expect(within(form).getByLabelText('Subject')).toHaveValue('Ready for you at {library}');
+    fireEvent.change(within(form).getByLabelText('Opening'), { target: { value: 'Good news, {name}:' } });
+    fireEvent.change(within(form).getByLabelText('Closing'), { target: { value: 'See you soon.' } });
+    expect((await checkA11y(container)).violations).toEqual([]);
+    fireEvent.click(within(form).getByRole('button', { name: 'Save words' }));
+    await waitFor(() => expect(lib.saveLibraryNoticeText).toHaveBeenCalledWith('org-1', 'hold_ready', 0, {
+      subject: 'Ready for you at {library}', opening: 'Good news, {name}:', closing: 'See you soon.',
+    }));
+    expect(await within(form).findByText("Saved. Ready to collect notices are in the library's words.")).toBeInTheDocument();
+  });
+
+  it('puts a notice back in the standard words', async () => {
+    lib.saveLibraryNoticeText.mockResolvedValue({ ...TEXTS[2], subject: OVERDUE.subject, own: false });
+    const region = await editor();
+    fireEvent.change(within(region).getByLabelText('Notice'), { target: { value: 'overdue:1' } });
+    const form = within(region).getByRole('form', { name: 'Words of the overdue: first notice notice' });
+    expect(within(form).getByLabelText('Subject')).toHaveValue('A reminder from {library}');
+    fireEvent.click(within(form).getByRole('button', { name: 'Use the standard words' }));
+    await waitFor(() => expect(lib.saveLibraryNoticeText).toHaveBeenCalledWith('org-1', 'overdue', 1, {
+      subject: null, opening: null, closing: null,
+    }));
+    await waitFor(() => expect(within(form).getByLabelText('Subject')).toHaveValue('Overdue at {library}'));
+    expect(within(form).getByText('Saved. Overdue: first notice notices are in the standard words.')).toBeInTheDocument();
+  });
+
+  it('previews the notice, and says why words are refused', async () => {
+    lib.previewLibraryNoticeText.mockResolvedValueOnce({
+      subject: 'Ready for you at Hillside', text: 'Dear Jane Smith,\n\nGood news:\n- Field guide (collect by Friday)', html: '<p>x</p>',
+    });
+    const region = await editor();
+    const form = within(region).getByRole('form', { name: 'Words of the ready to collect notice' });
+    fireEvent.change(within(form).getByLabelText('Opening'), { target: { value: 'Good news:' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Preview' }));
+    const preview = await within(form).findByRole('region', { name: 'Preview, to a made-up patron about made-up copies' });
+    expect(preview).toHaveTextContent('Subject: Ready for you at Hillside');
+    expect(preview).toHaveTextContent('Dear Jane Smith,');
+    expect(lib.previewLibraryNoticeText).toHaveBeenCalledWith('org-1', 'hold_ready', 0, {
+      subject: 'Ready for you at {library}', opening: 'Good news:', closing: '',
+    });
+    lib.saveLibraryNoticeText.mockRejectedValue(new Error("The opening has {nmae}, which isn't filled in."));
+    fireEvent.change(within(form).getByLabelText('Opening'), { target: { value: 'Dear {nmae}' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Save words' }));
+    expect(await within(form).findByRole('alert')).toHaveTextContent("The opening has {nmae}, which isn't filled in.");
+    fireEvent.change(within(form).getByLabelText('Subject'), { target: { value: ' ' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Save words' }));
+    expect(within(form).getByRole('alert')).toHaveTextContent('Give the subject, or use the standard words.');
+  });
+
+  it('shows the words, without changing them, to someone who may only look', async () => {
+    grant(['library.view']);
+    const region = await editor();
+    const form = within(region).getByRole('form', { name: 'Words of the ready to collect notice' });
+    expect(within(form).getByLabelText('Subject')).toHaveAttribute('readonly');
+    expect(within(form).queryByRole('button', { name: 'Save words' })).not.toBeInTheDocument();
+    expect(within(form).queryByRole('button', { name: 'Preview' })).not.toBeInTheDocument();
   });
 });
 

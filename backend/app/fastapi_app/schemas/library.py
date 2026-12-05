@@ -3007,6 +3007,45 @@ class LibraryNoticeLetters(BaseModel):
     printed: list[LibraryNoticeLetterOut]
 
 
+class LibraryNoticeWords(BaseModel):
+    subject: str
+    opening: str
+    closing: str
+
+
+class LibraryNoticeTextOut(LibraryNoticeWords):
+    """One kind of notice's words (services/library_notice_texts.py)."""
+    kind: Literal["hold_ready", "due_soon", "overdue", "lost"]
+    # 1 to 3 for an overdue notice's stage; 0 otherwise.
+    stage: int
+    label: str
+    # Madrona's own words for it.
+    standard: LibraryNoticeWords
+    # Whether any of its words are the library's own.
+    own: bool
+
+
+class LibraryNoticeTextList(BaseModel):
+    items: list[LibraryNoticeTextOut]
+    # Placeholder -> what it is filled in with.
+    placeholders: dict[str, str]
+
+
+class LibraryNoticeTextIn(BaseModel):
+    """A notice's words. Null: Madrona's own; an empty opening or closing:
+    nothing there."""
+    subject: str | None = Field(default=None, max_length=200)
+    opening: str | None = Field(default=None, max_length=2000)
+    closing: str | None = Field(default=None, max_length=2000)
+
+
+class LibraryNoticePreview(BaseModel):
+    """A notice as it would be sent, about made-up copies."""
+    subject: str
+    text: str
+    html: str
+
+
 class LibraryNoticeLettersPrint(BaseModel):
     """Print these letters (by batch), or every letter waiting."""
     batch_ids: list[str] | None = Field(default=None, max_length=500)
