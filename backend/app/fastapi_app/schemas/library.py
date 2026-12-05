@@ -1585,6 +1585,75 @@ class LibraryReportOut(BaseModel):
     rows: list[dict[str, Any]]
     total: int
     note: str | None = None
+    # Every column the report has, shown or not, in its own order.
+    all_columns: list[LibraryReportColumn] = Field(default_factory=list)
+
+
+class LibraryReportFilter(BaseModel):
+    field: str = Field(max_length=60)
+    op: Literal["contains", "is", "at_least", "at_most"]
+    value: str = Field(max_length=200)
+
+
+class LibraryReportView(BaseModel):
+    """Which columns, in what order, sorted how, which rows
+    (services/library_report_views.py)."""
+    columns: list[str] = Field(default_factory=list, max_length=60)
+    sort: str | None = Field(default=None, max_length=60)
+    descending: bool = False
+    filters: list[LibraryReportFilter] = Field(default_factory=list, max_length=10)
+
+
+ReportPeriod = Literal["this_month", "last_month", "this_year", "last_year", "last_30_days", "last_12_months", "dates"]
+ReportKind = Literal["missing", "lost", "damaged", "withdrawn"]
+
+
+class LibrarySavedReportCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    report_key: str = Field(max_length=40)
+    period: ReportPeriod | None = None
+    start: date | None = None
+    end: date | None = None
+    location_id: str | None = None
+    min_days: int | None = Field(default=None, ge=1, le=3650)
+    kinds: list[ReportKind] = Field(default_factory=list)
+    view: LibraryReportView = Field(default_factory=LibraryReportView)
+
+
+class LibrarySavedReportUpdate(BaseModel):
+    """Only what is sent changes; the report stays the same one."""
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    period: ReportPeriod | None = None
+    start: date | None = None
+    end: date | None = None
+    location_id: str | None = None
+    min_days: int | None = Field(default=None, ge=1, le=3650)
+    kinds: list[ReportKind] | None = None
+    view: LibraryReportView | None = None
+
+
+class LibrarySavedReportOut(BaseModel):
+    saved_report_id: str
+    name: str
+    report_key: str
+    report_title: str
+    period: str | None = None
+    period_label: str | None = None
+    start: date | None = None
+    end: date | None = None
+    location_id: str | None = None
+    location: str | None = None
+    min_days: int | None = None
+    kinds: list[str] = Field(default_factory=list)
+    view: LibraryReportView
+    created_at: datetime | None = None
+    created_by: str | None = None
+    updated_at: datetime | None = None
+    updated_by: str | None = None
+
+
+class LibrarySavedReportList(BaseModel):
+    items: list[LibrarySavedReportOut]
 
 
 class LibraryCirculationStatistics(BaseModel):

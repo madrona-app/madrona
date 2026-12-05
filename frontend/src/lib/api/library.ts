@@ -2121,14 +2121,41 @@ export interface LibraryReport {
   rows: Record<string, string | number | null>[];
   total: number;
   note: string | null;
+  /** Every column the report has, shown or not, in its own order. */
+  all_columns?: { field: string; label: string }[];
 }
+
+export type LibraryReportFilterOp = 'contains' | 'is' | 'at_least' | 'at_most';
+
+/** Which columns, in what order, sorted how, which rows (services/library_report_views.py). */
+export interface LibraryReportView {
+  /** Empty: every column, in the report's order. */
+  columns: string[];
+  sort: string | null;
+  descending: boolean;
+  filters: { field: string; op: LibraryReportFilterOp; value: string }[];
+}
+
+/** A period worked out on the library's day each time; 'dates': chosen dates. */
+export type LibraryReportPeriod =
+  | 'this_month' | 'last_month' | 'this_year' | 'last_year' | 'last_30_days' | 'last_12_months' | 'dates';
 
 export interface LibraryReportParams {
   start?: string;
   end?: string;
+  /** A moving period, instead of start and end. */
+  period?: Exclude<LibraryReportPeriod, 'dates'>;
   location_id?: string;
   min_days?: number;
   kinds?: LibraryReportKind[];
+  view?: LibraryReportView;
+}
+
+/** The query string for a report: the view goes as JSON. */
+function reportQuery(params: LibraryReportParams, extra: Record<string, string> = {}): string {
+  const { view, ...rest } = params;
+  const hasView = view && (view.columns.length || view.sort || view.filters.length);
+  return buildQueryString({ ...rest, ...(hasView ? { view: JSON.stringify(view) } : {}), ...extra });
 }
 
 export function getLibraryReports(orgId: string): Promise<{ items: LibraryReportDefinition[] }> {
@@ -2136,7 +2163,7 @@ export function getLibraryReports(orgId: string): Promise<{ items: LibraryReport
 }
 
 export function getLibraryReport(orgId: string, key: string, params: LibraryReportParams): Promise<LibraryReport> {
-  return apiFetch(`${lib(orgId)}/reports/${key}${buildQueryString(params)}`);
+  return apiFetch(`${lib(orgId)}/reports/${key}${reportQuery(params)}`);
 }
 
 const REPORT_TYPES: Record<LibraryReportFormat, [string, string]> = {
@@ -2150,12 +2177,68 @@ const REPORT_TYPES: Record<LibraryReportFormat, [string, string]> = {
 export async function downloadLibraryReport(
   orgId: string, key: string, format: LibraryReportFormat, params: LibraryReportParams,
 ): Promise<{ blob: Blob; filename: string }> {
-  const result = await apiFetch<Blob | string>(`${lib(orgId)}/reports/${key}${buildQueryString({ ...params, format })}`);
+  const result = await apiFetch<Blob | string>(`${lib(orgId)}/reports/${key}${reportQuery(params, { format })}`);
   const [ext, type] = REPORT_TYPES[format];
   const blob = result instanceof Blob ? result : new Blob([format === 'csv' ? `\ufeff${result}` : result], { type });
   const d = new Date();
   const pad = (n: number) => String(n).padStart(2, '0');
   return { blob, filename: `${key}-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.${ext}` };
+}
+
+// ---------------------------------------------------------------------------
+// Saved reports (backend: routers/library_reports.py)
+// ---------------------------------------------------------------------------
+
+export interface LibrarySavedReport {
+  saved_report_id: string;
+  name: string;
+  report_key: string;
+  report_title: string;
+  period: LibraryReportPeriod | null;
+  period_label: string | null;
+  start: string | null;
+  end: string | null;
+  location_id: string | null;
+  location: string | null;
+  min_days: number | null;
+  kinds: LibraryReportKind[];
+  view: LibraryReportView;
+  created_at: string | null;
+  created_by: string | null;
+  updated_at: string | null;
+  updated_by: string | null;
+}
+
+export interface LibrarySavedReportInput {
+  name?: string;
+  report_key?: string;
+  period?: LibraryReportPeriod | null;
+  start?: string | null;
+  end?: string | null;
+  location_id?: string | null;
+  min_days?: number | null;
+  kinds?: LibraryReportKind[];
+  view?: LibraryReportView;
+}
+
+export const librarySavedReportsQueryKey = (orgId: string) => ['library-saved-reports', orgId] as const;
+
+export function getLibrarySavedReports(orgId: string): Promise<{ items: LibrarySavedReport[] }> {
+  return apiFetch(`${lib(orgId)}/saved-reports`);
+}
+
+export function createLibrarySavedReport(orgId: string, body: LibrarySavedReportInput): Promise<LibrarySavedReport> {
+  return apiFetch(`${lib(orgId)}/saved-reports`, json('POST', body));
+}
+
+export function updateLibrarySavedReport(
+  orgId: string, savedId: string, body: LibrarySavedReportInput,
+): Promise<LibrarySavedReport> {
+  return apiFetch(`${lib(orgId)}/saved-reports/${savedId}`, json('PATCH', body));
+}
+
+export function deleteLibrarySavedReport(orgId: string, savedId: string): Promise<{ message: string }> {
+  return apiFetch(`${lib(orgId)}/saved-reports/${savedId}`, { method: 'DELETE' });
 }
 
 /** Requests waiting to be fetched, in shelf order. */

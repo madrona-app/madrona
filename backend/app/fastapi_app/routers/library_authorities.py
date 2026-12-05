@@ -60,6 +60,7 @@ from app.models import (
     LibraryCirculationRule,
     LibraryInventory,
     LibraryName,
+    LibrarySavedReport,
     LibrarySubject,
     ShelvingLocation,
 )
@@ -557,7 +558,8 @@ def delete_shelving_location(
 ):
     """Delete a shelving location. Refused while holdings or copies are
     shelved there, copies are kept there for now, it has sub-locations, a
-    circulation rule names it, or an inventory was taken there."""
+    circulation rule names it, an inventory was taken there, or a saved
+    report is about it."""
     loc = _get_location(db, org_id, location_id)
     holdings, items, children = _location_counts(db, org_id)
     in_use = []
@@ -577,6 +579,11 @@ def delete_shelving_location(
     ).count()
     if inventories:
         in_use.append(_plural(inventories, "inventory was", "inventories were") + " taken there")
+    saved = db.query(LibrarySavedReport).filter(
+        LibrarySavedReport.organization_id == org_id, LibrarySavedReport.location_id == loc.location_id,
+    ).count()
+    if saved:
+        in_use.append(_plural(saved, "saved report is", "saved reports are") + " about it")
     if in_use:
         raise HTTPException(
             status_code=409,

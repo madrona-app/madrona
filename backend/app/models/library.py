@@ -2491,6 +2491,69 @@ class LibraryInventoryScan(Base):
     )
 
 
+# The periods a saved report may run for, worked out on the library's day
+# each time it runs (services/library_report_views.py); "dates": its own.
+LIBRARY_REPORT_PERIODS = (
+    "this_month", "last_month", "this_year", "last_year", "last_30_days", "last_12_months", "dates",
+)
+
+
+class LibrarySavedReport(Base):
+    """One of the library's ready-made reports (services/library_reports.py),
+    with its options and the library's view of it (which columns, in what
+    order, sorted how, which rows), saved under a name to run again
+    (services/library_report_views.py)."""
+
+    __tablename__ = "saved_reports"
+
+    saved_report_id: Mapped[uuid.UUID] = uuid_pk()
+    organization_id: Mapped[uuid.UUID] = _org_fk()
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    report_key: Mapped[str] = mapped_column(String(40), nullable=False)
+    # For a report over a period.
+    period: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    start_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    end_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # NO ACTION: a location a saved report names isn't deleted under it.
+    location_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{SCHEMA}.shelving_locations.location_id"), nullable=True,
+    )
+    min_days: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    kinds: Mapped[list[str]] = mapped_column(
+        ARRAY(String(20)), nullable=False, default=list, server_default=text("'{}'::varchar[]"),
+    )
+    # Empty: every column, in the report's order.
+    columns: Mapped[list[str]] = mapped_column(
+        ARRAY(String(60)), nullable=False, default=list, server_default=text("'{}'::varchar[]"),
+    )
+    sort: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    descending: Mapped[bool] = _flag()
+    # [{"field": ..., "op": ..., "value": ...}]
+    filters: Mapped[list] = mapped_column(JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb"))
+    created_at: Mapped[datetime] = timestamp_now()
+    created_by: Mapped[uuid.UUID | None] = _user_fk("created_by")
+    updated_at: Mapped[datetime] = timestamp_now()
+    updated_by: Mapped[uuid.UUID | None] = _user_fk("updated_by")
+
+    __table_args__ = (
+        CheckConstraint("btrim(name) <> ''", name="check_saved_reports_name"),
+        CheckConstraint(
+            f"period IS NULL OR {_in_list('period', LIBRARY_REPORT_PERIODS)}", name="check_saved_reports_period",
+        ),
+        # Its own dates only for "dates", and then both.
+        CheckConstraint(
+            "CASE WHEN period = 'dates' THEN start_on IS NOT NULL AND end_on IS NOT NULL "
+            "ELSE start_on IS NULL AND end_on IS NULL END",
+            name="check_saved_reports_dates",
+        ),
+        CheckConstraint("start_on IS NULL OR start_on <= end_on", name="check_saved_reports_order"),
+        CheckConstraint("min_days IS NULL OR min_days BETWEEN 1 AND 3650", name="check_saved_reports_min_days"),
+        Index("uq_saved_reports_name", "organization_id", text("lower(name)"), unique=True),
+        Index("ix_saved_reports_location", "location_id", postgresql_where=text("location_id IS NOT NULL")),
+        {"schema": SCHEMA},
+    )
+
+
 class LibraryCoverCheck(Base):
     """When a record was last looked up for a cover by its ISBN and none was
     found (services/library_covers.py), kept apart from the record so the
@@ -2594,4 +2657,6 @@ __all__ = [
     "LibraryInventory",
     "LibraryInventoryScan",
     "LibraryCoverCheck",
+    "LIBRARY_REPORT_PERIODS",
+    "LibrarySavedReport",
 ]
