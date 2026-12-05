@@ -23,8 +23,8 @@ Contact details go only to an account that ``shares_contact``.
 An account another organization runs (``recipient_id``) is told nothing of
 a patron who hasn't consented to their data going to it, not even that the
 card is valid: it is answered as for an unknown card, and can't act for
-them. Each message about a patron who has is logged as a disclosure
-(services/library_sharing.py).
+them. Messages about a patron who has are logged as disclosures, by the
+day (services/library_sharing.py).
 
 Everything follows the desk's rules (services/library_desk.py,
 services/library_loans.py, services/library_fines.py), said to the patron in
@@ -634,8 +634,13 @@ class Handler:
         if currency and currency != ctx.currency():
             return answer(False, f"Payments here are in {ctx.currency()}.")
         try:
-            amount = Decimal((message.get("BV") or "").strip())
+            # To the cent, as the ledger keeps it: too many digits for that
+            # can't be read either.
+            amount = library_fines.money(Decimal((message.get("BV") or "").strip()))
         except InvalidOperation:
+            amount = None
+        # Decimal reads "NaN" too, which is no amount.
+        if amount is None or not amount.is_finite():
             return answer(False, "The amount couldn't be read. Please ask at the desk.")
         charge_ids = None
         fee = (message.get("CG") or "").strip()

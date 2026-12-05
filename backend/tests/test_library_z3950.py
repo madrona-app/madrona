@@ -293,6 +293,22 @@ class TestSession:
         answer, _ = ask(conn, search_request(term("x"), [lib.slug], name="birds", replace=False))
         assert diagnostic(answer) == 21
 
+    def test_paging_ends_with_the_records_kept(self, lib, monkeypatch):
+        """A result set keeps at most MAX_KEPT records, however many are
+        found: the next position stops at the last one kept, rather than
+        pointing past it to a present that can only fail."""
+        from app.z3950 import handlers
+
+        monkeypatch.setattr(handlers, "MAX_KEPT", 2)
+        conn = session(lib)
+        found, _ = ask(conn, search_request(term("1900", (1, 31), (2, 5)), [lib.slug], name="all"))
+        assert found.ctx(23).int() == 3
+        page, _ = ask(conn, present_request(1, 1, name="all"))
+        assert page.ctx(25).int() == 2
+        last, _ = ask(conn, present_request(2, 1, name="all"))
+        assert len(records(last)) == 1 and last.ctx(25).int() == 0
+        assert diagnostic(ask(conn, present_request(3, 1, name="all"))[0]) == 13
+
 
 class TestDiagnostics:
     @pytest.mark.parametrize("request_, number", [

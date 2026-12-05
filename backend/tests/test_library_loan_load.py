@@ -153,7 +153,8 @@ class TestKohaCheckouts:
         # A due date alone: due at the end of that day, the library's time.
         assert ada.due_at == datetime.combine(_day(-2), time(23, 59), tzinfo=ZONE)
         assert (ada.renewals, ada.last_renewed_at) == (1, datetime.combine(_day(-10), time(0), tzinfo=ZONE))
-        assert ada.patron_category_id == lib.adult.patron_category_id and ada.borrower_key
+        # Its borrower key comes when it stops naming her (services/library_privacy.py).
+        assert ada.patron_category_id == lib.adult.patron_category_id and ada.borrower_key is None
         assert ada.item.status == "checked_out" and ada.item.last_seen_at == ada.loaned_at
         ben = _open_loan(lib, "B-1")
         assert ben.patron_id == lib.people.ben.patron_id and ben.loan_policy_id is None
@@ -239,6 +240,23 @@ class TestProblems:
         r = _post(lib.staff, lib, text.encode(), dry_run=False)
         assert r.status_code == 422 and "nothing was loaded" in _said(r)
         assert _loans(lib) == 2 and _open_loan(lib, "B-1") is None
+
+    def test_copies_whose_barcodes_differ_only_in_case(self, lib):
+        """The database lets two copies have barcodes that differ only in
+        case, and the file is matched whatever its case: which copy is meant
+        can't be told, so neither is lent."""
+        from app.models import BibItem
+
+        lib.db.add(BibItem(organization_id=lib.oid, holding_id=lib.copies["R-1"].holding_id, barcode="r-1"))
+        lib.db.commit()
+        lent, due = _day(-5), _day(16)
+        got = _load(lib, f"Card number,Barcode,Lent on,Due\nP-1,R-1,{lent},{due}\nP-3,e-1,{lent},{due}\n")
+        assert [(p["line"], p["message"]) for p in got["problems"]] == [(2, (
+            "Copies here have barcodes that differ from R-1 only in case (R-1, r-1), so which one is meant "
+            "can't be told: give one of them another barcode first."
+        ))]
+        # One copy whatever the case is still found.
+        assert got["loans"][0]["barcode"] == "e-1" and got["loans"][0]["title"] == "The River at Night"
 
     @pytest.mark.parametrize("data, said", [
         (b"Card number,Barcode\nP-1,R-1\n", "No column is the lent on or the due."),

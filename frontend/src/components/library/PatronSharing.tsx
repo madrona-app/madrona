@@ -17,7 +17,7 @@ import {
   type LibraryPatronSharing,
 } from '../../lib/api/library';
 import { getFriendlyErrorMessage } from '../../lib/apiClient';
-import { formatDateTime, formatNumber } from '@/lib/formatters';
+import { formatDateTime, formatDayShort, formatNumber } from '@/lib/formatters';
 import { consentText, disclosureTo, withdrawnText } from './sharingText';
 
 const focusRing = 'focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
@@ -180,7 +180,7 @@ export default function PatronSharing({ orgId, patronId, patronName, canEdit }: 
             {data.disclosures.map((d) => (
               <li key={d.disclosure_id} className="py-1.5 flex flex-wrap justify-between gap-2">
                 <span className="text-ink">{d.what} <span className="text-archive">· {disclosureTo(d)}</span></span>
-                <span className="text-archive">{formatDateTime(d.at)}</span>
+                <span className="text-archive">{d.on ? formatDayShort(d.on) : formatDateTime(d.at)}</span>
               </li>
             ))}
           </ul>

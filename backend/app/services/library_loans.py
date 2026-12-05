@@ -48,7 +48,7 @@ from app.models import (
     BibHolding, BibItem, LibraryCharge, LibraryLoan, LibraryLoanPolicy, LibraryLoanRenewal, LibraryPatron,
 )
 from app.services import library_circulation_rules as rules
-from app.services import library_fines, library_holds, library_items, library_patrons, library_privacy
+from app.services import library_fines, library_holds, library_items, library_patrons
 from app.services.library_calendar import Calendar
 
 
@@ -143,10 +143,9 @@ def check_out(
         loaned_at=now,
         loaned_by_id=user_id,
         due_at=rules.due_at(policy, now, zone, calendar),
-        # Kept for the statistics after the loan stops naming the patron
-        # (services/library_privacy.py).
+        # Kept for the statistics after the loan stops naming the patron,
+        # when it gets its borrower key (services/library_privacy.py).
         patron_category_id=patron.category_id,
-        borrower_key=library_privacy.borrower_key(org_id, patron.patron_id),
     )
     loan.loan_policy = policy
     item.status = "checked_out"

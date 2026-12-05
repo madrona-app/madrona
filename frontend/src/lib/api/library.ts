@@ -2974,6 +2974,8 @@ export interface LibraryDisclosure {
   disclosure_id: string;
   at: string;
   channel: 'sip2' | 'export';
+  /** The library's day, for a SIP2 disclosure: those are logged by the day, and `at` is its start. */
+  on?: string | null;
   /** null: downloaded for the library's own use. */
   recipient_id: string | null;
   recipient: string | null;

@@ -18,7 +18,9 @@ common ones (``ALIASES``). Columns neither knows are ignored, and the plan
 says which.
 
 Each row is one loan: the patron's card number and the copy's barcode
-(each matched whatever its case), when it was lent and when it is due
+(each matched whatever its case; where two copies' barcodes differ only in
+case, which one is meant can't be told, and the row is a problem), when it
+was lent and when it is due
 (YYYY-MM-DD, with a time or not: a due date with no time is due at 23:59
 that day, the library's time, as loans made here are), and optionally how
 often it was renewed and when last.
@@ -56,7 +58,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session, selectinload
 
 from app.models import BibHolding, BibItem, LibraryLoan, LibraryLoanPolicy, LibraryPatron
-from app.services import library_csv, library_holdings, library_items, library_patrons, library_privacy, library_time
+from app.services import library_csv, library_holdings, library_items, library_patrons, library_time
 from app.services import library_circulation_rules as rules
 from app.services.library_csv import FileRefused as LoadRefused
 
@@ -173,8 +175,10 @@ def _when(value: str, zone: ZoneInfo, *, end_of_day: bool) -> datetime | None:
     return datetime.combine(on, at or (time(23, 59) if end_of_day else time(0)), tzinfo=zone)
 
 
-def _items(db: Session, org_id: UUID, barcodes: list[str]) -> dict[str, BibItem]:
-    found: dict[str, BibItem] = {}
+def _items(db: Session, org_id: UUID, barcodes: list[str]) -> dict[str, list[BibItem]]:
+    """The copies with each barcode, whatever its case: more than one where
+    copies' barcodes differ only in case, which the database allows."""
+    found: dict[str, list[BibItem]] = {}
     for start in range(0, len(barcodes), _CHUNK):
         for item in (
             db.query(BibItem)
@@ -183,7 +187,7 @@ def _items(db: Session, org_id: UUID, barcodes: list[str]) -> dict[str, BibItem]
             .filter(BibItem.organization_id == org_id,
                     func.lower(BibItem.barcode).in_(barcodes[start:start + _CHUNK]))
         ):
-            found[item.barcode.lower()] = item
+            found.setdefault(item.barcode.lower(), []).append(item)
     return found
 
 
@@ -244,7 +248,7 @@ def plan(db: Session, org_id: UUID, data: bytes) -> Plan:
         )
     }
     items = _items(db, org_id, sorted({(cells.get("barcode") or "").lower() for _, cells in sheet.rows} - {""}))
-    open_loans = _open_loans(db, org_id, [item.item_id for item in items.values()])
+    open_loans = _open_loans(db, org_id, [item.item_id for copies in items.values() for item in copies])
     policies = _Policies(db, org_id)
     seen: dict[str, int] = {}
 
@@ -264,9 +268,17 @@ def plan(db: Session, org_id: UUID, data: bytes) -> Plan:
             problems.append(f"Barcode {barcode} is on line {seen[barcode.lower()]} too: a copy is lent once.")
         else:
             seen[barcode.lower()] = line
-            row.item = items.get(barcode.lower())
-            if row.item is None:
+            copies = items.get(barcode.lower(), [])
+            if not copies:
                 problems.append(f"No copy here has barcode {barcode}: load the copies first.")
+            elif len(copies) > 1:
+                problems.append(
+                    f"Copies here have barcodes that differ from {barcode} only in case "
+                    f"({', '.join(sorted(c.barcode for c in copies))}), so which one is meant can't be told: "
+                    "give one of them another barcode first."
+                )
+            else:
+                row.item = copies[0]
 
         for name, end_of_day in (("loaned_at", False), ("due_at", True), ("last_renewed_at", False)):
             value = raw.get(name) or ""
@@ -341,7 +353,6 @@ def load(db: Session, org_id: UUID, plan_: Plan, user_id: UUID | None) -> dict[s
             # Kept for the statistics after the loan stops naming the patron
             # (services/library_privacy.py), as at the desk.
             patron_category_id=patron.category_id,
-            borrower_key=library_privacy.borrower_key(org_id, patron.patron_id),
         ))
         item.status = "checked_out"
         if item.last_seen_at is None or item.last_seen_at < row.loaned_at:

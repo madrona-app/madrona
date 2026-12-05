@@ -12,6 +12,12 @@ Invariants under test:
   * the loan keeps the patron's category when lent and a code for the
     patron, the same for each of their loans in the library and nothing
     like their id, so the statistics still count borrowers and categories;
+  * nothing still naming the patron leads back to a loan once it doesn't:
+    the code is set only then (and the database refuses a loan that names
+    its patron and holds it); a fined loan gets the patron's other code,
+    one made for another organization none; a notice leaves its batch;
+    the statistics count a patron once whether or not their loans name
+    them, and fined loans as one more;
   * the run covers every library, as the owner, whether or not the Library
     app is on; the setting is checked; the database refuses an
     anonymized loan or hold that still names a patron, or is still open.
@@ -150,7 +156,8 @@ class TestLoans:
         assert loan.patron_category_id == lib.adult.patron_category_id
         assert loan.borrower_key == library_privacy.borrower_key(lib.oid, lib.ada.patron_id)
         assert loan.item_id == lib.copies.g1.item_id and loan.returned_at is not None
-        assert _loan(lib, still_out).patron_id == lib.ada.patron_id
+        # The loan still hers doesn't hold her key: it would lead to this one.
+        assert (_loan(lib, still_out).patron_id, _loan(lib, still_out).borrower_key) == (lib.ada.patron_id, None)
 
         out = _desk(lib, "get", f"/loans/{returned['loan_id']}")
         assert (out["patron"], out["anonymized"]) == (None, True)
@@ -181,6 +188,11 @@ class TestLoans:
         # The charge itself keeps naming her: it is the library's accounts.
         charges = _desk(lib, "get", f"/fines/charges?patron_id={lib.ada.patron_id}&status=all")
         assert charges["total"] == 1 and charges["items"][0]["loan_id"] == loan["loan_id"]
+        # So the loan has her key for fined loans, which leads to no loan of
+        # hers that wasn't fined.
+        key = _loan(lib, loan).borrower_key
+        assert key == library_privacy.borrower_key(lib.oid, lib.ada.patron_id, fined=True)
+        assert key != library_privacy.borrower_key(lib.oid, lib.ada.patron_id)
 
     def test_not_a_lost_copy_until_it_is_found_and_settled(self, lib):
         loan = _lend(lib, lib.copies.g1, lib.ada)
@@ -242,6 +254,40 @@ class TestHoldsAndNotices:
         held = _desk(lib, "get", "/holds?status=closed")["items"]
         assert [(h["patron"], h["anonymized"]) for h in held] == [(None, True)]
 
+    def test_a_notice_leaves_the_batch_it_was_sent_in(self, lib):
+        """Two overdue notices went to Ben as one printed letter. One book
+        comes back, and its notice stops naming him: it must not stay in a
+        batch with the other, which still names him, or the letter would
+        say whose it was."""
+        from app.models import LibraryNotice
+        from app.services import library_notice_letters
+
+        first = _lend(lib, lib.copies.g1, lib.ben)
+        second = _lend(lib, lib.copies.c1, lib.ben)
+        batch, printed = uuid.uuid4(), datetime.now(timezone.utc)
+        for loan, title in ((first, "Field guide"), (second, "Canal letters")):
+            lib.db.add(LibraryNotice(
+                organization_id=lib.oid, patron_id=lib.ben.patron_id, kind="overdue", stage=1,
+                loan_id=uuid.UUID(loan["loan_id"]), about_on=date.today(), title=title, batch_id=batch,
+                status="no_address", printed_at=printed,
+            ))
+        lib.db.commit()
+        _back(lib, lib.copies.g1)
+        assert _run(lib).notices == 1
+
+        lib.db.expire_all()
+        notices = {n.title: n for n in lib.db.query(LibraryNotice).all()}
+        gone, kept = notices["Field guide"], notices["Canal letters"]
+        assert (gone.patron_id, kept.patron_id) == (None, lib.ben.patron_id)
+        assert kept.batch_id == batch and gone.batch_id != batch
+        letters = {lt.batch_id: lt for lt, _ in library_notice_letters.printed(lib.db, lib.oid)}
+        assert [n.title for n in letters[batch].notices] == ["Canal letters"]
+        assert letters[batch].name == "Ben Lund"
+        assert (letters[gone.batch_id].patron, [n.title for n in letters[gone.batch_id].notices]) == (
+            None, ["Field guide"])
+        reprinted = library_notice_letters.chosen(lib.db, lib.oid, [batch])
+        assert [n.title for lt in reprinted for n in lt.notices] == ["Canal letters"]
+
 
 class TestStatistics:
     def test_borrowers_and_categories_are_still_counted(self, lib):
@@ -265,6 +311,46 @@ class TestStatistics:
         assert [(g["label"], g["loans"], g["active_borrowers"]) for g in stats["by_category"]] == [
             ("Adult", 2, 1), ("Staff", 1, 1),
         ]
+
+    def test_a_patron_counts_once_whether_or_not_their_loans_name_them(self, lib):
+        """One loan no longer names Ada and keeps her key; the other is still
+        hers and keeps none. The statistics make its key, so she counts once."""
+        from app.services import library_time
+
+        _lend(lib, lib.copies.g1, lib.ada)
+        _back(lib, lib.copies.g1)
+        _run(lib)
+        _lend(lib, lib.copies.g2, lib.ada)
+        today = library_time.today(lib.db, lib.oid).isoformat()
+        stats = _desk(lib, "get", f"/loans/statistics?start={today}&end={today}")
+        assert (stats["totals"]["loans"], stats["totals"]["active_borrowers"]) == (2, 1)
+        report = _desk(lib, "get", f"/reports/patrons?start={today}&end={today}")
+        adult = next(r for r in report["rows"] if r["category"] == "Adult")
+        assert adult["borrowers"] == 1
+
+    def test_fined_loans_count_as_one_more_borrower(self, lib):
+        """Fined loans have the patron's other key: Ada, with two fined loans
+        and one not, counts as two borrowers, before her loans stop naming
+        her and after."""
+        from app.services import library_time
+
+        _lend(lib, lib.copies.g1, lib.ada, late_days=2)
+        _lend(lib, lib.copies.g2, lib.ada, late_days=3)
+        _back(lib, lib.copies.g1)
+        _back(lib, lib.copies.g2)
+        _lend(lib, lib.copies.c1, lib.ada)
+        start = (library_time.today(lib.db, lib.oid) - timedelta(weeks=4)).isoformat()
+        end = library_time.today(lib.db, lib.oid).isoformat()
+
+        def borrowers():
+            return _desk(lib, "get", f"/loans/statistics?start={start}&end={end}")["totals"]["active_borrowers"]
+
+        assert borrowers() == 2
+        _desk(lib, "post", "/fines/pay", {"patron_id": str(lib.ada.patron_id), "amount": "1.25", "method": "cash"},
+              201)
+        _back(lib, lib.copies.c1)
+        assert _run(lib).loans == 3
+        assert borrowers() == 2
 
     def test_the_code_tells_patrons_apart_and_nothing_more(self, lib, monkeypatch):
         from app.config import get_settings
@@ -293,6 +379,71 @@ class TestStatistics:
         assert module._borrower_key(module._secret(), lib.oid, lib.ada.patron_id) == library_privacy.borrower_key(
             lib.oid, lib.ada.patron_id,
         )
+
+
+class TestTheMigration:
+    def test_rows_already_there_lead_nowhere_back(self, lib):
+        """The migration that puts rows made before into the state the code
+        now keeps them in (20261218_0900-0ca14b2167a9). Run on rows as the
+        code before left them; the test's transaction undoes it all."""
+        import importlib.util
+        from pathlib import Path
+
+        from alembic.migration import MigrationContext
+        from alembic.operations import Operations
+        from sqlalchemy import text
+
+        from app.models import LibraryDataRecipient, LibraryDisclosure, LibraryLoan, LibraryNotice
+
+        path = next((Path(__file__).parent.parent / "migrations" / "versions").glob(
+            "*_library_anonymization_links.py"))
+        spec = importlib.util.spec_from_file_location("anonymization_links_migration", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+
+        db = lib.db
+        db.execute(text("ALTER TABLE library.loans DROP CONSTRAINT check_loans_borrower_key_unnamed"))
+        ada_key = library_privacy.borrower_key(lib.oid, lib.ada.patron_id)
+        named = _lend(lib, lib.copies.g1, lib.ada)
+        fined = _lend(lib, lib.copies.c1, lib.ada, late_days=2)
+        _back(lib, lib.copies.c1)
+        _desk(lib, "post", "/fines/pay", {"patron_id": str(lib.ada.patron_id), "amount": "0.50", "method": "cash"},
+              201)
+        plain = _lend(lib, lib.copies.g2, lib.ada)
+        _back(lib, lib.copies.g2)
+        _run(lib)
+        # As the code before left them: every loan with her key.
+        db.query(LibraryLoan).update({"borrower_key": ada_key})
+        batch = uuid.uuid4()
+        for loan, patron_id in ((named, lib.ada.patron_id), (plain, None)):
+            db.add(LibraryNotice(organization_id=lib.oid, patron_id=patron_id, kind="due_soon",
+                                 loan_id=uuid.UUID(loan["loan_id"]), about_on=date.today(), batch_id=batch,
+                                 status="sent", sent_at=datetime.now(timezone.utc)))
+        moment = datetime(2026, 12, 4, 15, 31, 7, 123456, tzinfo=timezone.utc)
+        recipient = LibraryDataRecipient(organization_id=lib.oid, name="State ILL", purpose="Interlibrary loan")
+        db.add(recipient)
+        db.flush()
+        db.add(LibraryDisclosure(organization_id=lib.oid, at=moment, channel="sip2", patron_id=lib.ada.patron_id,
+                                 recipient_id=recipient.recipient_id, patrons=1, what="Check out"))
+        db.add(LibraryDisclosure(organization_id=lib.oid, at=moment, channel="export", patrons=1, what="Patrons file"))
+        db.flush()
+
+        with Operations.context(MigrationContext.configure(db.connection())):
+            module.upgrade()
+        db.expire_all()
+        assert _loan(lib, named).borrower_key is None
+        assert _loan(lib, fined).borrower_key is None
+        assert _loan(lib, plain).borrower_key == ada_key
+        batches = {n.patron_id: n.batch_id for n in db.query(LibraryNotice).filter(LibraryNotice.loan_id.isnot(None))}
+        assert batches[lib.ada.patron_id] == batch and batches[None] != batch
+        at = {d.channel: d.at for d in db.query(LibraryDisclosure).all()}
+        # Midnight in New York, where the library is.
+        assert at["sip2"] == datetime(2026, 12, 4, 5, 0, tzinfo=timezone.utc) and at["export"] == moment
+        with pytest.raises(Exception, match="check_loans_borrower_key_unnamed"):
+            with db.begin_nested():
+                db.query(LibraryLoan).filter(LibraryLoan.loan_id == uuid.UUID(named["loan_id"])).update(
+                    {"borrower_key": ada_key})
+                db.flush()
 
 
 class TestRunning:
@@ -324,15 +475,37 @@ class TestRunning:
         assert _loan(lib, first).patron_id is None and _loan(lib, second).patron_id == lib.ada.patron_id
         assert (_run(lib).loans, _loan(lib, second).patron_id) == (1, None)
 
-    def test_a_loan_lent_before_it_kept_a_code_gets_one(self, lib):
-        from app.models import LibraryLoan
-
+    def test_a_loan_gets_its_key_only_when_it_stops_naming_its_patron(self, lib):
         loan = _lend(lib, lib.copies.g1, lib.ada)
+        assert _loan(lib, loan).borrower_key is None
         _back(lib, lib.copies.g1)
-        lib.db.query(LibraryLoan).update({"borrower_key": None})
-        lib.db.commit()
+        assert _loan(lib, loan).borrower_key is None
         _run(lib)
         assert _loan(lib, loan).borrower_key == library_privacy.borrower_key(lib.oid, lib.ada.patron_id)
+
+    def test_a_loan_made_for_another_organization_gets_no_key(self, lib):
+        """Lent at the self-check account another organization runs: the
+        data-sharing log ties it to the patron, so it leads nowhere else."""
+        from app.models import LibraryDataRecipient, LibraryLoan, LibrarySelfCheckAccount
+
+        recipient = LibraryDataRecipient(organization_id=lib.oid, name="State ILL", purpose="Interlibrary loan")
+        lib.db.add(recipient)
+        lib.db.flush()
+        account = LibrarySelfCheckAccount(organization_id=lib.oid, name="ILL gateway", login="scillgateway1",
+                                          password_hash="x", recipient_id=recipient.recipient_id)
+        lib.db.add(account)
+        lib.db.flush()
+        made_for = _lend(lib, lib.copies.g1, lib.ada)
+        own = _lend(lib, lib.copies.g2, lib.ada)
+        lib.db.query(LibraryLoan).filter(LibraryLoan.loan_id == uuid.UUID(made_for["loan_id"])).update(
+            {"lent_at_self_check_id": account.self_check_account_id, "lent_via": "self_check"},
+        )
+        lib.db.commit()
+        _back(lib, lib.copies.g1)
+        _back(lib, lib.copies.g2)
+        assert _run(lib).loans == 2
+        assert _loan(lib, made_for).borrower_key is None
+        assert _loan(lib, own).borrower_key == library_privacy.borrower_key(lib.oid, lib.ada.patron_id)
 
 
 class TestSetting:
@@ -360,6 +533,9 @@ class TestSetting:
             LibraryLoan(organization_id=lib.oid, patron_id=lib.ada.patron_id, loaned_at=now, due_at=now + timedelta(1),
                         returned_at=now, anonymized_at=now),
             LibraryLoan(organization_id=lib.oid, loaned_at=now, due_at=now + timedelta(1), anonymized_at=now),
+            # A loan that names its patron holding their borrower key.
+            LibraryLoan(organization_id=lib.oid, patron_id=lib.ada.patron_id, loaned_at=now,
+                        due_at=now + timedelta(1), borrower_key=library_privacy.borrower_key(lib.oid, lib.ada.patron_id)),
             LibraryHold(organization_id=lib.oid, bib_record_id=lib.guide.bib_record_id, patron_id=lib.ada.patron_id,
                         status="waiting", anonymized_at=now),
         ]

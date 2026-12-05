@@ -384,7 +384,9 @@ class TestPaying:
 
     def test_amounts_are_money(self, lib):
         self._owing(lib)
-        for amount in ("0", "-1", "1.005", "abc", True):
+        # Including what Decimal reads but no ledger can keep: answered, not
+        # an error from rounding a number with too many digits to the cent.
+        for amount in ("0", "-1", "1.005", "abc", True, "NaN", "Infinity", "1e999999", "1e-999999", "100000000"):
             _desk(lib, "post", "/fines/pay", {"patron_id": str(lib.ada.patron_id), "amount": amount, "method": "cash"},
                   422)
 

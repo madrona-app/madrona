@@ -7,6 +7,7 @@ import * as libraryApi from '../../lib/api/library';
 import * as usePermissionsHook from '../../hooks/usePermissions';
 import { checkA11y } from '../a11y';
 import type { LibraryDisclosure, LibraryRecipient } from '../../lib/api/library';
+import { formatDateTime, formatDayShort } from '../../lib/formatters';
 
 vi.mock('../../hooks/usePermissions', () => ({ usePermissions: vi.fn() }));
 vi.mock('../../lib/api/library', async (importOriginal) => {
@@ -67,7 +68,7 @@ beforeEach(() => {
   lib.getLibraryRecipients.mockResolvedValue({ items: [ILL, NEW, OLD] });
   lib.getLibraryDisclosures.mockResolvedValue({
     items: [
-      entry('d1'),
+      entry('d1', { on: '2026-12-02' }),
       entry('d2', { channel: 'export', recipient_id: null, recipient: null, account: null, by: 'Jo Reed', patron_id: null,
         patron: null, card_number: null, patrons: 230, what: 'Patrons file (CSV)' }),
       entry('d3', { patron_id: null, patron: null, card_number: null, what: 'Check out' }),
@@ -96,6 +97,10 @@ describe('LibrarySharingPage', () => {
       ['State ILL, through ILL proxy', 'Okafor, Ada (P-1)'],
       ["Downloaded by Jo Reed for the library's own use", '230 patrons'],
       ['State ILL, through ILL proxy', 'A patron since deleted'],
+    ]);
+    // Over SIP2, the library's day (logged by the day); a download, its moment.
+    expect(rows.map((r) => within(r).getAllByRole('cell')[0].textContent)).toEqual([
+      formatDayShort('2026-12-02'), formatDateTime('2026-12-02T15:00:00Z'), formatDateTime('2026-12-02T15:00:00Z'),
     ]);
     expect(within(rows[0]).getByRole('link', { name: 'Okafor, Ada (P-1)' })).toHaveAttribute('href', '/organizations/org-1/library/patrons/p1');
     expect((await checkA11y(container)).violations).toEqual([]);
