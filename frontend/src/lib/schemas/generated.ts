@@ -8702,6 +8702,14 @@ export const LibraryPatronCreateSchema = z.object({
 
 export type LibraryPatronCreate = z.infer<typeof LibraryPatronCreateSchema>;
 
+export const LibraryPatronIdentityOutSchema = z.object({
+  issuer: z.string(),
+  linked_at: z.string().nullable().optional(),
+  last_used_at: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryPatronIdentityOut = z.infer<typeof LibraryPatronIdentityOutSchema>;
+
 export const LibraryPatronSummaryOutSchema = z.object({
   patron_id: z.string(),
   card_number: z.string().nullable().optional(),
@@ -8784,6 +8792,7 @@ export const LibraryPatronOutSchema = z.object({
   pin_set: z.boolean().optional(),
   pin_set_at: z.string().nullable().optional(),
   pin_locked_until: z.string().nullable().optional(),
+  sign_in_service: LibraryPatronIdentityOutSchema.nullable().optional(),
   created_at: z.string().nullable().optional(),
   updated_at: z.string().nullable().optional(),
 }).passthrough();
@@ -9279,6 +9288,12 @@ export const LibrarySettingsOutSchema = z.object({
   catalog_renewals_enabled: z.boolean().optional(),
   catalog_holds_enabled: z.boolean().optional(),
   catalog_requests_enabled: z.boolean().optional(),
+  catalog_oidc_enabled: z.boolean().optional(),
+  catalog_oidc_label: z.string().nullable().optional(),
+  catalog_oidc_issuer: z.string().nullable().optional(),
+  catalog_oidc_client_id: z.string().nullable().optional(),
+  catalog_oidc_client_secret_set: z.boolean().optional(),
+  catalog_oidc_redirect_uri: z.string().nullable().optional(),
   catalog_requests_note: z.string().nullable().optional(),
   hold_pickup_days: z.number().optional(),
   notices_hold_ready: z.boolean().optional(),
@@ -9301,6 +9316,11 @@ export const LibrarySettingsUpdateSchema = z.object({
   catalog_renewals_enabled: z.boolean().nullable().optional(),
   catalog_holds_enabled: z.boolean().nullable().optional(),
   catalog_requests_enabled: z.boolean().nullable().optional(),
+  catalog_oidc_enabled: z.boolean().nullable().optional(),
+  catalog_oidc_label: z.string().nullable().optional(),
+  catalog_oidc_issuer: z.string().nullable().optional(),
+  catalog_oidc_client_id: z.string().nullable().optional(),
+  catalog_oidc_client_secret: z.string().nullable().optional(),
   catalog_requests_note: z.string().nullable().optional(),
   hold_pickup_days: z.number().nullable().optional(),
   notices_hold_ready: z.boolean().nullable().optional(),

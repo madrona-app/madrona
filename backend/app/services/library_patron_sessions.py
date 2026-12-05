@@ -75,8 +75,9 @@ def _cookie_secure() -> bool:
     return not (settings.is_development or settings.is_testing)
 
 
-#: How a patron signed in: an emailed link, or their card number and PIN.
-SIGNED_IN_WITH = ("link", "pin")
+#: How a patron signed in: an emailed link, their card number and PIN, or an
+#: outside sign-in service their account is linked to (services/library_patron_oidc.py).
+SIGNED_IN_WITH = ("link", "pin", "oidc")
 
 
 def signed_in_with(payload: dict) -> str:

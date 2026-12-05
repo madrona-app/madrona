@@ -79,6 +79,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     Numeric,
     SmallInteger,
     String,
@@ -912,6 +913,32 @@ class LibraryPatronLoginToken(Base):
 
     __table_args__ = (
         Index("ix_patron_login_tokens_patron", "patron_id"),
+        {"schema": SCHEMA},
+    )
+
+
+class LibraryPatronIdentity(Base):
+    """A patron's account at an outside sign-in service (OpenID Connect, such
+    as a state's residents' sign-in), linked by the patron while signed in to
+    the public catalog, so they can sign in with it
+    (services/library_patron_oidc.py). ``subject`` is the service's lasting
+    id for the person (its ``sub``), never their email.
+    """
+
+    __tablename__ = "patron_identities"
+
+    identity_id: Mapped[uuid.UUID] = uuid_pk()
+    organization_id: Mapped[uuid.UUID] = _org_fk()
+    patron_id: Mapped[uuid.UUID] = _fk(f"{SCHEMA}.patrons.patron_id", ondelete="CASCADE")
+    issuer: Mapped[str] = mapped_column(String(500), nullable=False)
+    subject: Mapped[str] = mapped_column(String(255), nullable=False)
+    linked_at: Mapped[datetime] = timestamp_now()
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    __table_args__ = (
+        # One patron for an account; one account at a service for a patron.
+        Index("uq_patron_identities_subject", "organization_id", "issuer", "subject", unique=True),
+        Index("uq_patron_identities_patron", "patron_id", "issuer", unique=True),
         {"schema": SCHEMA},
     )
 
@@ -2077,6 +2104,13 @@ class LibrarySettings(Base):
     catalog_holds_enabled: Mapped[bool] = _flag()
     catalog_requests_enabled: Mapped[bool] = _flag()
     catalog_pins_enabled: Mapped[bool] = _flag()
+    # Signing in to the public catalog with an outside OpenID Connect service
+    # (services/library_patron_oidc.py); the secret is kept encrypted.
+    catalog_oidc_enabled: Mapped[bool] = _flag()
+    catalog_oidc_label: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    catalog_oidc_issuer: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    catalog_oidc_client_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    catalog_oidc_client_secret_encrypted: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     catalog_requests_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     closed_weekdays: Mapped[list[int]] = mapped_column(
         ARRAY(SmallInteger), nullable=False, default=list, server_default=text("'{}'::smallint[]"),
@@ -2110,6 +2144,10 @@ class LibrarySettings(Base):
             name="check_library_settings_closed_weekdays",
         ),
         CheckConstraint("hold_pickup_days BETWEEN 1 AND 60", name="check_library_settings_hold_pickup_days"),
+        CheckConstraint(
+            "NOT catalog_oidc_enabled OR (catalog_oidc_issuer IS NOT NULL AND catalog_oidc_client_id IS NOT NULL)",
+            name="check_library_settings_catalog_oidc",
+        ),
         CheckConstraint(
             "anonymize_after_days IS NULL OR anonymize_after_days BETWEEN 0 AND 3650",
             name="check_library_settings_anonymize_after_days",
@@ -2637,6 +2675,7 @@ __all__ = [
     "LibraryPatronBlock",
     "LibraryPatronCategory",
     "LibraryPatronLoginToken",
+    "LibraryPatronIdentity",
     "LibraryRequest",
     "LibraryRequestUse",
     "LibrarySettings",

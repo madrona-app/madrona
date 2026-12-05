@@ -4,6 +4,7 @@ it does to every record's datestamp (harvesters must collect them again)."""
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from unittest.mock import ANY
 from uuid import uuid4
 
 import pytest
@@ -13,6 +14,14 @@ from tests.conftest import AuthenticatedClient, enable_app
 from tests.test_api_library import TestPermissions as _Permissions
 
 OLD = datetime(2001, 1, 1, tzinfo=timezone.utc)
+
+
+# The library's sign-in service, off and unset (services/library_patron_oidc.py);
+# its redirect address, checked in tests/test_library_patron_oidc.py.
+_OIDC_OFF = {
+    "catalog_oidc_enabled": False, "catalog_oidc_label": None, "catalog_oidc_issuer": None,
+    "catalog_oidc_client_id": None, "catalog_oidc_client_secret_set": False, "catalog_oidc_redirect_uri": ANY,
+}
 
 
 @pytest.fixture(autouse=True)
@@ -33,7 +42,7 @@ class TestTheCode:
         assert r.status_code == 200 and r.get_json() == {
             "marc_org_code": None, "catalog_accounts_enabled": False, "catalog_pins_enabled": False, "catalog_renewals_enabled": False, "catalog_holds_enabled": False, "catalog_requests_enabled": False, "catalog_requests_note": None, "hold_pickup_days": 7,
             "notices_hold_ready": False, "notices_due_soon_days": None, "notices_overdue_days": [], "notices_lost": False, "notices_footer": None,
-            "currency": "USD", "fines_limit": None, "anonymize_after_days": 0, "patron_reads_kept_days": 365,
+            "currency": "USD", "fines_limit": None, "anonymize_after_days": 0, "patron_reads_kept_days": 365, **_OIDC_OFF,
         }
 
     def test_set_trimmed_then_cleared(self, auth_setup):

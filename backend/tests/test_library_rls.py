@@ -13,6 +13,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from types import SimpleNamespace
+from unittest.mock import ANY
 from uuid import uuid4
 
 import pytest
@@ -65,6 +66,14 @@ _TABLES = [
     ("library.patron_consents", "consent_id", "consent_id"),
     ("library.disclosures", "disclosure_id", "disclosure_id"),
 ]
+
+
+# The library's sign-in service, off and unset (services/library_patron_oidc.py);
+# its redirect address, checked in tests/test_library_patron_oidc.py.
+_OIDC_OFF = {
+    "catalog_oidc_enabled": False, "catalog_oidc_label": None, "catalog_oidc_issuer": None,
+    "catalog_oidc_client_id": None, "catalog_oidc_client_secret_set": False, "catalog_oidc_redirect_uri": ANY,
+}
 
 
 def _seed(session, *, name, slug):
@@ -680,7 +689,7 @@ class TestApiUnderRls:
         assert as_alpha.get(f"/api/organizations/{alpha.org_id}/library/settings").get_json() == {
             "marc_org_code": "XxAlpha", "catalog_accounts_enabled": False, "catalog_pins_enabled": False, "catalog_renewals_enabled": False, "catalog_holds_enabled": False, "catalog_requests_enabled": False, "catalog_requests_note": None, "hold_pickup_days": 7,
             "notices_hold_ready": False, "notices_due_soon_days": None, "notices_overdue_days": [], "notices_lost": False, "notices_footer": None,
-            "currency": "USD", "fines_limit": None, "anonymize_after_days": 0, "patron_reads_kept_days": 365,
+            "currency": "USD", "fines_limit": None, "anonymize_after_days": 0, "patron_reads_kept_days": 365, **_OIDC_OFF,
         }
         assert as_alpha.get(f"/api/organizations/{beta.org_id}/library/settings").status_code == 403
 

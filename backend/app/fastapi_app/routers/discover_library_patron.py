@@ -9,6 +9,9 @@ Routes live under ``/api/discover/{org_slug}/library/patron``:
   POST   /sign-in/request          email a sign-in link (same answer whoever asks)
   POST   /sign-in/exchange         spend the link, set the session cookie
   POST   /sign-in/pin              card number and PIN, set the session cookie (PINs)
+  GET    /oidc/start               off to the library's sign-in service; ?link=1 to link my account there
+  GET    /oidc/callback            back from it: signed in, or linked                 (sign-in service)
+  DELETE /oidc/identity            unlink my account there
   POST   /sign-out
   PUT    /pin                      choose my PIN                  (PINs)
   GET    /loans                    what I have on loan
@@ -42,7 +45,9 @@ so the gates are in the code, in order:
 A patron is who the library registered: the sign-in link goes only to the
 email on their patron record, and only when one patron has that address; a
 PIN is one staff gave them or they chose when signed in, and wrong ones lock
-it for a while (services/library_patron_pins.py).
+it for a while (services/library_patron_pins.py); an account at the
+library's sign-in service signs in only once the patron, signed in another
+way, has linked it (services/library_patron_oidc.py).
 Everything follows the desk's rules: a current registration and no block,
 and, to renew or place holds, not owing the library its limit or more
 (services/library_fines.py); renewals by the circulation rules, and never while another patron's hold
@@ -63,7 +68,7 @@ from datetime import date, datetime, timedelta, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
@@ -92,6 +97,7 @@ from app.services import (
     library_items,
     library_loans,
     library_lost,
+    library_patron_oidc,
     library_patron_pins,
     library_patrons,
     library_requests,
@@ -101,11 +107,13 @@ from app.services.library_settings import CatalogAccounts
 from app.services.library_patron_sessions import (
     PATRON_SESSION_COOKIE,
     SESSION_RENEW_AFTER_SECONDS,
+    _cookie_secure,
     clear_session_cookie,
     consume_login_token,
     end_sessions,
     issue_login_token,
     normalize_email,
+    patron_cookie_path,
     patron_for_email,
     resolve_session,
     send_sign_in_email,
@@ -130,6 +138,8 @@ _exchange_ip_limiter = RateLimiter(max_requests=20, window_seconds=900)
 # PIN sign-in per caller IP; each card's own PIN locks after a few wrong ones
 # however many callers try it (services/library_patron_pins.py).
 _pin_ip_limiter = RateLimiter(max_requests=20, window_seconds=900)
+# Coming back from the sign-in service, per caller IP: each costs a call to it.
+_oidc_ip_limiter = RateLimiter(max_requests=30, window_seconds=900)
 
 #: A patron's requests from the catalog still open at once; the desk can
 #: place more.
@@ -401,7 +411,18 @@ def get_session(
         "closed": _closed_out(db, oid, today),
         "patron": _patron_out(resolved[0], today) if resolved else None,
         "signed_in_with": signed_in_with(resolved[1]) if resolved else None,
+        "sign_in_service": _service_out(db, catalog, resolved[0] if resolved else None),
     }
+
+
+def _service_out(db: Session, catalog: Catalog, patron: LibraryPatron | None) -> dict | None:
+    """The library's sign-in service, if it has one on: its name, and
+    whether the signed-in patron's account there is linked."""
+    cfg = library_patron_oidc.config(catalog.settings)
+    if cfg is None:
+        return None
+    linked = patron is not None and library_patron_oidc.identity_of(db, patron, cfg.issuer) is not None
+    return {"label": cfg.label, "linked": linked}
 
 
 @router.post(_BASE + "/sign-in/request", status_code=202, summary="Email a library patron a sign-in link")
@@ -546,12 +567,141 @@ def sign_out(
     db: Session = Depends(get_admin_db),
 ):
     resolved = resolve_session(db, catalog.org, request.cookies.get(PATRON_SESSION_COOKIE))
+    logout_url = None
     if resolved:
         end_sessions(resolved[0])
         db.commit()
-    response = JSONResponse(content={"signed_out": True})
+        cfg = library_patron_oidc.config(catalog.settings)
+        if cfg is not None and signed_in_with(resolved[1]) == "oidc":
+            # Out of the sign-in service too, where it offers that.
+            logout_url = library_patron_oidc.logout_url(cfg, org_slug)
+    response = JSONResponse(content={"signed_out": True, "logout_url": logout_url})
     clear_session_cookie(response, org_slug)
     return response
+
+
+# =============================================================================
+# The library's sign-in service (services/library_patron_oidc.py)
+# =============================================================================
+
+def _oidc_cookie_path(org_slug: str) -> str:
+    return f"{patron_cookie_path(org_slug)}/oidc"
+
+
+def _back(org_slug: str, page: str, **query: str) -> RedirectResponse:
+    """Back to a page of the catalog's patron pages, after the service."""
+    from urllib.parse import urlencode
+
+    url = f"/c/{org_slug}/library/patron/{page}" + (f"?{urlencode(query)}" if query else "")
+    response = RedirectResponse(url, status_code=302)
+    response.headers["Cache-Control"] = "no-store"
+    response.delete_cookie(library_patron_oidc.FLOW_COOKIE, path=_oidc_cookie_path(org_slug))
+    return response
+
+
+def _service(catalog: Catalog) -> library_patron_oidc.Config:
+    cfg = library_patron_oidc.config(catalog.settings)
+    if cfg is None:
+        raise _error(404, "not_found", "This library's catalog doesn't sign in with another service.")
+    return cfg
+
+
+@router.get(_BASE + "/oidc/start", summary="Off to the library's sign-in service")
+def start_sign_in_service(
+    org_slug: str,
+    request: Request,
+    link: bool = False,
+    catalog: Catalog = Depends(account_catalog),
+    db: Session = Depends(get_admin_db),
+):
+    """Send the patron to the sign-in service, to sign in with their linked
+    account there, or (``link``, signed in already) to link it."""
+    cfg = _service(catalog)
+    link_patron = None
+    if link:
+        resolved = resolve_session(db, catalog.org, request.cookies.get(PATRON_SESSION_COOKIE))
+        if resolved is None:
+            return _back(org_slug, "sign-in", service_error="sign_in_first")
+        link_patron = resolved[0].patron_id
+    try:
+        url, flow = library_patron_oidc.start(cfg, catalog.org.organization_id, org_slug, link_patron=link_patron)
+    except library_patron_oidc.SignInRefused as exc:
+        logger.warning("Library sign-in service for org %s: %s", catalog.org.organization_id, exc)
+        return _back(org_slug, "account" if link else "sign-in", service_error=exc.code)
+    response = RedirectResponse(url, status_code=302)
+    response.headers["Cache-Control"] = "no-store"
+    response.set_cookie(
+        key=library_patron_oidc.FLOW_COOKIE, value=flow, httponly=True, secure=_cookie_secure(), samesite="lax",
+        max_age=int(library_patron_oidc.FLOW_TTL.total_seconds()), path=_oidc_cookie_path(org_slug),
+    )
+    return response
+
+
+@router.get(_BASE + "/oidc/callback", summary="Back from the library's sign-in service")
+def finish_sign_in_service(
+    org_slug: str,
+    request: Request,
+    code: str | None = None,
+    state: str | None = None,
+    error: str | None = None,
+    catalog: Catalog = Depends(account_catalog),
+    db: Session = Depends(get_admin_db),
+):
+    """The service's answer: sign the patron in as the patron their account
+    there is linked to, or link it to the patron who started from their
+    account. Anything wrong sends them back to say so, nothing changed."""
+    cfg = _service(catalog)
+    oid = catalog.org.organization_id
+    if not _oidc_ip_limiter.allow(_client_ip(request), "library_patron_oidc"):
+        return _back(org_slug, "sign-in", service_error="busy")
+    if error:
+        return _back(org_slug, "sign-in", service_error="cancelled" if error == "access_denied" else "refused")
+    try:
+        signed = library_patron_oidc.finish(
+            cfg, oid, org_slug, request.cookies.get(library_patron_oidc.FLOW_COOKIE), state, code,
+        )
+    except library_patron_oidc.SignInRefused as exc:
+        logger.info("Library sign-in service for org %s refused: %s", oid, exc)
+        return _back(org_slug, "sign-in", service_error=exc.code)
+
+    if signed.link_patron is not None:
+        # Linking: still signed in, as the patron who started.
+        resolved = resolve_session(db, catalog.org, request.cookies.get(PATRON_SESSION_COOKIE))
+        if resolved is None or resolved[0].patron_id != signed.link_patron:
+            return _back(org_slug, "sign-in", service_error="sign_in_first")
+        try:
+            library_patron_oidc.link(db, resolved[0], cfg.issuer, signed.subject)
+        except library_patron_oidc.SignInRefused as exc:
+            db.rollback()
+            return _back(org_slug, "account", service_error=exc.code)
+        db.commit()
+        logger.info("Library patron %s in org %s linked an account at the sign-in service", signed.link_patron, oid)
+        return _back(org_slug, "account", linked="1")
+
+    patron = library_patron_oidc.patron_for(db, oid, cfg.issuer, signed.subject)
+    if patron is None:
+        db.commit()
+        return _back(org_slug, "sign-in", service_error="not_linked")
+    patron.last_signed_in_at = datetime.now(timezone.utc)
+    db.commit()
+    response = _back(org_slug, "account")
+    set_session_cookie(response, patron, org_slug, via="oidc")
+    return response
+
+
+@router.delete(_BASE + "/oidc/identity", summary="Unlink my account at the library's sign-in service")
+def unlink_sign_in_service(
+    org_slug: str,
+    ctx: PatronContext = Depends(current_patron),
+    db: Session = Depends(get_admin_db),
+):
+    """Unlink the signed-in patron's account at the sign-in service: it no
+    longer signs them in. Signing in another way still does."""
+    identity = library_patron_oidc.identity_of(db, ctx.patron)
+    if identity is not None:
+        db.delete(identity)
+        db.commit()
+    return {"linked": False}
 
 
 # =============================================================================

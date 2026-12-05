@@ -285,3 +285,57 @@ describe('LibrarySettingsPage', () => {
     });
   });
 });
+
+describe('the sign-in service', () => {
+  const form = async () => {
+    renderPage();
+    const section = await screen.findByRole('region', { name: 'Signing in with another service' });
+    return within(section).findByRole('form', { name: 'The sign-in service' });
+  };
+
+  it('is saved with its secret written, never shown, and the redirect address said', async () => {
+    lib.getLibrarySettings.mockResolvedValue(settings(null, {
+      catalog_accounts_enabled: true, catalog_oidc_client_secret_set: true,
+      catalog_oidc_redirect_uri: 'https://lib.example.org/api/discover/town/library/patron/oidc/callback',
+    }));
+    lib.updateLibrarySettings.mockImplementation(async (_org, body) => settings(null, {
+      catalog_accounts_enabled: true, ...body, catalog_oidc_client_secret: undefined, catalog_oidc_client_secret_set: true,
+    }));
+    const f = await form();
+    expect(within(f).getByText(/^Give the service this redirect address:/)).toHaveTextContent(
+      'https://lib.example.org/api/discover/town/library/patron/oidc/callback');
+    expect(within(f).getByText('One is kept, encrypted. Enter a new one to replace it.')).toBeInTheDocument();
+    expect(within(f).getByLabelText('Client secret (optional)')).toHaveValue('');
+    fireEvent.click(within(f).getByRole('checkbox', { name: 'Patrons may sign in with it' }));
+    fireEvent.click(within(f).getByRole('button', { name: 'Save the sign-in service' }));
+    expect(await within(f).findByRole('alert')).toHaveTextContent(
+      'Give the sign-in service’s address and client ID before turning it on.');
+    expect(lib.updateLibrarySettings).not.toHaveBeenCalled();
+    fireEvent.change(within(f).getByLabelText('Name patrons know it by'), { target: { value: 'Statewide sign-in' } });
+    fireEvent.change(within(f).getByLabelText('Its issuer address'), { target: { value: ' https://login.example.gov/oauth2/default ' } });
+    fireEvent.change(within(f).getByLabelText('Client ID'), { target: { value: 'madrona-library' } });
+    fireEvent.change(within(f).getByLabelText('Client secret (optional)'), { target: { value: 's3cret' } });
+    fireEvent.click(within(f).getByRole('button', { name: 'Save the sign-in service' }));
+    await waitFor(() => expect(lib.updateLibrarySettings).toHaveBeenCalledWith('org-1', {
+      catalog_oidc_enabled: true, catalog_oidc_label: 'Statewide sign-in',
+      catalog_oidc_issuer: 'https://login.example.gov/oauth2/default', catalog_oidc_client_id: 'madrona-library',
+      catalog_oidc_client_secret: 's3cret',
+    }));
+    expect(await within(f).findByText(
+      'Saved. Patrons who link their Statewide sign-in account can sign in with it.')).toBeInTheDocument();
+    expect(within(f).getByLabelText('Client secret (optional)')).toHaveValue('');
+  });
+
+  it('removes the kept secret when asked, and says accounts must be on', async () => {
+    lib.getLibrarySettings.mockResolvedValue(settings(null, { catalog_oidc_client_secret_set: true }));
+    lib.updateLibrarySettings.mockImplementation(async (_org, body) => settings(null, { ...body }));
+    const f = await form();
+    expect(f).toHaveTextContent('Patron accounts must be on for this to work.');
+    fireEvent.click(within(f).getByRole('checkbox', { name: 'Remove the kept secret' }));
+    fireEvent.click(within(f).getByRole('button', { name: 'Save the sign-in service' }));
+    await waitFor(() => expect(lib.updateLibrarySettings).toHaveBeenCalledWith('org-1', expect.objectContaining({
+      catalog_oidc_client_secret: '', catalog_oidc_enabled: false,
+    })));
+  });
+});
+

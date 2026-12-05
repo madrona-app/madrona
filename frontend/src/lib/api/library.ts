@@ -362,6 +362,8 @@ export interface LibraryPatron extends LibraryPatronSummary {
   pin_set_at: string | null;
   /** After too many wrong PINs: locked until then. */
   pin_locked_until: string | null;
+  /** Their linked account at the library's sign-in service, if any (its id there is never shown). */
+  sign_in_service?: { issuer: string; linked_at: string | null; last_used_at: string | null } | null;
   created_at: string | null;
   updated_at: string | null;
 }
@@ -1118,6 +1120,19 @@ export interface LibrarySettings {
   catalog_requests_enabled: boolean;
   /** What patrons are told when they request. */
   catalog_requests_note: string | null;
+  /** With accounts on: patrons whose account at the library's outside sign-in service (OpenID Connect) is linked may sign in with it. */
+  catalog_oidc_enabled?: boolean;
+  /** The name patrons know the sign-in service by. */
+  catalog_oidc_label?: string | null;
+  /** The sign-in service's issuer address (https). */
+  catalog_oidc_issuer?: string | null;
+  catalog_oidc_client_id?: string | null;
+  /** Write only: the client secret to keep (encrypted); empty removes it. Never sent back. */
+  catalog_oidc_client_secret?: string | null;
+  /** Whether a client secret is kept. */
+  catalog_oidc_client_secret_set?: boolean;
+  /** Where the sign-in service sends patrons back: to give to it. */
+  catalog_oidc_redirect_uri?: string | null;
   /** Days the library is open that a copy put aside for a hold waits on the hold shelf. */
   hold_pickup_days: number;
   /** Email patrons when a copy is put aside for them. */
@@ -1390,6 +1405,11 @@ export function removeLibraryPatronPin(orgId: string, patronId: string): Promise
 /** Let the patron try their PIN again now, after too many wrong ones. */
 export function unlockLibraryPatronPin(orgId: string, patronId: string): Promise<LibraryPatron> {
   return apiFetch(`${lib(orgId)}/patrons/${patronId}/pin/unlock`, { method: 'POST' });
+}
+
+/** Their account at the library's sign-in service no longer signs them in; their catalog sessions end. */
+export function unlinkLibraryPatronSignInService(orgId: string, patronId: string): Promise<LibraryPatron> {
+  return apiFetch(`${lib(orgId)}/patrons/${patronId}/sign-in-service`, { method: 'DELETE' });
 }
 
 const blocks = (orgId: string, patronId: string) => `${lib(orgId)}/patrons/${patronId}/blocks`;

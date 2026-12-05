@@ -88,3 +88,32 @@ export function closedOnMessage(closed: LibraryClosedDays, day: string): string 
   if (closed.weekdays.includes(weekday)) return `The library is closed on ${WEEKDAY_NAMES[weekday - 1]}s. Choose another day.`;
   return null;
 }
+
+/** What a patron is told when signing in or linking with the library's
+ * sign-in service didn't work (the ``service_error`` the API sends them
+ * back with); null for none. */
+export function serviceErrorText(code: string | null, label: string): string | null {
+  switch (code) {
+    case null:
+    case '':
+      return null;
+    case 'not_linked':
+      return `Your ${label} account isn't linked to a library card yet. Sign in with your card and PIN or a link `
+        + `sent to your email, then link it from your account.`;
+    case 'sign_in_first':
+      return `Sign in with your card and PIN or a link sent to your email first, then link your ${label} account.`;
+    case 'linked_elsewhere':
+      return `That ${label} account is linked to another library card.`;
+    case 'already_linked':
+      return `Your library card is linked to another ${label} account. Unlink it first.`;
+    case 'cancelled':
+      return `Signing in with ${label} was cancelled.`;
+    case 'expired':
+      return `Signing in with ${label} took too long or was started in another window. Try again.`;
+    case 'unavailable':
+    case 'busy':
+      return `${label} can't be reached just now. Try again in a moment, or sign in another way.`;
+    default:
+      return `Signing in with ${label} didn't work. Try again, or sign in another way.`;
+  }
+}

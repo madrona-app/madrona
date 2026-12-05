@@ -5,23 +5,29 @@
  *
  * Route: /c/:orgSlug/library/patron/sign-in
  *
+ * Where the library has an outside sign-in service on, a patron whose
+ * account there is linked can sign in with it; one coming back from it
+ * without a linked account is told how to link it.
+ *
  * The link goes to the email on their patron record. The confirmation is the
  * same whether or not the address is a patron's (the API answers the same),
  * announced in a polite live region while focus stays on the form. A wrong
  * card number and a wrong PIN are refused alike.
  */
 import { useRef, useState, type FormEvent } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '../../../lib/apiClient';
 import {
   requestLibraryPatronSignInLink,
+  signInServiceUrl,
   signInWithLibraryPatronPin,
   type LibraryPatronFeatures,
+  type LibrarySignInService,
 } from '../../../lib/api/discoverLibraryPatron';
 import { PatronPageLayout } from './PatronPageLayout';
 import { patronSessionKey } from './useLibraryPatronSession';
-import { PATRON_LINK_CLASS, patronDoings, patronPath, takeReturn } from './patronText';
+import { PATRON_LINK_CLASS, patronDoings, patronPath, serviceErrorText, takeReturn } from './patronText';
 
 const inputClass =
   'min-h-[44px] px-3 py-2 rounded border border-archive bg-parchment-warm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
@@ -30,7 +36,7 @@ export default function LibraryPatronSignInPage() {
   const { orgSlug = '' } = useParams<{ orgSlug: string }>();
   return (
     <PatronPageLayout orgSlug={orgSlug} title="Sign in">
-      {({ patron, features }) => patron ? (
+      {({ patron, features, signInService }) => patron ? (
         <>
           <h1 className="font-serif text-3xl font-light text-ink mb-4">You are signed in</h1>
           <p className="text-ink mb-4">Signed in as {patron.display_name}.</p>
@@ -39,6 +45,7 @@ export default function LibraryPatronSignInPage() {
       ) : (
         <>
           <h1 className="font-serif text-3xl font-light text-ink mb-4">Sign in to your library account</h1>
+          {signInService && <ServiceSignIn orgSlug={orgSlug} service={signInService} />}
           {features.pins && <PinSignInForm orgSlug={orgSlug} features={features} />}
           <SignInForm orgSlug={orgSlug} features={features} />
           <p className="mt-8">
@@ -47,6 +54,25 @@ export default function LibraryPatronSignInPage() {
         </>
       )}
     </PatronPageLayout>
+  );
+}
+
+/** Signing in with the library's sign-in service: a link to it, and what
+ * went wrong if the patron is back from it unsigned. */
+function ServiceSignIn({ orgSlug, service }: { orgSlug: string; service: LibrarySignInService }) {
+  const [params] = useSearchParams();
+  const problem = serviceErrorText(params.get('service_error'), service.label);
+  return (
+    <section aria-labelledby="patron-service-sign-in" className="mb-8">
+      <h2 id="patron-service-sign-in" className="text-lg font-semibold text-forest mb-2">With {service.label}</h2>
+      {problem && <p role="alert" className="mb-3 p-3 rounded border border-semantic-error/30 bg-semantic-error/10 text-semantic-error">{problem}</p>}
+      <a href={signInServiceUrl(orgSlug)} className="btn btn-primary inline-flex items-center min-h-[44px] focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2">
+        Sign in with {service.label}
+      </a>
+      <p className="text-sm text-archive mt-2">
+        The first time, sign in below with your card or email, then link your {service.label} account from your account page.
+      </p>
+    </section>
   );
 }
 

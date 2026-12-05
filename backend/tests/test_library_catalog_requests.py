@@ -22,6 +22,7 @@ import time
 import uuid
 from datetime import date, datetime, timedelta, timezone
 from types import SimpleNamespace
+from unittest.mock import ANY
 
 import pytest
 
@@ -37,6 +38,14 @@ from tests.conftest import enable_app
 from tests.test_anonymous_routes_app_role import INDEX_HTML, ssr_html  # noqa: F401 - fixture
 
 TODAY = date.today()
+
+
+# The library's sign-in service, off and unset (services/library_patron_oidc.py);
+# its redirect address, checked in tests/test_library_patron_oidc.py.
+_OIDC_OFF = {
+    "catalog_oidc_enabled": False, "catalog_oidc_label": None, "catalog_oidc_issuer": None,
+    "catalog_oidc_client_id": None, "catalog_oidc_client_secret_set": False, "catalog_oidc_redirect_uri": ANY,
+}
 
 
 def _seed(db, *, slug=None, catalog_on=True, requests_on=True):
@@ -166,6 +175,7 @@ class TestSwitches:
             "closed": {"weekdays": [], "closures": []},
             "patron": None,
             "signed_in_with": None,
+            "sign_in_service": None,
         }
         assert res.headers["cache-control"] == "no-store"
 
@@ -513,7 +523,7 @@ class TestRecordSettingsAndPages:
             "marc_org_code": None, "catalog_accounts_enabled": False, "catalog_pins_enabled": False, "catalog_renewals_enabled": False, "catalog_holds_enabled": False, "catalog_requests_enabled": False,
             "catalog_requests_note": None, "hold_pickup_days": 7,
             "notices_hold_ready": False, "notices_due_soon_days": None, "notices_overdue_days": [], "notices_lost": False, "notices_footer": None,
-            "currency": "USD", "fines_limit": None, "anonymize_after_days": 0, "patron_reads_kept_days": 365,
+            "currency": "USD", "fines_limit": None, "anonymize_after_days": 0, "patron_reads_kept_days": 365, **_OIDC_OFF,
         }
         client.put(url, json={"marc_org_code": "XxLib"})
         r = client.put(url, json={
@@ -524,7 +534,7 @@ class TestRecordSettingsAndPages:
             "catalog_holds_enabled": False, "catalog_requests_enabled": True, "catalog_requests_note": "Ready next day.",
             "hold_pickup_days": 7,
             "notices_hold_ready": False, "notices_due_soon_days": None, "notices_overdue_days": [], "notices_lost": False, "notices_footer": None,
-            "currency": "USD", "fines_limit": None, "anonymize_after_days": 0, "patron_reads_kept_days": 365,
+            "currency": "USD", "fines_limit": None, "anonymize_after_days": 0, "patron_reads_kept_days": 365, **_OIDC_OFF,
         }
         assert client.put(url, json={}).get_json()["catalog_requests_enabled"] is True
         assert client.put(url, json={"catalog_requests_enabled": None}).status_code == 422
