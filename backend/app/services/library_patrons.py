@@ -13,8 +13,9 @@ Every rule here takes ``today``: the library's date (services/library_time.py),
 never the server's.
 
 A block is in force from its first day to its last (empty: until lifted),
-unless it has been lifted. While one is, the patron cannot place requests or
-be handed anything; whatever they already have can still be taken back.
+unless it has been lifted. While one is, the patron cannot borrow, renew,
+place holds or reading-room requests, be signed in to the reading room or be
+handed anything; whatever they already have can still be returned.
 """
 
 from __future__ import annotations

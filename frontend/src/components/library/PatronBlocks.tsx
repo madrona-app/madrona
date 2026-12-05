@@ -1,13 +1,14 @@
 /**
  * PatronBlocks — a patron's blocks, on their page: those in force or to come,
  * then those that ended or were lifted. While a block is in force the patron
- * cannot place requests or be handed anything in the reading room; what they
- * already have can still be taken back.
+ * cannot borrow, renew, place holds or reading-room requests, be signed in to
+ * the reading room or be handed anything; what they already have can still
+ * be returned.
  *
  * Seeing blocks takes library.patrons.view (the page needs it anyway);
  * adding, changing, lifting and deleting them library.patrons.edit. A block's
  * reason is for staff only; its message is what the patron is told, and the
- * desk sees it when the block stops a request. Lifting ends a block at once
+ * desk sees it when the block stops them. Lifting ends a block at once
  * and keeps it as the patron's record; deleting is for one put on by mistake.
  */
 import { useId, useRef, useState, type FormEvent } from 'react';
@@ -130,7 +131,7 @@ function BlockForm({ block, patronName, onSave, onCancel }: {
           className={fieldClass}
         />
         <p id={`${id}-message-hint`} className="text-xs text-archive mt-1">
-          What they are told. The desk sees it when the block stops a request.
+          What they are told. The desk sees it when the block stops them.
         </p>
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -328,7 +329,7 @@ export default function PatronBlocks({ orgId, patronId, patronName, canEdit }: {
         )}
       </div>
       <p className="text-sm text-archive mb-3">
-        While a block is in force the patron can&apos;t place requests or be handed anything; what they have can still be taken back.
+        While a block is in force the patron can&apos;t borrow, renew, place holds or reading-room requests, be signed in to the reading room or be handed anything; what they have can still be returned.
       </p>
       <p role="status" aria-live="polite" className="sr-only">{announcement}</p>
       {failure && <p role="alert" className="mb-3 text-sm text-semantic-error">{failure}</p>}

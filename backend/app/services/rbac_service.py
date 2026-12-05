@@ -512,10 +512,16 @@ def set_user_app_role(
     if app_key not in VALID_APP_KEYS:
         raise ValueError(f"Invalid app_key: {app_key}. Must be one of: {', '.join(sorted(VALID_APP_KEYS))}")
 
-    # Validate role exists
+    # Validate role exists, is this organization's (or a system role), and
+    # may be given in this app.
     role = _s(session).query(Role).filter_by(role_id=role_id).first()
-    if not role:
+    if not role or role.organization_id not in (None, organization_id):
         raise ValueError(f"Role not found: {role_id}")
+    from app.permissions.roles import app_role_problem
+
+    problem = app_role_problem(role.role_key, app_key)
+    if problem:
+        raise ValueError(problem)
 
     # Check for existing assignment
     existing = _s(session).query(AppRoleAssignment).filter_by(

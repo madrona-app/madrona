@@ -679,7 +679,7 @@ class LibraryMaterialType(_LibraryTypeColumns, Base):
 
     A record's type (``BibRecord.record_type``) says what the work is; a
     copy's material type says what this copy is, as an audiobook may be held
-    on CD and on cartridge. Circulation rules will match on it.
+    on CD and on cartridge. Circulation rules match on it.
     """
 
     __tablename__ = "material_types"
@@ -694,7 +694,7 @@ class LibraryMaterialType(_LibraryTypeColumns, Base):
 
 class LibraryLoanType(_LibraryTypeColumns, Base):
     """How a copy lends: standard loan, short loan, reading room only. Each
-    library has its own list, and circulation rules will match on it (with
+    library has its own list, and circulation rules match on it (with
     the material type, the reader's category and the location) to say how
     long a copy lends for.
 
@@ -718,8 +718,8 @@ class LibraryLoanType(_LibraryTypeColumns, Base):
 
 class LibraryPatronCategory(_LibraryTypeColumns, Base):
     """A kind of patron: a visiting researcher, a staff member, a student, a
-    reader by post. Each library has its own list. Circulation rules will
-    match on it (with the loan type, the material type and the location).
+    reader by post. Each library has its own list. Circulation rules match on
+    it (with the loan type, the material type and the location).
 
     ``registration_months`` is how long a registration in the category lasts:
     a new patron's registration ends that many months after it starts, and
@@ -758,7 +758,7 @@ class LibraryPatronCategory(_LibraryTypeColumns, Base):
 
 class LibraryPatron(Base):
     """Someone registered to use the library: a researcher in the reading
-    room now, a borrower once lending exists.
+    room, a borrower, or both.
 
     Personal data, so it has its own permissions (library.patrons.*) apart
     from cataloguing, stays out of the search index, and its history records
@@ -846,9 +846,9 @@ class LibraryPatron(Base):
 
 
 class LibraryPatronBlock(Base):
-    """A block on a patron: while it is in force they cannot place requests
-    or be handed anything in the reading room (nor borrow, once lending
-    exists). Staff put one on for a reason (damage to a book, a rule broken,
+    """A block on a patron: while it is in force they cannot borrow, renew,
+    place holds or reading-room requests, be signed in to the reading room or
+    be handed anything. Staff put one on for a reason (damage to a book, a rule broken,
     an unpaid charge) and it lasts from ``starts_on`` to ``ends_on`` (empty:
     until it is lifted). Lifting it ends it at once and records who lifted
     it, when, and why.

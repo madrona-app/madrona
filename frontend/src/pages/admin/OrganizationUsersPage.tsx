@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useAccessibleModal, getModalAriaProps } from '../../hooks/useAccessibleModal';
+import { appRoleChoices, mainRoleChoices } from '../../lib/roleChoices';
 import Checkbox from '../../components/Checkbox';
 import { useParams, Navigate } from 'react-router-dom';
 import { Users, UserPlus, Mail, Shield, Ban, RotateCcw, X, AlertTriangle, Settings2 } from 'lucide-react';
@@ -614,7 +615,7 @@ export default function OrganizationUsersPage() {
                     </p>
                     <div className="space-y-2">
                       {enabledAppKeys.map((appKey) => {
-                        const appRoles = roles.filter(
+                        const appRoles = appRoleChoices(roles, appKey).filter(
                           (r) => r.role_key !== 'admin'
                         );
                         const currentRoleId = inviteForm.app_roles[appKey] || '';
@@ -713,7 +714,7 @@ export default function OrganizationUsersPage() {
                 className="w-full px-3 py-2 border border-lichen rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2"
                 aria-label="New Role"
               >
-                {roles.map((role) => (
+                {mainRoleChoices(roles).map((role) => (
                   <option key={role.role_id} value={role.role_id}>
                     {role.display_name}
                   </option>

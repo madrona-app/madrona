@@ -195,13 +195,13 @@ class Permission(str, Enum):
     """Delete library patrons"""
 
     LIBRARY_CIRCULATION_VIEW = "library.circulation.view"
-    """See reading-room requests: which patron asked for which copy"""
+    """See loans, holds, reading-room requests and visits, fines, notices, the circulation rules and the calendar"""
 
     LIBRARY_CIRCULATION_EDIT = "library.circulation.edit"
-    """Place reading-room requests, fetch, hand out and take back copies, and close requests"""
+    """Lend, renew, check in and declare copies lost; place holds and reading-room requests; sign patrons in; take payments"""
 
     LIBRARY_CIRCULATION_MANAGE = "library.circulation.manage"
-    """Set the library's loan policies and the circulation rules that choose them"""
+    """Set loan and fine policies, circulation rules and the calendar; waive and refund charges; send notices; self-check accounts"""
 
     LIBRARY_MANAGE = "library.manage"
     """Change the library's settings: its MARC code, catalog accounts, notices, fines and privacy"""

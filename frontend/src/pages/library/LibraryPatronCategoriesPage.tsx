@@ -4,8 +4,8 @@
  * Route: /organizations/:orgId/library/patrons/categories
  *
  * A visiting researcher, staff, a student, a reader by post: each category
- * says how long a registration in it lasts, and circulation rules will match
- * on it. Kept by whoever registers patrons (library.patrons.edit); a category
+ * says how long a registration in it lasts, and circulation rules match on
+ * it. Kept by whoever registers patrons (library.patrons.edit); a category
  * patrons have cannot be deleted, but it can be marked not in use.
  */
 import { useId, useState } from 'react';

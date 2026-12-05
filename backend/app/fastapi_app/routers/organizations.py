@@ -647,7 +647,7 @@ def create_user_for_org(
 
     # Validate role
     role = db.query(Role).filter_by(role_id=body.role_id).first()
-    if not role:
+    if not role or role.organization_id not in (None, org_id):
         raise HTTPException(status_code=404, detail={
             "code": "not_found",
             "message": "Role not found",
@@ -663,10 +663,12 @@ def create_user_for_org(
     # in ANY organization, so one grant here is cross-tenant platform access.
     # An org admin could therefore invite an address they control, assign this
     # role, and own every tenant on the deployment.
-    if role.role_key == 'platform_admin':
+    from app.permissions.roles import main_role_problem
+
+    if main_role_problem(role.role_key):
         raise HTTPException(status_code=403, detail={
             "code": "forbidden",
-            "message": "Platform admin role cannot be assigned",
+            "message": main_role_problem(role.role_key),
         })
 
     # Check if user already exists
@@ -1017,12 +1019,14 @@ def _handle_role_update(
         raise HTTPException(status_code=404, detail={"code": "not_found", "message": "Membership not found"})
 
     new_role = db.query(Role).filter_by(role_id=new_role_id).first()
-    if not new_role:
+    if not new_role or new_role.organization_id not in (None, org_id):
         raise HTTPException(status_code=404, detail={"code": "not_found", "message": "Role not found"})
 
     # platform_admin is internal — cannot be assigned through the API
-    if new_role.role_key == 'platform_admin':
-        raise HTTPException(status_code=403, detail={"code": "forbidden", "message": "Platform admin role cannot be assigned"})
+    from app.permissions.roles import main_role_problem
+
+    if main_role_problem(new_role.role_key):
+        raise HTTPException(status_code=403, detail={"code": "forbidden", "message": main_role_problem(new_role.role_key)})
 
     # Prevent self-demotion from admin
     if user_id == auth.user_id:
@@ -1218,10 +1222,12 @@ def _handle_reactivation(
 
     if new_role_id:
         new_role = db.query(Role).filter_by(role_id=new_role_id).first()
-        if not new_role:
+        if not new_role or new_role.organization_id not in (None, org_id):
             raise HTTPException(status_code=404, detail={"code": "not_found", "message": "Role not found"})
-        if new_role.role_key == 'platform_admin':
-            raise HTTPException(status_code=403, detail={"code": "forbidden", "message": "Platform admin role cannot be assigned"})
+        from app.permissions.roles import main_role_problem
+
+        if main_role_problem(new_role.role_key):
+            raise HTTPException(status_code=403, detail={"code": "forbidden", "message": main_role_problem(new_role.role_key)})
         membership.role_id = new_role_id
 
     membership.status = "active"
@@ -1341,11 +1347,16 @@ def set_user_app_role_endpoint(
         })
 
     role = db.query(Role).filter_by(role_id=body.role_id).first()
-    if not role:
+    if not role or role.organization_id not in (None, org_id):
         raise HTTPException(status_code=404, detail={
             "code": "not_found",
             "message": "Role not found",
         })
+    from app.permissions.roles import app_role_problem
+
+    problem = app_role_problem(role.role_key, app_key)
+    if problem:
+        raise HTTPException(status_code=403, detail={"code": "forbidden", "message": problem})
 
     set_user_app_role(user_id, org_id, app_key, body.role_id, created_by=auth.user_id, session=db)
     db.commit()

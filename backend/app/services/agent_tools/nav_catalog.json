@@ -1588,7 +1588,7 @@
         "settings",
         "union catalog"
       ],
-      "permission": "org.manage_settings",
+      "permission": "library.manage",
       "appKey": "library"
     },
     {

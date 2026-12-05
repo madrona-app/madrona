@@ -323,22 +323,22 @@ PERMISSION_REGISTRY: Dict[Permission, PermissionMetadata] = {
         key=Permission.LIBRARY_CIRCULATION_VIEW.value,
         scope='library',
         action='circulation_view',
-        display_name='View Library Requests',
-        description='See reading-room requests: which patron asked for which copy'
+        display_name='View Library Circulation',
+        description='See loans, holds, reading-room requests and visits, fines, notices, the circulation rules and the calendar'
     ),
     Permission.LIBRARY_CIRCULATION_EDIT: PermissionMetadata(
         key=Permission.LIBRARY_CIRCULATION_EDIT.value,
         scope='library',
         action='circulation_edit',
-        display_name='Handle Library Requests',
-        description='Place reading-room requests, fetch, hand out and take back copies, and close requests'
+        display_name='Handle Library Circulation',
+        description='Lend, renew, check in and declare copies lost; place holds and reading-room requests; sign patrons in; take payments'
     ),
     Permission.LIBRARY_CIRCULATION_MANAGE: PermissionMetadata(
         key=Permission.LIBRARY_CIRCULATION_MANAGE.value,
         scope='library',
         action='circulation_manage',
-        display_name='Manage Library Circulation Rules',
-        description="Set the library's loan policies and the circulation rules that choose them"
+        display_name='Manage Library Circulation',
+        description='Set loan and fine policies, circulation rules and the calendar; waive and refund charges; send notices; self-check accounts'
     ),
     Permission.LIBRARY_MANAGE: PermissionMetadata(
         key=Permission.LIBRARY_MANAGE.value,

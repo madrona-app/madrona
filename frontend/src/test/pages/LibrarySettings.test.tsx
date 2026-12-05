@@ -4,17 +4,22 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import LibrarySettingsPage from '../../pages/library/LibrarySettingsPage';
 import * as libraryApi from '../../lib/api/library';
+import * as discoverApi from '../../lib/api/discover';
+import { AuthContext } from '../../contexts/AuthContext';
 import { checkA11y } from '../a11y';
 
 // manage: may change the settings, by the organization's settings permission,
 // or (viaLibrary) by library.manage alone.
-const permissions = { manage: true, viaLibrary: false };
+// publish: may publish to the public site (discover.publish).
+const permissions = { manage: true, viaLibrary: false, publish: false };
 vi.mock('../../hooks/usePermissions', () => ({
   usePermissions: () => ({
-    hasPermission: (key: string) => permissions.manage
-      && (key === 'library.edit' || key === (permissions.viaLibrary ? 'library.manage' : 'org.manage_settings')),
+    hasPermission: (key: string) => (key === 'discover.publish' ? permissions.publish : permissions.manage
+      && (key === 'library.edit' || key === (permissions.viaLibrary ? 'library.manage' : 'org.manage_settings'))),
   }),
 }));
+vi.mock('../../lib/api/discover', () => ({ getDiscoverConfig: vi.fn(), updateDiscoverConfig: vi.fn() }));
+const discover = vi.mocked(discoverApi);
 vi.mock('../../lib/api/library', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../lib/api/library')>();
   return { ...actual, getLibrarySettings: vi.fn(), updateLibrarySettings: vi.fn(), getLibraryConnections: vi.fn(), getLibraryCovers: vi.fn(), startLibraryCoverRun: vi.fn(), getLibraryNoticeTexts: vi.fn() };
@@ -55,6 +60,9 @@ beforeEach(() => {
   vi.clearAllMocks();
   permissions.manage = true;
   permissions.viaLibrary = false;
+  permissions.publish = false;
+  discover.getDiscoverConfig.mockResolvedValue({ library_catalog_enabled: false } as never);
+  discover.updateDiscoverConfig.mockResolvedValue({ library_catalog_enabled: true } as never);
   lib.getLibrarySettings.mockResolvedValue(settings(null));
   lib.getLibraryConnections.mockResolvedValue(CONNECTIONS);
   lib.getLibraryCovers.mockResolvedValue(COVERS);
@@ -339,3 +347,46 @@ describe('the sign-in service', () => {
   });
 });
 
+
+describe('the public catalog switch', () => {
+  const section = () => screen.getByRole('region', { name: 'The public catalog' });
+
+  it('publishes the catalog, for someone who may publish to the public site', async () => {
+    permissions.publish = true;
+    const { container } = renderPage();
+    const box = await within(section()).findByRole('checkbox', { name: 'Show the library catalog on the public site' });
+    await waitFor(() => expect(box).toBeEnabled());
+    expect(box).not.toBeChecked();
+    fireEvent.click(box);
+    await within(section()).findByText('The catalog is published.');
+    expect(discover.updateDiscoverConfig).toHaveBeenCalledWith('org-1', { library_catalog_enabled: true });
+    expect((await checkA11y(section())).violations).toEqual([]);
+    expect(container).toBeTruthy();
+  });
+
+  it('is read-only without permission to publish', async () => {
+    renderPage();
+    const box = await within(section()).findByRole('checkbox', { name: 'Show the library catalog on the public site' });
+    expect(box).toBeDisabled();
+    expect(within(section()).getByText('Changing this requires permission to publish to the public site.')).toBeInTheDocument();
+  });
+
+  it('says when the public site is off', async () => {
+    permissions.publish = true;
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <AuthContext.Provider value={{ user: { applications: [{ key: 'library', enabled: true }] } } as never}>
+        <QueryClientProvider client={qc}>
+          <MemoryRouter initialEntries={['/organizations/org-1/library/settings']}>
+            <Routes>
+              <Route path="/organizations/:orgId/library/settings" element={<LibrarySettingsPage />} />
+            </Routes>
+          </MemoryRouter>
+        </QueryClientProvider>
+      </AuthContext.Provider>,
+    );
+    expect(await within(section()).findByText(/public site is off/)).toBeInTheDocument();
+    expect(within(section()).getByRole('link', { name: 'Applications' }))
+      .toHaveAttribute('href', '/organizations/org-1/admin/applications');
+  });
+});
