@@ -47,6 +47,7 @@ vi.mock('../../lib/api/library', async (importOriginal) => {
     setLibraryPatronPin: vi.fn(),
     removeLibraryPatronPin: vi.fn(),
     unlockLibraryPatronPin: vi.fn(),
+    unlinkLibraryPatronSignInService: vi.fn(),
     getLibraryPatronReads: vi.fn(),
   };
 });
@@ -348,6 +349,19 @@ describe('LibraryPatronPage', { timeout: 15_000 }, () => {
     fireEvent.click(screen.getByRole('button', { name: 'Remove PIN' }));
     await waitFor(() => expect(lib.removeLibraryPatronPin).toHaveBeenCalledWith('org-1', 'p1'));
     expect(await screen.findByText('No PIN.')).toBeInTheDocument();
+  });
+
+  it('shows a linked sign-in service account, and unlinks it', async () => {
+    lib.getLibraryPatron.mockResolvedValue({
+      ...JANE, sign_in_service: { issuer: 'https://login.example.gov', linked_at: '2026-12-01T15:00:00Z', last_used_at: null },
+    });
+    lib.unlinkLibraryPatronSignInService.mockResolvedValue({ ...JANE, sign_in_service: null });
+    renderAt('/organizations/org-1/library/patrons/p1');
+    expect(await screen.findByRole('heading', { level: 1, name: /Smith, Jane/ })).toBeInTheDocument();
+    openSection('pin');
+    expect(screen.getByText(/Has linked their account at the library.s sign-in service/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Unlink the sign-in service' }));
+    await waitFor(() => expect(lib.unlinkLibraryPatronSignInService).toHaveBeenCalledWith('org-1', 'p1'));
   });
 
   it('says when too many wrong PINs locked it, and unlocks it', async () => {

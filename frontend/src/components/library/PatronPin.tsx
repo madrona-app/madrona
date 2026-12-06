@@ -10,6 +10,7 @@ import {
   removeLibraryPatronPin,
   setLibraryPatronPin,
   unlockLibraryPatronPin,
+  unlinkLibraryPatronSignInService,
   type LibraryPatron,
 } from '../../lib/api/library';
 import { formatDateShort, formatTime } from '@/lib/formatters';
@@ -111,6 +112,27 @@ export default function PatronPin({ orgId, patron, canEdit, onChanged }: {
               className={`btn btn-tertiary min-h-[44px] ${focusRing}`}
             >
               Remove PIN
+            </button>
+          )}
+        </div>
+      )}
+      {patron.sign_in_service && (
+        <div className="border-t border-lichen pt-3 space-y-2">
+          <p className="text-ink">
+            Has linked their account at the library&rsquo;s sign-in service
+            {patron.sign_in_service.linked_at ? `, on ${formatDateShort(patron.sign_in_service.linked_at)}` : ''}, and can
+            sign in to the online catalog with it.
+            {patron.sign_in_service.last_used_at ? ` Last used ${formatDateShort(patron.sign_in_service.last_used_at)}.` : ''}
+          </p>
+          {canEdit && (
+            <button
+              type="button"
+              onClick={() => void act(() => unlinkLibraryPatronSignInService(orgId, patron.patron_id),
+                'Unlinked from the sign-in service, and signed out of the online catalog.')}
+              aria-disabled={busy || undefined}
+              className={`btn btn-tertiary min-h-[44px] ${focusRing}`}
+            >
+              Unlink the sign-in service
             </button>
           )}
         </div>

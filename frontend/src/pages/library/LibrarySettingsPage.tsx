@@ -54,6 +54,7 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
 import { formatMoney, parseMoney } from '../../components/library/fineText';
 import NoticeWording from '../../components/library/NoticeWording';
+import SignInServiceForm from '../../components/library/SignInServiceForm';
 import { formatNumber } from '@/lib/formatters';
 
 const focusRing = 'focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
@@ -1168,6 +1169,22 @@ export default function LibrarySettingsPage() {
                 catalog_requests_enabled: !!settings.data.catalog_requests_enabled,
               }}
               note={settings.data.catalog_requests_note ?? ''}
+              canManage={canManage}
+            />
+          )}
+        </div>
+      </section>
+
+      <section aria-labelledby={`${id}-sign-in-service`} className="bg-parchment rounded-lg border border-lichen shadow-sm">
+        <div className="px-6 py-4 border-b border-lichen">
+          <h2 id={`${id}-sign-in-service`} className="text-lg font-semibold text-ink">Signing in with another service</h2>
+        </div>
+        <div className="px-6 py-5 space-y-3">
+          {settings.data && (
+            <SignInServiceForm
+              orgId={orgId}
+              saved={settings.data}
+              accountsOn={!!settings.data.catalog_accounts_enabled}
               canManage={canManage}
             />
           )}

@@ -30,6 +30,12 @@ a hold closes, it stops naming the patron; null, never. By default, at the
 next run. And how long the log of staff shown patrons' details keeps a day
 (services/library_reads.py); null, for good. By default, a year.
 
+Signing in to the catalog with an outside sign-in service (OpenID Connect):
+its address (issuer), the client id and secret it gave the library, the name
+patrons know it by, and whether it is on; the secret is kept encrypted and
+never sent back, only whether one is kept; the redirect address to give the
+service is said (services/library_patron_oidc.py).
+
 PUT changes only the settings sent.
 
 Connections: where other library systems (interlibrary loan, union
@@ -55,7 +61,7 @@ from app.fastapi_app.dependencies.auth import AuthContext
 from app.fastapi_app.schemas.library import LibraryConnectionsOut, LibrarySettingsOut, LibrarySettingsUpdate
 from app.models import LibrarySettings, Organization
 from app.permissions import Permission
-from app.services import library_privacy, library_reads
+from app.services import library_patron_oidc, library_privacy, library_reads
 
 logger = logging.getLogger(__name__)
 
@@ -74,13 +80,19 @@ _CATALOG_FLAGS = {
     "catalog_renewals_enabled": "renewals",
     "catalog_holds_enabled": "holds",
     "catalog_requests_enabled": "requests",
+    "catalog_oidc_enabled": "signing in with another service",
 }
+_OIDC_TEXT = ("catalog_oidc_label", "catalog_oidc_issuer", "catalog_oidc_client_id")
+_UNSET = object()
 
 
-def _out(row: LibrarySettings | None) -> dict:
+def _out(row: LibrarySettings | None, slug: str | None = None) -> dict:
     return {
         "marc_org_code": row.marc_org_code if row else None,
         **{flag: bool(getattr(row, flag)) if row else False for flag in _CATALOG_FLAGS},
+        **{name: getattr(row, name) if row else None for name in _OIDC_TEXT},
+        "catalog_oidc_client_secret_set": bool(row and row.catalog_oidc_client_secret_encrypted),
+        "catalog_oidc_redirect_uri": library_patron_oidc.redirect_uri(slug) if slug else None,
         "catalog_requests_note": row.catalog_requests_note if row else None,
         "hold_pickup_days": row.hold_pickup_days if row and row.hold_pickup_days else 7,
         "notices_hold_ready": bool(row.notices_hold_ready) if row else False,
@@ -101,7 +113,11 @@ def get_library_settings(
     auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_VIEW, Permission.ORG_MANAGE_SETTINGS)),
     db: Session = Depends(get_db),
 ):
-    return _out(db.query(LibrarySettings).filter(LibrarySettings.organization_id == org_id).first())
+    return _out(db.query(LibrarySettings).filter(LibrarySettings.organization_id == org_id).first(), _slug(db, org_id))
+
+
+def _slug(db: Session, org_id: UUID) -> str | None:
+    return db.query(Organization.slug).filter(Organization.organization_id == org_id).scalar()
 
 
 @router.put(_PATH, response_model=LibrarySettingsOut, summary="Change the library's settings")
@@ -127,7 +143,8 @@ def update_library_settings(
     changes = body.model_dump(exclude_unset=True)
     for flag, what in _CATALOG_FLAGS.items():
         if flag in changes and changes[flag] is None:
-            raise HTTPException(status_code=422, detail=f"Say whether {what} are on in the catalog")
+            verb = "is" if flag == "catalog_oidc_enabled" else "are"
+            raise HTTPException(status_code=422, detail=f"Say whether {what} {verb} on in the catalog")
     if "notices_hold_ready" in changes and changes["notices_hold_ready"] is None:
         raise HTTPException(status_code=422, detail="Say whether copies ready to collect are notified")
     if "notices_lost" in changes and changes["notices_lost"] is None:
@@ -136,12 +153,32 @@ def update_library_settings(
         raise HTTPException(status_code=422, detail="Say what currency fines and charges are in")
     if "hold_pickup_days" in changes and changes["hold_pickup_days"] is None:
         raise HTTPException(status_code=422, detail="Say how many days copies wait on the hold shelf")
+    # The sign-in service: its secret is kept encrypted, never read back;
+    # its address checked (services/library_patron_oidc.py).
+    secret = changes.pop("catalog_oidc_client_secret", _UNSET)
+    for name in _OIDC_TEXT:
+        if name in changes:
+            changes[name] = (changes[name] or "").strip() or None
+    if changes.get("catalog_oidc_issuer"):
+        try:
+            changes["catalog_oidc_issuer"] = library_patron_oidc.check_issuer(changes["catalog_oidc_issuer"])
+        except library_patron_oidc.ConfigRefused as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from None
+    slug = _slug(db, org_id)
     changed = {key for key, value in changes.items() if getattr(row, key) != value}
+    if secret is not _UNSET:
+        changed.add("catalog_oidc_client_secret")
     if existing and not changed:
         # Unchanged: saving again must not send every record to harvesters again.
-        return _out(row)
-    for key in changed:
+        return _out(row, slug)
+    for key in changed - {"catalog_oidc_client_secret"}:
         setattr(row, key, changes[key])
+    if secret is not _UNSET:
+        row.catalog_oidc_client_secret_encrypted = library_patron_oidc.encrypt_secret(secret) if secret else None
+    if row.catalog_oidc_enabled and not (row.catalog_oidc_issuer and row.catalog_oidc_client_id):
+        raise HTTPException(
+            status_code=422, detail="Give the sign-in service's address and client ID before turning it on",
+        )
     row.updated_at = datetime.now(timezone.utc)
     row.updated_by = auth.user_id
     db.commit()
@@ -163,7 +200,10 @@ def update_library_settings(
         if flag in changed:
             logger.info("Library catalog %s for org %s turned %s by user %s",
                         what, org_id, "on" if getattr(row, flag) else "off", auth.user_id)
-    return _out(row)
+    if changed & {*_OIDC_TEXT, "catalog_oidc_client_secret"}:
+        logger.info("Library catalog sign-in service for org %s changed by user %s (issuer %s)",
+                    org_id, auth.user_id, row.catalog_oidc_issuer)
+    return _out(row, slug)
 
 
 @router.get(_CONNECTIONS, response_model=LibraryConnectionsOut,

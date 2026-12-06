@@ -15,7 +15,7 @@
  * Every action is checked again by the server (routers/discover_library_patron.py).
  */
 import { useId, useState, type FormEvent } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   cancelMyLibraryHold,
@@ -26,8 +26,11 @@ import {
   getMyLibraryRequests,
   libraryPatronSignOut,
   renewMyLibraryLoan,
+  signInServiceUrl,
+  unlinkMySignInService,
   type LibraryPatronFeatures,
   type LibraryPatronSignedInWith,
+  type LibrarySignInService,
   type MyLibraryHold,
   type MyLibraryLoan,
 } from '../../../lib/api/discoverLibraryPatron';
@@ -39,7 +42,7 @@ import { MyRequests } from './MyRequests';
 import { myChargesKey, myHoldsKey, myLoansKey, myRequestsKey, patronSessionKey } from './useLibraryPatronSession';
 import { formatMoney, lostOnForPatron } from '../../../components/library/fineText';
 import { pinProblem } from '../../../components/library/pinText';
-import { cannotRequest, dueText, PATRON_LINK_CLASS, patronDoings, patronPath } from './patronText';
+import { cannotRequest, dueText, PATRON_LINK_CLASS, patronDoings, patronPath, serviceErrorText } from './patronText';
 
 const focusRing = 'focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
 const sectionHeading = 'text-lg font-semibold text-forest mb-2';
@@ -422,11 +425,60 @@ function MyPin({ orgSlug, hasPin, signedInWith, report }: {
   );
 }
 
-function Account({ orgSlug, features, note, signedInWith }: {
+/** Their account at the library's sign-in service: link it to sign in
+ * with it, or unlink it. */
+function MySignInService({ orgSlug, service, report }: { orgSlug: string; service: LibrarySignInService; report: Report }) {
+  const id = useId();
+  const queryClient = useQueryClient();
+  const [params] = useSearchParams();
+  const [busy, setBusy] = useState(false);
+  const problem = serviceErrorText(params.get('service_error'), service.label);
+  const unlink = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await unlinkMySignInService(orgSlug);
+      await queryClient.invalidateQueries({ queryKey: patronSessionKey(orgSlug) });
+      report.said(`Unlinked: your ${service.label} account no longer signs you in.`);
+    } catch {
+      report.failed(`Your ${service.label} account could not be unlinked. Try again in a moment.`);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section aria-labelledby={`${id}-title`} className="mt-10">
+      <h2 id={`${id}-title`} className="text-xl font-semibold text-forest mb-2">Signing in with {service.label}</h2>
+      {params.get('linked') === '1' && service.linked && (
+        <p className="mb-3 text-semantic-success">Linked: next time you can sign in with {service.label}.</p>
+      )}
+      {problem && <p role="alert" className="mb-3 text-semantic-error">{problem}</p>}
+      {service.linked ? (
+        <>
+          <p className="text-ink mb-3">Your {service.label} account is linked to your library card, so you can sign in with it.</p>
+          <button type="button" onClick={() => void unlink()} aria-disabled={busy || undefined}
+            className={`btn btn-secondary min-h-[44px] ${focusRing}`}>
+            Unlink my {service.label} account
+          </button>
+        </>
+      ) : (
+        <>
+          <p className="text-ink mb-3">Link your {service.label} account to sign in with it next time.</p>
+          <a href={signInServiceUrl(orgSlug, true)} className={`btn btn-secondary inline-flex items-center min-h-[44px] ${focusRing}`}>
+            Link my {service.label} account
+          </a>
+        </>
+      )}
+    </section>
+  );
+}
+
+function Account({ orgSlug, features, note, signedInWith, signInService }: {
   orgSlug: string;
   features: LibraryPatronFeatures;
   note: string | null;
   signedInWith: LibraryPatronSignedInWith | null;
+  signInService: LibrarySignInService | null;
 }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -457,14 +509,17 @@ function Account({ orgSlug, features, note, signedInWith }: {
     failed: (text) => { setSaid(''); setFailure(text); },
   };
   const signOut = async () => {
+    let logoutUrl: string | null = null;
     try {
-      await libraryPatronSignOut(orgSlug);
+      logoutUrl = await libraryPatronSignOut(orgSlug);
     } finally {
       for (const key of [myLoansKey(orgSlug), myHoldsKey(orgSlug), myRequestsKey(orgSlug), myChargesKey(orgSlug)]) {
         queryClient.removeQueries({ queryKey: key });
       }
       void queryClient.invalidateQueries({ queryKey: patronSessionKey(orgSlug) });
-      navigate(`/c/${orgSlug}/library`);
+      // Signed in with the library's sign-in service: out of it too.
+      if (logoutUrl) window.location.assign(logoutUrl);
+      else navigate(`/c/${orgSlug}/library`);
     }
   };
   const { patron } = data;
@@ -501,6 +556,7 @@ function Account({ orgSlug, features, note, signedInWith }: {
       <Requests orgSlug={orgSlug} features={features} note={note} report={report} />
       <Charges orgSlug={orgSlug} />
       {features.pins && <MyPin orgSlug={orgSlug} hasPin={patron.has_pin} signedInWith={signedInWith} report={report} />}
+      {signInService && <MySignInService orgSlug={orgSlug} service={signInService} report={report} />}
     </>
   );
 }
@@ -510,7 +566,13 @@ export default function LibraryPatronAccountPage() {
   return (
     <PatronPageLayout orgSlug={orgSlug} title="My account">
       {(session) => (
-        <Account orgSlug={orgSlug} features={session.features} note={session.note} signedInWith={session.signedInWith} />
+        <Account
+          orgSlug={orgSlug}
+          features={session.features}
+          note={session.note}
+          signedInWith={session.signedInWith}
+          signInService={session.signInService}
+        />
       )}
     </PatronPageLayout>
   );

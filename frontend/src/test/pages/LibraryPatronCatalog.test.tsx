@@ -42,6 +42,7 @@ vi.mock('../../lib/api/discoverLibraryPatron', async (importOriginal) => {
     getMyLibraryCharges: vi.fn(),
     signInWithLibraryPatronPin: vi.fn(),
     chooseMyLibraryPatronPin: vi.fn(),
+    unlinkMySignInService: vi.fn(),
   };
 });
 
@@ -645,5 +646,73 @@ describe('choosing a PIN on the account page', () => {
     renderAt('/c/lib/library/patron/account');
     await screen.findByRole('heading', { name: 'My account' });
     expect(screen.queryByRole('region', { name: 'Your PIN' })).not.toBeInTheDocument();
+  });
+});
+
+describe('signing in with the library\'s sign-in service', () => {
+  const SERVICE = { label: 'Statewide sign-in', linked: false };
+  const withService = (patron: LibraryPatronIdentity | null, service = SERVICE, signedInWith: 'oidc' | 'pin' | null = null) =>
+    patrons.getLibraryPatronSession.mockResolvedValue({
+      enabled: true, features: REQUESTS_ONLY, note: NOTE, closed: OPEN_DAILY, patron,
+      signed_in_with: signedInWith, sign_in_service: service,
+    });
+
+  it('offers it on the sign-in page, and says why someone came back unsigned', async () => {
+    withService(null);
+    const { container } = renderAt('/c/lib/library/patron/sign-in?service_error=not_linked');
+    const link = await screen.findByRole('link', { name: 'Sign in with Statewide sign-in' });
+    expect(link).toHaveAttribute('href', '/api/discover/lib/library/patron/oidc/start');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      "Your Statewide sign-in account isn't linked to a library card yet.");
+    expect((await checkA11y(container)).violations).toEqual([]);
+  });
+
+  it('is not offered when the library has none', async () => {
+    signedIn(null);
+    renderAt('/c/lib/library/patron/sign-in');
+    await screen.findByRole('heading', { name: 'Sign in to your library account' });
+    expect(screen.queryByRole('link', { name: /Sign in with/ })).not.toBeInTheDocument();
+  });
+
+  it('offers linking it on the account page', async () => {
+    withService(ADA);
+    renderAt('/c/lib/library/patron/account');
+    const section = await screen.findByRole('region', { name: 'Signing in with Statewide sign-in' });
+    expect(within(section).getByRole('link', { name: 'Link my Statewide sign-in account' })).toHaveAttribute(
+      'href', '/api/discover/lib/library/patron/oidc/start?link=1');
+
+  });
+
+  it('says it is linked after linking, then unlinks it', async () => {
+    withService(ADA, { ...SERVICE, linked: true }, 'oidc');
+    patrons.unlinkMySignInService.mockResolvedValue(undefined);
+    const { container } = renderAt('/c/lib/library/patron/account?linked=1');
+    const section = await screen.findByRole('region', { name: 'Signing in with Statewide sign-in' });
+    expect(within(section).getByText('Linked: next time you can sign in with Statewide sign-in.')).toBeInTheDocument();
+    expect((await checkA11y(container)).violations).toEqual([]);
+    fireEvent.click(within(section).getByRole('button', { name: 'Unlink my Statewide sign-in account' }));
+    await waitFor(() => expect(patrons.unlinkMySignInService).toHaveBeenCalledWith('lib'));
+  });
+
+  it("says why linking didn't work", async () => {
+    withService(ADA);
+    renderAt('/c/lib/library/patron/account?service_error=linked_elsewhere');
+    const section = await screen.findByRole('region', { name: 'Signing in with Statewide sign-in' });
+    expect(within(section).getByRole('alert')).toHaveTextContent('That Statewide sign-in account is linked to another library card.');
+  });
+
+  it('signs out of the service too, where it gives the way', async () => {
+    withService(ADA, { ...SERVICE, linked: true }, 'oidc');
+    patrons.libraryPatronSignOut.mockResolvedValue('https://login.example.gov/logout?client_id=x');
+    const assign = vi.fn();
+    const original = window.location;
+    Object.defineProperty(window, 'location', { configurable: true, value: { ...original, assign } });
+    try {
+      renderAt('/c/lib/library/patron/account');
+      fireEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
+      await waitFor(() => expect(assign).toHaveBeenCalledWith('https://login.example.gov/logout?client_id=x'));
+    } finally {
+      Object.defineProperty(window, 'location', { configurable: true, value: original });
+    }
   });
 });

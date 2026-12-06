@@ -708,6 +708,14 @@ class LibraryPatronSummaryOut(BaseModel):
     blocked: bool = False
 
 
+class LibraryPatronIdentityOut(BaseModel):
+    """A patron's account at the library's sign-in service, linked by them
+    (services/library_patron_oidc.py). Its id there is never shown."""
+    issuer: str
+    linked_at: str | None = None
+    last_used_at: str | None = None
+
+
 class LibraryPatronOut(LibraryPatronSummaryOut):
     phone: str | None = None
     address: str | None = None
@@ -724,6 +732,8 @@ class LibraryPatronOut(LibraryPatronSummaryOut):
     pin_set: bool = False
     pin_set_at: str | None = None
     pin_locked_until: str | None = None
+    # Their linked account at the library's sign-in service, if any.
+    sign_in_service: LibraryPatronIdentityOut | None = None
     created_at: str | None = None
     updated_at: str | None = None
 
@@ -2069,6 +2079,14 @@ class LibrarySettingsUpdate(BaseModel):
     catalog_renewals_enabled: bool | None = None
     catalog_holds_enabled: bool | None = None
     catalog_requests_enabled: bool | None = None
+    # Signing in to the catalog with an outside OpenID Connect service
+    # (services/library_patron_oidc.py). The secret is written, never read
+    # back: empty clears it.
+    catalog_oidc_enabled: bool | None = None
+    catalog_oidc_label: str | None = Field(default=None, max_length=60)
+    catalog_oidc_issuer: str | None = Field(default=None, max_length=500)
+    catalog_oidc_client_id: str | None = Field(default=None, max_length=255)
+    catalog_oidc_client_secret: str | None = Field(default=None, max_length=1000)
     # What patrons are told when they request (when copies are fetched, how
     # long they are kept at the desk).
     catalog_requests_note: str | None = Field(default=None, max_length=2000)
@@ -2172,6 +2190,14 @@ class LibrarySettingsOut(BaseModel):
     catalog_renewals_enabled: bool = False
     catalog_holds_enabled: bool = False
     catalog_requests_enabled: bool = False
+    catalog_oidc_enabled: bool = False
+    catalog_oidc_label: str | None = None
+    catalog_oidc_issuer: str | None = None
+    catalog_oidc_client_id: str | None = None
+    # Whether a client secret is kept; it is never sent back.
+    catalog_oidc_client_secret_set: bool = False
+    # Where the sign-in service sends patrons back: to give to it.
+    catalog_oidc_redirect_uri: str | None = None
     catalog_requests_note: str | None = None
     hold_pickup_days: int = 7
     notices_hold_ready: bool = False

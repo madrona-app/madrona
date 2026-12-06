@@ -43,6 +43,7 @@ Routes (all under /api/organizations/{org_id}/library):
   POST              /patrons/{patron_id}/renew
   PUT/DELETE        /patrons/{patron_id}/pin
   POST              /patrons/{patron_id}/pin/unlock
+  DELETE            /patrons/{patron_id}/sign-in-service   unlink their account at the sign-in service
   GET/POST          /patrons/{patron_id}/blocks
   PATCH/DELETE      /patrons/{patron_id}/blocks/{block_id}
   POST              /patrons/{patron_id}/blocks/{block_id}/lift
@@ -50,6 +51,7 @@ Routes (all under /api/organizations/{org_id}/library):
 
 from __future__ import annotations
 
+import logging
 from datetime import date, datetime, timezone
 from typing import Literal
 from uuid import UUID
@@ -86,6 +88,7 @@ from app.services import (
     library_holds,
     library_loans,
     library_patron_load,
+    library_patron_oidc,
     library_patron_pins,
     library_patron_sessions,
     library_patrons,
@@ -96,6 +99,8 @@ from app.services import (
 )
 from app.services.api_security import escape_ilike
 from app.services.validation_utils import parse_uuid_or_raise
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["library"])
 
@@ -141,9 +146,20 @@ def _full(patron: LibraryPatron, today: date) -> dict:
         "pin_set": patron.pin_hash is not None,
         "pin_set_at": _iso(patron.pin_set_at),
         "pin_locked_until": _iso(library_patron_pins.locked_until(patron, datetime.now(timezone.utc))),
+        "sign_in_service": _identity_out(patron),
         "created_at": _iso(patron.created_at),
         "updated_at": _iso(patron.updated_at),
     }
+
+
+def _identity_out(patron: LibraryPatron) -> dict | None:
+    from sqlalchemy.orm import object_session
+
+    db = object_session(patron)
+    identity = library_patron_oidc.identity_of(db, patron) if db is not None else None
+    if identity is None:
+        return None
+    return {"issuer": identity.issuer, "linked_at": _iso(identity.linked_at), "last_used_at": _iso(identity.last_used_at)}
 
 
 def _get(db: Session, org_id: UUID, patron_id: UUID) -> LibraryPatron:
@@ -490,6 +506,30 @@ def unlock_patron_pin(
     library_patron_pins.unlock(patron)
     _commit(db)
     db.expire_all()
+    return _full(_get(db, org_id, patron_id), library_time.today(db, org_id))
+
+
+@router.delete(_BASE + "/{patron_id}/sign-in-service", response_model=LibraryPatronOut,
+               summary="Unlink a patron's account at the sign-in service")
+def unlink_patron_sign_in_service(
+    org_id: UUID,
+    patron_id: UUID,
+    auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_PATRONS_EDIT)),
+    db: Session = Depends(get_db),
+):
+    """Their account at the library's sign-in service no longer signs them
+    in (a lost or shared account, say), and their catalog sessions end.
+    They can link it, or another, again once signed in another way."""
+    patron = _get(db, org_id, patron_id)
+    identity = library_patron_oidc.identity_of(db, patron)
+    if identity is not None:
+        db.delete(identity)
+        library_patron_sessions.end_sessions(patron)
+        _touch(patron, auth)
+        _commit(db)
+        logger.info("Library patron %s in org %s unlinked from the sign-in service by user %s",
+                    patron_id, org_id, auth.user_id)
+        db.expire_all()
     return _full(_get(db, org_id, patron_id), library_time.today(db, org_id))
 
 

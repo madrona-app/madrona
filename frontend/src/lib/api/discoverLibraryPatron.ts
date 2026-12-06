@@ -53,10 +53,13 @@ const SessionSchema = z.object({
   note: z.string().nullable(),
   closed: ClosedSchema.optional(),
   patron: PatronSchema.nullable(),
-  signed_in_with: z.enum(['link', 'pin']).nullable().optional(),
+  signed_in_with: z.enum(['link', 'pin', 'oidc']).nullable().optional(),
+  sign_in_service: z.object({ label: z.string(), linked: z.boolean() }).nullable().optional(),
 });
-/** How a patron signed in: an emailed link, or their card number and PIN. */
-export type LibraryPatronSignedInWith = 'link' | 'pin';
+/** How a patron signed in: an emailed link, their card number and PIN, or the library's sign-in service. */
+export type LibraryPatronSignedInWith = 'link' | 'pin' | 'oidc';
+/** The library's outside sign-in service, when it has one on: its name, and whether my account there is linked. */
+export interface LibrarySignInService { label: string; linked: boolean }
 export interface LibraryPatronSessionState {
   /** False when the library doesn't let patrons sign in to the catalog (API 404). */
   enabled: boolean;
@@ -66,6 +69,7 @@ export interface LibraryPatronSessionState {
   closed: LibraryClosedDays;
   patron: LibraryPatronIdentity | null;
   signed_in_with?: LibraryPatronSignedInWith | null;
+  sign_in_service?: LibrarySignInService | null;
 }
 
 const RequestSchema = z.object({
@@ -232,8 +236,22 @@ export async function chooseMyLibraryPatronPin(
   return validate(z.object({ patron: PatronSchema }), data).patron;
 }
 
-export async function libraryPatronSignOut(orgSlug: string): Promise<void> {
-  await apiFetch(`${base(orgSlug)}/sign-out`, { method: 'POST', skipAuth: true });
+/** Sign out. After signing in with the library's sign-in service, where to go to be signed out of it too. */
+export async function libraryPatronSignOut(orgSlug: string): Promise<string | null> {
+  const data = await apiFetch<{ logout_url?: string | null } | undefined>(`${base(orgSlug)}/sign-out`, {
+    method: 'POST', skipAuth: true,
+  });
+  return data?.logout_url ?? null;
+}
+
+/** Where the browser goes to sign in with the library's sign-in service, or (signed in) to link my account there. */
+export function signInServiceUrl(orgSlug: string, link = false): string {
+  return `/api/discover/${encodeURIComponent(orgSlug)}/library/patron/oidc/start${link ? '?link=1' : ''}`;
+}
+
+/** Unlink my account at the library's sign-in service. */
+export async function unlinkMySignInService(orgSlug: string): Promise<void> {
+  await apiFetch(`${base(orgSlug)}/oidc/identity`, { method: 'DELETE', skipAuth: true });
 }
 
 export async function getMyLibraryRequests(orgSlug: string): Promise<MyLibraryRequests> {
