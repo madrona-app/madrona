@@ -8984,6 +8984,14 @@ export const LibraryReportDefinitionOutSchema = z.object({
 
 export type LibraryReportDefinitionOut = z.infer<typeof LibraryReportDefinitionOutSchema>;
 
+export const LibraryReportFilterSchema = z.object({
+  field: z.string(),
+  op: z.enum(['contains', 'is', 'at_least', 'at_most']),
+  value: z.string(),
+}).passthrough();
+
+export type LibraryReportFilter = z.infer<typeof LibraryReportFilterSchema>;
+
 export const LibraryReportListResponseSchema = z.object({
   items: z.array(LibraryReportDefinitionOutSchema),
 }).passthrough();
@@ -8998,9 +9006,19 @@ export const LibraryReportOutSchema = z.object({
   rows: z.array(z.record(z.string(), z.any())),
   total: z.number(),
   note: z.string().nullable().optional(),
+  all_columns: z.array(LibraryReportColumnSchema).optional(),
 }).passthrough();
 
 export type LibraryReportOut = z.infer<typeof LibraryReportOutSchema>;
+
+export const LibraryReportViewSchema = z.object({
+  columns: z.array(z.string()).optional(),
+  sort: z.string().nullable().optional(),
+  descending: z.boolean().optional(),
+  filters: z.array(LibraryReportFilterSchema).optional(),
+}).passthrough();
+
+export type LibraryReportView = z.infer<typeof LibraryReportViewSchema>;
 
 export const LibraryRequestCancelSchema = z.object({
   reason: z.string().nullable().optional(),
@@ -9035,6 +9053,61 @@ export const LibraryRequestUpdateSchema = z.object({
 }).passthrough();
 
 export type LibraryRequestUpdate = z.infer<typeof LibraryRequestUpdateSchema>;
+
+export const LibrarySavedReportCreateSchema = z.object({
+  name: z.string(),
+  report_key: z.string(),
+  period: z.enum(['this_month', 'last_month', 'this_year', 'last_year', 'last_30_days', 'last_12_months', 'dates']).nullable().optional(),
+  start: z.string().nullable().optional(),
+  end: z.string().nullable().optional(),
+  location_id: z.string().nullable().optional(),
+  min_days: z.number().nullable().optional(),
+  kinds: z.array(z.enum(['missing', 'lost', 'damaged', 'withdrawn'])).optional(),
+  view: LibraryReportViewSchema.optional(),
+}).passthrough();
+
+export type LibrarySavedReportCreate = z.infer<typeof LibrarySavedReportCreateSchema>;
+
+export const LibrarySavedReportOutSchema = z.object({
+  saved_report_id: z.string(),
+  name: z.string(),
+  report_key: z.string(),
+  report_title: z.string(),
+  period: z.string().nullable().optional(),
+  period_label: z.string().nullable().optional(),
+  start: z.string().nullable().optional(),
+  end: z.string().nullable().optional(),
+  location_id: z.string().nullable().optional(),
+  location: z.string().nullable().optional(),
+  min_days: z.number().nullable().optional(),
+  kinds: z.array(z.string()).optional(),
+  view: LibraryReportViewSchema,
+  created_at: z.string().nullable().optional(),
+  created_by: z.string().nullable().optional(),
+  updated_at: z.string().nullable().optional(),
+  updated_by: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibrarySavedReportOut = z.infer<typeof LibrarySavedReportOutSchema>;
+
+export const LibrarySavedReportListSchema = z.object({
+  items: z.array(LibrarySavedReportOutSchema),
+}).passthrough();
+
+export type LibrarySavedReportList = z.infer<typeof LibrarySavedReportListSchema>;
+
+export const LibrarySavedReportUpdateSchema = z.object({
+  name: z.string().nullable().optional(),
+  period: z.enum(['this_month', 'last_month', 'this_year', 'last_year', 'last_30_days', 'last_12_months', 'dates']).nullable().optional(),
+  start: z.string().nullable().optional(),
+  end: z.string().nullable().optional(),
+  location_id: z.string().nullable().optional(),
+  min_days: z.number().nullable().optional(),
+  kinds: z.array(z.enum(['missing', 'lost', 'damaged', 'withdrawn'])).nullable().optional(),
+  view: LibraryReportViewSchema.nullable().optional(),
+}).passthrough();
+
+export type LibrarySavedReportUpdate = z.infer<typeof LibrarySavedReportUpdateSchema>;
 
 export const _SelfCheckFieldsSchema = z.object({
   name: z.string().nullable().optional(),
