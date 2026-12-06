@@ -227,6 +227,17 @@ class TestProblems:
         r = _post(lib.staff, lib, data)
         assert r.status_code == 422 and said in r.get_json()["error"]["message"]
 
+    def test_a_quotation_mark_never_closed(self, lib):
+        import csv
+
+        data = b'Card number,Family name\nP-9,Ren\nP-10,"Ada\n' + b"x" * (csv.field_size_limit() + 10) + b"\n"
+        r = _post(lib.staff, lib, data)
+        assert r.status_code == 422
+        assert r.get_json()["error"]["message"] == (
+            f"From line 3, a cell runs on for more than {csv.field_size_limit():,} characters: "
+            "a quotation mark there is probably never closed."
+        )
+
     def test_too_many_rows(self, lib, monkeypatch):
         from app.services import library_patron_load
 

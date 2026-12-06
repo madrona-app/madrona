@@ -2,6 +2,7 @@
 full run that maps spreadsheet rows into Collections objects."""
 from __future__ import annotations
 
+import csv
 import importlib.util
 import io
 import json
@@ -201,7 +202,37 @@ class TestLimits:
         monkeypatch.setattr(fs, "MAX_CELL_CHARS", 5)
         with pytest.raises(FileSourceError) as e:
             parse_file(b"a,b\n123456,1\n", "x.csv")
-        assert e.value.code in ("cell_too_large", "invalid_file")
+        assert e.value.code == "cell_too_large"
+
+    def test_a_cell_over_the_csv_modules_own_limit_is_too_large_too(self):
+        # A quotation mark never closed runs the rest of the file into one cell.
+        data = b'a,b\n1,"' + b"x" * (csv.field_size_limit() + 10) + b"\n"
+        with pytest.raises(FileSourceError) as e:
+            parse_file(data, "x.csv")
+        assert e.value.code == "cell_too_large"
+
+    def test_reading_leaves_the_csv_modules_limit_as_it_was(self, monkeypatch):
+        # The limit is one setting for the whole process: lowering it here
+        # once broke every CSV read after it in the same process.
+        before = csv.field_size_limit()
+        monkeypatch.setattr(fs, "MAX_CELL_CHARS", 5)
+        with pytest.raises(FileSourceError):
+            parse_file(b"a,b\n123456,1\n", "x.csv")
+        parse_file(b"a,b\n1,2\n", "x.csv")
+        assert csv.field_size_limit() == before
+
+    def test_nothing_in_the_app_changes_the_csv_modules_limit(self):
+        import ast
+        from pathlib import Path
+
+        app = Path(fs.__file__).resolve().parents[2]
+        setters = []
+        for path in app.rglob("*.py"):
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+                if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                        and node.func.attr == "field_size_limit" and (node.args or node.keywords)):
+                    setters.append(f"{path.relative_to(app)}:{node.lineno}")
+        assert setters == []
 
     def test_xlsx_zip_bomb_guard(self, monkeypatch):
         monkeypatch.setattr(fs, "MAX_XLSX_UNCOMPRESSED_BYTES", 100)

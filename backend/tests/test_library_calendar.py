@@ -368,7 +368,11 @@ class TestThePublicCatalog:
         res = _place(client, lib, lib.items.free, needed_on=(today + timedelta(days=8)).isoformat())
         assert res.status_code == 422 and res.json["error"]["code"] == "closed"
         assert "(Stocktaking). Choose another day." in res.json["error"]["message"]
-        sunday = today + timedelta(days=(7 - today.isoweekday()) or 7)
+        # A Sunday outside the stocktaking days, whichever day today is.
+        sunday = next(
+            today + timedelta(days=n) for n in range(1, 30)
+            if (today + timedelta(days=n)).isoweekday() == 7 and not 7 <= n <= 9
+        )
         res = _place(client, lib, lib.items.free, needed_on=sunday.isoformat())
         assert res.status_code == 422 and res.json["error"]["message"] == "The library is closed on Sundays. Choose another day."
         open_day = next(

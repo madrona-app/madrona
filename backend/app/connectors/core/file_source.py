@@ -287,7 +287,9 @@ def _parse_csv(data: bytes, *, header_row: int | None, max_rows: int) -> ParsedT
     if "\x00" in text[:65_536]:
         raise FileSourceError("invalid_file", "This file does not look like a text CSV file.")
     delimiter = sniff_delimiter(text)
-    csv.field_size_limit(MAX_CELL_CHARS + 1)
+    # The csv module's field limit is one setting for the whole process, so
+    # it's left alone here: _clean_str refuses cells over MAX_CELL_CHARS, and
+    # a cell over the module's own limit is refused the same way.
 
     def grid() -> Iterator[tuple[int, list[str | None]]]:
         reader = csv.reader(io.StringIO(text, newline=""), delimiter=delimiter)
@@ -295,6 +297,10 @@ def _parse_csv(data: bytes, *, header_row: int | None, max_rows: int) -> ParsedT
             for idx, row in enumerate(reader, start=1):
                 yield idx, [_clean_str(c) for c in row]
         except csv.Error as exc:
+            if "field larger than field limit" in str(exc):
+                raise FileSourceError(
+                    "cell_too_large", f"A cell holds more than {MAX_CELL_CHARS:,} characters."
+                ) from exc
             raise FileSourceError(
                 "invalid_file", f"Could not read the CSV near record {reader.line_num}: {exc}"
             ) from exc
