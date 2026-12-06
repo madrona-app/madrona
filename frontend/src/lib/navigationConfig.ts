@@ -765,7 +765,9 @@ export const products: Product[] = [
         label: 'Settings',
         path: '/organizations/:orgId/library/settings',
         icon: Settings,
-        requiresPermission: 'org.manage_settings',
+        // The library's settings are library.manage's (organization
+        // administrators hold it too).
+        requiresPermission: 'library.manage',
       },
     ],
   },

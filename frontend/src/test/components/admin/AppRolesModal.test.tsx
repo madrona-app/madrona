@@ -168,4 +168,14 @@ describe('AppRolesModal', () => {
     });
     errSpy.mockRestore();
   });
+
+  it('offers the Library’s staff roles in the Library row only', () => {
+    renderModal({ roles: [...ROLES, { role_id: 'r-lib', role_key: 'library_cataloger', display_name: 'Cataloger' }] });
+    const options = (label: string) =>
+      Array.from((screen.getByLabelText(`Role for ${label}`, { selector: 'select' }) as HTMLSelectElement).options)
+        .map((o) => o.textContent);
+    expect(options('Library')).toContain('Cataloger');
+    expect(options('Collections')).not.toContain('Cataloger');
+    expect(options('Media')).not.toContain('Cataloger');
+  });
 });

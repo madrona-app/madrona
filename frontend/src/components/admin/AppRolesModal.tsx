@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { appRoleChoices } from '../../lib/roleChoices';
 import { apiFetch, ApiError } from '../../lib/apiClient';
 import { useAccessibleModal, getModalAriaProps } from '../../hooks/useAccessibleModal';
 import {
@@ -288,7 +289,7 @@ export default function AppRolesModal({
                       <option value="">
                         Use default ({user.role_display_name})
                       </option>
-                      {roles.map((role) => (
+                      {appRoleChoices(roles, app.key).map((role) => (
                         <option key={role.role_id} value={role.role_id}>
                           {role.display_name}
                         </option>

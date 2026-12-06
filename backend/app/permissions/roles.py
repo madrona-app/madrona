@@ -72,13 +72,33 @@ class InternalRole(str, Enum):
     """Circulation staff - Patrons, loans, holds, requests and fines at the desk"""
 
 
-# Roles given only as a person's role in one app, never as their role in the
-# organization (their membership's).
-APP_ONLY_ROLES = frozenset({
-    InternalRole.LIBRARY_ADMIN.value,
-    InternalRole.LIBRARY_CATALOGER.value,
-    InternalRole.LIBRARY_CIRCULATION.value,
-})
+# Roles given only as a person's role in one app (the value), never as their
+# role in the organization (their membership's) nor in another app.
+APP_OF_APP_ONLY_ROLE: dict[str, str] = {
+    InternalRole.LIBRARY_ADMIN.value: "library",
+    InternalRole.LIBRARY_CATALOGER.value: "library",
+    InternalRole.LIBRARY_CIRCULATION.value: "library",
+}
+APP_ONLY_ROLES = frozenset(APP_OF_APP_ONLY_ROLE)
+
+
+def main_role_problem(role_key: str) -> str | None:
+    """Why a role can't be someone's role in the organization, if it can't."""
+    if role_key == InternalRole.PLATFORM_ADMIN.value:
+        return "Platform admin role cannot be assigned"
+    if role_key in APP_ONLY_ROLES:
+        return "That role is given in its app only, not as a role in the organization"
+    return None
+
+
+def app_role_problem(role_key: str, app_key: str) -> str | None:
+    """Why a role can't be someone's role in ``app_key``, if it can't."""
+    if role_key == InternalRole.PLATFORM_ADMIN.value:
+        return "Platform admin role cannot be assigned"
+    owner = APP_OF_APP_ONLY_ROLE.get(role_key)
+    if owner is not None and owner != app_key:
+        return f"That role is for the {owner.title()} app only"
+    return None
 
 
 # ==================== Role Inheritance Map ====================

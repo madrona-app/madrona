@@ -1,7 +1,7 @@
 """Library patrons (FastAPI): registering the people who use the library.
 
-A patron is a researcher in the reading room now, and a borrower once
-lending exists. Patrons are personal data, so their routes take their own
+A patron is a researcher in the reading room, a borrower, or both. Patrons
+are personal data, so their routes take their own
 permissions, not the cataloguing ones, and require the Library app:
 
   list, get, see blocks          -> library.patrons.view

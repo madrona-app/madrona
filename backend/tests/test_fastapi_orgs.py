@@ -8,6 +8,7 @@ API keys, and the require_permission/require_fresh_mfa dependencies.
 import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -818,6 +819,86 @@ class TestPlatformAdminCannotBeSelfGranted:
             f"(got {resp.status_code}). That grants cross-organization "
             "platform access from inside a single tenant."
         )
+
+
+class TestRolesGivenInTheirPlace:
+    """A role is given only where it belongs: the Library's staff roles in the
+    Library app only (never as someone's role in the organization, nor in
+    another app); platform admin nowhere; another organization's custom role
+    never. Pickers leave them out; these are the server's own refusals."""
+
+    def _setup(self, db_session, test_org):
+        from app.models import Organization, OrganizationMembership, Role, User
+
+        library_role = Role(role_id=uuid.uuid4(), role_key="library_cataloger", display_name="Cataloger",
+                            description="library", is_system=True)
+        platform_role = Role(role_id=uuid.uuid4(), role_key="platform_admin", display_name="Platform Admin",
+                             description="internal", is_system=True)
+        other = Organization(name="Elsewhere", slug=f"elsewhere-{uuid.uuid4().hex[:6]}", status="active", is_demo=False)
+        db_session.add_all([library_role, platform_role, other])
+        db_session.flush()
+        foreign_role = Role(role_id=uuid.uuid4(), role_key=f"curator_{uuid.uuid4().hex[:6]}", display_name="Curator",
+                            description="theirs", is_system=False, organization_id=other.organization_id)
+        viewer = Role(role_id=uuid.uuid4(), role_key=f"staff_{uuid.uuid4().hex[:6]}", display_name="Staff",
+                      description="ours", is_system=False, organization_id=test_org.organization_id)
+        member = User(email=f"member-{uuid.uuid4().hex[:6]}@example.com", status="active")
+        db_session.add_all([foreign_role, viewer, member])
+        db_session.flush()
+        db_session.add(OrganizationMembership(organization_id=test_org.organization_id, user_id=member.user_id,
+                                              role="member", role_id=viewer.role_id, status="active"))
+        db_session.commit()
+        return SimpleNamespace(library=library_role, platform=platform_role, foreign=foreign_role, ours=viewer,
+                               member=member)
+
+    def _headers(self, test_user, test_org):
+        token = _make_bearer_token(test_user, test_org, mfa=True, mfa_at=datetime.now(timezone.utc))
+        return _auth_headers(token)
+
+    def test_app_roles_go_to_their_app_only(self, orgs_client, test_user, test_org, test_membership,
+                                            org_permissions, db_session):
+        r = self._setup(db_session, test_org)
+        base = f"/api/organizations/{test_org.organization_id}/users/{r.member.user_id}/app-roles"
+        headers = self._headers(test_user, test_org)
+        resp = orgs_client.put(f"{base}/collections", json={"role_id": str(r.library.role_id)}, headers=headers)
+        assert resp.status_code == 403, resp.text
+        resp = orgs_client.put(f"{base}/library", json={"role_id": str(r.platform.role_id)}, headers=headers)
+        assert resp.status_code == 403, resp.text
+        resp = orgs_client.put(f"{base}/library", json={"role_id": str(r.foreign.role_id)}, headers=headers)
+        assert resp.status_code == 404, resp.text
+        resp = orgs_client.put(f"{base}/library", json={"role_id": str(r.library.role_id)}, headers=headers)
+        assert resp.status_code == 200, resp.text
+
+    def test_the_service_refuses_the_same(self, test_org, test_membership, db_session):
+        from app.services.rbac_service import set_user_app_role
+
+        r = self._setup(db_session, test_org)
+        for app_key, role in (("media", r.library), ("library", r.platform), ("library", r.foreign)):
+            with pytest.raises(ValueError):
+                set_user_app_role(r.member.user_id, test_org.organization_id, app_key, role.role_id, session=db_session)
+
+    def test_an_app_role_or_anothers_role_isnt_a_role_in_the_organization(
+        self, orgs_client, test_user, test_org, test_membership, org_permissions, db_session,
+    ):
+        r = self._setup(db_session, test_org)
+        url = f"/api/organizations/{test_org.organization_id}/users/{r.member.user_id}"
+        headers = self._headers(test_user, test_org)
+        resp = orgs_client.patch(url, json={"role_id": str(r.library.role_id)}, headers=headers)
+        assert resp.status_code == 403, resp.text
+        resp = orgs_client.patch(url, json={"role_id": str(r.foreign.role_id)}, headers=headers)
+        assert resp.status_code == 404, resp.text
+
+    @patch("app.services.cognito.cognito_admin_create_user")
+    def test_creating_a_user_with_an_app_role_is_refused(
+        self, mock_cognito, orgs_client, test_user, test_org, test_membership, org_permissions, db_session,
+    ):
+        mock_cognito.return_value = None
+        r = self._setup(db_session, test_org)
+        resp = orgs_client.post(
+            f"/api/organizations/{test_org.organization_id}/users",
+            json={"email": "new@example.com", "name": "New", "role_id": str(r.library.role_id)},
+            headers=self._headers(test_user, test_org),
+        )
+        assert resp.status_code == 403, resp.text
 
 
 class TestDeactivationEndsAccess:

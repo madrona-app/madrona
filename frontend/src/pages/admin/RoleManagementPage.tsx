@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, Navigate } from 'react-router-dom';
+import { appOnlyRoleKeys } from '../../lib/roleChoices';
 import {
   DndContext,
   DragOverlay,
@@ -79,9 +80,8 @@ type AppKey = (typeof APP_TABS)[number]['key'];
 
 // Roles available for app-level assignment (excluding admin)
 const APP_ROLES = ['registrar', 'curator', 'publisher', 'viewer'];
-// Library staff roles: the Library app's permissions alone, so offered there only.
-const LIBRARY_ROLES = ['library_admin', 'library_cataloger', 'library_circulation'];
-const appRoleKeys = (app: string): string[] => (app === 'library' ? [...LIBRARY_ROLES, ...APP_ROLES] : APP_ROLES);
+// App-only roles (the Library's staff roles) are offered in their app only.
+const appRoleKeys = (app: string): string[] => [...appOnlyRoleKeys(app), ...APP_ROLES];
 
 export default function RoleManagementPage() {
   const { orgId } = useParams<{ orgId: string }>();
