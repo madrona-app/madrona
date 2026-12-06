@@ -96,7 +96,8 @@ function Candidate({ orgId, candidate }: { orgId: string; candidate: CopyCatalog
         </div>
       )}
       <details className="text-sm">
-        <summary className={`cursor-pointer text-copper-dark rounded ${focusRing}`}>MARC record</summary>
+        {/* Named for its record: each result has one. */}
+        <summary aria-label={`MARC record: ${c.title}`} className={`cursor-pointer text-copper-dark rounded ${focusRing}`}>MARC record</summary>
         {/* Focusable so keyboard users can scroll a wide table (axe scrollable-region-focusable). */}
         {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
         <div className="overflow-x-auto mt-2" role="region" aria-labelledby={`${id}-marc`} tabIndex={0}>
@@ -127,6 +128,7 @@ function Candidate({ orgId, candidate }: { orgId: string; candidate: CopyCatalog
         className={`${duplicate ? 'btn-secondary' : 'btn-primary'} text-sm min-h-[44px] ${focusRing}`}
         disabled={busy}
         aria-describedby={c.existing.length > 0 ? `${id}-dup` : undefined}
+        aria-label={`${busy ? 'Adding…' : duplicate ? 'Add it anyway' : 'Add to the catalog'}: ${c.title}`}
         onClick={() => void add()}
       >
         {busy ? 'Adding…' : duplicate ? 'Add it anyway' : 'Add to the catalog'}

@@ -14,7 +14,7 @@
  * them. Backend: routers/library_reports.py, services/library_reports.py,
  * services/library_report_views.py.
  */
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Download, FileBarChart } from 'lucide-react';
@@ -42,6 +42,7 @@ import { formatNumber } from '@/lib/formatters';
 import { usePermissions } from '../../hooks/usePermissions';
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
 import ConfirmDialog from '../../components/ConfirmDialog';
+import { useFocusWhenLost } from '../../lib/focusWhenLost';
 import ReportViewEditor from '../../components/library/ReportViewEditor';
 import { EMPTY_VIEW, tidy } from '../../components/library/reportViews';
 import { monthOf, today } from '../../lib/libraryDates';
@@ -147,6 +148,10 @@ function Report({ orgId, def, saved, onSaved, onDeleted }: {
   const [downloadSaid, setDownloadSaid] = useState('');
   const [downloadError, setDownloadError] = useState('');
   const [naming, setNaming] = useState(false);
+  // Naming a saved report opens its field in the button's place, and closes again.
+  const nameRef = useRef<HTMLInputElement>(null);
+  const saveAsRef = useRef<HTMLButtonElement>(null);
+  useFocusWhenLost(naming, () => (naming ? nameRef.current : saveAsRef.current));
   const [name, setName] = useState('');
   const [saveSaid, setSaveSaid] = useState('');
   const [saveError, setSaveError] = useState('');
@@ -330,14 +335,14 @@ function Report({ orgId, def, saved, onSaved, onDeleted }: {
             <>
               <div className="min-w-[14rem]">
                 <label htmlFor={`${id}-name`} className="block text-sm font-medium text-ink mb-1">Name of the saved report</label>
-                <input id={`${id}-name`} value={name} maxLength={120} onChange={(e) => setName(e.target.value)} className={fieldClass} />
+                <input ref={nameRef} id={`${id}-name`} value={name} maxLength={120} onChange={(e) => setName(e.target.value)} className={fieldClass} />
               </div>
               <button type="button" onClick={() => { if (name.trim()) void save(true); else setSaveError('Give the saved report a name.'); }}
                 className={`btn btn-primary text-sm min-h-[44px] ${focusRing}`}>Save</button>
               <button type="button" onClick={() => { setNaming(false); setSaveError(''); }} className={`btn btn-tertiary text-sm min-h-[44px] ${focusRing}`}>Cancel</button>
             </>
           ) : (
-            <button type="button" onClick={() => { setNaming(true); setName(''); setSaveSaid(''); }}
+            <button ref={saveAsRef} type="button" onClick={() => { setNaming(true); setName(''); setSaveSaid(''); }}
               className={`btn btn-secondary text-sm min-h-[44px] ${focusRing}`}>
               {saved ? 'Save as a new report' : 'Save this report'}
             </button>

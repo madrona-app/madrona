@@ -3,9 +3,10 @@
  * to each organization the library gives patron data to, recorded and
  * withdrawn here, the consents before, and what of their data went where.
  * Seeing it takes library.patrons.view; recording library.patrons.edit.
- * Backend: routers/library_sharing.py.
+ * Backend: routers/library_sharing.py. The form opened for an organization
+ * takes focus, and gives it back to that organization's button when it closes.
  */
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -19,6 +20,7 @@ import {
 import { getFriendlyErrorMessage } from '../../lib/apiClient';
 import { formatDateTime, formatDayShort, formatNumber } from '@/lib/formatters';
 import { consentText, disclosureTo, withdrawnText } from './sharingText';
+import { firstField, useFocusWhenLost } from '../../lib/focusWhenLost';
 
 const focusRing = 'focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
 const fieldClass =
@@ -93,6 +95,13 @@ export default function PatronSharing({ orgId, patronId, patronName, canEdit }: 
   const [open, setOpen] = useState<{ recipientId: string; withdrawing: boolean } | null>(null);
   const [said, setSaid] = useState('');
   const sharing = `/organizations/${orgId}/library/sharing`;
+  // The organization whose form was opened last: focus goes back to it.
+  const [last, setLast] = useState<string | null>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  useFocusWhenLost(open ? `${open.recipientId}:${open.withdrawing}` : null, () => {
+    const row = listRef.current?.querySelector<HTMLElement>(`[data-recipient="${open?.recipientId ?? last}"]`);
+    return open ? firstField(row?.querySelector('form')) : row?.querySelector<HTMLElement>('button') ?? row;
+  });
 
   if (isLoading) return <p className="text-sm text-archive">Loading…</p>;
   if (error || !data) {
@@ -116,9 +125,9 @@ export default function PatronSharing({ orgId, patronId, patronName, canEdit }: 
           <Link to={sharing} className={linkClass}>Sharing patron data</Link>
         </p>
       ) : (
-        <ul className="divide-y divide-lichen">
+        <ul ref={listRef} className="divide-y divide-lichen">
           {data.recipients.map((r) => (
-            <li key={r.recipient_id} className="py-3">
+            <li key={r.recipient_id} data-recipient={r.recipient_id} tabIndex={-1} className="py-3">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="font-medium text-ink">
@@ -132,8 +141,9 @@ export default function PatronSharing({ orgId, patronId, patronName, canEdit }: 
                   {r.consent?.note && <p className="text-sm text-archive">{r.consent.note}</p>}
                 </div>
                 {canEdit && open?.recipientId !== r.recipient_id && (r.consent || r.is_active) && (
-                  <button type="button" onClick={() => setOpen({ recipientId: r.recipient_id, withdrawing: !!r.consent })}
-                    aria-label={`${r.consent ? 'Withdraw consent' : 'Record consent'}: ${r.name}`}
+                  <button type="button"
+                    onClick={() => { setLast(r.recipient_id); setOpen({ recipientId: r.recipient_id, withdrawing: !!r.consent }); }}
+                    aria-label={`${r.consent ? 'Withdraw consent' : 'Record their agreement'}: ${r.name}`}
                     className={`btn btn-secondary min-h-[44px] ${focusRing}`}>
                     {r.consent ? 'Withdraw' : 'Record their agreement'}
                   </button>

@@ -246,14 +246,23 @@ describe('LibraryInventoryPage', () => {
     renderAt(PAGE);
     const found = await screen.findByRole('region', { name: 'What it found' });
     const mark = await within(found).findByRole('button', { name: 'Mark 0 missing' });
-    expect(mark).toBeDisabled();
+    // Stays focusable with nothing chosen (aria-disabled), and does nothing.
+    expect(mark).toHaveAttribute('aria-disabled', 'true');
+    expect(mark).not.toBeDisabled();
+    fireEvent.click(mark);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     fireEvent.click(within(found).getByRole('checkbox', { name: /Choose all/ }));
-    fireEvent.click(within(found).getByRole('button', { name: 'Mark 2 missing' }));
+    const markTwo = within(found).getByRole('button', { name: 'Mark 2 missing' });
+    expect(markTwo).not.toHaveAttribute('aria-disabled');
+    markTwo.focus();
+    fireEvent.click(markTwo);
     expect(await screen.findByText(/^They weren't scanned/)).toBeInTheDocument();
     fireEvent.click(await screen.findByRole('button', { name: 'Mark missing' }));
     await waitFor(() => expect(lib.markLibraryInventoryMissing).toHaveBeenCalledWith('org-1', 'inv-1', ['i-A2', 'i-A4']));
     expect(await within(found).findByText('Marked 1 copy missing. 1 had been seen meanwhile, so were left as they are.'))
       .toBeInTheDocument();
+    // The dialog gave focus back to the button, which still has it: nothing chosen now.
+    expect(within(found).getByRole('button', { name: 'Mark 0 missing' })).toHaveFocus();
     fireEvent.click(within(found).getByRole('checkbox', { name: 'Choose A2, Title A2' }));
     fireEvent.click(within(found).getByRole('button', { name: 'Mark 1 missing' }));
     expect(await screen.findByText(/^It wasn't scanned and hasn't been handled/)).toBeInTheDocument();

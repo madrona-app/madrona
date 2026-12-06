@@ -145,6 +145,7 @@ export default function LibraryRecordPublicPage() {
           </script>
         )}
       </Helmet>
+      <main id="main-content" tabIndex={-1} className="focus:outline-none">
       <div className="max-w-5xl mx-auto px-4 py-8">
         <nav aria-label="Breadcrumb" className="text-sm mb-4">
           <ol className="flex flex-wrap gap-2 text-archive">
@@ -367,6 +368,7 @@ export default function LibraryRecordPublicPage() {
           </article>
         )}
       </div>
+      </main>
     </CollectionSiteShell>
   );
 }

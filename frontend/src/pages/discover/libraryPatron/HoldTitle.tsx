@@ -4,13 +4,15 @@
  * the shelf), or, with ``itemId``, on one copy only, such as a volume of a
  * set. A short form takes the last day they want it, if any. The server
  * checks everything again (routers/discover_library_patron.py) and its
- * refusal is shown as it says it.
+ * refusal is shown as it says it. Focus follows the form: to its field when
+ * it opens, back to the button when cancelled, to what happened once placed.
  */
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { placeMyLibraryHold, type MyLibraryHold } from '../../../lib/api/discoverLibraryPatron';
 import { today } from '../../../lib/libraryDates';
+import { firstField, useFocusWhenLost } from '../../../lib/focusWhenLost';
 import { myHoldsKey } from './useLibraryPatronSession';
 import { PATRON_LINK_CLASS, patronPath } from './patronText';
 
@@ -42,10 +44,17 @@ export default function HoldTitle({ orgSlug, recordId, itemId, copy, hint }: {
   const [sending, setSending] = useState(false);
   const [done, setDone] = useState<MyLibraryHold | null>(null);
   const what = copy ? `Place a hold on ${copy}` : 'Place a hold';
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const doneRef = useRef<HTMLParagraphElement>(null);
+  const stage = done ? 'done' : open ? 'form' : 'button';
+  useFocusWhenLost(stage, () => (
+    stage === 'form' ? firstField(formRef.current) : stage === 'done' ? doneRef.current : buttonRef.current
+  ));
 
   if (done) {
     return (
-      <p role="status" className="mt-1 basis-full text-sm text-ink">
+      <p ref={doneRef} tabIndex={-1} role="status" className="mt-1 basis-full text-sm text-ink">
         {placed(done)}{' '}
         <Link to={patronPath(orgSlug, 'account')} className={PATRON_LINK_CLASS}>See my holds</Link>
       </p>
@@ -54,6 +63,7 @@ export default function HoldTitle({ orgSlug, recordId, itemId, copy, hint }: {
   if (!open) {
     return (
       <button
+        ref={buttonRef}
         type="button"
         onClick={() => setOpen(true)}
         aria-label={what}
@@ -84,7 +94,7 @@ export default function HoldTitle({ orgSlug, recordId, itemId, copy, hint }: {
   };
 
   return (
-    <form onSubmit={(e) => void submit(e)} noValidate aria-label={what} className="mt-2 basis-full space-y-3 max-w-sm">
+    <form ref={formRef} onSubmit={(e) => void submit(e)} noValidate aria-label={what} className="mt-2 basis-full space-y-3 max-w-sm">
       {hint && <p className="text-sm text-archive">{hint}</p>}
       {error && <p role="alert" className="text-sm text-semantic-error">{error}</p>}
       <div>

@@ -80,8 +80,12 @@ describe('PatronSharing', () => {
       ...SHARING, recipients: [SHARING.recipients[0], { ...SHARING.recipients[1], consent: consent({ recipient: 'Consortium', recipient_id: 'r2' }) }],
     });
     renderSharing();
-    fireEvent.click(await screen.findByRole('button', { name: 'Record consent: Consortium' }));
+    const record = await screen.findByRole('button', { name: 'Record their agreement: Consortium' });
+    record.focus();
+    fireEvent.click(record);
     const form = screen.getByRole('form', { name: 'Record: Consortium' });
+    // The form takes focus from the button it replaced.
+    expect(within(form).getByLabelText('How they agreed')).toHaveFocus();
     expect(within(form).getByText('They were told what it gets their data for: The union catalog')).toBeInTheDocument();
     fireEvent.change(within(form).getByLabelText('How they agreed'), { target: { value: 'telephone' } });
     fireEvent.change(within(form).getByLabelText('Note (optional)'), { target: { value: 'Rang on Tuesday' } });
@@ -91,13 +95,21 @@ describe('PatronSharing', () => {
     }));
     await waitFor(() => expect(screen.queryByRole('form')).not.toBeInTheDocument());
     expect(screen.getByRole('status')).toHaveTextContent('Recorded: Ada Okafor agrees to Consortium.');
+    // And gives it back to that organization's button.
+    expect(screen.getByRole('button', { name: 'Withdraw consent: Consortium' })).toHaveFocus();
   });
 
   it('withdraws, and says when it could not', async () => {
     lib.withdrawPatronConsent.mockRejectedValueOnce(new Error('That consent was withdrawn already.'));
     lib.withdrawPatronConsent.mockResolvedValueOnce({ ...SHARING, recipients: [{ ...SHARING.recipients[0], consent: null }, SHARING.recipients[1]] });
     renderSharing();
-    fireEvent.click(await screen.findByRole('button', { name: 'Withdraw consent: State ILL' }));
+    const withdraw = await screen.findByRole('button', { name: 'Withdraw consent: State ILL' });
+    withdraw.focus();
+    fireEvent.click(withdraw);
+    // Cancelled: focus is back on the button.
+    fireEvent.click(within(screen.getByRole('form', { name: 'Withdraw: State ILL' })).getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('button', { name: 'Withdraw consent: State ILL' })).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: 'Withdraw consent: State ILL' }));
     const form = screen.getByRole('form', { name: 'Withdraw: State ILL' });
     expect(within(form).queryByLabelText('Note (optional)')).not.toBeInTheDocument();
     fireEvent.change(within(form).getByLabelText('How they withdrew'), { target: { value: 'email' } });

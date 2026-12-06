@@ -201,6 +201,13 @@ describe('LibraryReportsPage', () => {
     renderAt('/organizations/org-1/library/reports?report=overdue');
     const section = await screen.findByRole('region', { name: 'Overdue loans' });
     fireEvent.change(within(section).getByLabelText('Overdue at least (days, optional)'), { target: { value: '30' } });
+    const saveThis = within(section).getByRole('button', { name: 'Save this report' });
+    saveThis.focus();
+    fireEvent.click(saveThis);
+    // The name field takes focus from the button it replaced, and gives it back.
+    expect(within(section).getByLabelText('Name of the saved report')).toHaveFocus();
+    fireEvent.click(within(section).getByRole('button', { name: 'Cancel' }));
+    expect(within(section).getByRole('button', { name: 'Save this report' })).toHaveFocus();
     fireEvent.click(within(section).getByRole('button', { name: 'Save this report' }));
     fireEvent.click(within(section).getByRole('button', { name: 'Save' }));
     expect(await within(section).findByRole('alert')).toHaveTextContent('Give the saved report a name.');

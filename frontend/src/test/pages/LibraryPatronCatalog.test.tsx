@@ -716,3 +716,118 @@ describe('signing in with the library\'s sign-in service', () => {
     }
   });
 });
+
+describe('keeping focus where the patron is', () => {
+  // A keyboard user presses a button that has focus; fireEvent.click alone
+  // doesn't move focus, so each button is focused first.
+  const press = (button: HTMLElement) => { button.focus(); fireEvent.click(button); };
+
+  it('a hold form takes focus, gives it back when cancelled, and hands it to what happened', async () => {
+    signedIn(ADA, OPEN_DAILY, EVERYTHING);
+    catalog.getPublicLibraryRecord.mockResolvedValue({ ...RECORD, requests_enabled: false, holds_enabled: true });
+    patrons.placeMyLibraryHold.mockResolvedValue(hold('h9', 'waiting', { queue_position: 2 }));
+    renderAt('/c/lib/library/r1');
+    press(await screen.findByRole('button', { name: 'Place a hold' }));
+    const form = screen.getByRole('form', { name: 'Place a hold' });
+    expect(within(form).getByLabelText('Not needed after (optional)')).toHaveFocus();
+    press(within(form).getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('button', { name: 'Place a hold' })).toHaveFocus();
+    press(screen.getByRole('button', { name: 'Place a hold' }));
+    press(within(screen.getByRole('form', { name: 'Place a hold' })).getByRole('button', { name: 'Place hold' }));
+    const placed = await screen.findByText(/Hold placed\. You are number 2 in the queue\./);
+    await waitFor(() => expect(placed.closest('[role="status"]')).toHaveFocus());
+  });
+
+  it('a request form does the same', async () => {
+    signedIn();
+    patrons.placeMyLibraryRequest.mockResolvedValue(request('q1', 'pending'));
+    renderAt('/c/lib/library/r1');
+    press(await screen.findByRole('button', { name: 'Request v.1' }));
+    expect(within(screen.getByRole('form', { name: 'Request v.1' })).getByLabelText('The day you will come (optional)')).toHaveFocus();
+    press(within(screen.getByRole('form', { name: 'Request v.1' })).getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('button', { name: 'Request v.1' })).toHaveFocus();
+    press(screen.getByRole('button', { name: 'Request v.1' }));
+    press(within(screen.getByRole('form', { name: 'Request v.1' })).getByRole('button', { name: 'Send request' }));
+    const sent = await screen.findByText(/^Requested\./);
+    await waitFor(() => expect(sent.closest('[role="status"]')).toHaveFocus());
+  });
+
+  it('a last renewal leaves focus on the loan, not the page', async () => {
+    signedIn(ADA, OPEN_DAILY, EVERYTHING);
+    patrons.getMyLibraryLoans.mockResolvedValue({ patron: ADA, cannot_renew: null, loans: [loan('l1')] });
+    patrons.renewMyLibraryLoan.mockImplementation(async () => {
+      // Renewed as often as allowed: the list comes back without Renew.
+      patrons.getMyLibraryLoans.mockResolvedValue({
+        patron: ADA, cannot_renew: null, loans: [loan('l1', { renewals: 2, can_renew: false })],
+      });
+      return loan('l1', { renewals: 2, can_renew: false });
+    });
+    renderAt('/c/lib/library/patron/account');
+    const onLoan = await screen.findByRole('region', { name: 'On loan' });
+    press(within(onLoan).getByRole('button', { name: 'Renew: Letters home' }));
+    await waitFor(() => expect(within(onLoan).queryByRole('button')).not.toBeInTheDocument());
+    await waitFor(() => expect(within(onLoan).getByRole('link', { name: 'Letters home' })).toHaveFocus());
+  });
+
+  it('cancelling a hold: the question takes focus, Keep it gives it back, a cancelled hold leaves it on Holds', async () => {
+    signedIn(ADA, OPEN_DAILY, EVERYTHING);
+    patrons.getMyLibraryHolds.mockResolvedValue({ patron: ADA, cannot_hold: null, pickup_days: 5, open: [hold('h2', 'waiting')], closed: [] });
+    patrons.cancelMyLibraryHold.mockImplementation(async () => {
+      patrons.getMyLibraryHolds.mockResolvedValue({ patron: ADA, cannot_hold: null, pickup_days: 5, open: [], closed: [] });
+      return hold('h2', 'cancelled');
+    });
+    renderAt('/c/lib/library/patron/account');
+    const holds = await screen.findByRole('region', { name: 'Holds' });
+    press(within(holds).getByRole('button', { name: 'Cancel hold: Letters home' }));
+    expect(within(holds).getByRole('button', { name: 'Keep it' })).toHaveFocus();
+    press(within(holds).getByRole('button', { name: 'Keep it' }));
+    expect(within(holds).getByRole('button', { name: 'Cancel hold: Letters home' })).toHaveFocus();
+    press(within(holds).getByRole('button', { name: 'Cancel hold: Letters home' }));
+    press(within(holds).getByRole('button', { name: 'Cancel the hold' }));
+    await waitFor(() => expect(within(holds).queryByRole('listitem')).not.toBeInTheDocument());
+    await waitFor(() => expect(within(holds).getByRole('heading', { name: 'Holds' })).toHaveFocus());
+  });
+
+  it('a cancelled request leaves focus on Open', async () => {
+    signedIn();
+    patrons.getMyLibraryRequests.mockResolvedValue({ patron: ADA, open: [request('q1', 'pending')], closed: [] });
+    patrons.cancelMyLibraryRequest.mockImplementation(async () => {
+      patrons.getMyLibraryRequests.mockResolvedValue({ patron: ADA, open: [], closed: [request('q1', 'cancelled')] });
+      return request('q1', 'cancelled');
+    });
+    renderAt('/c/lib/library/patron/account');
+    const open = await screen.findByRole('region', { name: 'Open' });
+    press(within(open).getByRole('button', { name: 'Cancel request: Letters home' }));
+    await waitFor(() => expect(within(open).queryByRole('button')).not.toBeInTheDocument());
+    await waitFor(() => expect(within(open).getByRole('heading', { name: 'Open' })).toHaveFocus());
+  });
+
+  it('the PIN form takes focus and gives it back', async () => {
+    patrons.getLibraryPatronSession.mockResolvedValue({
+      enabled: true, features: WITH_PINS, note: NOTE, closed: OPEN_DAILY, patron: ADA, signed_in_with: 'link',
+    });
+    renderAt('/c/lib/library/patron/account');
+    const mine = await screen.findByRole('region', { name: 'Your PIN' });
+    press(within(mine).getByRole('button', { name: 'Choose a PIN' }));
+    expect(within(mine).getByLabelText('New PIN')).toHaveFocus();
+    press(within(mine).getByRole('button', { name: 'Cancel' }));
+    expect(within(mine).getByRole('button', { name: 'Choose a PIN' })).toHaveFocus();
+  });
+
+  it('unlinking the sign-in service leaves focus on linking it again', async () => {
+    patrons.getLibraryPatronSession.mockResolvedValue({
+      enabled: true, features: REQUESTS_ONLY, note: NOTE, closed: OPEN_DAILY, patron: ADA,
+      signed_in_with: 'pin', sign_in_service: { label: 'Statewide sign-in', linked: true },
+    });
+    patrons.unlinkMySignInService.mockImplementation(async () => {
+      patrons.getLibraryPatronSession.mockResolvedValue({
+        enabled: true, features: REQUESTS_ONLY, note: NOTE, closed: OPEN_DAILY, patron: ADA,
+        signed_in_with: 'pin', sign_in_service: { label: 'Statewide sign-in', linked: false },
+      });
+    });
+    renderAt('/c/lib/library/patron/account');
+    const section = await screen.findByRole('region', { name: 'Signing in with Statewide sign-in' });
+    press(within(section).getByRole('button', { name: 'Unlink my Statewide sign-in account' }));
+    await waitFor(() => expect(screen.getByRole('link', { name: 'Link my Statewide sign-in account' })).toHaveFocus());
+  });
+});

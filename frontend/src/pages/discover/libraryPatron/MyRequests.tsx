@@ -2,14 +2,17 @@
  * MyRequests — the reading-room requests on a patron's account page: what
  * they have asked for and where each stands (requested, ready at the desk,
  * in use, returned, cancelled), with Cancel on one the library hasn't
- * fetched yet.
+ * fetched yet. A cancelled request moves to Earlier, and focus goes to the
+ * Open heading rather than to the page.
  */
+import { useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { cancelMyLibraryRequest, type MyLibraryRequest, type MyLibraryRequests } from '../../../lib/api/discoverLibraryPatron';
 import { formatDateShort, formatDayShort } from '@/lib/formatters';
 import { myRequestsKey } from './useLibraryPatronSession';
 import { PATRON_LINK_CLASS } from './patronText';
+import { useFocusWhenLost } from '../../../lib/focusWhenLost';
 
 const focusRing = 'focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
 
@@ -59,6 +62,8 @@ export function MyRequests({ orgSlug, data, note, canRequest, report }: {
   report: { said: (text: string) => void; failed: (text: string) => void };
 }) {
   const queryClient = useQueryClient();
+  const openRef = useRef<HTMLHeadingElement>(null);
+  useFocusWhenLost(data, () => openRef.current);
   const cancel = async (request: MyLibraryRequest) => {
     try {
       await cancelMyLibraryRequest(orgSlug, request.request_id);
@@ -74,7 +79,7 @@ export function MyRequests({ orgSlug, data, note, canRequest, report }: {
       <h2 id="patron-requests" className="text-lg font-semibold text-forest mb-2">Reading-room requests</h2>
       {note && <p className="mb-4 text-ink whitespace-pre-line">{note}</p>}
       <section aria-labelledby="patron-open-requests" className="mb-6">
-        <h3 id="patron-open-requests" className="text-base font-semibold text-ink mb-1">Open</h3>
+        <h3 id="patron-open-requests" ref={openRef} tabIndex={-1} className="text-base font-semibold text-ink mb-1">Open</h3>
         {data.open.length === 0 ? (
           <p className="text-archive">
             {canRequest ? (

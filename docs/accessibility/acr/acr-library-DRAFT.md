@@ -12,7 +12,8 @@ Fill each level only from recorded results, and record failures as failures.
 - **Contact:** (accessibility contact)
 - **Evaluation methods:** automated checks (eslint-plugin-jsx-a11y recommended rules as build errors;
   axe-core via vitest-axe on rendered components; axe-core in a browser on every Library page, below);
-  manual testing (pending: see the test script).
+  manual testing: the keyboard-only configuration of the test script's Library workflows (17 to 21) has
+  been run, and what it found fixed (see Remarks); the screen reader configurations are pending.
 
 ## Terms
 Supports; Partially Supports; Does Not Support; Not Applicable; Not Evaluated (VPAT 2.5 definitions).
@@ -27,7 +28,7 @@ Supports; Partially Supports; Does Not Support; Not Applicable; Not Evaluated (V
 | 1.2.3 Audio Description or Media Alternative (Prerecorded) | A | Not evaluated |  |
 | 1.2.4 Captions (Live) | AA | Not evaluated |  |
 | 1.2.5 Audio Description (Prerecorded) | AA | Not evaluated |  |
-| 1.3.1 Info and Relationships | A | Not evaluated | Automated: a record's heading read its title and its type or number run together ("The River at NightBook"); fixed in the shared record header (also used by Collections) |
+| 1.3.1 Info and Relationships | A | Not evaluated | Automated: a record's heading read its title and its type or number run together ("The River at NightBook"); fixed in the shared record header (also used by Collections). Keyboard pass: the public catalog and record pages had no main landmark; they have one now |
 | 1.3.2 Meaningful Sequence | A | Not evaluated |  |
 | 1.3.3 Sensory Characteristics | A | Not evaluated |  |
 | 1.3.4 Orientation | AA | Not evaluated |  |
@@ -49,15 +50,15 @@ Supports; Partially Supports; Does Not Support; Not Applicable; Not Evaluated (V
 | 2.3.1 Three Flashes or Below Threshold | A | Not evaluated |  |
 | 2.4.1 Bypass Blocks | A | Not evaluated |  |
 | 2.4.2 Page Titled | A | Not evaluated | Every Library page is titled by its main heading: "Loans · Library · Madrona", "The River at Night · Library catalog" |
-| 2.4.3 Focus Order | A | Not evaluated |  |
+| 2.4.3 Focus Order | A | Not evaluated | Keyboard pass: focus was left on the page when a control that had it went away: opening a page from a form, in-place forms opening and closing, a last renewal, a cancelled hold or request, a confirmation closing onto a disabled button. Each now puts focus on the form's first field, back on its button, or on what happened; a changed page puts it on the page's heading (or says the page's title, where focus is still on a menu link), and anything else leaves it on its section's heading |
 | 2.4.4 Link Purpose (In Context) | A | Not evaluated |  |
 | 2.4.5 Multiple Ways | AA | Not evaluated |  |
-| 2.4.6 Headings and Labels | AA | Not evaluated |  |
+| 2.4.6 Headings and Labels | AA | Not evaluated | Keyboard pass: on Copy a record, every result's "Add to the catalog" button and "MARC record" disclosure had the same name; each now names its record |
 | 2.4.7 Focus Visible | AA | Not evaluated |  |
 | 2.4.11 Focus Not Obscured (Minimum) | AA | Not evaluated |  |
 | 2.5.1 Pointer Gestures | A | Not evaluated |  |
 | 2.5.2 Pointer Cancellation | A | Not evaluated |  |
-| 2.5.3 Label in Name | A | Not evaluated | Automated: the shelving-location "Add inside" buttons were named "Add a location inside …"; their names now begin with the visible text |
+| 2.5.3 Label in Name | A | Not evaluated | Automated: the shelving-location "Add inside" buttons were named "Add a location inside …"; their names now begin with the visible text. Keyboard pass: "Record their agreement" was named "Record consent: …"; it now begins with its visible text |
 | 2.5.4 Motion Actuation | A | Not evaluated |  |
 | 2.5.7 Dragging Movements | AA | Not evaluated |  |
 | 2.5.8 Target Size (Minimum) | AA | Not evaluated |  |

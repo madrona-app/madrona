@@ -42,6 +42,7 @@ import { formatDateTime, formatNumber } from '@/lib/formatters';
 import { usePermissions } from '../../hooks/usePermissions';
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
 import ConfirmDialog from '../../components/ConfirmDialog';
+import { useFocusWhenLost } from '../../lib/focusWhenLost';
 import { needsAttention, rangeText, scanSentence } from '../../components/library/inventoryText';
 
 const focusRing = 'focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
@@ -239,6 +240,8 @@ function NotSeen({ orgId, inventory, list, canMark }: {
   const id = useId();
   const queryClient = useQueryClient();
   const [chosen, setChosen] = useState<Set<string>>(new Set());
+  const markRef = useRef<HTMLButtonElement>(null);
+  const saidRef = useRef<HTMLDivElement>(null);
   const [confirming, setConfirming] = useState(false);
   const [said, setSaid] = useState('');
   const [error, setError] = useState('');
@@ -262,6 +265,9 @@ function NotSeen({ orgId, inventory, list, canMark }: {
     return next;
   });
   const all = ids.length > 0 && ids.every((i) => chosen.has(i));
+  // Marking the last of them takes the button away with the list: focus goes
+  // to what was said.
+  useFocusWhenLost(list.total, () => markRef.current ?? saidRef.current);
   return (
     <div className="space-y-3">
       {canMark && list.total > 0 && (
@@ -270,13 +276,16 @@ function NotSeen({ orgId, inventory, list, canMark }: {
             <input type="checkbox" checked={all} onChange={() => setChosen(all ? new Set() : new Set(ids))} />
             Choose all {list.total > list.rows.length ? `${formatNumber(list.rows.length)} shown` : ''}
           </label>
-          <button type="button" disabled={!chosen.size || mark.isPending} onClick={() => setConfirming(true)}
-            className={buttonClass}>
+          {/* aria-disabled, not disabled: it keeps focus once the copies are marked
+              and none is chosen, instead of dropping it to the page. */}
+          <button ref={markRef} type="button" aria-disabled={!chosen.size || mark.isPending || undefined}
+            onClick={() => { if (chosen.size && !mark.isPending) setConfirming(true); }}
+            className={`${buttonClass} aria-disabled:opacity-60 aria-disabled:cursor-not-allowed`}>
             Mark {formatNumber(chosen.size)} missing
           </button>
         </div>
       )}
-      <div role="status" aria-live="polite" className="text-sm text-semantic-success min-h-[1.25rem]">{said}</div>
+      <div ref={saidRef} tabIndex={-1} role="status" aria-live="polite" className="text-sm text-semantic-success min-h-[1.25rem]">{said}</div>
       {error && <p role="alert" className="text-sm text-semantic-error">{error}</p>}
       <ResultTable list={list} chosen={canMark ? chosen : undefined} onToggle={toggle} idPrefix={id} />
       <ConfirmDialog
