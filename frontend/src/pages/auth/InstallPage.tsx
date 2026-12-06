@@ -191,8 +191,9 @@ export default function InstallPage() {
             <span className="font-medium text-ink">Add sample records</span>
             <span className="block">
               Objects, loans, exhibitions and condition reports drawn from
-              open-access collections, so there is something to explore. You can
-              delete them later.
+              open-access collections, and a small library with its patrons and
+              circulation, so there is something to explore. You can delete
+              them later.
             </span>
           </label>
         </div>

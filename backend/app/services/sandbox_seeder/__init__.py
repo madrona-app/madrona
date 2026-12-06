@@ -18,6 +18,10 @@ Phase 2 ships incrementally (one sub-step at a time):
     - seed_conservation (ConservationTreatment)
     - seed_condition_reports (ConditionReport)
 
+Library (when the organization has the Library app):
+    - seed_library (a small public library in use: records, copies,
+      patrons, loans, holds and a fine)
+
 Phase 3 will add:
     - seed_media (synthetic PDFs, DOCX, video/audio for non-image types)
     - seed_relationships (link procedures ↔ media, build workspaces)
@@ -28,6 +32,7 @@ from app.services.sandbox_seeder.acquisitions import seed_acquisitions
 from app.services.sandbox_seeder.condition_reports import seed_condition_reports
 from app.services.sandbox_seeder.conservation import seed_conservation
 from app.services.sandbox_seeder.exhibitions import seed_exhibitions
+from app.services.sandbox_seeder.library import seed_library
 from app.services.sandbox_seeder.manifest import seed_collections_from_manifest
 from app.services.sandbox_seeder.loans import seed_loans
 from app.services.sandbox_seeder.reference import seed_reference_data
@@ -45,4 +50,5 @@ __all__ = [
     "seed_exhibitions",
     "seed_conservation",
     "seed_condition_reports",
+    "seed_library",
 ]
