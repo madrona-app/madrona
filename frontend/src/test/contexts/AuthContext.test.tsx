@@ -234,6 +234,30 @@ describe('AuthContext', () => {
         expect(screen.getByTestId('user-email')).toHaveTextContent('none');
       });
 
+      it('signed in with single sign-on, goes on to the service’s sign-out', async () => {
+        const original = window.location;
+        const assign = vi.fn();
+        Object.defineProperty(window, 'location', { value: { ...original, assign }, writable: true });
+        try {
+          vi.mocked(apiClient.fetchCsrfToken).mockResolvedValueOnce('csrf-token');
+          vi.mocked(apiClient.apiFetch).mockResolvedValueOnce(mockUser);
+          render(
+            <AuthProvider>
+              <AuthConsumer />
+            </AuthProvider>
+          );
+          await waitFor(() => expect(screen.getByTestId('authenticated')).toHaveTextContent('true'));
+          vi.mocked(apiClient.apiFetch).mockResolvedValueOnce({
+            message: 'Logged out', sso_logout_url: 'https://idp.example.org/logout?client_id=x',
+          });
+          await act(async () => { screen.getByText('Logout').click(); });
+          await waitFor(() => expect(screen.getByTestId('authenticated')).toHaveTextContent('false'));
+          expect(assign).toHaveBeenCalledWith('https://idp.example.org/logout?client_id=x');
+        } finally {
+          Object.defineProperty(window, 'location', { value: original, writable: true });
+        }
+      });
+
       it('clears user even if logout request fails', async () => {
         vi.mocked(apiClient.fetchCsrfToken).mockResolvedValueOnce('csrf-token');
         vi.mocked(apiClient.apiFetch).mockResolvedValueOnce(mockUser);

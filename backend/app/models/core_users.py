@@ -170,6 +170,9 @@ class RefreshToken(Base):
     mfa_verified: Mapped[bool] = mapped_column(default=False, nullable=False)
     mfa_method: Mapped[str | None] = mapped_column(String(20), nullable=True)  # 'totp', 'sms', or null
     mfa_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Signed in with this organization's single sign-on service
+    # (services/staff_sso.py): signing out signs them out of it too.
+    sso_organization_id: Mapped[uuid.UUID | None] = uuid_fk_nullable("organizations.organization_id")
 
     # Relationships
     user: Mapped["User"] = relationship(back_populates="refresh_tokens")

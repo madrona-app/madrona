@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MfaReVerifyModal } from '../../components/MfaReVerifyModal';
+import { AuthContext } from '../../contexts/AuthContext';
+import { checkA11y } from '../a11y';
 
 // Mock the api client
 const { apiFetchMock, ApiError } = vi.hoisted(() => {
@@ -19,6 +21,7 @@ const { apiFetchMock, ApiError } = vi.hoisted(() => {
 });
 
 vi.mock('../../lib/apiClient', () => ({
+  API_BASE_URL: '/api',
   apiFetch: apiFetchMock,
   ApiError,
 }));
@@ -170,5 +173,33 @@ describe('MfaReVerifyModal', () => {
         screen.getByText('An unexpected error occurred. Please try again.'),
       ).toBeInTheDocument(),
     );
+  });
+
+  describe('signed in with single sign-on', () => {
+    function renderSignedInWith(user: Record<string, unknown>) {
+      return render(
+        <AuthContext.Provider value={{ user } as never}>
+          <MfaReVerifyModal isOpen onClose={vi.fn()} onSuccess={vi.fn()} />
+        </AuthContext.Provider>,
+      );
+    }
+
+    it('offers signing in again with the service, back to this page, and no code', async () => {
+      window.history.pushState({}, '', '/organizations/o-1/admin/users?tab=all');
+      const { container } = renderSignedInWith({ sso: { org_slug: 'a-lib', label: 'A sign-in' }, mfa_factors: null });
+      const link = screen.getByRole('link', { name: 'Sign in again with A sign-in', hidden: true });
+      expect(link).toHaveAttribute(
+        'href', '/api/auth/sso/a-lib/start?return=%2Forganizations%2Fo-1%2Fadmin%2Fusers%3Ftab%3Dall&reauth=1');
+      expect(screen.queryByLabelText('Verification code')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Verify', hidden: true })).not.toBeInTheDocument();
+      expect((await checkA11y(container)).violations).toEqual([]);
+      window.history.pushState({}, '', '/');
+    });
+
+    it('still takes a code from someone with an authenticator app', () => {
+      renderSignedInWith({ sso: { org_slug: 'a-lib', label: 'A sign-in' }, mfa_factors: { totp: true } });
+      expect(screen.getByRole('link', { name: 'Sign in again with A sign-in', hidden: true })).toBeInTheDocument();
+      expect(screen.getByLabelText('Verification code')).toBeInTheDocument();
+    });
   });
 });

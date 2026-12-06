@@ -103,6 +103,8 @@ def create_app() -> FastAPI:
     # =========================================================================
     from app.fastapi_app.routers.dam_public import router as dam_public_router
     from app.fastapi_app.routers.auth import router as auth_router
+    from app.fastapi_app.routers.auth_sso import router as auth_sso_router
+    from app.fastapi_app.routers.organization_sso import router as organization_sso_router
     from app.fastapi_app.routers.test_support import (
         router as test_support_router,
         test_support_enabled,
@@ -251,6 +253,8 @@ def create_app() -> FastAPI:
 
     app.include_router(dam_public_router, prefix="/public/v1")
     app.include_router(auth_router)
+    app.include_router(auth_sso_router)
+    app.include_router(organization_sso_router)
     # Registered only under APP_ENV=testing (#37). The handlers also gate
     # themselves, but a route that is never mounted cannot be reached at all
     # if that gate is ever loosened.

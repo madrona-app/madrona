@@ -72,6 +72,7 @@ import {
   // Settings icon
   Settings,
   Key,
+  KeyRound,
   // Content CMS icons
   PenSquare,
   // Guide icons
@@ -1078,6 +1079,13 @@ export const adminItems: AdminItem[] = [
     label: 'Applications',
     path: '/organizations/:orgId/admin/applications',
     icon: LayoutGrid,
+    requiresPermission: 'org.manage_settings',
+  },
+  {
+    id: 'single-sign-on',
+    label: 'Single Sign-On',
+    path: '/organizations/:orgId/admin/single-sign-on',
+    icon: KeyRound,
     requiresPermission: 'org.manage_settings',
   },
   {

@@ -58,6 +58,7 @@ export function AuthInput({
   type = 'text',
   value,
   onChange,
+  onBlur,
   placeholder,
   required,
   disabled,
@@ -71,6 +72,7 @@ export function AuthInput({
   type?: string;
   value: string;
   onChange?: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onBlur?: (e: React.FocusEvent<HTMLInputElement>) => void;
   placeholder?: string;
   required?: boolean;
   disabled?: boolean;
@@ -89,6 +91,7 @@ export function AuthInput({
         type={type}
         value={value}
         onChange={onChange}
+        onBlur={onBlur}
         className={`w-full px-4 py-2 border border-lichen rounded-institutional focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2 focus-visible:border-transparent transition-colors ${
           readOnly ? 'bg-stone text-archive' : 'bg-parchment'
         }`}

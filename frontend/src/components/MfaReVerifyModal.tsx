@@ -1,6 +1,8 @@
-import React, { useState, useCallback, useRef, useEffect } from 'react';
+import React, { useState, useCallback, useRef, useEffect, useContext } from 'react';
 import { ShieldCheck, X, AlertTriangle } from 'lucide-react';
 import { apiFetch, ApiError } from '../lib/apiClient';
+import { AuthContext } from '../contexts/AuthContext';
+import { ssoStartUrl } from '../lib/api/staffSso';
 import { useAccessibleModal, getModalAriaProps } from '../hooks/useAccessibleModal';
 import { ModalPortal } from './ModalPortal';
 
@@ -22,6 +24,11 @@ interface MfaReVerifyModalProps {
  * Shows when an API call returns mfaRequired or mfaStale in the error response.
  * Prompts user to enter their TOTP code, calls /auth/mfa/reverify endpoint,
  * and on success refreshes the session tokens with fresh MFA timestamp.
+ *
+ * Someone signed in with their organization's single sign-on checks again
+ * through it instead: the button takes them there and back to this page
+ * (what they were doing is done again from there). They can still use a
+ * code if they have an authenticator app set up.
  */
 export function MfaReVerifyModal({
   isOpen,
@@ -35,6 +42,9 @@ export function MfaReVerifyModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const user = useContext(AuthContext)?.user;
+  const sso = user?.sso ?? null;
+  const showCode = !sso || !!user?.mfa_factors?.totp;
 
   const { modalRef, titleId, descriptionId } = useAccessibleModal({
     isOpen,
@@ -184,6 +194,24 @@ export function MfaReVerifyModal({
               </p>
             )}
 
+            {sso && (
+              <div className={showCode ? 'mb-4' : ''}>
+                <a
+                  href={ssoStartUrl(sso.org_slug, {
+                    reauth: true,
+                    returnTo: window.location.pathname + window.location.search,
+                  })}
+                  className="btn-primary block w-full text-center text-sm font-serif focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2"
+                >
+                  Sign in again with {sso.label}
+                </a>
+                {showCode && (
+                  <p className="mt-2 mb-0 text-xs text-archive text-center">Or enter a code from your authenticator app.</p>
+                )}
+              </div>
+            )}
+
+            {showCode && (
             <div>
               <label
                 htmlFor="mfa-code"
@@ -210,6 +238,7 @@ export function MfaReVerifyModal({
                 Enter the 6-digit code from your authenticator app
               </p>
             </div>
+            )}
 
             {error && (
               <div className="mt-3 flex items-start gap-2 rounded-lg bg-semantic-error/10 dark:bg-semantic-error/20 p-3">
@@ -229,6 +258,7 @@ export function MfaReVerifyModal({
             >
               Cancel
             </button>
+            {showCode && (
             <button
               type="submit"
               disabled={isSubmitting || code.length !== 6}
@@ -236,6 +266,7 @@ export function MfaReVerifyModal({
             >
               {isSubmitting ? 'Verifying...' : 'Verify'}
             </button>
+            )}
           </div>
         </form>
       </div>

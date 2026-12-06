@@ -273,6 +273,7 @@ export const RelationshipDefinitionsPage = React.lazy(() => import('../pages/adm
 export const RoleManagementPage = React.lazy(() => import('../pages/admin/RoleManagementPage'));
 export const OrganizationApplicationsPage = React.lazy(() => import('../pages/admin/OrganizationApplicationsPage'));
 export const SSOConfigurationPage = React.lazy(() => import('../pages/admin/SSOConfigurationPage'));
+export const SingleSignOnPage = React.lazy(() => import('../pages/admin/SingleSignOnPage'));
 export const StorageConfigPage = React.lazy(() => import('../pages/admin/StorageConfigPage'));
 export const UserSettingsPage = React.lazy(() => import('../pages/admin/UserSettingsPage').then(m => ({ default: m.UserSettingsPage })));
 

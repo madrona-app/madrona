@@ -72,6 +72,15 @@ class InternalRole(str, Enum):
     """Circulation staff - Patrons, loans, holds, requests and fines at the desk"""
 
 
+# Roles given only as a person's role in one app, never as their role in the
+# organization (their membership's).
+APP_ONLY_ROLES = frozenset({
+    InternalRole.LIBRARY_ADMIN.value,
+    InternalRole.LIBRARY_CATALOGER.value,
+    InternalRole.LIBRARY_CIRCULATION.value,
+})
+
+
 # ==================== Role Inheritance Map ====================
 # Defines role hierarchy for permission inheritance
 

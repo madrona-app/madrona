@@ -28,6 +28,14 @@ vi.mock('../../hooks/useInstallRedirect', () => ({
   useInstallRedirect: vi.fn(),
 }));
 
+// Leaving the email field asks which single sign-on it uses, a request of
+// its own for the same reason (tests/pages/SignInPageSso.test.tsx covers it).
+vi.mock('../../lib/api/staffSso', () => ({
+  discoverSso: vi.fn().mockResolvedValue(null),
+  ssoStartUrl: (slug: string) => `/api/auth/sso/${slug}/start`,
+  ssoErrorMessage: (code: string) => code,
+}));
+
 
 // Mock useAuth hook
 const mockRefreshMe = vi.fn();

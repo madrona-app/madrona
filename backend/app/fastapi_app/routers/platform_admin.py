@@ -91,7 +91,9 @@ from app.models import (
 )
 from app.permissions import Permission
 from app.services.api_security import escape_ilike, sanitize_error_message
+from app.services import staff_sso
 from app.services.email_service import get_email_service
+from app.services.session_cache import invalidate_session_cache
 
 logger = logging.getLogger(__name__)
 
@@ -2421,7 +2423,11 @@ def get_sso_config(
             "discovery_url": sso_config.discovery_url,
             "auto_provision_users": sso_config.auto_provision_users,
             "default_app_roles": sso_config.default_app_roles or {},
-            "allowed_domains": sso_config.allowed_domains or [],
+            "allowed_domains": list(staff_sso.verified_domains(db, organization_id)),
+            "label": sso_config.label,
+            "require_sso": bool(sso_config.require_sso),
+            "break_glass_user_id": str(sso_config.break_glass_user_id) if sso_config.break_glass_user_id else None,
+            "has_client_secret": bool(sso_config.client_secret_encrypted),
             "created_at": sso_config.created_at.isoformat() if sso_config.created_at else None,
             "updated_at": sso_config.updated_at.isoformat() if sso_config.updated_at else None,
         }
@@ -2471,7 +2477,6 @@ def update_sso_config(
             db.add(sso_config)
 
         sso_config.provider = provider
-        sso_config.enabled = data.get("enabled", False)
 
         if "idp_entity_id" in data:
             sso_config.idp_entity_id = data["idp_entity_id"]
@@ -2481,37 +2486,31 @@ def update_sso_config(
             sso_config.idp_certificate = data["idp_certificate"]
         if "sp_entity_id" in data:
             sso_config.sp_entity_id = data["sp_entity_id"]
-        if "client_id" in data:
-            sso_config.client_id = data["client_id"]
-        if "client_secret" in data:
-            # The model has no plain client_secret column: assigning one was
-            # silently dropped. Store it Fernet-encrypted (as BYOB storage
-            # credentials are); an empty value clears it.
-            secret = data["client_secret"]
-            if not secret:
-                sso_config.client_secret_encrypted = None
-            else:
-                from app.services.storage.factory import StorageError, _get_encryption_key
-                from cryptography.fernet import Fernet
-
-                try:
-                    key = _get_encryption_key()
-                except StorageError:
-                    raise HTTPException(status_code=400, detail={
-                        "code": "bad_request",
-                        "message": "Cannot store an OIDC client secret: STORAGE_CREDENTIALS_ENCRYPTION_KEY is not configured.",
-                    })
-                sso_config.client_secret_encrypted = Fernet(key).encrypt(secret.encode())
-        if "discovery_url" in data:
-            sso_config.discovery_url = data["discovery_url"]
-        if "auto_provision_users" in data:
-            sso_config.auto_provision_users = data["auto_provision_users"]
         if "default_app_roles" in data:
             sso_config.default_app_roles = data["default_app_roles"] if data["default_app_roles"] else None
-        if "allowed_domains" in data:
-            sso_config.allowed_domains = data["allowed_domains"] if data["allowed_domains"] else None
+        # The sign-in settings (services/staff_sso.py), checked as an
+        # organization's own administrators' are; the client secret is kept
+        # encrypted with a key made from SECRET_KEY.
+        changes = {key: data[key] for key in (
+            "label", "discovery_url", "client_id", "client_secret", "auto_provision_users", "require_sso",
+            "break_glass_user_id",
+        ) if key in data}
+        changes["enabled"] = data.get("enabled", False)
+        try:
+            if "allowed_domains" in data:
+                staff_sso.set_verified_domains(db, organization_id, data["allowed_domains"] or [], auth.user_id)
+            staff_sso.apply_settings(db, sso_config, changes)
+        except staff_sso.SSORefused as exc:
+            db.rollback()
+            raise HTTPException(status_code=422, detail={"code": "validation_error", "message": str(exc)})
 
         db.commit()
+        cfg = staff_sso.config_for_org(db, organization_id)
+        if cfg is not None and cfg.require_sso:
+            ended = staff_sso.end_password_sessions(db, cfg)
+            db.commit()
+            for token_hash in ended:
+                invalidate_session_cache(token_hash)
 
         logger.info(f"Updated SSO config for org {organization_id}: provider={provider}, enabled={sso_config.enabled}")
 
@@ -2526,7 +2525,9 @@ def update_sso_config(
                 "sp_entity_id": sso_config.sp_entity_id,
                 "auto_provision_users": sso_config.auto_provision_users,
                 "default_app_roles": sso_config.default_app_roles or {},
-                "allowed_domains": sso_config.allowed_domains or [],
+                "allowed_domains": list(staff_sso.verified_domains(db, organization_id)),
+                "label": sso_config.label,
+                "require_sso": bool(sso_config.require_sso),
             }
         }
 

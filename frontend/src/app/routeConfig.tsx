@@ -291,6 +291,7 @@ import {
   RoleManagementPage,
   OrganizationApplicationsPage,
   SSOConfigurationPage,
+  SingleSignOnPage,
   StorageConfigPage,
   UserSettingsPage,
   // Work
@@ -424,6 +425,7 @@ export function AppRoutes() {
           <Route path="/organizations/:orgId/admin/logs" element={<LogsPage />} />
           <Route path="/organizations/:orgId/admin/bulk-import" element={<BulkUserImportPage />} />
           <Route path="/organizations/:orgId/admin/sso" element={<SSOConfigurationPage />} />
+          <Route path="/organizations/:orgId/admin/single-sign-on" element={<SingleSignOnPage />} />
 
           <Route path="/organizations/:orgId/admin/entity-audit" element={<EntityAuditPage />} />
           <Route path="/organizations/:orgId/admin/security-changes" element={<SecurityChangesPage />} />

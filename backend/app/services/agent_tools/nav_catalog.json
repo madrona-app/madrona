@@ -132,6 +132,29 @@
       "permission": "org.view_audit_logs"
     },
     {
+      "id": "admin:single-sign-on",
+      "product": "admin",
+      "label": "Single Sign-On",
+      "pathPattern": "/organizations/:orgId/admin/single-sign-on",
+      "breadcrumb": [
+        "Admin",
+        "Single Sign-On"
+      ],
+      "keywords": [
+        "admin",
+        "email domains",
+        "identity provider",
+        "oidc",
+        "on",
+        "openid connect",
+        "sign",
+        "single",
+        "single sign-on",
+        "sso"
+      ],
+      "permission": "org.manage_settings"
+    },
+    {
       "id": "admin:users",
       "product": "admin",
       "label": "Users",

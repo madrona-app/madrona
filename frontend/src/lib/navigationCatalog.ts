@@ -147,6 +147,7 @@ const SYNONYMS: Record<string, string[]> = {
   'security-changes': ['security log', 'role changes', 'permission changes', 'sso changes', 'api key changes'],
   'settings-changes': ['settings log', 'configuration changes', 'settings history'],
   'api-keys': ['api tokens', 'api key'],
+  'single-sign-on': ['sso', 'openid connect', 'oidc', 'identity provider', 'email domains'],
 };
 
 function tokenize(text: string): string[] {
