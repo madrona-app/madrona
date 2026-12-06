@@ -1735,6 +1735,51 @@ export function sendLibraryNotices(orgId: string): Promise<{
 }
 
 // ---------------------------------------------------------------------------
+// The words of the library's notices (backend: routers/library_notice_texts.py)
+// ---------------------------------------------------------------------------
+
+export interface LibraryNoticeWords {
+  subject: string;
+  opening: string;
+  closing: string;
+}
+
+export interface LibraryNoticeText extends LibraryNoticeWords {
+  kind: LibraryNoticeKind;
+  /** 1 to 3 for an overdue notice's stage; 0 otherwise. */
+  stage: number;
+  label: string;
+  /** Madrona's own words for it. */
+  standard: LibraryNoticeWords;
+  /** Whether any of its words are the library's own. */
+  own: boolean;
+}
+
+/** Words to save or preview. null: Madrona's own; an empty opening or closing: nothing there. */
+export type LibraryNoticeWordsInput = { [K in keyof LibraryNoticeWords]: string | null };
+
+export const libraryNoticeTextsQueryKey = (orgId: string) => ['library-notice-texts', orgId] as const;
+
+export function getLibraryNoticeTexts(
+  orgId: string,
+): Promise<{ items: LibraryNoticeText[]; placeholders: Record<string, string> }> {
+  return apiFetch(`${lib(orgId)}/notice-texts`);
+}
+
+export function saveLibraryNoticeText(
+  orgId: string, kind: LibraryNoticeKind, stage: number, body: LibraryNoticeWordsInput,
+): Promise<LibraryNoticeText> {
+  return apiFetch(`${lib(orgId)}/notice-texts/${kind}/${stage}`, json('PUT', body));
+}
+
+/** The notice as these words would make it, about made-up copies: nothing is saved or sent. */
+export function previewLibraryNoticeText(
+  orgId: string, kind: LibraryNoticeKind, stage: number, body: LibraryNoticeWordsInput,
+): Promise<{ subject: string; text: string; html: string }> {
+  return apiFetch(`${lib(orgId)}/notice-texts/${kind}/${stage}/preview`, json('POST', body));
+}
+
+// ---------------------------------------------------------------------------
 // Fines and charges (backend: routers/library_fines.py)
 // ---------------------------------------------------------------------------
 

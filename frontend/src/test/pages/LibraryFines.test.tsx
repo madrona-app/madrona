@@ -35,6 +35,7 @@ vi.mock('../../lib/api/library', async (importOriginal) => {
     getLibraryCovers: vi.fn(),
     startLibraryCoverRun: vi.fn(),
     updateLibrarySettings: vi.fn(),
+    getLibraryNoticeTexts: vi.fn(),
   };
 });
 
@@ -134,6 +135,7 @@ function renderAt(path: string) {
 beforeEach(() => {
   vi.clearAllMocks();
   grant('all');
+  lib.getLibraryNoticeTexts.mockResolvedValue({ items: [], placeholders: {} });
   lib.getLibraryCharges.mockResolvedValue(LIST);
   lib.getLibraryTransactions.mockResolvedValue(TAKINGS);
   lib.getLibrarySettings.mockResolvedValue(SETTINGS);

@@ -53,6 +53,7 @@ import {
 import { usePermissions } from '../../hooks/usePermissions';
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
 import { formatMoney, parseMoney } from '../../components/library/fineText';
+import NoticeWording from '../../components/library/NoticeWording';
 import { formatNumber } from '@/lib/formatters';
 
 const focusRing = 'focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
@@ -1206,6 +1207,9 @@ export default function LibrarySettingsPage() {
               canManage={canManage}
             />
           )}
+          <div className="pt-4 border-t border-lichen">
+            <NoticeWording orgId={orgId} canManage={canManage} />
+          </div>
         </div>
       </section>
 

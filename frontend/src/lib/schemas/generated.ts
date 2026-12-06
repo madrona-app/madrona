@@ -8389,6 +8389,14 @@ export const LibraryNoticeListResponseSchema = z.object({
 
 export type LibraryNoticeListResponse = z.infer<typeof LibraryNoticeListResponseSchema>;
 
+export const LibraryNoticePreviewSchema = z.object({
+  subject: z.string(),
+  text: z.string(),
+  html: z.string(),
+}).passthrough();
+
+export type LibraryNoticePreview = z.infer<typeof LibraryNoticePreviewSchema>;
+
 export const LibraryNoticeSendOutSchema = z.object({
   sent: z.number(),
   failed: z.number(),
@@ -8398,6 +8406,42 @@ export const LibraryNoticeSendOutSchema = z.object({
 }).passthrough();
 
 export type LibraryNoticeSendOut = z.infer<typeof LibraryNoticeSendOutSchema>;
+
+export const LibraryNoticeTextInSchema = z.object({
+  subject: z.string().nullable().optional(),
+  opening: z.string().nullable().optional(),
+  closing: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryNoticeTextIn = z.infer<typeof LibraryNoticeTextInSchema>;
+
+export const LibraryNoticeWordsSchema = z.object({
+  subject: z.string(),
+  opening: z.string(),
+  closing: z.string(),
+}).passthrough();
+
+export type LibraryNoticeWords = z.infer<typeof LibraryNoticeWordsSchema>;
+
+export const LibraryNoticeTextOutSchema = z.object({
+  subject: z.string(),
+  opening: z.string(),
+  closing: z.string(),
+  kind: z.enum(['hold_ready', 'due_soon', 'overdue', 'lost']),
+  stage: z.number(),
+  label: z.string(),
+  standard: LibraryNoticeWordsSchema,
+  own: z.boolean(),
+}).passthrough();
+
+export type LibraryNoticeTextOut = z.infer<typeof LibraryNoticeTextOutSchema>;
+
+export const LibraryNoticeTextListSchema = z.object({
+  items: z.array(LibraryNoticeTextOutSchema),
+  placeholders: z.record(z.string(), z.string()),
+}).passthrough();
+
+export type LibraryNoticeTextList = z.infer<typeof LibraryNoticeTextListSchema>;
 
 export const LibraryRequestUseOutSchema = z.object({
   use_id: z.string(),
