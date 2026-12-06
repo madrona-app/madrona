@@ -46,7 +46,7 @@ from app.fastapi_app.schemas.library import (
 )
 from app.models import LibraryPatron, LibraryVisit, User
 from app.permissions import Permission
-from app.services import library_patrons, library_time, library_visits
+from app.services import library_patrons, library_reads, library_time, library_visits
 from app.services.validation_utils import parse_uuid_or_raise
 
 router = APIRouter(tags=["library"])
@@ -162,13 +162,14 @@ def list_visits(
     )
     names = _user_names(db, visits)
     today = library_time.today(db, org_id)
-    return {
+    out = {
         "items": [_serialize(v, names, zone, today) for v in visits],
         "total": total,
         "limit": limit,
         "offset": offset,
         "signed_in_now": base.filter(LibraryVisit.signed_out_at.is_(None)).count(),
     }
+    return library_reads.shown(db, org_id, auth.user_id, library_reads.named_in(out["items"]), "visits", out)
 
 
 @router.post(_BASE, status_code=201, response_model=LibraryVisitOut, summary="Sign a patron in")

@@ -504,6 +504,33 @@ describe('privacy settings', () => {
     expect(never).toBeChecked();
     expect(never).toBeDisabled();
     expect(within(section).queryByRole('button', { name: 'Save privacy setting' })).not.toBeInTheDocument();
+    expect(within(section).queryByRole('button', { name: 'Save how long the log keeps' })).not.toBeInTheDocument();
+    expect(within(section).getByRole('radio', { name: 'For a number of days' })).toBeDisabled();
+  });
+
+  it("chooses how long the log of who saw patrons' details keeps a day: a year unless changed", async () => {
+    lib.updateLibrarySettings.mockImplementation(async (_org, body) => ({ ...SETTINGS, ...body }));
+    renderAt('/organizations/org-1/library/settings');
+    const section = await screen.findByRole('region', { name: 'Privacy' });
+    const form = await within(section).findByRole('form', { name: "How long the log of who saw patrons' details keeps" });
+    expect(within(form).getByRole('link', { name: 'log of who saw them' })).toHaveAttribute(
+      'href', '/organizations/org-1/library/patron-reads');
+    expect(within(form).getByRole('radio', { name: 'For a number of days' })).toBeChecked();
+    const days = within(form).getByLabelText('Days');
+    expect(days).toHaveValue('365');
+    fireEvent.change(days, { target: { value: '0' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Save how long the log keeps' }));
+    expect(await within(form).findByText('Enter a whole number of days, 1 to 3650.')).toBeInTheDocument();
+    expect(days).toHaveFocus();
+    expect(lib.updateLibrarySettings).not.toHaveBeenCalled();
+    fireEvent.change(days, { target: { value: '90' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Save how long the log keeps' }));
+    await waitFor(() => expect(lib.updateLibrarySettings).toHaveBeenCalledWith('org-1', { patron_reads_kept_days: 90 }));
+    expect(await within(section).findByText('Saved. The log keeps each day for 90 days.')).toBeInTheDocument();
+    fireEvent.click(within(form).getByRole('radio', { name: 'For good' }));
+    fireEvent.click(within(form).getByRole('button', { name: 'Save how long the log keeps' }));
+    await waitFor(() => expect(lib.updateLibrarySettings).toHaveBeenLastCalledWith('org-1', { patron_reads_kept_days: null }));
+    expect(await within(section).findByText('Saved. The log keeps every day.')).toBeInTheDocument();
   });
 });
 

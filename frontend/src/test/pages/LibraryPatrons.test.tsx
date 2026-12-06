@@ -47,6 +47,7 @@ vi.mock('../../lib/api/library', async (importOriginal) => {
     setLibraryPatronPin: vi.fn(),
     removeLibraryPatronPin: vi.fn(),
     unlockLibraryPatronPin: vi.fn(),
+    getLibraryPatronReads: vi.fn(),
   };
 });
 
@@ -121,6 +122,14 @@ beforeEach(() => {
   });
   lib.getLibraryPatron.mockResolvedValue(JANE);
   lib.getLibraryRequests.mockResolvedValue({ items: [], total: 0, limit: 10, offset: 0 });
+  lib.getLibraryPatronReads.mockResolvedValue({
+    items: [{
+      read_id: 'r1', day: '2026-12-04', user_id: 'u1', by: 'Jo Reed', patron_id: 'p1', patron: 'Smith, Jane',
+      card_number: 'R-100', what: 'loans', what_label: 'Their loans', times: 2,
+    }],
+    total: 1,
+    kept_days: 365,
+  });
 });
 
 describe('addMonths', () => {
@@ -286,6 +295,24 @@ describe('LibraryPatronPage', { timeout: 15_000 }, () => {
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Delete record' })).not.toBeInTheDocument();
     expect((await checkA11y(container)).violations).toEqual([]);
+  });
+
+  it("shows the library's administrators who saw the patron's details, and no one else", async () => {
+    const { unmount } = renderAt('/organizations/org-1/library/patrons/p1');
+    expect(await screen.findByRole('heading', { level: 1, name: /Smith, Jane/ })).toBeInTheDocument();
+    openSection('reads');
+    expect(await screen.findByRole('rowheader', { name: 'Jo Reed' })).toBeInTheDocument();
+    expect(screen.getByText('Their loans')).toBeInTheDocument();
+    expect(lib.getLibraryPatronReads).toHaveBeenCalledWith('org-1', { patron_id: 'p1', limit: 20 });
+    unmount();
+
+    vi.clearAllMocks();
+    grant(['library.patrons.view', 'library.patrons.edit', 'library.circulation.view']);
+    renderAt('/organizations/org-1/library/patrons/p1');
+    expect(await screen.findByRole('heading', { level: 1, name: /Smith, Jane/ })).toBeInTheDocument();
+    expect(document.getElementById('section-sharing')).not.toBeNull();
+    expect(document.getElementById('section-reads')).toBeNull();
+    expect(lib.getLibraryPatronReads).not.toHaveBeenCalled();
   });
 
   it('says plainly when the patron is blocked', async () => {

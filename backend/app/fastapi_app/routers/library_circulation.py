@@ -69,7 +69,15 @@ from app.models import (
 )
 from app.permissions import Permission
 from app.services import library_circulation_rules as rules_service
-from app.services import library_calendar, library_fines, library_holdings, library_items, library_patrons, library_time
+from app.services import (
+    library_calendar,
+    library_fines,
+    library_holdings,
+    library_items,
+    library_patrons,
+    library_reads,
+    library_time,
+)
 from app.services.library_locations import location_paths
 from app.services.validation_utils import parse_uuid_or_raise
 
@@ -577,7 +585,7 @@ def match_circulation_rule(
         due = rules_service.due_at(
             resolution.policy, _now(), library_time.zone(db, org_id), library_calendar.load(db, org_id),
         ).isoformat()
-    return {
+    out = {
         "item_id": str(item.item_id),
         "barcode": item.barcode,
         "title": holding.record.title,
@@ -594,6 +602,8 @@ def match_circulation_rule(
         "due_at": due,
         "also_matched": [_rule_out(r, n) for r in matched],
     }
+    # Their name and category: from their record.
+    return library_reads.shown(db, org_id, auth.user_id, [patron.patron_id] if patron else [], "record", out)
 
 
 @router.patch(_BASE + "/circulation-rules/{rule_id}", response_model=LibraryCirculationRuleOut, summary="Change a circulation rule")

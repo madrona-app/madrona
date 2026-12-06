@@ -98,6 +98,7 @@ export const LibraryPatronCategoriesPage = React.lazy(() => import('../pages/lib
 export const LibraryPatronLoadPage = React.lazy(() => import('../pages/library/LibraryPatronLoadPage'));
 export const LibraryMovePage = React.lazy(() => import('../pages/library/LibraryMovePage'));
 export const LibrarySharingPage = React.lazy(() => import('../pages/library/LibrarySharingPage'));
+export const LibraryPatronReadsPage = React.lazy(() => import('../pages/library/LibraryPatronReadsPage'));
 export const LibraryRequestsPage = React.lazy(() => import('../pages/library/LibraryRequestsPage'));
 export const LibraryPagingListPage = React.lazy(() => import('../pages/library/LibraryPagingListPage'));
 export const LibraryReadingRoomStatsPage = React.lazy(() => import('../pages/library/LibraryReadingRoomStatsPage'));

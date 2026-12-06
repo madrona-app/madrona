@@ -89,6 +89,7 @@ from app.services import (
     library_patron_pins,
     library_patron_sessions,
     library_patrons,
+    library_reads,
     library_requests,
     library_sharing,
     library_time,
@@ -223,7 +224,8 @@ def list_patrons(
     query = _filtered(db, org_id, q, category_id, status, today)
     total = query.count()
     patrons = _by_name(query).offset(offset).limit(limit).all()
-    return {"items": [_summary(p, today) for p in patrons], "total": total, "limit": limit, "offset": offset}
+    out = {"items": [_summary(p, today) for p in patrons], "total": total, "limit": limit, "offset": offset}
+    return library_reads.shown(db, org_id, auth.user_id, [p.patron_id for p in patrons], "list", out)
 
 
 def _filtered(db: Session, org_id: UUID, q: str | None, category_id: UUID | None, status: str | None, today: date):
@@ -279,7 +281,9 @@ def export_patrons(
 
     Each download is logged (services/library_sharing.py). One made for
     another organization (``for_recipient``) holds only the patrons who
-    consent to their data going to it, and is logged for each of them."""
+    consent to their data going to it, and is logged for each of them. Who
+    downloaded it is in each patron's log of staff shown their details
+    (services/library_reads.py)."""
     today = library_time.today(db, org_id)
     query = _filtered(db, org_id, q, category_id, status, today)
     recipient = None
@@ -297,7 +301,7 @@ def export_patrons(
         recipient_id=recipient.recipient_id if recipient is not None else None,
         patron_ids=[p.patron_id for p in patrons],
     )
-    db.commit()
+    library_reads.shown(db, org_id, auth.user_id, [p.patron_id for p in patrons], "list", None)
     return Response(
         content=content,
         media_type="text/csv; charset=utf-8",
@@ -366,7 +370,8 @@ def get_patron(
     auth: AuthContext = Depends(require_app_permission(_APP, Permission.LIBRARY_PATRONS_VIEW)),
     db: Session = Depends(get_db),
 ):
-    return _full(_get(db, org_id, patron_id), library_time.today(db, org_id))
+    out = _full(_get(db, org_id, patron_id), library_time.today(db, org_id))
+    return library_reads.shown(db, org_id, auth.user_id, [patron_id], "record", out)
 
 
 @router.patch(_BASE + "/{patron_id}", response_model=LibraryPatronOut, summary="Update patron")
@@ -603,7 +608,8 @@ def list_patron_blocks(
     """Every block the patron has: those in force or still to come first,
     then those that ended or were lifted, newest first in each."""
     patron = _get(db, org_id, patron_id)
-    return {"items": _blocks_out(db, list(patron.blocks), library_time.today(db, org_id))}
+    out = {"items": _blocks_out(db, list(patron.blocks), library_time.today(db, org_id))}
+    return library_reads.shown(db, org_id, auth.user_id, [patron_id], "blocks", out)
 
 
 @router.post(_BLOCKS, status_code=201, response_model=LibraryPatronBlockOut, summary="Block a patron")

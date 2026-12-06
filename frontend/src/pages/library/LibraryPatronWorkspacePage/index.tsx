@@ -17,7 +17,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeftRight, Ban, BookOpenCheck, Bookmark, Coins, Contact, GraduationCap, History, IdCard, KeyRound, Mail, RefreshCw, Share2, StickyNote, UserRound } from 'lucide-react';
+import { ArrowLeftRight, Ban, BookOpenCheck, Bookmark, Coins, Contact, Eye, GraduationCap, History, IdCard, KeyRound, Mail, RefreshCw, Share2, StickyNote, UserRound } from 'lucide-react';
 import {
   EditableField,
   EditableSelect,
@@ -39,6 +39,7 @@ import PatronCharges from '../../../components/library/PatronCharges';
 import PatronLoans from '../../../components/library/PatronLoans';
 import PatronRequests from '../../../components/library/PatronRequests';
 import PatronSharing from '../../../components/library/PatronSharing';
+import PatronReads from '../../../components/library/PatronReads';
 import { formatPeriod } from '../../../components/library/libraryListKinds';
 import { useWorkspacePage } from '../../../hooks/useWorkspacePage';
 import { usePermissions } from '../../../hooks/usePermissions';
@@ -138,6 +139,7 @@ function LibraryPatronWorkspace() {
 
   const seesCirculation = !isCreate && hasPermission('library.circulation.view');
   const actsOnCirculation = hasPermission('library.circulation.edit');
+  const seesReads = !isCreate && hasPermission('library.manage');
   const title = isCreate ? 'Register patron' : (patron?.display_name || 'Patron');
   const period = patron?.category_registration_months;
   const offered = (categories?.items ?? []).filter((c) => c.is_active || c.id === patron?.category_id);
@@ -347,6 +349,9 @@ function LibraryPatronWorkspace() {
             {section('sharing', 'Sharing their data', <Share2 size={18} />, (
               <PatronSharing orgId={orgId} patronId={patron.patron_id} patronName={patron.display_name} canEdit={canEdit} />
             ))}
+            {seesReads && section('reads', 'Who saw their details', <Eye size={18} />, (
+              <PatronReads orgId={orgId} patronId={patron.patron_id} />
+            ))}
             {section('history', 'Change history', <History size={18} />, (
               <RecordAuditHistory organizationId={orgId} entityType="library_patron" entityId={patron.patron_id} title="Change history" />
             ))}
@@ -385,7 +390,9 @@ function LibraryPatronWorkspace() {
         <RecordDetailPageWrapper
           object={null}
           media={[]}
-          sectionIds={ALL_SECTION_IDS.filter((id) => seesCirculation || !['loans', 'holds', 'requests', 'charges', 'notices'].includes(id))}
+          sectionIds={ALL_SECTION_IDS.filter((id) => (
+            (seesCirculation || !['loans', 'holds', 'requests', 'charges', 'notices'].includes(id)) && (seesReads || id !== 'reads')
+          ))}
           sectionGroups={SECTION_GROUP_DEFS}
           sectionData={{
             identity: { family_name: formData.family_name, card_number: formData.card_number },
@@ -399,6 +406,7 @@ function LibraryPatronWorkspace() {
             holds: { exists: true },
             requests: { exists: true },
             sharing: { exists: true },
+            reads: { exists: true },
             history: { exists: true },
           }}
           permissions={{ canCreateTask: false, canViewHistory: true, canDelete: hasPermission('library.patrons.delete') }}

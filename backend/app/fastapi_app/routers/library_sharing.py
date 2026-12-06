@@ -51,7 +51,7 @@ from app.models import (
     User,
 )
 from app.permissions import Permission
-from app.services import library_patrons, library_sharing, library_time
+from app.services import library_patrons, library_reads, library_sharing, library_time
 from app.services.library_sharing import METHOD_LABELS, SharingRefused
 
 router = APIRouter(tags=["library"])
@@ -281,7 +281,8 @@ def _sharing(db: Session, org_id: UUID, patron: LibraryPatron) -> dict:
 @router.get(_BASE + "/patrons/{patron_id}/sharing", response_model=LibraryPatronSharing,
             summary="A patron's consents, and what of their data went where")
 def patron_sharing(org_id: UUID, patron_id: UUID, auth: AuthContext = Depends(_VIEW), db: Session = Depends(get_db)):
-    return _sharing(db, org_id, _patron(db, org_id, patron_id))
+    out = _sharing(db, org_id, _patron(db, org_id, patron_id))
+    return library_reads.shown(db, org_id, auth.user_id, [patron_id], "sharing", out)
 
 
 @router.post(_BASE + "/patrons/{patron_id}/consents", status_code=201, response_model=LibraryPatronSharing,
@@ -372,4 +373,5 @@ def list_disclosures(
     rows = query.options(selectinload(D.recipient), selectinload(D.self_check_account)).order_by(
         D.at.desc(), D.disclosure_id,
     ).limit(limit).offset(offset).all()
-    return {"items": _disclosures_out(db, rows), "total": total}
+    out = {"items": _disclosures_out(db, rows), "total": total}
+    return library_reads.shown(db, org_id, auth.user_id, library_reads.named_in(out["items"]), "sharing", out)

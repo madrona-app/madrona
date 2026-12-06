@@ -27,7 +27,8 @@ and what a patron may owe before they can't borrow, renew or place holds.
 
 Privacy (services/library_privacy.py): how many days after a loan ends, or
 a hold closes, it stops naming the patron; null, never. By default, at the
-next run.
+next run. And how long the log of staff shown patrons' details keeps a day
+(services/library_reads.py); null, for good. By default, a year.
 
 PUT changes only the settings sent.
 
@@ -54,7 +55,7 @@ from app.fastapi_app.dependencies.auth import AuthContext
 from app.fastapi_app.schemas.library import LibraryConnectionsOut, LibrarySettingsOut, LibrarySettingsUpdate
 from app.models import LibrarySettings, Organization
 from app.permissions import Permission
-from app.services import library_privacy
+from app.services import library_privacy, library_reads
 
 logger = logging.getLogger(__name__)
 
@@ -90,6 +91,7 @@ def _out(row: LibrarySettings | None) -> dict:
         "currency": row.currency if row and row.currency else "USD",
         "fines_limit": str(row.fines_limit) if row and row.fines_limit is not None else None,
         "anonymize_after_days": row.anonymize_after_days if row else library_privacy.DEFAULT_AFTER_DAYS,
+        "patron_reads_kept_days": row.patron_reads_kept_days if row else library_reads.DEFAULT_KEPT_DAYS,
     }
 
 
@@ -115,6 +117,7 @@ def update_library_settings(
         row = LibrarySettings(
             organization_id=org_id, catalog_requests_enabled=False,
             anonymize_after_days=library_privacy.DEFAULT_AFTER_DAYS,
+            patron_reads_kept_days=library_reads.DEFAULT_KEPT_DAYS,
         )
         db.add(row)
         # Written with its defaults first, so that a setting sent as null
@@ -148,6 +151,10 @@ def update_library_settings(
     if "anonymize_after_days" in changed:
         logger.info("Library loans for org %s now stop naming the patron %s, by user %s", org_id,
                     "never" if row.anonymize_after_days is None else f"{row.anonymize_after_days} days after",
+                    auth.user_id)
+    if "patron_reads_kept_days" in changed:
+        logger.info("Library log of staff shown patrons' details for org %s now keeps %s, by user %s", org_id,
+                    "every day" if row.patron_reads_kept_days is None else f"{row.patron_reads_kept_days} days",
                     auth.user_id)
     if changed & {"currency", "fines_limit"}:
         logger.info("Library fines for org %s now in %s, limit %s, by user %s",

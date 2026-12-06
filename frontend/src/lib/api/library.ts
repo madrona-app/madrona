@@ -1136,6 +1136,8 @@ export interface LibrarySettings {
   fines_limit: string | null;
   /** Days after a loan ends, or a hold closes, that it stops naming the patron: 0, within the hour; null, never. */
   anonymize_after_days?: number | null;
+  /** Days the log of staff shown patrons' details keeps a day: 365 unless set; null, for good. */
+  patron_reads_kept_days?: number | null;
 }
 
 /** models.library.MARC_ORG_CODE_PATTERN: a MARC organization code ("DLC",
@@ -3049,4 +3051,65 @@ export function getLibraryDisclosures(
   orgId: string, filters: LibraryDisclosureFilters = {},
 ): Promise<{ items: LibraryDisclosure[]; total: number }> {
   return apiFetch(`${lib(orgId)}/disclosures${buildQueryString(filters)}`);
+}
+
+// ---------------------------------------------------------------------------
+// Staff shown patrons' details (routers/library_reads.py)
+// ---------------------------------------------------------------------------
+
+/** What of a patron's a member of staff was shown (models.library.LIBRARY_PATRON_READ_WHAT). */
+export type PatronReadWhat =
+  | 'record' | 'list' | 'loans' | 'holds' | 'requests' | 'charges' | 'notices' | 'visits' | 'blocks'
+  | 'sharing' | 'history' | 'reports' | 'reads';
+
+export interface LibraryPatronRead {
+  read_id: string;
+  /** The library's day: the log keeps no moment. */
+  day: string;
+  user_id: string | null;
+  /** null: the member of staff was deleted. */
+  by: string | null;
+  /** null: the patron was deleted. */
+  patron_id: string | null;
+  patron: string | null;
+  card_number: string | null;
+  what: PatronReadWhat;
+  what_label: string;
+  times: number;
+}
+
+export interface LibraryPatronReadFilters {
+  patron_id?: string;
+  user_id?: string;
+  what?: PatronReadWhat;
+  start?: string;
+  end?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export function getLibraryPatronReads(
+  orgId: string, filters: LibraryPatronReadFilters = {},
+): Promise<{ items: LibraryPatronRead[]; total: number; kept_days: number | null }> {
+  return apiFetch(`${lib(orgId)}/patron-reads${buildQueryString(filters)}`);
+}
+
+export function getLibraryPatronReadStaff(orgId: string): Promise<{ items: { user_id: string; name: string }[] }> {
+  return apiFetch(`${lib(orgId)}/patron-reads/staff`);
+}
+
+/** The log as a CSV file: every row the filters find, up to 50,000. Downloading it is logged. */
+export async function downloadLibraryPatronReads(
+  orgId: string, filters: Omit<LibraryPatronReadFilters, 'limit' | 'offset'>,
+): Promise<{ blob: Blob; filename: string }> {
+  const result = await apiFetch<Blob | string>(
+    `${lib(orgId)}/patron-reads${buildQueryString({ ...filters, format: 'csv' })}`,
+  );
+  // Spreadsheets read a CSV file as UTF-8 only with a byte-order mark.
+  const blob = result instanceof Blob
+    ? result
+    : new Blob([String.fromCharCode(0xfeff) + result], { type: 'text/csv;charset=utf-8' });
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return { blob, filename: `patron-reads-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.csv` };
 }

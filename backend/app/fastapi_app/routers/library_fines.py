@@ -66,7 +66,7 @@ from app.models import (
     User,
 )
 from app.permissions import Permission
-from app.services import library_fines, library_time
+from app.services import library_fines, library_reads, library_time
 from app.services.api_security import escape_ilike
 from app.services.validation_utils import parse_uuid_or_raise
 
@@ -285,7 +285,7 @@ def list_charges(
     if patron_id is not None:
         out["balance"] = _amount(library_fines.balance(db, org_id, patron_id))
         out["refund_due"] = _amount(library_fines.refund_due(db, org_id, patron_id))
-    return out
+    return library_reads.shown(db, org_id, auth.user_id, library_reads.named_in(out["items"]), "charges", out)
 
 
 @router.post(_BASE + "/charges", status_code=201, response_model=LibraryChargeOut, summary="Charge a patron")
@@ -320,7 +320,8 @@ def add_charge(org_id: UUID, body: LibraryChargeCreate, auth: AuthContext = Depe
 
 @router.get(_BASE + "/charges/{charge_id}", response_model=LibraryChargeOut, summary="Get a charge")
 def get_charge(org_id: UUID, charge_id: UUID, auth: AuthContext = Depends(_VIEW), db: Session = Depends(get_db)):
-    return _many(db, org_id, [_get(db, org_id, charge_id)])[0]
+    out = _many(db, org_id, [_get(db, org_id, charge_id)])[0]
+    return library_reads.shown(db, org_id, auth.user_id, library_reads.named_in([out]), "charges", out)
 
 
 @router.post(_BASE + "/charges/{charge_id}/cancel", response_model=LibraryChargeOut, summary="Cancel a charge made in error")
@@ -511,7 +512,7 @@ def list_transactions(
         LibraryCharge.organization_id == org_id, LibraryCharge.created_at >= since, LibraryCharge.created_at < until,
     ).scalar()
     zero = library_fines.ZERO
-    return {
+    out = {
         "items": items,
         "total": total,
         "limit": limit,
@@ -531,3 +532,4 @@ def list_transactions(
             "charged": _amount(charged),
         },
     }
+    return library_reads.shown(db, org_id, auth.user_id, library_reads.named_in(items), "charges", out)

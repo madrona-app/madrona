@@ -30,7 +30,7 @@ from app.fastapi_app.dependencies.auth import AuthContext
 from app.fastapi_app.schemas.library import LibraryReportListResponse, LibraryReportOut
 from app.models import Organization
 from app.permissions import Permission
-from app.services import library_report_files, library_reports, library_sharing, library_time
+from app.services import library_reads, library_report_files, library_reports, library_sharing, library_time
 from app.services.report_export import FORMAT_INFO
 
 router = APIRouter(tags=["library"])
@@ -83,23 +83,27 @@ def _handler(definition: library_reports.Definition):
             report = library_reports.run(db, org_id, definition.key, params)
         except library_reports.ReportRefused as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from None
+        pid = library_reports.PATRON_ID
         if format == "json":
-            return {
+            shown = report.rows[:library_reports.SHOWN]
+            out = {
                 "key": definition.key, "title": report.title, "subtitle": report.subtitle,
-                "columns": report.columns, "rows": report.rows[:library_reports.SHOWN],
+                "columns": report.columns, "rows": [{k: v for k, v in r.items() if k != pid} for r in shown],
                 "total": len(report.rows), "note": report.note,
             }
+            return library_reads.shown(db, org_id, auth.user_id, [r.get(pid) for r in shown], "reports", out)
         stamp = library_time.today(db, org_id).isoformat()
         ext, media_type = FORMAT_INFO[format]
         content = _file(db, org_id, report, format)
         if any(c["field"] == "card_number" for c in report.columns):
             # A file naming patrons leaves the library: logged
-            # (services/library_sharing.py).
+            # (services/library_sharing.py), and who was given it
+            # (services/library_reads.py).
             library_sharing.log_export(
                 db, org_id, what=f"Report: {report.title} ({ext.upper()})", user_id=auth.user_id,
                 now=library_time.now(), patrons=len({r["card_number"] for r in report.rows if r.get("card_number")}),
             )
-            db.commit()
+            library_reads.shown(db, org_id, auth.user_id, [r.get(pid) for r in report.rows], "reports", None)
         return Response(
             content=content, media_type=media_type,
             headers={"Content-Disposition": f'attachment; filename="{definition.key}-{stamp}.{ext}"'},

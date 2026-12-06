@@ -38,7 +38,7 @@ from app.fastapi_app.schemas.library import (
 )
 from app.models import LibraryNotice, LibraryPatron, LibrarySettings, Organization
 from app.permissions import Permission
-from app.services import library_notice_letters, library_notices, library_time
+from app.services import library_notice_letters, library_notices, library_reads, library_time
 from app.services.library_notice_letters import LettersRefused
 
 router = APIRouter(tags=["library"])
@@ -111,7 +111,7 @@ def list_notices(
     )
     settings = db.query(LibrarySettings).filter(LibrarySettings.organization_id == org_id).first()
     today = library_time.today(db, org_id)
-    return {
+    out = {
         "items": [_out(n, today) for n in rows],
         "total": total,
         "limit": limit,
@@ -119,6 +119,7 @@ def list_notices(
         "email_enabled": get_settings().email_enabled,
         "notices_on": library_notices.notices_on(settings),
     }
+    return library_reads.shown(db, org_id, auth.user_id, library_reads.named_in(out["items"]), "notices", out)
 
 
 @router.post(_BASE + "/send", response_model=LibraryNoticeSendOut, summary="Send the notices due now")
@@ -142,13 +143,15 @@ def send_notices(org_id: UUID, auth: AuthContext = Depends(_MANAGE), admin_db: S
 def notice_letters(org_id: UUID, auth: AuthContext = Depends(_VIEW), db: Session = Depends(get_db)):
     waiting = library_notice_letters.waiting(db, org_id)
     printed = library_notice_letters.printed(db, org_id)
-    return {
+    out = {
         "waiting": library_notice_letters.summary(waiting),
         "printed": [
             {**row, "printed_at": when}
             for row, when in zip(library_notice_letters.summary([lt for lt, _ in printed]), [w for _, w in printed])
         ],
     }
+    patrons = library_reads.named_in(out["waiting"] + out["printed"])
+    return library_reads.shown(db, org_id, auth.user_id, patrons, "notices", out)
 
 
 @router.post(_BASE + "/letters", summary="Print letters", responses={200: {"content": {"application/pdf": {}}}})

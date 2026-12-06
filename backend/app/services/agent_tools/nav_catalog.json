@@ -1435,6 +1435,25 @@
       "appKey": "library"
     },
     {
+      "id": "library:library-patron-reads",
+      "product": "library",
+      "label": "Who saw patrons' details",
+      "pathPattern": "/organizations/:orgId/library/patron-reads",
+      "breadcrumb": [
+        "Who saw patrons' details"
+      ],
+      "keywords": [
+        "details",
+        "library",
+        "patrons",
+        "saw",
+        "who",
+        "who saw patrons' details"
+      ],
+      "permission": "library.manage",
+      "appKey": "library"
+    },
+    {
       "id": "library:library-patrons",
       "product": "library",
       "label": "Patrons",
