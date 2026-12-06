@@ -329,6 +329,13 @@ describe('LibraryPatronPage', { timeout: 15_000 }, () => {
     expect(await screen.findByRole('heading', { level: 1, name: /Smith, Jane/ })).toBeInTheDocument();
     openSection('pin');
     expect(screen.getByText('No PIN.')).toBeInTheDocument();
+    // The form takes focus from its button, and gives it back when cancelled.
+    const setPin = screen.getByRole('button', { name: 'Set a PIN' });
+    setPin.focus();
+    fireEvent.click(setPin);
+    expect(within(screen.getByRole('form', { name: 'Set a PIN' })).getByLabelText('New PIN')).toHaveFocus();
+    fireEvent.click(within(screen.getByRole('form', { name: 'Set a PIN' })).getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('button', { name: 'Set a PIN' })).toHaveFocus();
     fireEvent.click(screen.getByRole('button', { name: 'Set a PIN' }));
     const form = screen.getByRole('form', { name: 'Set a PIN' });
     fireEvent.change(within(form).getByLabelText('New PIN'), { target: { value: '12' } });

@@ -12,6 +12,8 @@ import { MfaChallengeProvider } from '../contexts/MfaChallengeContext';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { ProviderErrorBoundary } from '../components/ProviderErrorBoundary';
 import { NotificationToasts } from '../components/NotificationToasts';
+import { RouteAnnouncer } from '../components/RouteAnnouncer';
+import { FocusRescue } from '../components/FocusRescue';
 import { queryClient } from './queryClient';
 
 // NOTE: upload state lives in src/contexts/uploadStore.ts (a module
@@ -44,6 +46,8 @@ export function Providers({ children }: ProvidersProps) {
                           <WorkProvider>
                             <BrowserRouter>
                               <NotificationToasts />
+                              <RouteAnnouncer />
+                              <FocusRescue />
                               {children}
                             </BrowserRouter>
                           </WorkProvider>

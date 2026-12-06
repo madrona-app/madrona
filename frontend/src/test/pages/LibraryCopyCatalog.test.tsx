@@ -94,6 +94,9 @@ describe('LibraryCopyCatalogPage', () => {
     expect(within(card).getByText('Writer, Ann (author)')).toBeInTheDocument();
     expect(within(card).getByText("Left out Library of Congress's own fields: 852, 906.")).toBeInTheDocument();
     expect(within(card).getByRole('table', { name: 'MARC fields of A made-up book' })).toBeInTheDocument();
+    // Each result's controls say which record they are for.
+    expect(within(card).getByText('MARC record').closest('summary')).toHaveAttribute('aria-label', 'MARC record: A made-up book');
+    expect(within(card).getByRole('button', { name: 'Add to the catalog: A made-up book' })).toBeInTheDocument();
     const ol = screen.getByRole('region', { name: 'Open Library' });
     expect(await within(ol).findByText('Open Library did not answer within 15 seconds.')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(
@@ -113,7 +116,7 @@ describe('LibraryCopyCatalogPage', () => {
     renderPage();
     await search('9780000000002');
     const card = (await screen.findAllByRole('article', { name: 'A made-up book: with a subtitle' }))[0];
-    fireEvent.click(within(card).getByRole('button', { name: 'Add to the catalog' }));
+    fireEvent.click(within(card).getByRole('button', { name: 'Add to the catalog: A made-up book' }));
     await waitFor(() => expect(lib.addCopiedRecord).toHaveBeenCalledWith('org-1', CANDIDATE.marc, false));
     expect(await screen.findByText('Record page')).toBeInTheDocument();
   });
@@ -131,7 +134,7 @@ describe('LibraryCopyCatalogPage', () => {
     await search('9780000000002');
     const card = (await screen.findAllByRole('article', { name: 'A made-up book: with a subtitle' }))[0];
     expect(within(card).getByRole('link', { name: 'Mine already' })).toHaveAttribute('href', '/organizations/org-1/library/r-1');
-    const button = within(card).getByRole('button', { name: 'Add it anyway' });
+    const button = within(card).getByRole('button', { name: 'Add it anyway: A made-up book' });
     expect(button).toHaveAccessibleDescription(/The library may already have this/);
     fireEvent.click(button);
     await waitFor(() => expect(lib.addCopiedRecord).toHaveBeenCalledWith('org-1', dup.marc, true));
@@ -147,9 +150,9 @@ describe('LibraryCopyCatalogPage', () => {
     renderPage();
     await search('9780000000002');
     const card = (await screen.findAllByRole('article', { name: 'A made-up book: with a subtitle' }))[0];
-    fireEvent.click(within(card).getByRole('button', { name: 'Add to the catalog' }));
+    fireEvent.click(within(card).getByRole('button', { name: 'Add to the catalog: A made-up book' }));
     expect(await within(card).findByRole('alert')).toHaveTextContent('already has “Mine already”');
-    expect(within(card).getByRole('button', { name: 'Add it anyway' })).toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: 'Add it anyway: A made-up book' })).toBeInTheDocument();
   });
 
   it('searches by LCCN', async () => {

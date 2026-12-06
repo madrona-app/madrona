@@ -110,8 +110,11 @@ describe('LibrarySharingPage', () => {
     lib.addLibraryRecipient.mockResolvedValue(recipient('r4', 'Consortium'));
     renderAt();
     const orgs = await section('Organizations');
-    fireEvent.click(within(orgs).getByRole('button', { name: 'Add an organization' }));
+    const add = within(orgs).getByRole('button', { name: 'Add an organization' });
+    add.focus();
+    fireEvent.click(add);
     const form = within(orgs).getByRole('form', { name: 'Add an organization' });
+    expect(within(form).getByLabelText('Organization')).toHaveFocus();
     fireEvent.change(within(form).getByLabelText('Organization'), { target: { value: 'Consortium' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Save' }));
     expect(within(form).getByRole('alert')).toHaveTextContent('Give its name and what it gets patron data for.');
@@ -121,6 +124,7 @@ describe('LibrarySharingPage', () => {
       name: 'Consortium', purpose: 'The union catalog', contact: null,
     }));
     await waitFor(() => expect(within(orgs).queryByRole('form')).not.toBeInTheDocument());
+    expect(within(orgs).getByRole('button', { name: 'Add an organization' })).toHaveFocus();
   });
 
   it('changes one, takes it out of use, removes one nothing names', async () => {
@@ -129,14 +133,19 @@ describe('LibrarySharingPage', () => {
     renderAt();
     const orgs = await section('Organizations');
     await within(orgs).findByText('State ILL');
-    fireEvent.click(within(orgs).getByRole('button', { name: 'Change State ILL' }));
+    const change = within(orgs).getByRole('button', { name: 'Change State ILL' });
+    change.focus();
+    fireEvent.click(change);
     const form = within(orgs).getByRole('form', { name: 'Change State ILL' });
+    expect(within(form).getByLabelText('Organization')).toHaveFocus();
     expect(within(form).getByLabelText('Who answers for it there (optional)')).toHaveValue('ill@example.org');
     fireEvent.change(within(form).getByLabelText('Organization'), { target: { value: 'Statewide ILL' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(lib.updateLibraryRecipient).toHaveBeenCalledWith('org-1', 'r1', {
       name: 'Statewide ILL', purpose: 'What State ILL does', contact: 'ill@example.org',
     }));
+    // Saved: focus is back on that organization's Change button.
+    await waitFor(() => expect(within(orgs).getByRole('button', { name: 'Change State ILL' })).toHaveFocus());
     fireEvent.click(within(orgs).getByRole('button', { name: 'Take out of use: State ILL' }));
     await waitFor(() => expect(lib.updateLibraryRecipient).toHaveBeenLastCalledWith('org-1', 'r1', { is_active: false }));
     fireEvent.click(within(orgs).getByRole('button', { name: 'Put back in use: Old consortium' }));

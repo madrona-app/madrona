@@ -13,9 +13,12 @@
  * organization runs names it, and is then told about a patron only with
  * their consent, each time logged (LibrarySharingPage).
  * Backend: routers/library_self_check.py, app/sip2/.
+ * The password shown takes focus; a form opened in a button's place takes it
+ * and gives it back (lib/focusWhenLost.ts).
  */
-import { useId, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { firstField, useFocusWhenLost } from '../../lib/focusWhenLost';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ScanBarcode } from 'lucide-react';
 import {
@@ -94,9 +97,12 @@ function ServerNote({ server }: { server: LibrarySelfCheckServer }) {
 /** A password shown once, with its login. */
 function Shown({ login, password, onDone }: { login: string; password: string; onDone: () => void }) {
   const id = useId();
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  // Shown only once, at the top of the page: focus goes to it, whatever had it.
+  useEffect(() => { headingRef.current?.focus(); }, [password]);
   return (
     <section aria-labelledby={id} className="mb-6 p-4 rounded-lg border border-bark/40 bg-bark/5">
-      <h2 id={id} className="text-lg font-medium text-ink mb-1">Type these into the machine now</h2>
+      <h2 id={id} ref={headingRef} tabIndex={-1} className="text-lg font-medium text-ink mb-1">Type these into the machine now</h2>
       <p className="text-sm text-archive mb-3">The password is shown only this once. If it is lost, give the machine a new one.</p>
       <dl className="grid gap-2 sm:grid-cols-[8rem_1fr] mb-3">
         <dt className="text-sm font-medium text-ink">Login</dt>
@@ -292,7 +298,7 @@ function AccountCard({ account, onEdit, onPassword, onRemove }: {
 }) {
   const id = useId();
   return (
-    <li className="py-4 flex flex-wrap items-start justify-between gap-4" aria-labelledby={id}>
+    <li data-account={account.self_check_account_id} className="py-4 flex flex-wrap items-start justify-between gap-4" aria-labelledby={id}>
       <div className="min-w-0">
         <p id={id} className="font-medium text-ink">
           {account.name}
@@ -316,7 +322,7 @@ function AccountCard({ account, onEdit, onPassword, onRemove }: {
         </p>
       </div>
       <div className="flex flex-wrap gap-2">
-        <button type="button" onClick={onEdit} aria-label={`Change ${account.name}`} className={`btn btn-secondary min-h-[44px] ${focusRing}`}>Change</button>
+        <button type="button" data-change onClick={onEdit} aria-label={`Change ${account.name}`} className={`btn btn-secondary min-h-[44px] ${focusRing}`}>Change</button>
         <button type="button" onClick={onPassword} aria-label={`New password for ${account.name}`} className={`btn btn-secondary min-h-[44px] ${focusRing}`}>New password</button>
         <button type="button" onClick={onRemove} aria-label={`Remove ${account.name}`} className={`btn btn-tertiary min-h-[44px] ${focusRing}`}>Remove</button>
       </div>
@@ -340,6 +346,19 @@ export default function LibrarySelfCheckPage() {
   const [removing, setRemoving] = useState<LibrarySelfCheckAccount | null>(null);
   const [said, setSaid] = useState('');
   const [failure, setFailure] = useState('');
+  // The machine changed last: its Change button gets focus back.
+  const [last, setLast] = useState<string | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
+  const stage = adding ? 'add' : editing ? `edit:${editing}` : shown ? 'shown' : 'list';
+  useFocusWhenLost(stage, () => {
+    const area = listRef.current;
+    if (adding) return firstField(area?.querySelector<HTMLElement>('[data-form="add"]'));
+    if (editing) return firstField(area?.querySelector<HTMLElement>(`[data-account="${editing}"]`));
+    return area?.querySelector<HTMLElement>(`[data-account="${last}"] [data-change]`) ?? addRef.current;
+  });
+  // One removed: its card and buttons are gone.
+  useFocusWhenLost(data, () => addRef.current);
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: key });
 
@@ -416,21 +435,24 @@ export default function LibrarySelfCheckPage() {
             title="Machines"
             intro={<p>Each machine signs in with its own login and password, and does only what it may. Everything it does follows the library&apos;s circulation rules, and patrons are told why in their own words.</p>}
             action={!adding && (
-              <button type="button" onClick={() => { setAdding(true); setEditing(null); }} className={`btn btn-primary min-h-[44px] ${focusRing}`}>
+              <button ref={addRef} type="button" onClick={() => { setAdding(true); setEditing(null); }} className={`btn btn-primary min-h-[44px] ${focusRing}`}>
                 Add a machine
               </button>
             )}
           >
+            <div ref={listRef}>
             {adding && (
-              <AccountForm label="Add a machine" initial={NEW_DRAFT} editing={false} recipients={recipients} orgId={orgId}
-                onSave={add} onCancel={() => setAdding(false)} />
+              <div data-form="add">
+                <AccountForm label="Add a machine" initial={NEW_DRAFT} editing={false} recipients={recipients} orgId={orgId}
+                  onSave={add} onCancel={() => setAdding(false)} />
+              </div>
             )}
             {accounts.length === 0 && !adding ? (
               <p className="text-archive">No machines yet.</p>
             ) : (
               <ul className="divide-y divide-lichen">
                 {accounts.map((account) => editing === account.self_check_account_id ? (
-                  <li key={account.self_check_account_id} className="py-4">
+                  <li key={account.self_check_account_id} data-account={account.self_check_account_id} className="py-4">
                     <AccountForm label={`Change ${account.name}`} initial={draftOf(account)} editing recipients={recipients}
                       orgId={orgId} onSave={(input) => save(account, input)} onCancel={() => setEditing(null)} />
                   </li>
@@ -438,13 +460,14 @@ export default function LibrarySelfCheckPage() {
                   <AccountCard
                     key={account.self_check_account_id}
                     account={account}
-                    onEdit={() => { setEditing(account.self_check_account_id); setAdding(false); }}
+                    onEdit={() => { setLast(account.self_check_account_id); setEditing(account.self_check_account_id); setAdding(false); }}
                     onPassword={() => setRenewing(account)}
                     onRemove={() => setRemoving(account)}
                   />
                 ))}
               </ul>
             )}
+            </div>
           </Section>
         </>
       )}

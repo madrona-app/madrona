@@ -136,6 +136,7 @@ export default function LibraryCatalogPage() {
         <title>{['Library catalog', info?.organization_name].filter(Boolean).join(' | ')}</title>
         <meta name="description" content={`Search the library of ${info?.organization_name || 'this organization'}.`} />
       </Helmet>
+      <main id="main-content" tabIndex={-1} className="focus:outline-none">
 
       <section className="bg-forest">
         <div className="max-w-7xl mx-auto px-4 py-12">
@@ -279,6 +280,7 @@ export default function LibraryCatalogPage() {
           </section>
         </div>
       )}
+      </main>
     </CollectionSiteShell>
   );
 }

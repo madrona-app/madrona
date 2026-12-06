@@ -3,13 +3,16 @@
  * the reading room: a link to sign in, or, signed in, a short form (the day
  * they will come, a note for the desk). A day the library is closed is
  * refused here first. The server checks everything again
- * (routers/discover_library_patron.py).
+ * (routers/discover_library_patron.py). Focus follows the form: to its first
+ * field when it opens, back to the button when cancelled, to what happened
+ * once it is sent.
  */
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { NO_CLOSED_DAYS, placeMyLibraryRequest, type LibraryClosedDays } from '../../../lib/api/discoverLibraryPatron';
 import { today } from '../../../lib/libraryDates';
+import { firstField, useFocusWhenLost } from '../../../lib/focusWhenLost';
 import { myRequestsKey } from './useLibraryPatronSession';
 import { closedDaysText, closedOnMessage, PATRON_LINK_CLASS, patronPath, rememberReturn } from './patronText';
 
@@ -40,6 +43,13 @@ export default function RequestCopy({ orgSlug, itemId, requestable, copy, signed
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
   const [done, setDone] = useState(false);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const doneRef = useRef<HTMLParagraphElement>(null);
+  const stage = done ? 'done' : open ? 'form' : 'button';
+  useFocusWhenLost(stage, () => (
+    stage === 'form' ? firstField(formRef.current) : stage === 'done' ? doneRef.current : buttonRef.current
+  ));
 
   if (!done && !requestable) return null;
   if (!signedIn) {
@@ -56,7 +66,7 @@ export default function RequestCopy({ orgSlug, itemId, requestable, copy, signed
   }
   if (done) {
     return (
-      <p role="status" className="mt-1 basis-full text-sm text-ink">
+      <p ref={doneRef} tabIndex={-1} role="status" className="mt-1 basis-full text-sm text-ink">
         Requested.{' '}
         <Link to={patronPath(orgSlug, 'account')} className={PATRON_LINK_CLASS}>See my requests</Link>
       </p>
@@ -65,6 +75,7 @@ export default function RequestCopy({ orgSlug, itemId, requestable, copy, signed
   if (!open) {
     return (
       <button
+        ref={buttonRef}
         type="button"
         onClick={() => setOpen(true)}
         aria-label={`Request ${copy}`}
@@ -103,7 +114,7 @@ export default function RequestCopy({ orgSlug, itemId, requestable, copy, signed
   };
 
   return (
-    <form onSubmit={(e) => void submit(e)} noValidate aria-label={`Request ${copy}`} className="mt-2 basis-full space-y-3 max-w-sm">
+    <form ref={formRef} onSubmit={(e) => void submit(e)} noValidate aria-label={`Request ${copy}`} className="mt-2 basis-full space-y-3 max-w-sm">
       {error && <p role="alert" className="text-sm text-semantic-error">{error}</p>}
       <div>
         <label htmlFor={`${uid}-day`} className="block text-sm font-medium text-ink mb-1">The day you will come (optional)</label>

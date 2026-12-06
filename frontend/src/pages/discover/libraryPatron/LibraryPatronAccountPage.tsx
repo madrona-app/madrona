@@ -13,8 +13,13 @@
  * says if they can't do those now: a registration that has ended, a block,
  * with what the library tells them, or owing the library its limit.
  * Every action is checked again by the server (routers/discover_library_patron.py).
+ *
+ * Focus stays with the patron through each action (lib/focusWhenLost.ts):
+ * a renewed loan keeps it on its title once it can't be renewed again, a
+ * cancelled hold leaves it on the Holds heading, a form takes it and gives it
+ * back.
  */
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -38,6 +43,7 @@ import { ApiError } from '../../../lib/apiClient';
 import { formatDayShort } from '@/lib/formatters';
 import { MadronaLoader } from '../../../components/ui/MadronaLoader';
 import { PatronPageLayout } from './PatronPageLayout';
+import { firstField, useFocusWhenLost } from '../../../lib/focusWhenLost';
 import { MyRequests } from './MyRequests';
 import { myChargesKey, myHoldsKey, myLoansKey, myRequestsKey, patronSessionKey } from './useLibraryPatronSession';
 import { formatMoney, lostOnForPatron } from '../../../components/library/fineText';
@@ -75,11 +81,19 @@ function Loans({ orgSlug, features, loans, cannotRenew, explained, report }: {
 }) {
   const queryClient = useQueryClient();
   const [renewing, setRenewing] = useState<string | null>(null);
+  const [renewed, setRenewed] = useState<string | null>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  // A last renewal takes its button away: focus goes to the loan's title.
+  useFocusWhenLost(loans, () => {
+    const row = renewed ? listRef.current?.querySelector<HTMLElement>(`[data-loan="${renewed}"]`) : null;
+    return row?.querySelector<HTMLElement>('button, a') ?? row;
+  });
 
   const renew = async (loan: MyLibraryLoan) => {
     if (renewing) return;
     const title = loan.title ?? 'the item';
     setRenewing(loan.loan_id);
+    setRenewed(loan.loan_id);
     try {
       const renewed = await renewMyLibraryLoan(orgSlug, loan.loan_id);
       report.said(`Renewed: ${title}. Now due ${dueText(renewed.due_on, renewed.due_time)}.`);
@@ -99,9 +113,9 @@ function Loans({ orgSlug, features, loans, cannotRenew, explained, report }: {
       {loans.length === 0 ? (
         <p className="text-archive">Nothing on loan.</p>
       ) : (
-        <ul className="divide-y divide-lichen">
+        <ul ref={listRef} className="divide-y divide-lichen">
           {loans.map((loan) => (
-            <li key={loan.loan_id} className="py-3 flex flex-wrap items-start justify-between gap-3">
+            <li key={loan.loan_id} data-loan={loan.loan_id} tabIndex={-1} className="py-3 flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
                 <Title orgSlug={orgSlug} title={loan.title} recordId={loan.bib_record_id} copy={loan.copy} />
                 <p className={`text-sm ${loan.overdue ? 'text-semantic-error font-medium' : 'text-archive'}`}>
@@ -161,6 +175,9 @@ function HoldRow({ orgSlug, hold, confirming, onAsk, onCancel, onKeep }: {
   onKeep?: () => void;
 }) {
   const title = hold.title ?? 'this title';
+  const askRef = useRef<HTMLButtonElement>(null);
+  const keepRef = useRef<HTMLButtonElement>(null);
+  useFocusWhenLost(confirming, () => (confirming ? keepRef.current : askRef.current));
   return (
     <li className="py-3 flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0">
@@ -168,7 +185,7 @@ function HoldRow({ orgSlug, hold, confirming, onAsk, onCancel, onKeep }: {
         <p className={`text-sm ${hold.status === 'ready' ? 'text-forest font-medium' : 'text-archive'}`}>{holdLine(hold)}</p>
       </div>
       {onAsk && hold.can_cancel && !confirming && (
-        <button type="button" onClick={onAsk} aria-label={`Cancel hold: ${title}`} className={`btn btn-tertiary min-h-[44px] ${focusRing}`}>
+        <button ref={askRef} type="button" onClick={onAsk} aria-label={`Cancel hold: ${title}`} className={`btn btn-tertiary min-h-[44px] ${focusRing}`}>
           Cancel
         </button>
       )}
@@ -181,7 +198,7 @@ function HoldRow({ orgSlug, hold, confirming, onAsk, onCancel, onKeep }: {
           </p>
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={onCancel} className={`btn btn-primary min-h-[44px] ${focusRing}`}>Cancel the hold</button>
-            <button type="button" onClick={onKeep} className={`btn btn-tertiary min-h-[44px] ${focusRing}`}>Keep it</button>
+            <button ref={keepRef} type="button" onClick={onKeep} className={`btn btn-tertiary min-h-[44px] ${focusRing}`}>Keep it</button>
           </div>
         </div>
       )}
@@ -192,11 +209,13 @@ function HoldRow({ orgSlug, hold, confirming, onAsk, onCancel, onKeep }: {
 function Holds({ orgSlug, features, report }: { orgSlug: string; features: LibraryPatronFeatures; report: Report }) {
   const queryClient = useQueryClient();
   const [confirming, setConfirming] = useState<string | null>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const { data, isLoading, error } = useQuery({
     queryKey: myHoldsKey(orgSlug),
     queryFn: () => getMyLibraryHolds(orgSlug),
     retry: false,
   });
+  useFocusWhenLost(data, () => headingRef.current);
   if (isLoading) return <div className="flex justify-center py-6"><MadronaLoader label="Loading your holds…" /></div>;
   if (error || !data) {
     return <p role="alert" className="text-semantic-error mb-8">Your holds could not be loaded. Try again in a moment.</p>;
@@ -216,7 +235,7 @@ function Holds({ orgSlug, features, report }: { orgSlug: string; features: Libra
 
   return (
     <section aria-labelledby="patron-holds" className="mb-8">
-      <h2 id="patron-holds" className={sectionHeading}>Holds</h2>
+      <h2 id="patron-holds" ref={headingRef} tabIndex={-1} className={sectionHeading}>Holds</h2>
       {data.open.length === 0 ? (
         <p className="text-archive">
           {features.holds ? (
@@ -341,6 +360,9 @@ function MyPin({ orgSlug, hasPin, signedInWith, report }: {
   const [saving, setSaving] = useState(false);
   // Signed in with a link, the link proved who they are: no current PIN needed.
   const needsCurrent = hasPin && signedInWith === 'pin';
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  useFocusWhenLost(open, () => (open ? firstField(formRef.current) : buttonRef.current));
 
   const close = () => {
     setOpen(false);
@@ -385,11 +407,11 @@ function MyPin({ orgSlug, hasPin, signedInWith, report }: {
           : 'Choose a PIN to sign in with your card number next time.'}
       </p>
       {!open ? (
-        <button type="button" onClick={() => setOpen(true)} className={`btn btn-secondary min-h-[44px] ${focusRing}`}>
+        <button ref={buttonRef} type="button" onClick={() => setOpen(true)} className={`btn btn-secondary min-h-[44px] ${focusRing}`}>
           {hasPin ? 'Change your PIN' : 'Choose a PIN'}
         </button>
       ) : (
-        <form onSubmit={(e) => void submit(e)} noValidate aria-label={hasPin ? 'Change your PIN' : 'Choose a PIN'}
+        <form ref={formRef} onSubmit={(e) => void submit(e)} noValidate aria-label={hasPin ? 'Change your PIN' : 'Choose a PIN'}
           className="max-w-md flex flex-col gap-4">
           <p className="text-sm text-archive">4 to 32 letters, digits or punctuation, with no spaces.</p>
           {needsCurrent && (
@@ -433,6 +455,8 @@ function MySignInService({ orgSlug, service, report }: { orgSlug: string; servic
   const [params] = useSearchParams();
   const [busy, setBusy] = useState(false);
   const problem = serviceErrorText(params.get('service_error'), service.label);
+  const linkRef = useRef<HTMLAnchorElement>(null);
+  useFocusWhenLost(service.linked, () => linkRef.current);
   const unlink = async () => {
     if (busy) return;
     setBusy(true);
@@ -464,7 +488,7 @@ function MySignInService({ orgSlug, service, report }: { orgSlug: string; servic
       ) : (
         <>
           <p className="text-ink mb-3">Link your {service.label} account to sign in with it next time.</p>
-          <a href={signInServiceUrl(orgSlug, true)} className={`btn btn-secondary inline-flex items-center min-h-[44px] ${focusRing}`}>
+          <a ref={linkRef} href={signInServiceUrl(orgSlug, true)} className={`btn btn-secondary inline-flex items-center min-h-[44px] ${focusRing}`}>
             Link my {service.label} account
           </a>
         </>

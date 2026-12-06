@@ -205,10 +205,15 @@ Role: Library administrator.
 | 14 Export a report | | | | | |
 | 15 Spreadsheet import | | | | | |
 | 16 Public portal | | | | | |
-| 17 Library: desk | | | | | |
-| 18 Library: copy cataloguing | | | | | |
-| 19 Library: public catalog and hold | | | | | |
-| 20 Library: inventory | | | | | |
-| 21 Library: patron consent | | | | | |
+| 17 Library: desk | | | | Pass | Check-out, refusals, check-in and renewals announced in the status region; focus stays in the barcode field |
+| 18 Library: copy cataloguing | | | | Pass with difficulty (fixed) | Every result's buttons had the same name (2.4.6); opening the copied record left focus on the page (2.4.3) |
+| 19 Library: public catalog and hold | | | | Pass with difficulty (fixed) | No main landmark on the catalog and record pages (1.3.1); the hold form, a last renewal and cancelling a hold left focus on the page (2.4.3) |
+| 20 Library: inventory | | | | Pass with difficulty (fixed) | After marking copies missing, focus was left on the page: the button it returned to was disabled (2.4.3) |
+| 21 Library: patron consent | | | | Pass with difficulty (fixed) | "Record their agreement" was named "Record consent: …" (2.5.3); the consent and organization forms left focus on the page when they opened and closed (2.4.3) |
 
 Tester: ______  Date: ______  Screen reader versions: ______  Browser versions: ______
+
+Configuration D for workflows 17 to 21 was run on 5 and 6 December 2026 in Chromium, with keys only
+(Tab, Shift+Tab, Enter, Space, arrows and letters), checking after each step where focus was, that it
+was visible, and what the status and alert regions said. "(fixed)" means the defect was fixed in the
+same change and the step passed when run again; configurations A to C are still to run.

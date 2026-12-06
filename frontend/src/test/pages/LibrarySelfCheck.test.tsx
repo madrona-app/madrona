@@ -104,8 +104,11 @@ describe('LibrarySelfCheckPage', () => {
       password: 'Pw0123456789abcdefABCDEF',
     });
     const { container } = renderPage();
-    fireEvent.click(await screen.findByRole('button', { name: 'Add a machine' }));
+    const add = await screen.findByRole('button', { name: 'Add a machine' });
+    add.focus();
+    fireEvent.click(add);
     const form = screen.getByRole('form', { name: 'Add a machine' });
+    expect(within(form).getByLabelText('Name')).toHaveFocus();
     fireEvent.click(within(form).getByRole('button', { name: 'Add machine' }));
     expect(within(form).getByRole('alert')).toHaveTextContent('Give the machine a name');
     fireEvent.change(within(form).getByLabelText('Name'), { target: { value: ' Payment kiosk ' } });
@@ -123,10 +126,15 @@ describe('LibrarySelfCheckPage', () => {
       is_active: true, recipient_id: null,
     }));
     const shown = await screen.findByRole('region', { name: 'Type these into the machine now' });
+    // Shown once: focus goes to it.
+    expect(within(shown).getByRole('heading', { name: 'Type these into the machine now' })).toHaveFocus();
     expect(shown).toHaveTextContent('Loginsca300000000');
     expect(shown).toHaveTextContent('PasswordPw0123456789abcdefABCDEF');
-    fireEvent.click(within(shown).getByRole('button', { name: "I've copied them" }));
+    const copied = within(shown).getByRole('button', { name: "I've copied them" });
+    copied.focus();
+    fireEvent.click(copied);
     expect(screen.queryByRole('region', { name: 'Type these into the machine now' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add a machine' })).toHaveFocus();
   });
 
   it('says why the server refused a machine', async () => {

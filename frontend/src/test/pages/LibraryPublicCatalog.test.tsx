@@ -99,6 +99,8 @@ describe('LibraryCatalogPage', () => {
   it('lists records with what each is and whether a copy is available', async () => {
     const { container } = renderAt('/c/test-museum/library');
     expect(await screen.findByRole('heading', { level: 1, name: 'Library catalog' })).toBeInTheDocument();
+    // The page's content is its main landmark, apart from the site's header and footer.
+    expect(within(screen.getByRole('main')).getByRole('heading', { level: 1, name: 'Library catalog' })).toBeInTheDocument();
     const results = await screen.findByRole('region', { name: '45 records' });
     const first = within(results).getByRole('article', { name: 'A public book: with a subtitle' });
     expect(within(first).getByRole('link', { name: 'A public book: with a subtitle' })).toHaveAttribute('href', '/c/test-museum/library/r1');
@@ -141,6 +143,7 @@ describe('LibraryRecordPublicPage', () => {
   it('shows the description, copies and images, and links names and subjects to searches', async () => {
     const { container } = renderAt('/c/test-museum/library/r1');
     expect(await screen.findByRole('heading', { level: 1, name: 'A public book' })).toBeInTheDocument();
+    expect(within(screen.getByRole('main')).getByRole('heading', { level: 1, name: 'A public book' })).toBeInTheDocument();
     expect(screen.getByText('ISBN')).toBeInTheDocument();
     expect(screen.getByText('Includes index.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Writer, Ann' })).toHaveAttribute('href', '/c/test-museum/library?name=Writer%2C+Ann');

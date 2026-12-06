@@ -11,8 +11,10 @@
  * takes library.patrons.view; changing the list library.circulation.manage;
  * downloading for an organization library.patrons.edit.
  * Backend: routers/library_sharing.py, services/library_sharing.py.
+ * A form opened in a button's place takes focus and gives it back, and a
+ * removed organization leaves focus on Add an organization (lib/focusWhenLost.ts).
  */
-import { useId, useState, type FormEvent, type ReactNode } from 'react';
+import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Download, Share2 } from 'lucide-react';
@@ -28,6 +30,7 @@ import {
   type LibraryRecipient,
 } from '../../lib/api/library';
 import { getFriendlyErrorMessage } from '../../lib/apiClient';
+import { firstField, useFocusWhenLost } from '../../lib/focusWhenLost';
 import { formatDateTime, formatDayShort, formatNumber } from '@/lib/formatters';
 import { usePermissions } from '../../hooks/usePermissions';
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
@@ -137,6 +140,19 @@ function Recipients({ orgId, canManage, canDownload }: { orgId: string; canManag
   const [removing, setRemoving] = useState<LibraryRecipient | null>(null);
   const [said, setSaid] = useState('');
   const [failure, setFailure] = useState('');
+  // The organization changed last: its Change button gets focus back.
+  const [last, setLast] = useState<string | null>(null);
+  const areaRef = useRef<HTMLDivElement>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
+  const stage = adding ? 'add' : editing ? `edit:${editing}` : 'list';
+  useFocusWhenLost(stage, () => {
+    const area = areaRef.current;
+    if (adding) return firstField(area?.querySelector<HTMLElement>('[data-form="add"]'));
+    if (editing) return firstField(area?.querySelector<HTMLElement>(`[data-recipient="${editing}"]`));
+    return area?.querySelector<HTMLElement>(`[data-recipient="${last}"] [data-change]`) ?? addRef.current;
+  });
+  // One removed: its row and buttons are gone.
+  useFocusWhenLost(data, () => addRef.current);
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: key });
     void queryClient.invalidateQueries({ queryKey: ['library-disclosures', orgId] });
@@ -168,14 +184,16 @@ function Recipients({ orgId, canManage, canDownload }: { orgId: string; canManag
         </>
       )}
       action={canManage && !adding && (
-        <button type="button" onClick={() => { setAdding(true); setEditing(null); }} className={`btn btn-primary min-h-[44px] ${focusRing}`}>
+        <button ref={addRef} type="button" onClick={() => { setAdding(true); setEditing(null); }} className={`btn btn-primary min-h-[44px] ${focusRing}`}>
           Add an organization
         </button>
       )}
     >
       <p role="status" aria-live="polite" className="sr-only">{said}</p>
       {failure && <p role="alert" className="mb-3 text-sm text-semantic-error">{failure}</p>}
+      <div ref={areaRef}>
       {adding && (
+        <div data-form="add">
         <RecipientForm label="Add an organization" initial={{ name: '', purpose: '', contact: '' }}
           onCancel={() => setAdding(false)}
           onSave={async (d) => {
@@ -184,6 +202,7 @@ function Recipients({ orgId, canManage, canDownload }: { orgId: string; canManag
             setSaid(`Added ${made.name}.`);
             refresh();
           }} />
+        </div>
       )}
       {isLoading ? (
         <p className="text-sm text-archive">Loading…</p>
@@ -194,7 +213,7 @@ function Recipients({ orgId, canManage, canDownload }: { orgId: string; canManag
       ) : (
         <ul className="divide-y divide-lichen">
           {recipients.map((r) => editing === r.recipient_id ? (
-            <li key={r.recipient_id} className="py-3">
+            <li key={r.recipient_id} data-recipient={r.recipient_id} className="py-3">
               <RecipientForm label={`Change ${r.name}`} initial={{ name: r.name, purpose: r.purpose, contact: r.contact ?? '' }}
                 onCancel={() => setEditing(null)}
                 onSave={async (d) => {
@@ -205,7 +224,7 @@ function Recipients({ orgId, canManage, canDownload }: { orgId: string; canManag
                 }} />
             </li>
           ) : (
-            <li key={r.recipient_id} className="py-3 flex flex-wrap items-start justify-between gap-3">
+            <li key={r.recipient_id} data-recipient={r.recipient_id} className="py-3 flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="font-medium text-ink">
                   {r.name}
@@ -232,7 +251,7 @@ function Recipients({ orgId, canManage, canDownload }: { orgId: string; canManag
                 )}
                 {canManage && (
                   <>
-                    <button type="button" onClick={() => { setEditing(r.recipient_id); setAdding(false); }}
+                    <button type="button" data-change onClick={() => { setLast(r.recipient_id); setEditing(r.recipient_id); setAdding(false); }}
                       aria-label={`Change ${r.name}`} className={`btn btn-secondary min-h-[44px] ${focusRing}`}>Change</button>
                     <button type="button" className={`btn btn-secondary min-h-[44px] ${focusRing}`}
                       aria-label={`${r.is_active ? 'Take out of use' : 'Put back in use'}: ${r.name}`}
@@ -251,6 +270,7 @@ function Recipients({ orgId, canManage, canDownload }: { orgId: string; canManag
           ))}
         </ul>
       )}
+      </div>
       <ConfirmDialog
         isOpen={removing !== null}
         onClose={() => setRemoving(null)}

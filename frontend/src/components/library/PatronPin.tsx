@@ -4,8 +4,9 @@
  * (library.patrons.edit), setting the PIN the patron chooses at the desk,
  * removing it, and unlocking it. Staff never see a PIN.
  * Backend: routers/library_patrons.py, services/library_patron_pins.py.
+ * The form takes focus from its button, and gives it back.
  */
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import {
   removeLibraryPatronPin,
   setLibraryPatronPin,
@@ -15,6 +16,7 @@ import {
 } from '../../lib/api/library';
 import { formatDateShort, formatTime } from '@/lib/formatters';
 import { pinProblem } from './pinText';
+import { firstField, useFocusWhenLost } from '../../lib/focusWhenLost';
 
 const focusRing = 'focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
 const fieldClass =
@@ -35,6 +37,9 @@ export default function PatronPin({ orgId, patron, canEdit, onChanged }: {
   const [failure, setFailure] = useState('');
   const [said, setSaid] = useState('');
   const [busy, setBusy] = useState(false);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  useFocusWhenLost(open, () => (open ? firstField(formRef.current) : buttonRef.current));
 
   const act = async (step: () => Promise<LibraryPatron>, done: string) => {
     if (busy) return false;
@@ -91,7 +96,7 @@ export default function PatronPin({ orgId, patron, canEdit, onChanged }: {
       {failure && <p role="alert" className="text-sm text-semantic-error">{failure}</p>}
       {canEdit && !open && (
         <div className="flex flex-wrap gap-3">
-          <button type="button" onClick={() => setOpen(true)} className={`btn btn-secondary min-h-[44px] ${focusRing}`}>
+          <button ref={buttonRef} type="button" onClick={() => setOpen(true)} className={`btn btn-secondary min-h-[44px] ${focusRing}`}>
             {patron.pin_set ? 'Change PIN' : 'Set a PIN'}
           </button>
           {locked && (
@@ -138,7 +143,7 @@ export default function PatronPin({ orgId, patron, canEdit, onChanged }: {
         </div>
       )}
       {canEdit && open && (
-        <form onSubmit={(e) => void submit(e)} noValidate aria-label={patron.pin_set ? 'Change PIN' : 'Set a PIN'}
+        <form ref={formRef} onSubmit={(e) => void submit(e)} noValidate aria-label={patron.pin_set ? 'Change PIN' : 'Set a PIN'}
           className="border border-lichen rounded-lg p-4 space-y-4">
           {error && (
             <p id={`${id}-error`} role="alert" className="p-3 rounded-lg bg-semantic-error/10 border border-semantic-error/30 text-sm text-semantic-error">
