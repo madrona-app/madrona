@@ -4,7 +4,9 @@ Seed a demo collection into an existing organization.
 Populates a museum-shaped sample: reference data (locations, contacts,
 vocabularies), cataloged objects drawn from checked-in Met, Smithsonian
 and Rijksmuseum manifests, and worked collections procedures across
-acquisitions, loans, exhibitions, conservation and condition reports.
+acquisitions, loans, exhibitions, conservation and condition reports. Then
+a small public library in the Library app: records, copies, patrons, loans,
+holds and a fine.
 
 Everything comes from fixtures in app/services/sandbox_seeder/fixtures —
 no external API calls, no API keys, works offline.
@@ -49,6 +51,9 @@ STEPS = [
     ("exhibitions",      "exhibitions",       "seed_exhibitions"),
     ("conservation",     "conservation",      "seed_conservation"),
     ("condition reports","condition_reports", "seed_condition_reports"),
+    # Library: its own records, patrons and circulation, apart from the
+    # museum collection above.
+    ("library",          "library",           "seed_library"),
 ]
 
 

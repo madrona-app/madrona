@@ -184,6 +184,12 @@ and Rijksmuseum open-access records, plus the reference data around them
 loans, exhibitions, conservation and condition reports. Everything comes from
 fixtures in this repository, so it needs no API keys and no network.
 
+If the organization has the Library app, it also gets a small library in use:
+about forty public-domain titles with their copies, patrons in each category,
+loan rules, current and overdue loans, holds and a fine. Its patrons have no
+email addresses, so no notice is ever sent to anyone. The Library part is
+skipped for a library that already has records, patrons or loan rules.
+
 - It goes into the first organization it finds. Pass `--org-slug <slug>` to
   choose one.
 - It takes a few minutes.
