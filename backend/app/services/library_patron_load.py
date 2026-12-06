@@ -196,7 +196,8 @@ def plan(db: Session, org_id: UUID, data: bytes, *, existing: str = "update") ->
     if not lines or not lines[0].strip():
         raise LoadRefused("The file is empty: its first line should name the columns.")
     reader = csv.reader(io.StringIO(text), delimiter=_delimiter(lines[0]))
-    header = next(reader)
+    rows = library_csv.read_rows(reader, LoadRefused)
+    header = next(rows)
 
     out = Plan()
     columns: dict[int, str] = {}
@@ -232,7 +233,7 @@ def plan(db: Session, org_id: UUID, data: bytes, *, existing: str = "update") ->
     seen: dict[str, int] = {}
 
     ended = reader.line_num
-    for cells in reader:
+    for cells in rows:
         # Where the row starts: a quoted cell may run over several lines.
         line, ended = ended + 1, reader.line_num
         if not any(c.strip() for c in cells):
