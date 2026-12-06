@@ -245,6 +245,17 @@ class TestParts:
 
 
 class TestProblems:
+    def test_a_quotation_mark_never_closed(self, lib):
+        import csv
+
+        data = b'Barcode,ISBN\n"X-1\n' + b"x" * (csv.field_size_limit() + 10) + b"\n"
+        r = _post(lib.staff, lib, data)
+        assert r.status_code == 422
+        assert _said(r) == (
+            f"From line 2, a cell runs on for more than {csv.field_size_limit():,} characters: "
+            "a quotation mark there is probably never closed."
+        )
+
     def test_every_problem_by_line_and_nothing_loads(self, lib):
         rows = [
             ",vt-1001,,,,,,,,,",

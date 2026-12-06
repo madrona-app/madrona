@@ -20,8 +20,10 @@ from __future__ import annotations
 import csv
 import io
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import date, time
+from typing import Any
 
 FORMULA_STARTS = ("=", "+", "-", "@", "\t", "\r")
 # Spreadsheets read a CSV file as UTF-8 only when it starts with this.
@@ -56,6 +58,28 @@ def read_text(data: bytes, max_bytes: int) -> str:
         raise FileRefused(
             "The file isn't UTF-8 text. Save it from the spreadsheet as “CSV UTF-8” and load it again."
         ) from None
+
+
+def read_rows(reader: Any, refused: type[Exception] | None = None) -> Iterator[list[str]]:
+    """``reader``'s rows (a ``csv.reader``). A line the csv module can't read
+    is refused as ``refused`` (``FileRefused`` by default), saying where,
+    rather than escaping as ``csv.Error``. The commonest cause is a quotation
+    mark never closed, which runs the rest of the file into one cell."""
+    refused = refused or FileRefused
+    while True:
+        line = reader.line_num + 1  # where the next row starts
+        try:
+            cells = next(reader)
+        except StopIteration:
+            return
+        except csv.Error as exc:
+            if "field larger than field limit" in str(exc):
+                raise refused(
+                    f"From line {line}, a cell runs on for more than {csv.field_size_limit():,} characters: "
+                    "a quotation mark there is probably never closed."
+                ) from None
+            raise refused(f"Line {line} can't be read as CSV: {exc}.") from None
+        yield cells
 
 
 def delimiter(first_line: str) -> str:
@@ -126,7 +150,8 @@ def read_sheet(data: bytes, *, max_bytes: int, max_rows: int, known: dict[str, s
     if not lines or not lines[0].strip():
         raise FileRefused("The file is empty: its first line should name the columns.")
     reader = csv.reader(io.StringIO(text), delimiter=delimiter(lines[0]))
-    header = next(reader)
+    rows = read_rows(reader)
+    header = next(rows)
     sheet = Sheet()
     columns: dict[int, str] = {}
     for index, name in enumerate(header):
@@ -142,7 +167,7 @@ def read_sheet(data: bytes, *, max_bytes: int, max_rows: int, known: dict[str, s
             columns[index] = known_as
             sheet.fields.add(known_as)
     ended = reader.line_num
-    for cells in reader:
+    for cells in rows:
         # Where the row starts: a quoted cell may run over several lines.
         line, ended = ended + 1, reader.line_num
         if not any(c.strip() for c in cells):
