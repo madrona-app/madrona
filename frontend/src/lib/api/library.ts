@@ -3054,6 +3054,39 @@ export function runLoanLoad(orgId: string, file: File): Promise<LibraryLoanLoad>
   return apiFetch(`${lib(orgId)}/loans/load`, { method: 'POST', body: loadForm(file, false) });
 }
 
+/** Rows a past-loans load takes at a time (services/library_history_load.py MAX_LOAD): past loans aren't audited
+ * one by one, so a part can be larger. */
+export const HISTORY_PART_ROWS = 20_000;
+
+export interface LibraryHistoryLoad {
+  dry_run: boolean;
+  /** Loans' rows in the file; those added; those here already, left alone; those of copies not here, skipped. */
+  rows: number;
+  create: number;
+  skip: number;
+  unknown: number;
+  /** Added with a borrower key: the card number is a patron's here. */
+  with_borrower: number;
+  ignored_columns: string[];
+  problems: LibraryLoadLine[];
+  problems_total: number;
+  warnings: LibraryLoadLine[];
+  warnings_total: number;
+  by_year: { year: number; loans: number }[];
+  /** category null: loans counted under no category. */
+  by_category: { category: string | null; loans: number }[];
+  /** The first 200 loans added. */
+  loans: { line: number; barcode: string; title: string; loaned_at: string; returned_at: string; category: string | null }[];
+}
+
+export function previewHistoryLoad(orgId: string, file: File): Promise<LibraryHistoryLoad> {
+  return apiFetch(`${lib(orgId)}/loans/history/load`, { method: 'POST', body: loadForm(file, true) });
+}
+
+export function runHistoryLoad(orgId: string, file: File): Promise<LibraryHistoryLoad> {
+  return apiFetch(`${lib(orgId)}/loans/history/load`, { method: 'POST', body: loadForm(file, false) });
+}
+
 // ---------------------------------------------------------------------------
 // Patron data going to other organizations (routers/library_sharing.py)
 // ---------------------------------------------------------------------------
