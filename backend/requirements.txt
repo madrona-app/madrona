@@ -3,20 +3,20 @@ sqlalchemy>=2.1.9
 alembic>=1.20.1
 psycopg[binary]>=3.3.9
 pydantic[email]>=2.14.4
-pydantic-settings>=2.16.3
+pydantic-settings>=2.16.4
 python-dotenv>=1.2.4
 jsonschema>=4.26.0
-fastapi>=0.165.0
-opentelemetry-api>=1.44.0,<1.46  # FastAPI requires it. Upper bound is REQUIRED: 1.46.0 (2026-12-04) made get_logger's arguments after the first keyword-only, and FastAPI 0.165.1's request telemetry passes them positionally, so every request raised TypeError. Lift when FastAPI supports 1.46.
+fastapi>=0.165.1
+opentelemetry-api>=1.45.3,<1.46  # FastAPI requires it. Upper bound is REQUIRED: 1.46.0 (2026-12-04) made get_logger's arguments after the first keyword-only, and FastAPI 0.165.1's request telemetry passes them positionally, so every request raised TypeError. Lift when FastAPI supports 1.46.
 python-multipart>=0.0.34
-uvicorn[standard]>=0.54.0
+uvicorn[standard]>=0.55.0
 httpx>=0.29.0
 requests>=2.34.2
-google-auth>=2.63.1
+google-auth>=2.63.3
 bcrypt>=4.3.0
 argon2-cffi>=23.1.0  # For MFA recovery code hashing
 pyjwt>=2.15.1
-dnspython>=2.7.0  # TXT records that show an email domain is an organization's (services/staff_sso.py)
+dnspython>=2.9.2  # TXT records that show an email domain is an organization's (services/staff_sso.py)
 anthropic>=0.125.0
 mcp>=1.30.0,<2.0.0  # MCP server for AI client access. Upper bound is REQUIRED: 2.0.0 removed `mcp.server.fastmcp` (moved to `mcp.server.mcpserver`), which app/fastapi_app/routers/mcp_server.py imports. Unpinned, CI/rebuilds resolve to 2.0.0 and the API fails to boot. Lift only alongside a port to the new API.
 
@@ -28,12 +28,12 @@ redis>=5.3.1
 opensearch-py>=2.8.0
 
 # WebSocket support
-python-socketio[client]>=5.18.1
+python-socketio[client]>=5.19.0
 gevent>=24.11.1
 gevent-websocket>=0.10.1
 
 # Email sending
-boto3>=1.44.12
+boto3>=1.44.18
 cryptography>=41.0.7  # For SNS signature verification
 
 # QR code generation (visitor labels, ticketing)
