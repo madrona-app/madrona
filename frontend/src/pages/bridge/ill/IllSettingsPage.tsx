@@ -19,6 +19,7 @@ import { button, fieldClass, linkClass } from '../../../components/bridge/illSty
 type NumberKey = { [K in keyof IllSettings]: IllSettings[K] extends number ? K : never }[keyof IllSettings];
 
 const NUMBERS: { group: string; fields: { key: NumberKey; label: string; hint: string; min: number; max: number }[] }[] = [
+  { group: 'Searching', fields: [] },
   {
     group: 'Asking',
     fields: [
@@ -30,7 +31,7 @@ const NUMBERS: { group: string; fields: { key: NumberKey; label: string; hint: s
   {
     group: 'Lending',
     fields: [
-      { key: 'loan_days', label: 'Days a loan lasts', hint: 'From when it’s sent. A library’s entry can say otherwise.', min: 1, max: 365 },
+      { key: 'loan_days', label: 'Days a loan lasts', hint: 'From when it’s sent.', min: 1, max: 365 },
       { key: 'max_renewals', label: 'Times a loan can be renewed', hint: '0 for never.', min: 0, max: 20 },
       { key: 'renewal_days', label: 'Days a renewal adds', hint: 'The lending library can choose another day.', min: 1, max: 365 },
     ],
@@ -38,7 +39,7 @@ const NUMBERS: { group: string; fields: { key: NumberKey; label: string; hint: s
   {
     group: 'Readers',
     fields: [
-      { key: 'reader_limit', label: 'Things a reader can ask for at once', hint: 'Until each is on its way back.', min: 1, max: 100 },
+      { key: 'reader_limit', label: 'Things a reader can ask for at once', hint: 'Until each is on its way back. A library’s entry can say otherwise.', min: 1, max: 100 },
     ],
   },
   {
@@ -57,6 +58,7 @@ function Form({ settings, canEdit, onSave }: {
 }) {
   const [form, setForm] = useState(() => ({
     ...(Object.fromEntries(FIELDS.map((f) => [f.key, String(settings[f.key])])) as Record<NumberKey, string>),
+    editions_apart: settings.editions_apart,
     spread_requests: settings.spread_requests,
     reader_pages: settings.reader_pages,
     reader_requests: settings.reader_requests,
@@ -80,6 +82,7 @@ function Form({ settings, canEdit, onSave }: {
     try {
       await onSave({
         ...(Object.fromEntries(FIELDS.map((f) => [f.key, Number(form[f.key])])) as Record<NumberKey, number>),
+        editions_apart: form.editions_apart,
         spread_requests: form.spread_requests,
         reader_pages: form.reader_pages,
         reader_requests: form.reader_requests,
@@ -130,7 +133,11 @@ function Form({ settings, canEdit, onSave }: {
                 checked={form.email_readers} onChange={(email_readers) => setForm({ ...form, email_readers })} />
             </div>
           )}
-          <div className="grid gap-3 sm:grid-cols-3">
+          {group === 'Searching' && (
+            <Tick label="Show each edition by itself" hint="Otherwise, the same title and author in the same format are shown together, whatever the year."
+              checked={form.editions_apart} onChange={(editions_apart) => setForm({ ...form, editions_apart })} />
+          )}
+          {fields.length > 0 && <div className="grid gap-3 sm:grid-cols-3">
             {fields.map((f) => (
               <Labelled key={f.key} label={f.label} hint={f.hint}>
                 {(ids) => (
@@ -139,7 +146,8 @@ function Form({ settings, canEdit, onSave }: {
                 )}
               </Labelled>
             ))}
-          </div>
+          </div>}
+          {group === 'Lending' && <p className="text-xs text-archive mt-2">A library’s entry can say otherwise for what it lends.</p>}
           {group === 'Asking' && (
             <div className="mt-3">
               <Tick label="Share the work out" hint="Of libraries as good to ask, those asked least lately are asked first."

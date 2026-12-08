@@ -151,6 +151,22 @@ class TestWhoIsAsked:
         call(four.admin, "patch", f"{four.base}/settings", {"spread_requests": False})
         assert self.route(four, has(four, "Oak", "Elm"))[0] == ["OAK", "ELM"]
 
+    def test_one_with_as_much_as_it_sees_to_comes_after(self, four):
+        call(four.admin, "put", f"{four.base}/libraries/{lid(four, 'Maple')}/lenders",
+             {"preferred": [lid(four, "Oak")], "blocked": []})
+        call(four.admin, "patch", f"{four.base}/libraries/{lid(four, 'Oak')}", {"lend_at_once": 2})
+        lenders = has(four, "Oak", "Elm")
+        first, second = place(four, "Oak"), place(four, "Oak")
+        # Though it is preferred; but not after one whose copies are out.
+        assert self.route(four, lenders)[0] == ["ELM", "OAK"]
+        assert self.route(four, [lenders[0], {**lenders[1], "status": "out"}])[0] == ["OAK", "ELM"]
+        # What it has said it will send is still to see to; what it has sent isn't.
+        act(four, "Oak", first, "will_send")
+        assert self.route(four, lenders)[0] == ["ELM", "OAK"]
+        act(four, "Oak", first, "ship")
+        assert self.route(four, lenders)[0] == ["OAK", "ELM"]
+        assert lender(second) == "OAK"
+
     def test_at_most_so_many(self, four):
         call(four.admin, "patch", f"{four.base}/settings", {"max_lenders": 2})
         assert self.route(four, has(four, "Oak", "Elm", "Birch")) == (["OAK", "ELM"], {"BIRCH": "limit"})
@@ -335,6 +351,20 @@ class TestThereAndBack:
         call(four.admin, "patch", f"{four.base}/settings", {"max_renewals": 2})
         act(four, "Maple", made, "ask_renewal")
         assert act(four, "Maple", made, "return")["renewal"] is None
+
+    def test_renewed_as_the_lender_says(self, four):
+        url = f"{four.base}/libraries/{lid(four, 'Oak')}"
+        call(four.admin, "patch", url, {"max_renewals": 0, "renewal_days": 5})
+        made = place(four, "Oak")
+        act(four, "Oak", made, "ship", due_on="2026-12-30")
+        act(four, "Maple", made, "receive")
+        assert "as often as" in said(act(four, "Maple", made, "ask_renewal", 409))
+        call(four.admin, "patch", url, {"max_renewals": 2})
+        for due in ("2027-01-04", "2027-01-09"):
+            act(four, "Maple", made, "ask_renewal")
+            assert look(four, "Oak", made)["usual_due_on"] == due
+            assert act(four, "Oak", made, "renew")["due_on"] == due
+        assert "ask_renewal" not in look(four, "Maple", made)["may"]
 
     def test_changed(self, four):
         made = place(four, "Oak")
@@ -673,7 +703,7 @@ class TestSettings:
         slug = four.db.query(Organization.slug).filter_by(organization_id=four.org.organization_id).scalar()
         assert call(four.at["Maple"], "get", url) == {
             "respond_days": 3, "outside_days": 10, "loan_days": 28, "renewal_days": 14, "max_renewals": 1, "max_lenders": 10,
-            "spread_requests": True, "forget_patron_days": 30, "reader_pages": False, "reader_requests": "review",
+            "spread_requests": True, "editions_apart": False, "forget_patron_days": 30, "reader_pages": False, "reader_requests": "review",
             "reader_limit": 10, "reader_note": None, "email_readers": True,
             "reader_address": f"{get_settings().app_base_url}/borrow/{slug}"}
         call(four.at["Maple"], "patch", url, {"loan_days": 5}, 403)

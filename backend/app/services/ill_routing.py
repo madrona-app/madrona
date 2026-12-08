@@ -8,11 +8,12 @@ wants it has blocked it. The rest are asked in this order:
   1. those in the group; then those outside it;
   2. those that have a copy in, or may; then those whose copies are all out;
   3. those that are open; then those closed for a while;
-  4. those the library that wants it prefers, in its order;
-  5. those that say a copy is in; then those that don't say;
-  6. those that have been asked for least lately (unless the group's settings
+  4. those with no more to see to than they like; then those with as much;
+  5. those the library that wants it prefers, in its order;
+  6. those that say a copy is in; then those that don't say;
+  7. those that have been asked for least lately (unless the group's settings
      say not to count), so that no library lends for all the rest;
-  7. and otherwise by lot.
+  8. and otherwise by lot.
 
 At most ``max_lenders`` of them are asked.
 """
@@ -28,7 +29,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.connectors.core.library_system import AVAILABLE, NOT_LENT, OUT, UNKNOWN
-from app.models import IllAttempt, IllLenderPreference, IllLibrary, IllSettings
+from app.models import IllAttempt, IllLenderPreference, IllLibrary, IllRequest, IllSettings
 from app.services import ill_libraries, library_time
 
 # How long back asking counts against asking again.
@@ -101,11 +102,13 @@ def choose(
 
     if not keep_order:
         lately = asked_lately(db, org_id, [c.library.library_id for c in to_ask]) if settings.spread_requests else {}
+        busy = too_busy(db, org_id, [c.library for c in to_ask])
         lot = {c.library.library_id: random.random() for c in to_ask}  # noqa: S311 - nothing rests on it
         to_ask.sort(key=lambda c: (
             c.library.outside,
             c.holding.status == OUT,
             closed_for_a_while(c.library.library_id, today, closures) is not None,
+            c.library.library_id in busy,
             preferred.get(c.library.library_id, len(preferred)),
             c.holding.status != AVAILABLE,
             lately.get(c.library.library_id, 0),
@@ -145,6 +148,21 @@ def preferences(
     ).order_by(IllLenderPreference.rank).all()
     first = [r.lender_id for r in rows if r.preference == "preferred"]
     return {lender: i for i, lender in enumerate(first)}, {r.lender_id for r in rows if r.preference == "blocked"}
+
+
+def too_busy(db: Session, org_id: uuid.UUID, libraries: list[IllLibrary]) -> set[uuid.UUID]:
+    """Those with as many requests to answer, or things to send, as they see
+    to at once."""
+    most = {lib.library_id: lib.lend_at_once for lib in libraries if lib.lend_at_once is not None}
+    if not most:
+        return set()
+    waiting = dict(
+        db.query(IllRequest.lender_id, func.count())
+        .filter(IllRequest.organization_id == org_id, IllRequest.lender_id.in_(most),
+                IllRequest.status.in_(("asking", "sending")))
+        .group_by(IllRequest.lender_id).all()
+    )
+    return {library_id for library_id, count in waiting.items() if count >= most[library_id]}
 
 
 def asked_lately(db: Session, org_id: uuid.UUID, library_ids: list[uuid.UUID]) -> dict[uuid.UUID, int]:

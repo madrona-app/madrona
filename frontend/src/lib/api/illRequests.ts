@@ -200,6 +200,8 @@ export interface IllSettings {
   max_renewals: number;
   max_lenders: number;
   spread_requests: boolean;
+  /** A search shows each edition of something by itself. */
+  editions_apart: boolean;
   forget_patron_days: number;
   /** Whether readers have pages of their own, and where they are. */
   reader_pages: boolean;

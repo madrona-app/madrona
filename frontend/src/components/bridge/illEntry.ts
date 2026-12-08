@@ -31,7 +31,12 @@ export interface LibraryForm {
   delivery_note: string;
   hours: Record<string, string>;
   lending_policy: string;
+  /** Empty: as the group says. */
   loan_days: string;
+  max_renewals: string;
+  renewal_days: string;
+  lend_at_once: string;
+  reader_limit: string;
   formats_not_lent: string[];
   notify: IllNotify;
   /** Empty: as the group does. */
@@ -44,6 +49,17 @@ const TEXT = [
   'contact_name', 'email', 'phone', 'website', 'street', 'city', 'state', 'postal_code', 'courier_stop', 'delivery_note',
   'lending_policy',
 ] as const;
+
+type NumberKey = 'loan_days' | 'max_renewals' | 'renewal_days' | 'lend_at_once' | 'reader_limit';
+
+export const LIBRARY_NUMBERS: Record<NumberKey, { label: string; hint?: string; min: number; max: number }> = {
+  loan_days: { label: 'Days it lends for', min: 1, max: 365 },
+  max_renewals: { label: 'Times a loan can be renewed', hint: '0 for never.', min: 0, max: 20 },
+  renewal_days: { label: 'Days a renewal adds', min: 1, max: 365 },
+  lend_at_once: { label: 'Requests at once', hint: 'With this many to answer or send, it’s asked after the others. Left empty, however many it has.', min: 1, max: 500 },
+  reader_limit: { label: 'Things each can ask for at once', min: 1, max: 100 },
+};
+const NUMBER_KEYS = Object.keys(LIBRARY_NUMBERS) as NumberKey[];
 
 export function libraryFormOf(l?: IllLibrary): LibraryForm {
   return {
@@ -60,7 +76,7 @@ export function libraryFormOf(l?: IllLibrary): LibraryForm {
     symbol: l?.symbol ?? '',
     ...(Object.fromEntries(TEXT.map((k) => [k, l?.[k] ?? ''])) as Record<(typeof TEXT)[number], string>),
     hours: l?.hours ?? {},
-    loan_days: l?.loan_days == null ? '' : String(l.loan_days),
+    ...(Object.fromEntries(NUMBER_KEYS.map((k) => [k, l?.[k] == null ? '' : String(l[k])])) as Record<NumberKey, string>),
     formats_not_lent: l?.formats_not_lent ?? [],
     notify: l?.notify ?? 'each',
     reader_requests: l?.reader_requests ?? '',
@@ -76,7 +92,7 @@ export function libraryFieldsOf(form: LibraryForm, everything: boolean): IllLibr
     borrows: form.borrows,
     ...Object.fromEntries(TEXT.map((k) => [k, form[k].trim() || null])),
     hours: form.hours,
-    loan_days: form.loan_days.trim() ? Number(form.loan_days) : null,
+    ...Object.fromEntries(NUMBER_KEYS.map((k) => [k, form[k].trim() ? Number(form[k]) : null])),
     formats_not_lent: form.formats_not_lent,
     notify: form.notify,
     reader_requests: form.reader_requests || null,
@@ -102,7 +118,11 @@ export function libraryFieldsOf(form: LibraryForm, everything: boolean): IllLibr
 /** What is wrong with the form, if anything is. */
 export function libraryProblem(form: LibraryForm): string {
   if (!form.name.trim() || !form.code.trim()) return 'Give the library’s name and its code.';
-  const days = form.loan_days.trim();
-  if (days && (!/^\d+$/.test(days) || Number(days) < 1 || Number(days) > 365)) return 'It lends for 1 to 365 days.';
-  return '';
+  const wrong = NUMBER_KEYS.find((k) => {
+    const said = form[k].trim();
+    return said && (!/^\d+$/.test(said) || Number(said) < LIBRARY_NUMBERS[k].min || Number(said) > LIBRARY_NUMBERS[k].max);
+  });
+  if (!wrong) return '';
+  const { label, min, max } = LIBRARY_NUMBERS[wrong];
+  return `${label}: give a number from ${min} to ${max}, or leave it empty.`;
 }

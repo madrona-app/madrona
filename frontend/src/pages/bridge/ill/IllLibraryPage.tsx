@@ -44,6 +44,8 @@ function Facts({ facts }: { facts: [string, ReactNode][] }) {
   );
 }
 
+const days = (n: number) => `${formatNumber(n)} ${n === 1 ? 'day' : 'days'}`;
+
 function Entry({ orgId, library: l }: { orgId: string; library: IllLibrary }) {
   const place = [l.city, l.state].filter(Boolean).join(', ');
   const address = [l.street, [place, l.postal_code].filter(Boolean).join(' ')].filter(Boolean).join('\n');
@@ -65,7 +67,10 @@ function Entry({ orgId, library: l }: { orgId: string; library: IllLibrary }) {
         <Facts facts={[
           ['Lends to the others', l.lends ? 'Yes' : 'No'],
           ['Borrows from the others', l.borrows ? 'Yes' : 'No'],
-          ['Lends for', l.loan_days != null && `${formatNumber(l.loan_days)} ${l.loan_days === 1 ? 'day' : 'days'}`],
+          ['Lends for', l.loan_days != null && days(l.loan_days)],
+          ['Renewed', l.max_renewals != null && (l.max_renewals === 0 ? 'Never' : l.max_renewals === 1 ? 'Once' : `Up to ${formatNumber(l.max_renewals)} times`)],
+          ['A renewal adds', l.renewal_days != null && days(l.renewal_days)],
+          ['Requests at once', l.may_edit && l.lend_at_once != null && formatNumber(l.lend_at_once)],
           ['Doesn’t lend', l.formats_not_lent.map((f) => ILL_FORMATS[f] ?? f).join(', ')],
           ['Policy', l.lending_policy],
         ]} />

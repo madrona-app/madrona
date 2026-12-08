@@ -51,7 +51,7 @@ const LIBRARY: IllLibrary = {
   phone: null, courier_stop: 'R2', connector_instance_id: 'c1', connection_name: 'Maple Koha', branch_codes: ['MAPLE'],
   website: null, street: '1 Main St', postal_code: '00000', delivery_note: null, hours: { mon: '9–5' }, lending_policy: null,
   loan_days: 28, formats_not_lent: ['dvd'], notify: 'each', closures: [], staff: [], admin_note: null, may_edit: true, may_manage: true,
-  reader_requests: null, email_readers: null, checks_cards: false, outside: false, system_id: null, system_name: null, symbol: null,
+  max_renewals: null, renewal_days: null, lend_at_once: null, reader_limit: null, reader_requests: null, email_readers: null, checks_cards: false, outside: false, system_id: null, system_name: null, symbol: null,
   created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z',
 };
 

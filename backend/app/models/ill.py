@@ -99,6 +99,13 @@ class IllLibrary(Base):
     lending_policy: Mapped[str | None] = mapped_column(Text, nullable=True)
     # How long it lends for. None: as the group does.
     loan_days: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    # How often what it lends can be renewed, and for how long each time.
+    # None: as the group says.
+    max_renewals: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    renewal_days: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    # With this many requests to see to, it is asked after the others. None:
+    # however many it has.
+    lend_at_once: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
     # Formats it doesn't lend (services/ill_search.py FORMATS).
     formats_not_lent: Mapped[list] = mapped_column(JSONType, nullable=False, default=list, server_default=text("'[]'"))
     # Whether it is emailed about its requests: each time, once a day, or never.
@@ -109,6 +116,8 @@ class IllLibrary(Base):
     # that means), and are emailed about them. None: as the group does.
     reader_requests: Mapped[str | None] = mapped_column(String(10), nullable=True)
     email_readers: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    # How many things each may ask for at once. None: as the group says.
+    reader_limit: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
     # For the people who run interlibrary loan; the libraries don't see it.
     admin_note: Mapped[str | None] = mapped_column(Text, nullable=True)
 
@@ -127,6 +136,10 @@ class IllLibrary(Base):
         CheckConstraint("btrim(code) <> ''", name="check_ill_libraries_code"),
         CheckConstraint("kind IN ('public', 'school', 'academic', 'special', 'other')", name="check_ill_libraries_kind"),
         CheckConstraint("loan_days IS NULL OR loan_days BETWEEN 1 AND 365", name="check_ill_libraries_loan_days"),
+        CheckConstraint("max_renewals IS NULL OR max_renewals BETWEEN 0 AND 20", name="check_ill_libraries_max_renewals"),
+        CheckConstraint("renewal_days IS NULL OR renewal_days BETWEEN 1 AND 365", name="check_ill_libraries_renewal_days"),
+        CheckConstraint("lend_at_once IS NULL OR lend_at_once BETWEEN 1 AND 500", name="check_ill_libraries_lend_at_once"),
+        CheckConstraint("reader_limit IS NULL OR reader_limit BETWEEN 1 AND 100", name="check_ill_libraries_reader_limit"),
         CheckConstraint("notify IN ('each', 'daily', 'never')", name="check_ill_libraries_notify"),
         CheckConstraint("reader_requests IS NULL OR reader_requests IN ('off', 'review', 'direct')",
                         name="check_ill_libraries_reader_requests"),

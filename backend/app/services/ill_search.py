@@ -7,7 +7,8 @@ on are one title, with who holds it, and whether it is in.
 
   * The same title, author and format is the same title, whatever the
     edition: a reader asking for a book wants the book. Large print, DVD,
-    audiobook and the rest are formats of their own.
+    audiobook and the rest are formats of their own. A group may choose to
+    have each year's edition apart (its settings' ``editions_apart``).
   * A library that doesn't answer in time, or answers with an error, is named
     with why; the others' answers stand.
   * A system is asked only so many things at once (its connection's
@@ -44,7 +45,7 @@ from sqlalchemy.orm import Session
 
 from app.connectors.core import library_system
 from app.connectors.core.library_system import AVAILABLE, NOT_LENT, OUT, UNKNOWN, CatalogSearch, Copy
-from app.models import ConnectorDefinition, ConnectorInstance, IllHarvest, IllLibrary
+from app.models import ConnectorDefinition, ConnectorInstance, IllHarvest, IllLibrary, IllSettings
 from app.services import marc_crosswalk
 from app.z3950 import client
 from app.z3950.client import Z3950Error
@@ -302,9 +303,22 @@ def normal_author(heading: str | None) -> str:
     return f"{normal(family)} {given[:1]}".strip()
 
 
+# How long a title's key is. That of an edition apart has its year after.
+KEY_LENGTH = 24
+
+
 def title_key(title: str | None, author: str | None, format_: str) -> str:
     said = "|".join((normal_title(title), normal_author(author), format_))
-    return hashlib.sha256(said.encode()).hexdigest()[:24]
+    return hashlib.sha256(said.encode()).hexdigest()[:KEY_LENGTH]
+
+
+def editions(hits: Iterable[Hit]) -> list[Hit]:
+    """``hits`` with each year's edition a title of its own."""
+    return [replace(h, key=f"{h.key[:KEY_LENGTH]}{(h.year or 0) % 10000:04d}") for h in hits]
+
+
+def editions_apart(db: Session, org_id: uuid.UUID) -> bool:
+    return bool(db.query(IllSettings.editions_apart).filter(IllSettings.organization_id == org_id).scalar())
 
 
 def _heading(record: Record) -> str | None:
@@ -586,9 +600,10 @@ def _is_one_of(hits: list[Hit], style: str):
     return terms[0] if len(terms) == 1 else client.Or(tuple(terms))
 
 
-async def check(catalog: Catalog, hits: list[Hit]) -> list[Hit]:
+async def check(catalog: Catalog, hits: list[Hit], *, apart: bool = False) -> list[Hit]:
     """The same titles as ``hits``, from the shared catalog, as the catalog's
-    own system has them now: those of them it finds."""
+    own system has them now: those of them it finds. ``apart``: each edition
+    is a title."""
     out: list[Hit] = []
     wanted = {h.key for h in hits}
     for first in range(0, len(hits), CHECKED_AT_ONCE):
@@ -600,7 +615,7 @@ async def check(catalog: Catalog, hits: list[Hit]) -> list[Hit]:
             catalog, _cache_key(catalog, repr(query), 0),
             lambda seconds, query=query: library_system.find_in_catalog(
                 catalog.config, query, count=2 * CHECKED_AT_ONCE, seconds=seconds))
-        out.extend(h for h in found if h.key in wanted)
+        out.extend(h for h in (editions(found) if apart else found) if h.key in wanted)
     return out
 
 
@@ -616,7 +631,7 @@ async def _safely(catalog: Catalog, answer) -> tuple[Catalog, object, str | None
 
 
 async def run(asked: list[Catalog], search: CatalogSearch, count: int = PER_CATALOG, *,
-              shared: Iterable[Hit] = (), more: bool = False) -> AsyncIterator[dict]:
+              shared: Iterable[Hit] = (), more: bool = False, apart: bool = False) -> AsyncIterator[dict]:
     """Search, and say what has been found as each catalog answers:
 
         {"titles": [...], "catalogs": [{"connection_id", "name", "shared",
@@ -624,11 +639,12 @@ async def run(asked: list[Catalog], search: CatalogSearch, count: int = PER_CATA
          "more": false, "done": false}
 
     ``shared`` is what was found in the shared catalog (services/ill_shared.py),
-    and ``more`` whether there was more of it. ``state`` is searching, found
+    and ``more`` whether there was more of it; with ``apart``, each edition is
+    a title. ``state`` is searching, found
     (with how many) or failed (with why): for a catalog in the shared one, that
     is asking whether what it has is in. The first says only what is in the
     shared catalog and who is being asked; the last is ``done``."""
-    shared = list(shared)
+    shared = editions(shared) if apart else list(shared)
     results = Results(search)
     results.add(shared)
     in_shared: dict[str, int] = {}
@@ -645,7 +661,7 @@ async def run(asked: list[Catalog], search: CatalogSearch, count: int = PER_CATA
         if not c.shared:
             tasks.add(asyncio.create_task(_safely(c, ask(c, search, count))))
         elif c.connection_id in to_check:
-            tasks.add(asyncio.create_task(_safely(c, check(c, to_check[c.connection_id]))))
+            tasks.add(asyncio.create_task(_safely(c, check(c, to_check[c.connection_id], apart=apart))))
         else:
             state["state"] = "found"
 
@@ -673,7 +689,7 @@ async def run(asked: list[Catalog], search: CatalogSearch, count: int = PER_CATA
                     state.update(state="found")
                 else:
                     total, hits = answer
-                    results.add(hits)
+                    results.add(editions(hits) if apart else hits)
                     state.update(state="found", found=total, shown=min(total, count))
             yield said(len(tasks))
             wait, at = min(wait * 1.5, MOST_WAIT), time.monotonic()
@@ -695,14 +711,14 @@ async def changes(found: AsyncIterator[dict]) -> AsyncIterator[dict]:
         told.update((t["key"], t) for t in titles)
 
 
-async def look(asked: list[Catalog], shared: list[Hit]) -> list[dict]:
-    """Who has a title that is in the shared catalog, and whether it is in: its
-    holdings, checked where they could be."""
+async def look(asked: list[Catalog], shared: list[Hit], *, apart: bool = False) -> list[dict]:
+    """Who has a title (or, ``apart``, an edition of one) that is in the shared
+    catalog, and whether it is in: its holdings, checked where they could be."""
     results = Results(CatalogSearch())
     results.add(shared)
     by_id = {c.connection_id: c for c in asked}
     answers = await asyncio.gather(*(
-        _safely(by_id[connection_id], check(by_id[connection_id], hits))
+        _safely(by_id[connection_id], check(by_id[connection_id], hits, apart=apart))
         for connection_id, hits in results.to_check().items() if connection_id in by_id))
     for catalog, answer, _ in answers:
         if answer is not None:

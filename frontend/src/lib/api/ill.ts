@@ -114,13 +114,19 @@ export interface IllLibrary extends IllLibrarySummary {
   delivery_note: string | null;
   hours: Record<string, string>;
   lending_policy: string | null;
+  /** How long it lends for, how often that can be renewed and for how long. Null: as the group says. */
   loan_days: number | null;
+  max_renewals: number | null;
+  renewal_days: number | null;
+  /** With this many requests to see to, it is asked after the others. */
+  lend_at_once: number | null;
   formats_not_lent: string[];
   /** Whether it is emailed about its requests. */
   notify: IllNotify;
-  /** What its readers may ask for themselves, and whether they are emailed. Null: as the group does. */
+  /** What its readers may ask for themselves, how much at once, and whether they are emailed. Null: as the group does. */
   reader_requests: IllReaderRequests | null;
   email_readers: boolean | null;
+  reader_limit: number | null;
   /** Whether its library system checks its readers' cards. */
   checks_cards: boolean;
   closures: IllClosure[];
@@ -138,6 +144,7 @@ export type IllLibraryFields = Partial<Pick<
   | 'name' | 'code' | 'kind' | 'connector_instance_id' | 'branch_codes' | 'lends' | 'borrows' | 'is_active'
   | 'contact_name' | 'email' | 'phone' | 'website' | 'street' | 'city' | 'state' | 'postal_code' | 'courier_stop'
   | 'delivery_note' | 'hours' | 'lending_policy' | 'loan_days' | 'formats_not_lent' | 'notify' | 'reader_requests' | 'email_readers'
+  | 'max_renewals' | 'renewal_days' | 'lend_at_once' | 'reader_limit'
   | 'admin_note' | 'outside' | 'system_id' | 'symbol'
 >>;
 

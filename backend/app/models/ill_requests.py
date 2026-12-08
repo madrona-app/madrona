@@ -321,6 +321,9 @@ class IllSettings(Base):
     max_lenders: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=10, server_default=text("10"))
     # Whether libraries that have been asked for little are asked first.
     spread_requests: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=text("true"))
+    # Whether a search shows each year's edition of something by itself, or
+    # the same title, author and format as one.
+    editions_apart: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
     # How long after a loan is over who it was for is kept.
     forget_patron_days: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=30, server_default=text("30"))
     # Whether there are pages where readers search, ask for things and see

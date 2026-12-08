@@ -64,10 +64,10 @@ async def _run(org_id: UUID, asked: _Asked, db: Session, turn: Turn) -> AsyncIte
 
     def read():
         catalogs = ill_search.catalogs(db, org_id, asked.libraries)
-        return catalogs, *ill_shared.find(db, org_id, catalogs, asked.search)
+        return catalogs, ill_search.editions_apart(db, org_id), *ill_shared.find(db, org_id, catalogs, asked.search)
 
-    catalogs, shared, more = await _read(db, turn, read)
-    return ill_search.run(catalogs, asked.search, asked.count, shared=shared, more=more)
+    catalogs, apart, shared, more = await _read(db, turn, read)
+    return ill_search.run(catalogs, asked.search, asked.count, shared=shared, more=more, apart=apart)
 
 
 async def _read(db: Session, turn: Turn, read):
@@ -100,14 +100,18 @@ def lines(found: AsyncIterator[dict]) -> StreamingResponse:
 
 
 async def _look(org_id: UUID, key: str, db: Session, turn: Turn) -> dict:
+    # One edition of it, if the search showed them apart.
+    apart = len(key) > ill_search.KEY_LENGTH
+
     def read():
         catalogs = ill_search.catalogs(db, org_id)
-        return catalogs, ill_shared.titled(db, org_id, catalogs, key)
+        hits = ill_shared.titled(db, org_id, catalogs, key[:ill_search.KEY_LENGTH])
+        return catalogs, [h for h in ill_search.editions(hits) if h.key == key] if apart else hits
 
-    return {"holdings": await ill_search.look(*await _read(db, turn, read))}
+    return {"holdings": await ill_search.look(*await _read(db, turn, read), apart=apart)}
 
 
-Key = Query(min_length=24, max_length=24, pattern="^[0-9a-f]+$", description="Which title")
+Key = Query(pattern="^[0-9a-f]{24}([0-9]{4})?$", description="Which title, as a search named it (its key)")
 
 
 @router.get(_BASE + "/search", response_model=IllSearchResults, summary="Search every library's catalog")

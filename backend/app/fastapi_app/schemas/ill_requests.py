@@ -96,6 +96,8 @@ class IllSettingsOut(BaseModel):
     max_renewals: int
     max_lenders: int
     spread_requests: bool
+    # A search shows each edition of something by itself.
+    editions_apart: bool
     forget_patron_days: int
     reader_pages: bool
     reader_requests: ReaderRequests
@@ -115,6 +117,7 @@ class IllSettingsUpdate(_In):
     max_renewals: int | None = Field(default=None, ge=0, le=20)
     max_lenders: int | None = Field(default=None, ge=1, le=50)
     spread_requests: bool | None = None
+    editions_apart: bool | None = None
     forget_patron_days: int | None = Field(default=None, ge=0, le=3650)
     reader_pages: bool | None = None
     reader_requests: ReaderRequests | None = None

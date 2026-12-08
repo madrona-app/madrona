@@ -168,6 +168,8 @@ def _out(db: Session, org_id: UUID, library: IllLibrary, access: ill_libraries.A
         "symbol": library.symbol, "website": library.website, "street": library.street,
         "postal_code": library.postal_code, "delivery_note": library.delivery_note, "hours": library.hours or {},
         "lending_policy": library.lending_policy, "loan_days": library.loan_days,
+        "max_renewals": library.max_renewals, "renewal_days": library.renewal_days,
+        "lend_at_once": library.lend_at_once, "reader_limit": library.reader_limit,
         "formats_not_lent": library.formats_not_lent or [], "notify": library.notify,
         "reader_requests": library.reader_requests, "email_readers": library.email_readers,
         "checks_cards": connection is not None and connection.status == "active"

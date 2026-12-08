@@ -610,6 +610,29 @@ class TestSearching:
             body = call(self.group.admin, "get", f"{self.group.base}/search/title?key={key}")
         assert [(h["code"], h["status"], h["checked"]) for h in body["holdings"]] == [("MAPLE", "available", True)]
 
+    def test_editions_apart(self, monkeypatch):
+        call(self.group.admin, "patch", f"{self.group.base}/settings", {"editions_apart": True})
+        self.records += [marc("Emma", "Austen, Jane", number="4", year="2015", isbn=["9780000000019"], fields=[koha("O")])]
+        ill_harvest.add_file(self.group.db, self.group.connection, "all", mrc(*self.records), whole=True)
+        self.group.db.commit()
+        ill_harvest.run(self.group.db)
+        now = Library(self.records)
+
+        def emmas(body):
+            return sorted((t["year"], [(h["code"], h["checked"]) for h in t["holdings"]], len(t["key"]))
+                          for t in body["titles"] if t["title"] == "Emma")
+
+        with serving(now):
+            self.group.connect(port=now.port)
+            first, *_, last = self._search()
+            assert emmas(first) == [(1999, [("MAPLE", False), ("OAK", False)], 28), (2015, [("OAK", False)], 28)]
+            assert emmas(last) == [(1999, [("MAPLE", True), ("OAK", True)], 28), (2015, [("OAK", True)], 28)]
+            # Looked at, each is itself.
+            for title in last["titles"]:
+                body = call(self.group.admin, "get", f"{self.group.base}/search/title?key={title['key']}")
+                assert [(h["code"], h["checked"]) for h in body["holdings"]] == [
+                    (h["code"], h["checked"]) for h in title["holdings"]], title["title"]
+
     def test_nothing_there_asks_nobody(self):
         only, = self._search("title=zebra")
         assert only["done"] and only["titles"] == [] and only["catalogs"][0]["state"] == "found"
@@ -629,7 +652,7 @@ class TestSearching:
         assert self._held(last)["Emma"] == [("ELM", "available", True), ("MAPLE", "unknown", False), ("OAK", "unknown", False)]
 
     def test_what_title(self):
-        for key in ("", "x", "z" * 24, "0" * 25):
+        for key in ("", "x", "z" * 24, "0" * 25, "0" * 24 + "201a", "0" * 24 + "2015 "):
             call(self.group.admin, "get", f"{self.group.base}/search/title?key={key}", status=422)
         assert call(self.group.admin, "get", f"{self.group.base}/search/title?key={'0' * 24}") == {"holdings": []}
         other, _ = person(self.group, ["connectors.view"])

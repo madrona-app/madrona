@@ -460,7 +460,7 @@ describe('whom a library borrows from', () => {
 });
 
 describe('settings', () => {
-  const SETTINGS = { respond_days: 3, outside_days: 10, loan_days: 28, renewal_days: 14, max_renewals: 1, max_lenders: 10, spread_requests: true, forget_patron_days: 30,
+  const SETTINGS = { respond_days: 3, outside_days: 10, loan_days: 28, renewal_days: 14, max_renewals: 1, max_lenders: 10, spread_requests: true, editions_apart: false, forget_patron_days: 30,
     reader_pages: false, reader_requests: 'review' as const, reader_limit: 10, reader_note: null, email_readers: true };
   const ADDRESS = 'https://example.org/borrow/group';
   beforeEach(() => { api.getIllSettings.mockResolvedValue({ ...SETTINGS, reader_address: ADDRESS }); });
@@ -475,12 +475,13 @@ describe('settings', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Days to answer: give a number from 1 to 30.');
     type('Days to answer', '4');
     fireEvent.click(screen.getByLabelText('Share the work out'));
+    fireEvent.click(screen.getByLabelText('Show each edition by itself'));
     click('Save');
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     click('Save');
     await act(async () => {});
     await waitFor(() => expect(screen.getByText('Saved')).toBeInTheDocument());
-    expect(api.changeIllSettings).toHaveBeenLastCalledWith('org', { ...SETTINGS, respond_days: 4, spread_requests: false });
+    expect(api.changeIllSettings).toHaveBeenLastCalledWith('org', { ...SETTINGS, respond_days: 4, spread_requests: false, editions_apart: true });
   });
 
   it('say whether readers have pages, and what they can do there', async () => {

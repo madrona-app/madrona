@@ -108,12 +108,13 @@ describe('a library’s entry', () => {
     const form = { ...libraryFormOf(), name: 'Maple', code: 'MAPLE' };
     expect(libraryProblem(libraryFormOf())).toMatch(/name and its code/);
     expect(libraryProblem({ ...form, loan_days: '0' })).toMatch(/1 to 365/);
-    expect(libraryProblem({ ...form, loan_days: '28' })).toBe('');
+    expect(libraryProblem({ ...form, loan_days: '28', max_renewals: '0' })).toBe('');
+    expect(libraryProblem({ ...form, reader_limit: '1.5' })).toBe('Things each can ask for at once: give a number from 1 to 100, or leave it empty.');
   });
 
   it('leaves its own manager what is the library’s to say', () => {
-    const form = { ...libraryFormOf(), name: 'Maple', code: 'MAPLE', email: ' ', loan_days: '28', branch_codes: 'A, B,' };
-    expect(libraryFieldsOf(form, true)).toMatchObject({ name: 'Maple', email: null, loan_days: 28, branch_codes: ['A', 'B'], connector_instance_id: null });
+    const form = { ...libraryFormOf(), name: 'Maple', code: 'MAPLE', email: ' ', loan_days: '28', max_renewals: '0', branch_codes: 'A, B,' };
+    expect(libraryFieldsOf(form, true)).toMatchObject({ name: 'Maple', email: null, loan_days: 28, max_renewals: 0, lend_at_once: null, branch_codes: ['A', 'B'], connector_instance_id: null });
     expect(libraryFieldsOf(form, false)).not.toHaveProperty('name');
     expect(libraryFieldsOf(form, false)).not.toHaveProperty('is_active');
   });

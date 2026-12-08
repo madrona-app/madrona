@@ -168,6 +168,7 @@ def check_room(db: Session, org_id: uuid.UUID, library: IllLibrary, card: str, e
         IllRequest.status.in_(WAITING), or_(*same)).all()
     if any(t.lower() == title.lower() for (t,) in waiting):
         raise Problem("You have asked for that already")
-    if len(waiting) >= settings.reader_limit:
-        raise Problem(f"You can ask for {settings.reader_limit} things at once. "
+    most = library.reader_limit or settings.reader_limit
+    if len(waiting) >= most:
+        raise Problem(f"You can ask for {most} {'thing' if most == 1 else 'things'} at once. "
                       "When you bring one back, or cancel one, you can ask for another")

@@ -253,6 +253,11 @@ class TestAsking:
         want(pages, "Oak", title="Greenwood", at="Elm")
         act(pages, "Maple", first, "cancel")
         want(pages, "Oak", title="Greenwood")
+        # As their own library says, if it does.
+        library(pages, "Maple", reader_limit=3)
+        want(pages, "Oak", title="Annihilation")
+        library(pages, "Maple", reader_limit=1)
+        assert "1 thing at once" in why(want(pages, "Oak", title="Prodigal Summer", status=409))
 
     def test_an_inbox_cannot_be_filled(self, pages, monkeypatch):
         monkeypatch.setattr(routes._inbox_place_limit, "max_requests", 1)
@@ -385,8 +390,11 @@ class TestFollowing:
         ask(pages, "post", path, status=409, key=out["key"])
         act(pages, "Oak", made, "renew")
         assert ask(pages, "get", path.removesuffix("/renew"), key=out["key"])["renewal"] == "yes"
-        # Once is all it may be.
+        # Once is all it may be, unless its lender says otherwise.
         ask(pages, "post", path, status=409, key=out["key"])
+        library(pages, "Oak", max_renewals=2)
+        assert "renew" in ask(pages, "get", path.removesuffix("/renew"), key=out["key"])["may"]
+        ask(pages, "post", path, key=out["key"])
 
     def test_not_once_it_is_forgotten(self, pages, monkeypatch):
         out = want(pages, "Oak", note="Secret")

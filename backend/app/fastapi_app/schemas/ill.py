@@ -57,12 +57,18 @@ class _LibraryFields(BaseModel):
     delivery_note: str | None = Field(default=None, max_length=500)
     hours: dict[str, str] | None = None
     lending_policy: str | None = Field(default=None, max_length=10000)
+    # None: as the group says.
     loan_days: int | None = Field(default=None, ge=1, le=365)
+    max_renewals: int | None = Field(default=None, ge=0, le=20)
+    renewal_days: int | None = Field(default=None, ge=1, le=365)
+    # With this many requests to see to, it is asked after the others.
+    lend_at_once: int | None = Field(default=None, ge=1, le=500)
     formats_not_lent: list[str] | None = None
     notify: Literal["each", "daily", "never"] | None = None
     # None: as the group does.
     reader_requests: ReaderRequests | None = None
     email_readers: bool | None = None
+    reader_limit: int | None = Field(default=None, ge=1, le=100)
     admin_note: str | None = Field(default=None, max_length=10000)
 
     @field_validator(
@@ -229,14 +235,21 @@ class IllLibraryOut(IllLibrarySummary):
     delivery_note: str | None = None
     hours: dict[str, str]
     lending_policy: str | None = None
+    # How long it lends for, how often that can be renewed and for how long.
+    # None: as the group says.
     loan_days: int | None = None
+    max_renewals: int | None = None
+    renewal_days: int | None = None
+    # With this many requests to see to, it is asked after the others.
+    lend_at_once: int | None = None
     formats_not_lent: list[str]
     # Whether it is emailed about its requests.
     notify: Literal["each", "daily", "never"]
-    # What its readers may ask for themselves, and whether they are emailed
-    # about it. None: as the group does.
+    # What its readers may ask for themselves, how many things at once, and
+    # whether they are emailed about it. None: as the group does.
     reader_requests: ReaderRequests | None = None
     email_readers: bool | None = None
+    reader_limit: int | None = None
     # Whether its library system checks its readers' cards (SIP2).
     checks_cards: bool
     closures: list[IllClosureOut]

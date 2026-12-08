@@ -169,7 +169,7 @@ def _why_not(db: Session, request: IllRequest, name: str, mine: set[str], settin
     if name == "ask_renewal":
         if request.renewal == "asked":
             return Problem("More time has been asked for already")
-        if request.renewals >= settings.max_renewals:
+        if request.renewals >= max_renewals(request, settings):
             return Problem("It has been renewed as often as it can be")
     if name == "collect" and request.collected_at is not None:
         return Problem("It has been collected already")
@@ -183,6 +183,18 @@ def _last_step(db: Session, request: IllRequest) -> IllEvent | None:
         IllEvent.to_status.is_distinct_from(IllEvent.from_status),
     ).order_by(IllEvent.at.desc(), IllEvent.event_id).first()
     return last if last is not None and last.what in _UNDO and last.to_status == request.status else None
+
+
+def max_renewals(request: IllRequest, settings: IllSettings) -> int:
+    """How many times what is lent can be renewed: as its lender says."""
+    own = request.lender.max_renewals if request.lender is not None else None
+    return settings.max_renewals if own is None else own
+
+
+def renewed_until(request: IllRequest, settings: IllSettings, today: date) -> date:
+    """When something renewed today is due, unless its lender chooses a day."""
+    own = request.lender.renewal_days if request.lender is not None else None
+    return max(request.due_on or today, today) + timedelta(days=own or settings.renewal_days)
 
 
 def settings_of(db: Session, org_id: uuid.UUID, *, lock: bool = False) -> IllSettings:
@@ -466,8 +478,7 @@ class Work:
         return self.today + timedelta(days=(lender.loan_days if lender else None) or self.settings.loan_days)
 
     def _do_renew(self, request, access, body):
-        request.due_on = body.get("due_on") or (
-            max(request.due_on or self.today, self.today) + timedelta(days=self.settings.renewal_days))
+        request.due_on = body.get("due_on") or renewed_until(request, self.settings, self.today)
         request.renewal, request.renewals = "yes", request.renewals + 1
         self._log(request, "renewed", library_id=request.lender_id, due_on=request.due_on, note=body.get("note"))
         self._tell(request.borrower, "renewed", request, note=body.get("note"))

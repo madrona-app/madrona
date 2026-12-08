@@ -14,7 +14,7 @@ import { getFriendlyErrorMessage } from '../../lib/apiClient';
 import { Labelled, Tick } from './illUi';
 import { button, fieldClass, linkClass } from './illStyles';
 import { ILL_SYSTEM_KINDS } from './illSystems';
-import { DAYS, libraryFieldsOf, libraryFormOf, libraryProblem, type LibraryForm } from './illEntry';
+import { DAYS, LIBRARY_NUMBERS, libraryFieldsOf, libraryFormOf, libraryProblem, type LibraryForm } from './illEntry';
 
 const legend = 'text-base font-medium text-ink mb-2';
 
@@ -48,6 +48,12 @@ export default function IllLibraryForm({ orgId, library, everything, onSaved, on
     value: form[key], maxLength, className: fieldClass,
     onChange: (e: { target: { value: string } }) => set({ [key]: e.target.value } as Partial<LibraryForm>),
   });
+
+  const number = (key: keyof typeof LIBRARY_NUMBERS) => (
+    <Labelled label={LIBRARY_NUMBERS[key].label} hint={LIBRARY_NUMBERS[key].hint}>
+      {(ids) => <input {...ids} inputMode="numeric" {...text(key, 3)} />}
+    </Labelled>
+  );
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
@@ -186,12 +192,16 @@ export default function IllLibraryForm({ orgId, library, everything, onSaved, on
           <Tick label="Lends to the others" checked={form.lends} onChange={(lends) => set({ lends })} />
           <Tick label="Borrows from the others" checked={form.borrows} onChange={(borrows) => set({ borrows })} />
         </div>
-        <div className="grid gap-3 sm:grid-cols-[1fr_3fr]">
-          <Labelled label="Days it lends for">{(ids) => <input {...ids} inputMode="numeric" {...text('loan_days', 3)} />}</Labelled>
-          <Labelled label="Lending policy" hint="What the others should know before they ask.">
-            {(ids) => <textarea {...ids} rows={3} {...text('lending_policy', 10000)} />}
-          </Labelled>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {number('loan_days')}
+          {number('max_renewals')}
+          {number('renewal_days')}
+          {number('lend_at_once')}
         </div>
+        <p className="text-xs text-archive mt-1 mb-3">Left empty, its loans are as the group’s settings say.</p>
+        <Labelled label="Lending policy" hint="What the others should know before they ask.">
+          {(ids) => <textarea {...ids} rows={3} {...text('lending_policy', 10000)} />}
+        </Labelled>
         <fieldset className="mt-3">
           <legend className="text-sm font-medium text-ink mb-1">What it doesn’t lend</legend>
           <div className="grid gap-2 grid-cols-2 sm:grid-cols-4">
@@ -228,6 +238,7 @@ export default function IllLibraryForm({ orgId, library, everything, onSaved, on
               </select>
             )}
           </Labelled>
+          {number('reader_limit')}
         </div>
       </fieldset>}
       {everything && (

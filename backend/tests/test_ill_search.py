@@ -158,6 +158,23 @@ class TestTogether:
             t, = titles([catalog(library, "Maple")], title="emma")
         assert held(t) == [("Maple", "not_lent", 0, 1)] and t["available_at"] == 0
 
+    def test_editions_apart(self):
+        a = Library([marc("Emma", "Austen, Jane", year="1999", fields=[koha("M")]),
+                     marc("Emma", "Austen, Jane", number="2", year="2015", fields=[koha("M")])])
+        b = Library([marc("Emma", "Austen, Jane", year="1999", fields=[koha("M")])])
+
+        async def found(apart):
+            *_, last = [x async for x in ill_search.run(
+                [catalog(a, "Maple", name="A"), catalog(b, "Oak", name="B")], CatalogSearch(title="emma"), apart=apart)]
+            return sorted((t["first_year"], t["year"], [h["library"] for h in t["holdings"]]) for t in last["titles"])
+
+        with serving(a), serving(b):
+            assert asyncio.run(found(False)) == [(1999, 2015, ["Maple", "Oak"])]
+            # Though what they answered is kept.
+            assert asyncio.run(found(True)) == [(1999, 1999, ["Maple", "Oak"]), (2015, 2015, ["Maple"])]
+            assert asyncio.run(found(False)) == [(1999, 2015, ["Maple", "Oak"])]
+        assert (a.sessions, b.sessions) == (1, 1)
+
     def test_what_was_asked_for_by_name_first(self):
         library = Library([marc(t, fields=[koha("X")], number=str(i)) for i, t in enumerate(
             ["Reading Emma", "Emma and Werther", "Emma"])])

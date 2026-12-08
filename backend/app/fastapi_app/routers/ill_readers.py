@@ -176,7 +176,7 @@ def _may(request: IllRequest, settings: IllSettings) -> list[str]:
     if request.status in ill_readers.CANCELLABLE:
         out.append("cancel")
     if request.status == "received" and request.lender_id is not None and request.renewal != "asked" \
-            and request.renewals < settings.max_renewals:
+            and request.renewals < ill_requests.max_renewals(request, settings):
         out.append("renew")
     return out
 

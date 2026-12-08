@@ -183,7 +183,7 @@ def _out(db: Session, org_id: UUID, request: IllRequest, access: Access) -> dict
     if "ship" in may:
         usual = today + timedelta(days=request.lender.loan_days or settings.loan_days)
     elif "renew" in may:
-        usual = max(request.due_on or today, today) + timedelta(days=settings.renewal_days)
+        usual = ill_requests.renewed_until(request, settings, today)
     return {
         **_rows(db, org_id, [request], access)[0],
         "publisher": request.publisher, "edition": request.edition, "isbns": request.isbns or [],
