@@ -43,6 +43,20 @@ export function holdingsOf(t: IllTitle, f: IllFilters): IllHolding[] {
     (!f.libraries.length || f.libraries.includes(h.library)) && (!f.available || h.status === 'available'));
 }
 
+/** Whether a copy is in isn't known, but could be: it is in the shared catalog, and its system wasn't asked. */
+export const isUnchecked = (h: IllHolding) => !h.checked && h.status === 'unknown';
+
+const ORDER: Record<IllAvailability, number> = { available: 0, unknown: 1, out: 2, not_lent: 3 };
+
+/** A title, with what its libraries' systems say now (``now``) where they weren't asked before. */
+export function withChecked(t: IllTitle, now: IllHolding[] | undefined): IllTitle {
+  if (!now?.some((h) => h.checked)) return t;
+  const said = new Map(now.map((h) => [h.library_id, h]));
+  const holdings = t.holdings.map((h) => (h.checked ? h : said.get(h.library_id) ?? h))
+    .sort((a, b) => ORDER[a.status] - ORDER[b.status]);
+  return { ...t, holdings, available_at: holdings.filter((h) => h.status === 'available').length };
+}
+
 const YEAR = /^\d{1,4}$/;
 const plain = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 

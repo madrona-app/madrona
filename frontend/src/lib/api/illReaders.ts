@@ -96,7 +96,7 @@ export const readerKeys = {
   request: (slug: string, id: string, key: string) => ['borrow', slug, 'requests', id, key] as const,
 };
 
-export const readerSearchAt = (slug: string) => `${base(slug)}/search/stream`;
+export const readerSearchAt = (slug: string) => `${base(slug)}/search`;
 
 export const getReaderPages = (slug: string) => apiFetch<ReaderPages>(base(slug));
 

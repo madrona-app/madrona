@@ -1,12 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import type { IllHolding, IllTitle } from '../../lib/api/ill';
-import { count, holdingsOf, isLeft, NO_FILTERS, sorted } from '../../components/bridge/illResults';
+import { count, holdingsOf, isLeft, isUnchecked, NO_FILTERS, sorted, withChecked } from '../../components/bridge/illResults';
 import { configOf, formOf, NEW_CONFIG, REDACTED, withSystem } from '../../components/bridge/librarySystems';
 import { libraryFieldsOf, libraryFormOf, libraryProblem } from '../../components/bridge/illEntry';
 
 const holding = (library: string, extra: Partial<IllHolding> = {}): IllHolding => ({
   library_id: library, library, code: library, connection_id: 'c', record_id: '1', call_number: null, location: null,
-  copies: 1, available: 1, status: 'available', due: null, ...extra,
+  copies: 1, available: 1, status: 'available', due: null, checked: true, ...extra,
 });
 const title = (name: string, extra: Partial<IllTitle> = {}): IllTitle => ({
   key: name, title: name, subtitle: null, author: 'Austen, Jane', format: 'book', format_label: 'Book', year: 1999,
@@ -44,6 +44,22 @@ describe('narrowing what a search found', () => {
     ]);
   });
 
+  it('says what is in now, where it wasn’t known', () => {
+    const t = title('Emma', { holdings: [
+      holding('Maple', { status: 'unknown', checked: false }), holding('Oak', { status: 'unknown', checked: false }),
+      holding('Pine', { status: 'out' }), holding('Elm', { status: 'not_lent', checked: false }),
+    ] });
+    expect(t.holdings.map(isUnchecked)).toEqual([true, true, false, false]);
+    // Nothing could be asked.
+    expect(withChecked(t, undefined)).toBe(t);
+    expect(withChecked(t, t.holdings.filter((h) => !h.checked))).toBe(t);
+    const now = withChecked(t, [holding('Oak'), holding('Pine'), holding('Maple', { status: 'unknown', checked: false })]);
+    expect(now.holdings.map((h) => [h.library, h.status, h.checked])).toEqual([
+      ['Oak', 'available', true], ['Maple', 'unknown', false], ['Pine', 'out', true], ['Elm', 'not_lent', false],
+    ]);
+    expect(now.available_at).toBe(1);
+  });
+
   it('is put in order', () => {
     const all = [title('The zoo', { year: 2001, libraries: 3 }), title('A bee', { year: null, author: null }), title('Cat')];
     const order = (s: Parameters<typeof sorted>[1]) => sorted(all, s).map((t) => t.title);
@@ -68,14 +84,22 @@ describe('a library system’s settings', () => {
     const form = formOf({ system: 'koha', host: 'h', port: 210, database: 'd', user: 'me', password: REDACTED, copies: 'custom',
       copy_fields: { tag: '949', library: 'l', available_when: ['In'] } });
     expect(form.password).toBe('');
-    expect(configOf({ ...form, user: ' ' }, 'keep')).toMatchObject({
+    const all = (change: 'keep' | 'set' | 'clear') => ({ password: change, sip_password: change, harvest_password: change });
+    expect(configOf({ ...form, user: ' ' }, all('keep'))).toMatchObject({
       port: 210, user: null, password: REDACTED, seconds: 10, at_once: 4,
       copy_fields: { tag: '949', library: 'l', status: null, available_when: ['In'] },
     });
-    expect(configOf({ ...form, password: 'new', copies: 'opac' }, 'set')).toMatchObject({
+    expect(configOf({ ...form, password: 'new', copies: 'opac' }, all('set'))).toMatchObject({
       password: 'new', copy_fields: null, record_syntax: 'opac',
     });
-    expect(configOf({ ...form, port: '2x' }, 'clear')).toMatchObject({ port: 0, password: null });
+    expect(configOf({ ...form, port: '2x' }, all('clear'))).toMatchObject({ port: 0, password: null });
+    // What isn’t used isn’t kept.
+    const copied = { ...form, harvest: 'oai' as const, harvest_url: ' https://maple.example.org/oai ', harvest_set: 'all' };
+    expect(configOf(copied, all('keep'))).toMatchObject({
+      harvest: 'oai', harvest_url: 'https://maple.example.org/oai', harvest_set: 'all', harvest_password: REDACTED,
+    });
+    expect(configOf({ ...copied, harvest: 'url' }, all('keep'))).toMatchObject({ harvest_set: null, harvest_password: REDACTED });
+    expect(configOf({ ...copied, harvest: 'upload' }, all('keep'))).toMatchObject({ harvest: 'upload', harvest_url: null, harvest_password: null });
   });
 });
 

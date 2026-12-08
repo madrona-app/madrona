@@ -204,6 +204,25 @@
       "appKey": "bridge"
     },
     {
+      "id": "bridge:ill-catalogs",
+      "product": "bridge",
+      "label": "Catalogs",
+      "pathPattern": "/organizations/:orgId/bridge/ill/catalogs",
+      "breadcrumb": [
+        "Interlibrary loan",
+        "Catalogs"
+      ],
+      "keywords": [
+        "bridge",
+        "catalogs",
+        "interlibrary",
+        "interlibrary loan",
+        "loan"
+      ],
+      "permission": "ill.manage",
+      "appKey": "bridge"
+    },
+    {
       "id": "bridge:ill-libraries",
       "product": "bridge",
       "label": "Libraries",

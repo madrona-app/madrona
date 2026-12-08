@@ -48,7 +48,7 @@ const request = (extra: Partial<ReaderRequest> = {}): ReaderRequest => ({
 
 const holding = (of: ReaderLibrary, extra: Partial<IllHolding> = {}): IllHolding => ({
   library_id: of.library_id, library: of.name, code: of.library_id, connection_id: 'c', record_id: '1', call_number: 'FIC',
-  location: 'Upstairs', copies: 1, available: 1, status: 'available', due: null, ...extra,
+  location: 'Upstairs', copies: 1, available: 1, status: 'available', due: null, checked: true, ...extra,
 });
 const title = (name: string, holdings: IllHolding[]): IllTitle => ({
   key: name, title: name, subtitle: 'a novel', author: 'Austen, Jane', format: 'book', format_label: 'Book', year: 1999,
@@ -56,8 +56,8 @@ const title = (name: string, holdings: IllHolding[]): IllTitle => ({
   summary: null, subjects: [], holdings, libraries: holdings.length, available_at: 1,
 });
 const finds = (...titles: IllTitle[]) => ill.searchIll.mockImplementation(async (_at, _q, onResults) => onResults({
-  titles, total: titles.length, searching: 0, done: true,
-  catalogs: [{ connection_id: 'c', name: 'Maple', state: 'found', found: 1, shown: 1, message: null }],
+  titles, total: titles.length, searching: 0, more: false, done: true,
+  catalogs: [{ connection_id: 'c', name: 'Maple', shared: false, state: 'found', found: 1, shown: 1, message: null }],
 }));
 
 function Where() {
@@ -114,7 +114,7 @@ describe('searching', () => {
     click('Search');
     expect(where()).toHaveTextContent('/borrow/group?q=emma');
     const emma = await found('Emma');
-    expect(ill.searchIll.mock.calls[0][0]).toBe('/borrow/group/search/stream');
+    expect(ill.searchIll.mock.calls[0][0]).toBe('/borrow/group/search');
     expect(within(emma).getByRole('button', { name: 'Ask for it' })).toBeInTheDocument();
     expect((await checkA11y(container)).violations).toEqual([]);
   });

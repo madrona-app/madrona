@@ -1,8 +1,9 @@
 /**
  * LibrarySystemForm — connect a library's catalog to Bridge, or change its
  * connection: which library system it is, where its Z39.50 server is, how its
- * records say who has a copy, and where its readers' cards can be checked. It
- * can be tried out before it is saved.
+ * records say who has a copy, where its readers' cards can be checked, and
+ * where it is copied into the shared catalog from. It can be tried out before
+ * it is saved.
  *
  * Saved passwords aren't sent back; one is kept unless another is typed or it
  * is removed, and isn't sent to a server it wasn't given for.
@@ -12,14 +13,15 @@
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import { CheckCircle, XCircle } from 'lucide-react';
 import { createConnectorInstance, updateConnectorInstance } from '../../lib/api';
-import { tryIllConnection, type IllTryResult } from '../../lib/api/ill';
+import { tryIllConnection, type IllHarvest, type IllTryResult } from '../../lib/api/ill';
 import { getFriendlyErrorMessage } from '../../lib/apiClient';
 import type { ConnectorInstance } from '../../lib/schemas';
 import { formatNumber } from '@/lib/formatters';
 import { Labelled, Tick } from './illUi';
 import { button, fieldClass, focusRing } from './illStyles';
 import {
-  COPY_SUBFIELDS, configOf, formOf, LIBRARY_SYSTEMS, NEW_CONFIG, withSystem, type LibrarySystemConfig,
+  COPY_SUBFIELDS, configOf, formOf, HARVEST_LABELS, isFetched, LIBRARY_SYSTEMS, NEW_CONFIG, withSystem,
+  type LibrarySystemConfig,
 } from './librarySystems';
 
 function Outcome({ ok, children }: { ok: boolean; children: ReactNode }) {
@@ -33,10 +35,10 @@ function Outcome({ ok, children }: { ok: boolean; children: ReactNode }) {
 }
 
 function Tried({ result }: { result: IllTryResult }) {
-  const ok = result.ok && result.cards?.ok !== false;
+  const ok = result.ok && result.cards?.ok !== false && result.harvest?.ok !== false;
   return (
     <div className={`border rounded-lg p-4 text-sm text-ink ${ok ? 'border-semantic-success/40' : 'border-semantic-error/40'}`}>
-      <Outcome ok={result.ok}>{result.cards && 'Catalog: '}{result.message}</Outcome>
+      <Outcome ok={result.ok}>{(result.cards || result.harvest) && 'Searching: '}{result.message}</Outcome>
       {result.ok && !!result.found && (
         <dl className="mt-2 grid gap-x-4 gap-y-1 sm:grid-cols-[auto_1fr]">
           <dt className="text-archive">Titles found</dt><dd>{formatNumber(result.found)}</dd>
@@ -45,6 +47,7 @@ function Tried({ result }: { result: IllTryResult }) {
         </dl>
       )}
       {result.cards && <div className="mt-2"><Outcome ok={result.cards.ok}>Cards: {result.cards.message}</Outcome></div>}
+      {result.harvest && <div className="mt-2"><Outcome ok={result.harvest.ok}>Copying: {result.harvest.message}</Outcome></div>}
     </div>
   );
 }
@@ -62,11 +65,13 @@ export default function LibrarySystemForm({ orgId, definitionId, instance, canEd
   const savedConfig = instance?.config ?? {};
   const hasPassword = !!savedConfig.password;
   const hasSipPassword = !!savedConfig.sip_password;
+  const hasHarvestPassword = !!savedConfig.harvest_password;
   const [name, setName] = useState(instance?.name ?? '');
   const [form, setForm] = useState<LibrarySystemConfig>(() => (instance ? formOf(savedConfig) : NEW_CONFIG));
   const [on, setOn] = useState(instance ? instance.status !== 'disabled' : true);
   const [dropPassword, setDropPassword] = useState(false);
   const [dropSipPassword, setDropSipPassword] = useState(false);
+  const [dropHarvestPassword, setDropHarvestPassword] = useState(false);
   const [busy, setBusy] = useState<'' | 'try' | 'save'>('');
   const [error, setError] = useState('');
   const [tried, setTried] = useState<IllTryResult | null>(null);
@@ -84,8 +89,11 @@ export default function LibrarySystemForm({ orgId, definitionId, instance, canEd
     autoComplete: 'off',
   });
   const becomes = (typed: string, has: boolean, drop: boolean) => (typed ? 'set' : has && !drop ? 'keep' : 'clear');
-  const config = () => configOf(form, becomes(form.password, hasPassword, dropPassword),
-    becomes(form.sip_password, hasSipPassword, dropSipPassword));
+  const config = () => configOf(form, {
+    password: becomes(form.password, hasPassword, dropPassword),
+    sip_password: becomes(form.sip_password, hasSipPassword, dropSipPassword),
+    harvest_password: becomes(form.harvest_password, hasHarvestPassword, dropHarvestPassword),
+  });
 
   const tryIt = async () => {
     if (busy) return;
@@ -119,8 +127,10 @@ export default function LibrarySystemForm({ orgId, definitionId, instance, canEd
         });
       set('password', '');
       set('sip_password', '');
+      set('harvest_password', '');
       setDropPassword(false);
       setDropSipPassword(false);
+      setDropHarvestPassword(false);
       setBusy('');
       onSaved(saved);
     } catch (err) {
@@ -270,6 +280,55 @@ export default function LibrarySystemForm({ orgId, definitionId, instance, canEd
             {hasSipPassword && !form.sip_password && (
               <Tick label="Remove the saved SIP2 password" checked={dropSipPassword}
                 onChange={(v) => { setDropSipPassword(v); setTried(null); }} />
+            )}
+          </div>
+        </details>
+
+        <details className="border border-lichen rounded-lg" open={(!!savedConfig.harvest && savedConfig.harvest !== 'none') || undefined}>
+          <summary className={`px-4 py-3 text-sm font-medium text-ink cursor-pointer rounded-lg ${focusRing}`}>
+            Copying its catalog every night
+          </summary>
+          <div className="px-4 pb-4 space-y-4">
+            <p className="text-sm text-archive">
+              A search then finds what it has at once, even while its system isn’t answering, and asks its system only
+              which copies are in.
+            </p>
+            <Labelled label="How it’s copied"
+              hint={form.harvest === 'upload' ? 'Upload them under Interlibrary loan, Catalogs, once this is saved.' : undefined}>
+              {(ids) => (
+                <select {...ids} value={form.harvest} className={fieldClass} onChange={(e) => set('harvest', e.target.value as IllHarvest)}>
+                  {Object.entries(HARVEST_LABELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                </select>
+              )}
+            </Labelled>
+            {isFetched(form.harvest) && (
+              <>
+                <Labelled label={form.harvest === 'oai' ? 'OAI-PMH address' : 'Web address of the file'}
+                  hint={form.harvest === 'oai'
+                    ? LIBRARY_SYSTEMS[form.system]?.oai ?? 'Its maker gives out the address.'
+                    : 'All of its records, as MARC or MARCXML. It can be zipped or gzipped.'}>
+                  {(ids) => <input {...ids} inputMode="url" maxLength={1000} {...text('harvest_url')} />}
+                </Labelled>
+                <div className={advanced}>
+                  <Labelled label="User name for copying (if it asks for one)">
+                    {(ids) => <input {...ids} maxLength={255} {...text('harvest_user')} />}
+                  </Labelled>
+                  <Labelled label="Password for copying (if it asks for one)"
+                    hint={hasHarvestPassword ? 'One is saved. Leave this empty to keep it.' : undefined}>
+                    {(ids) => (
+                      <input {...ids} type="password" maxLength={255} autoComplete="new-password" value={form.harvest_password}
+                        className={fieldClass} onChange={(e) => set('harvest_password', e.target.value)} />
+                    )}
+                  </Labelled>
+                  {form.harvest === 'oai' && (
+                    <Labelled label="Set (if only part is copied)">{(ids) => <input {...ids} maxLength={255} {...text('harvest_set')} />}</Labelled>
+                  )}
+                </div>
+                {hasHarvestPassword && !form.harvest_password && (
+                  <Tick label="Remove the saved password for copying" checked={dropHarvestPassword}
+                    onChange={(v) => { setDropHarvestPassword(v); setTried(null); }} />
+                )}
+              </>
             )}
           </div>
         </details>

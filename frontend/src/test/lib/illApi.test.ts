@@ -1,7 +1,8 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { illSearchAt, searchIll, type IllResults } from '../../lib/api/ill';
 
-const answer = (found: number, done: boolean): IllResults => ({ titles: [], total: found, catalogs: [], searching: done ? 0 : 1, done });
+const answer = (found: number, done: boolean, titles: { key: string; title: string }[] = [], order: string[] = []) =>
+  ({ titles, order, total: found, catalogs: [], searching: done ? 0 : 1, more: false, done });
 const QUERY = { q: ' emma ', title: '', author: 'austen', subject: '', isbn: '' };
 
 function streaming(...chunks: string[]) {
@@ -29,6 +30,24 @@ describe('searchIll', () => {
     const fetch = streaming(a, b.slice(0, 10), b.slice(10) + c.slice(0, 5), c.slice(5));
     expect(await heard()).toEqual([0, 3, 5]);
     expect(fetch.mock.calls[0][0]).toMatch(/\/organizations\/org\/ill\/search\/stream\?q=emma&author=austen$/);
+  });
+
+  it('is told of a title once, and again only if it changes', async () => {
+    const emma = { key: 'e', title: 'Emma' };
+    streaming(...[
+      answer(1, false, [emma, { key: 'p', title: 'Persuasion' }], ['e', 'p']),
+      answer(2, false, [{ key: 'n', title: 'Northanger Abbey' }], ['n', 'e', 'p']),
+      // Pushed out by others, and changed.
+      answer(3, true, [{ key: 'e', title: 'Emma!' }], ['n', 'e']),
+    ].map((x) => `${JSON.stringify(x)}\n`));
+    const all: IllResults[] = [];
+    await searchIll(illSearchAt('org'), QUERY, (r) => all.push(r));
+    expect(all.map((r) => r.titles.map((t) => t.title))).toEqual([
+      ['Emma', 'Persuasion'], ['Northanger Abbey', 'Emma', 'Persuasion'], ['Northanger Abbey', 'Emma!'],
+    ]);
+    // What didn’t change is the same thing, so that it isn’t drawn again.
+    expect(all[1].titles[2]).toBe(all[0].titles[1]);
+    expect(all[0]).not.toHaveProperty('order');
   });
 
   it('takes the last when several come together, and one with no line end', async () => {

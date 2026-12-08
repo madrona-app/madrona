@@ -231,6 +231,13 @@ export const products: Product[] = [
             requiresPermission: 'ill.view',
           },
           {
+            id: 'ill-catalogs',
+            label: 'Catalogs',
+            path: '/organizations/:orgId/bridge/ill/catalogs',
+            icon: Library,
+            requiresPermission: 'ill.manage',
+          },
+          {
             id: 'ill-settings',
             label: 'Loan settings',
             path: '/organizations/:orgId/bridge/ill/settings',

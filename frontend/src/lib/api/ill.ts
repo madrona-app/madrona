@@ -1,8 +1,8 @@
 /**
  * Interlibrary loan (Bridge): the directory of libraries, the library systems
  * they are searched through, the interlibrary loan systems of those outside the
- * group, and searching them all at once.
- * Backend: routers/ill_libraries.py, routers/ill_systems.py, routers/ill_search.py.
+ * group, searching them all at once, and the shared catalog.
+ * Backend: routers/ill_libraries.py, routers/ill_systems.py, routers/ill_search.py, routers/ill_catalogs.py.
  */
 import { ApiError, API_BASE_URL, apiFetch, getRoleOverride } from '../apiClient';
 
@@ -156,6 +156,7 @@ export const illKeys = {
   library: (orgId: string, id: string) => ['ill', orgId, 'libraries', id] as const,
   connections: (orgId: string) => ['ill', orgId, 'connections'] as const,
   systems: (orgId: string) => ['ill', orgId, 'systems'] as const,
+  catalogs: (orgId: string) => ['ill', orgId, 'catalogs'] as const,
   people: (orgId: string, q: string) => ['ill', orgId, 'people', q] as const,
 };
 
@@ -207,6 +208,8 @@ export interface IllConnection {
 export interface IllTryResult {
   /** The same of the server readers' cards are checked with, if it has one. */
   cards: { ok: boolean; message: string } | null;
+  /** The same of where its catalog is copied from, if it is. */
+  harvest: { ok: boolean; message: string } | null;
   ok: boolean;
   message: string;
   found: number | null;
@@ -225,6 +228,55 @@ export const tryIllConnection = (orgId: string, config: Record<string, unknown>,
     method: 'POST',
     body: JSON.stringify({ config, connector_instance_id: instanceId ?? null }),
   });
+
+// ── The shared catalog ─────────────────────────────────────────────────────
+
+/** How a catalog is copied into the shared one. */
+export type IllHarvest = 'none' | 'oai' | 'url' | 'upload';
+
+/** A library system's catalog: whether it is in the shared one, and whether its connection works. */
+export interface IllCatalog {
+  connector_instance_id: string;
+  name: string;
+  system_label: string;
+  is_active: boolean;
+  libraries: string[];
+  /** More than one library's, or only the copies marked with one's codes. */
+  divided: boolean;
+  harvest: IllHarvest;
+  status: 'off' | 'waiting' | 'running' | 'done' | 'failed';
+  message: string | null;
+  /** Records read so far, if it is being copied. */
+  read: number;
+  /** Records in the shared catalog, and how many of them don't say what copies there are. */
+  records: number;
+  without_copies: number;
+  /** It is searched in the shared catalog. */
+  shared: boolean;
+  finished_at: string | null;
+  succeeded_at: string | null;
+  next_at: string | null;
+  /** Files waiting to be read. */
+  files: string[];
+  /** Whether its connection worked when last tried; null if it hasn't been. */
+  works: boolean | null;
+  check_message: string | null;
+  checked_at: string | null;
+}
+
+export const getIllCatalogs = (orgId: string) => apiFetch<{ items: IllCatalog[] }>(`${base(orgId)}/catalogs`);
+
+/** Copy a catalog as soon as may be. */
+export const copyIllCatalog = (orgId: string, id: string) =>
+  apiFetch<IllCatalog>(`${base(orgId)}/catalogs/${id}/copy`, { method: 'POST' });
+
+/** Copy a catalog from a file: all of it, or only what is to be added or changed. */
+export const uploadIllCatalog = (orgId: string, id: string, file: File, whole: boolean) => {
+  const body = new FormData();
+  body.append('file', file);
+  body.append('whole', String(whole));
+  return apiFetch<IllCatalog>(`${base(orgId)}/catalogs/${id}/file`, { method: 'POST', body });
+};
 
 // ── Other interlibrary loan systems ────────────────────────────────────────
 
@@ -324,7 +376,11 @@ export interface IllQuery { q: string; title: string; author: string; subject: s
 export const illQueryIsEmpty = (query: IllQuery) => !Object.values(query).some((v) => v.trim());
 
 /** Where an organization's staff search. */
-export const illSearchAt = (orgId: string) => `${base(orgId)}/search/stream`;
+export const illSearchAt = (orgId: string) => `${base(orgId)}/search`;
+
+/** Who has a title that is in the shared catalog, having asked their systems whether it is in. */
+export const lookAtIllTitle = (at: string, key: string) =>
+  apiFetch<{ holdings: IllHolding[] }>(`${at}/title?${new URLSearchParams({ key })}`);
 
 /**
  * Search every library's catalog. ``onResults`` gets everything found so far,
@@ -340,7 +396,7 @@ export async function searchIll(
   const params = new URLSearchParams();
   for (const [k, v] of Object.entries(query)) if (v.trim()) params.set(k, v.trim());
   const role = getRoleOverride();
-  const response = await fetch(`${API_BASE_URL}${at}?${params}`, {
+  const response = await fetch(`${API_BASE_URL}${at}/stream?${params}`, {
     credentials: 'include',
     headers: role ? { 'X-Role-Override': role } : undefined,
     signal,

@@ -77,6 +77,7 @@ import {
   BorrowMinePage,
   BorrowRequestPage,
   BorrowSearchPage,
+  IllCatalogsPage,
   IllLibrariesPage,
   IllLibraryPage,
   IllNewRequestPage,
@@ -434,6 +435,7 @@ export function AppRoutes() {
           <Route path="/organizations/:orgId/bridge/ill/print" element={<IllPrintPage />} />
           <Route path="/organizations/:orgId/bridge/ill/reports" element={<IllReportsPage />} />
           <Route path="/organizations/:orgId/bridge/ill/settings" element={<IllSettingsPage />} />
+          <Route path="/organizations/:orgId/bridge/ill/catalogs" element={<IllCatalogsPage />} />
           <Route path="/organizations/:orgId/bridge/ill/libraries" element={<IllLibrariesPage />} />
           <Route path="/organizations/:orgId/bridge/ill/libraries/new" element={<IllLibraryPage />} />
           <Route path="/organizations/:orgId/bridge/ill/libraries/:libraryId" element={<IllLibraryPage />} />

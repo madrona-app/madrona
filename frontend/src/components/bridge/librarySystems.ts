@@ -4,6 +4,8 @@
  * Backend: connectors/core/library_system.py.
  */
 
+import type { IllHarvest } from '../../lib/api/ill';
+
 export const LIBRARY_SYSTEM_KEY = 'library-system';
 /** What a saved password is shown as (routers/connectors.py). */
 export const REDACTED = '***REDACTED***';
@@ -46,28 +48,43 @@ export interface LibrarySystemConfig {
   sip_password: string;
   sip_location: string;
   sip_institution: string;
+  /** How its catalog is copied into the shared one. */
+  harvest: IllHarvest;
+  harvest_url: string;
+  harvest_set: string;
+  harvest_user: string;
+  harvest_password: string;
 }
+
+export const HARVEST_LABELS: Record<IllHarvest, string> = {
+  none: 'It isn’t',
+  oai: 'From its OAI-PMH server',
+  url: 'From a file at a web address',
+  upload: 'From files uploaded here',
+};
 
 type Preset = Partial<Pick<LibrarySystemConfig, 'port' | 'database' | 'record_syntax' | 'copies'>>;
 
 const USUAL: Required<Preset> = { port: '210', database: 'Default', record_syntax: 'usmarc', copies: 'marc' };
 
-interface LibrarySystem { label: string; usual?: Preset; hint?: string }
+interface LibrarySystem { label: string; usual?: Preset; hint?: string; oai?: string }
 
 export const LIBRARY_SYSTEMS: Record<string, LibrarySystem> = {
   koha: {
     label: 'Koha',
     usual: { database: 'biblios', copies: 'koha' },
     hint: 'A Koha library’s database is usually biblios. Its Z39.50 server has to be open to outside searches.',
+    oai: 'Like https://catalog.example.org/cgi-bin/koha/oai.pl',
   },
   alma: {
     label: 'Ex Libris Alma',
     usual: { port: '1921', copies: 'alma', database: '' },
     hint: 'The database is the institution’s code, like 01ABC_INST. Ask for availability (AVA fields) to be added to its Z39.50 records.',
+    oai: 'Like https://example.alma.exlibrisgroup.com/view/oai/01ABC_INST/request',
   },
   apollo: { label: 'Biblionix Apollo', hint: 'Biblionix gives out the address, port and database.' },
   destiny: { label: 'Follett Destiny', hint: 'Destiny’s Z39.50 server is turned on in Destiny’s own settings, which show the address.' },
-  evergreen: { label: 'Evergreen' },
+  evergreen: { label: 'Evergreen', oai: 'Like https://catalog.example.org/opac/extras/oai/biblio' },
   libraryworld: { label: 'LibraryWorld', hint: 'LibraryWorld gives out the address, port and database.' },
   madrona: { label: 'Madrona Library', hint: 'In that library’s Madrona, Library settings gives the address and the database.' },
   opals: { label: 'OPALS', hint: 'The library’s OPALS support gives out the address, port and database.' },
@@ -86,6 +103,7 @@ export const NEW_CONFIG: LibrarySystemConfig = {
   system: 'koha', host: '', tls: false, user: '', password: '', group: '', search_style: 'each_word',
   copy_tag: '', copy_subfields: NO_SUBFIELDS, available_when: '', seconds: '10', at_once: '4',
   sip_host: '', sip_port: '6001', sip_tls: false, sip_user: '', sip_password: '', sip_location: '', sip_institution: '',
+  harvest: 'none', harvest_url: '', harvest_set: '', harvest_user: '', harvest_password: '',
   ...usualFor('koha'),
 };
 
@@ -118,6 +136,10 @@ export function formOf(saved: Record<string, unknown>): LibrarySystemConfig {
     sip_user: text('sip_user'),
     sip_location: text('sip_location'),
     sip_institution: text('sip_institution'),
+    harvest: text('harvest', 'none') as IllHarvest,
+    harvest_url: text('harvest_url'),
+    harvest_set: text('harvest_set'),
+    harvest_user: text('harvest_user'),
   };
 }
 
@@ -126,8 +148,14 @@ const number = (v: string) => (/^\d+$/.test(v.trim()) ? Number(v.trim()) : undef
 /** What becomes of a saved password. */
 export type PasswordChange = 'keep' | 'clear' | 'set';
 
+/** Whether a catalog is copied from an address. */
+export const isFetched = (harvest: IllHarvest) => harvest === 'oai' || harvest === 'url';
+
 /** What is saved. Everything is sent, so that what was cleared is cleared. */
-export function configOf(form: LibrarySystemConfig, password: PasswordChange, sipPassword: PasswordChange): Record<string, unknown> {
+export function configOf(
+  form: LibrarySystemConfig,
+  passwords: Record<'password' | 'sip_password' | 'harvest_password', PasswordChange>,
+): Record<string, unknown> {
   const or = (v: string) => v.trim() || null;
   const secret = (change: PasswordChange, typed: string) => (change === 'keep' ? REDACTED : change === 'set' ? typed : null);
   const config: Record<string, unknown> = {
@@ -137,7 +165,7 @@ export function configOf(form: LibrarySystemConfig, password: PasswordChange, si
     database: form.database.trim(),
     tls: form.tls,
     user: or(form.user),
-    password: secret(password, form.password),
+    password: secret(passwords.password, form.password),
     group: or(form.group),
     record_syntax: form.copies === 'opac' ? 'opac' : form.record_syntax,
     search_style: form.search_style,
@@ -154,9 +182,14 @@ export function configOf(form: LibrarySystemConfig, password: PasswordChange, si
     sip_port: form.sip_host.trim() ? number(form.sip_port) ?? 0 : null,
     sip_tls: form.sip_tls,
     sip_user: or(form.sip_user),
-    sip_password: secret(form.sip_host.trim() ? sipPassword : 'clear', form.sip_password),
+    sip_password: secret(form.sip_host.trim() ? passwords.sip_password : 'clear', form.sip_password),
     sip_location: or(form.sip_location),
     sip_institution: or(form.sip_institution),
+    harvest: form.harvest,
+    harvest_url: isFetched(form.harvest) ? or(form.harvest_url) : null,
+    harvest_set: form.harvest === 'oai' ? or(form.harvest_set) : null,
+    harvest_user: isFetched(form.harvest) ? or(form.harvest_user) : null,
+    harvest_password: secret(isFetched(form.harvest) ? passwords.harvest_password : 'clear', form.harvest_password),
   };
   return config;
 }

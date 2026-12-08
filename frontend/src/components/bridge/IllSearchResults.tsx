@@ -1,20 +1,24 @@
 /**
  * IllSearchResults — what every library's catalog has of what is looked for.
  *
- * Libraries answer in their own time, and what they have is shown as they do,
- * narrowed here by format, library, author, subject and year. ``children``
- * says what can be done about a title.
+ * What is in the shared catalog is shown at once. Other libraries answer in
+ * their own time, and what they have is shown as they do. It can be narrowed
+ * by format, library, author, subject and year. ``children`` says what can be
+ * done about a title.
  */
 import { useId, useMemo, useState, type ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { X } from 'lucide-react';
 import { useIllSearch } from '../../hooks/useIllSearch';
-import type { IllCatalogState, IllHolding, IllQuery, IllTitle } from '../../lib/api/ill';
+import {
+  lookAtIllTitle, type IllCatalogState, type IllHolding, type IllQuery, type IllResults, type IllTitle,
+} from '../../lib/api/ill';
 import { formatDayShort, formatNumber } from '@/lib/formatters';
 import { FacetGroup } from '../library/FacetGroup';
 import { Labelled, Tick } from './illUi';
 import { button, fieldClass, focusRing, linkClass } from './illStyles';
 import {
-  authorOf, AVAILABILITY_LABELS, count, holdingsOf, ILL_SORTS, isLeft, NO_FILTERS, sorted,
+  authorOf, AVAILABILITY_LABELS, count, holdingsOf, ILL_SORTS, isLeft, isUnchecked, NO_FILTERS, sorted, withChecked,
   type IllFilters, type IllSort,
 } from './illResults';
 
@@ -24,14 +28,14 @@ const plural = (n: number, one: string, many: string) => `${formatNumber(n)} ${n
 /** Given a title, and the id of what names it. */
 type Children = ((title: IllTitle, titleId: string) => ReactNode) | undefined;
 
-function Holding({ holding: h }: { holding: IllHolding }) {
+function Holding({ holding: h, checking }: { holding: IllHolding; checking: boolean }) {
   const tone = h.status === 'available' ? 'text-semantic-success' : h.status === 'unknown' ? 'text-ink' : 'text-archive';
   return (
     <tr className="border-t border-lichen align-top">
       <th scope="row" className="py-2 pr-4 text-left font-normal text-ink">{h.library}</th>
       <td className="py-2 pr-4 text-ink">{[h.location, h.call_number].filter(Boolean).join(', ') || '—'}</td>
       <td className={`py-2 font-medium ${tone}`}>
-        {AVAILABILITY_LABELS[h.status]}
+        {checking && isUnchecked(h) ? <span className="font-normal text-archive">Checking…</span> : AVAILABILITY_LABELS[h.status]}
         {h.copies > 1 && h.status === 'available' && ` (${formatNumber(h.available)} of ${formatNumber(h.copies)})`}
         {h.status === 'out' && h.due && <span className="font-normal">, due {formatDayShort(h.due)}</span>}
       </td>
@@ -39,13 +43,30 @@ function Holding({ holding: h }: { holding: IllHolding }) {
   );
 }
 
-function Title({ title: t, holdings, children }: {
+/** How long what a library's system said of a title is gone by. */
+const FRESH = 2 * 60_000;
+
+function Title({ title, filters, at, searching, children }: {
   title: IllTitle;
-  holdings: IllHolding[];
+  filters: IllFilters;
+  at: string;
+  searching: boolean;
   children: Children;
 }) {
   const id = useId();
   const [open, setOpen] = useState(false);
+  // Only the first titles found in the shared catalog are checked as they're
+  // found; another is when it's looked at.
+  const { data: now, isFetching } = useQuery({
+    queryKey: ['ill-title', at, title.key],
+    queryFn: () => lookAtIllTitle(at, title.key),
+    enabled: open && !searching && title.holdings.some(isUnchecked),
+    staleTime: FRESH,
+    retry: false,
+  });
+  const t = useMemo(() => withChecked(title, now?.holdings), [title, now]);
+  const holdings = holdingsOf(t, filters);
+  const checking = searching || isFetching;
   const years = t.first_year && t.year && t.first_year !== t.year ? `${t.first_year}–${t.year}` : t.year;
   const available = holdings.filter((h) => h.status === 'available').length;
   return (
@@ -59,7 +80,12 @@ function Title({ title: t, holdings, children }: {
         <p className="text-sm">
           {available > 0
             ? <span className="font-medium text-semantic-success">In at {plural(available, 'library', 'libraries')}</span>
-            : <span className="text-ink">{holdings.some((h) => h.status === 'unknown') ? 'May be in' : 'Not in anywhere now'}</span>}
+            : (
+              <span className="text-ink">
+                {checking && holdings.some(isUnchecked) ? 'Checking whether it’s in…'
+                  : holdings.some((h) => h.status === 'unknown') ? 'May be in' : 'Not in anywhere now'}
+              </span>
+            )}
         </p>
         <button type="button" aria-expanded={open} aria-controls={`${id}-more`} onClick={() => setOpen(!open)}
           aria-describedby={`${id}-title`} className={`text-sm ${linkClass}`}>
@@ -69,6 +95,7 @@ function Title({ title: t, holdings, children }: {
       <div id={`${id}-more`} hidden={!open} className="mt-3">
         {open && (
           <>
+            <p role="status" className="sr-only">{checking && holdings.some(isUnchecked) ? 'Checking which copies are in' : ''}</p>
             <table className="w-full text-sm" aria-labelledby={`${id}-title`}>
               <thead>
                 <tr className="text-left text-archive">
@@ -77,7 +104,7 @@ function Title({ title: t, holdings, children }: {
                   <th scope="col" className="pb-1 font-medium">Is it in?</th>
                 </tr>
               </thead>
-              <tbody>{holdings.map((h) => <Holding key={`${h.connection_id} ${h.library_id}`} holding={h} />)}</tbody>
+              <tbody>{holdings.map((h) => <Holding key={`${h.connection_id} ${h.library_id}`} holding={h} checking={checking} />)}</tbody>
             </table>
             {t.summary && <p className="mt-3 text-sm text-ink">{t.summary}</p>}
             <dl className="mt-3 grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
@@ -94,22 +121,26 @@ function Title({ title: t, holdings, children }: {
   );
 }
 
-function Catalogs({ catalogs, onAgain, searching }: { catalogs: IllCatalogState[]; onAgain: () => void; searching: boolean }) {
+function Failed({ catalogs, problem }: { catalogs: IllCatalogState[]; problem: string }) {
+  if (!catalogs.length) return null;
+  return (
+    <div>
+      <p className="font-medium">{plural(catalogs.length, 'catalog', 'catalogs')} {problem}</p>
+      <ul className="list-disc pl-5">{catalogs.map((c) => <li key={c.connection_id}>{c.name}{c.message && `: ${c.message}`}</li>)}</ul>
+    </div>
+  );
+}
+
+function Catalogs({ results: { catalogs, more }, onAgain, searching }: { results: IllResults; onAgain: () => void; searching: boolean }) {
   const failed = catalogs.filter((c) => c.state === 'failed');
-  const cut = catalogs.filter((c) => c.found > c.shown);
-  if (!failed.length && (!cut.length || searching)) return null;
+  const cut = !searching && (more || catalogs.some((c) => c.found > c.shown));
+  if (!failed.length && !cut) return null;
   return (
     <div className="bg-parchment border border-lichen rounded-lg px-6 py-3 mb-4 text-sm text-ink space-y-2">
-      {failed.length > 0 && (
-        <div>
-          <p className="font-medium">{plural(failed.length, 'catalog', 'catalogs')} couldn’t be searched</p>
-          <ul className="list-disc pl-5">{failed.map((c) => <li key={c.connection_id}>{c.name}{c.message && `: ${c.message}`}</li>)}</ul>
-          {!searching && <button type="button" onClick={onAgain} className={`mt-1 ${linkClass}`}>Search again</button>}
-        </div>
-      )}
-      {cut.length > 0 && !searching && (
-        <p>Some libraries have more than is shown. Add a word or a field to find the rest.</p>
-      )}
+      <Failed catalogs={failed.filter((c) => !c.shared)} problem="couldn’t be searched" />
+      <Failed catalogs={failed.filter((c) => c.shared)} problem="couldn’t say which copies are in" />
+      {failed.length > 0 && !searching && <button type="button" onClick={onAgain} className={linkClass}>Search again</button>}
+      {cut && <p>The libraries have more than is shown. Add a word or a field to find the rest.</p>}
     </div>
   );
 }
@@ -179,7 +210,7 @@ export default function IllSearchResults({ at, query, nowhere, children }: {
   const [shown, setShown] = useState(PAGE);
   const titles = useMemo(() => results?.titles ?? [], [results]);
   const left = useMemo(
-    () => sorted(titles.filter((t) => isLeft(t, filters)), sort).map((t) => ({ t, holdings: holdingsOf(t, filters) })),
+    () => sorted(titles.filter((t) => isLeft(t, filters)), sort),
     [titles, filters, sort],
   );
   const narrowed = JSON.stringify(filters) !== JSON.stringify(NO_FILTERS);
@@ -202,7 +233,7 @@ export default function IllSearchResults({ at, query, nowhere, children }: {
           {error} <button type="button" onClick={again} className={linkClass}>Search again</button>
         </div>
       )}
-      <Catalogs catalogs={catalogs} onAgain={again} searching={searching} />
+      {results && <Catalogs results={results} onAgain={again} searching={searching} />}
       <div className="grid gap-4 lg:grid-cols-[16rem_1fr] items-start">
         {titles.length > 0
           ? <Filters titles={titles} filters={filters} onChange={(f) => { setFilters(f); setShown(PAGE); }} />
@@ -242,8 +273,8 @@ export default function IllSearchResults({ at, query, nowhere, children }: {
           )}
           {left.length > 0 && (
             <ul className="space-y-3">
-              {left.slice(0, shown).map(({ t, holdings }) => (
-                <Title key={t.key} title={t} holdings={holdings}>{children}</Title>
+              {left.slice(0, shown).map((t) => (
+                <Title key={t.key} title={t} filters={filters} at={at} searching={searching}>{children}</Title>
               ))}
             </ul>
           )}

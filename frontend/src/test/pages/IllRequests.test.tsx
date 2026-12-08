@@ -330,7 +330,7 @@ describe('asking for something', () => {
     subjects: [], holdings: [holding(OAK), holding(PINE)], libraries: 2, available_at: 2,
   };
   const found = () => ill.searchIll.mockImplementation((_o, _q, onResults) => {
-    onResults({ titles: [EMMA], total: 1, searching: 0, done: true, catalogs: [{ connection_id: 'c', name: 'Oak', state: 'found', found: 1, shown: 1, message: null }] });
+    onResults({ titles: [EMMA], total: 1, searching: 0, more: false, done: true, catalogs: [{ connection_id: 'c', name: 'Oak', shared: false, state: 'found', found: 1, shown: 1, message: null }] });
     return Promise.resolve();
   });
 
@@ -667,8 +667,8 @@ describe('a library outside the group', () => {
         key: 'k', title: 'Emma', subtitle: null, author: null, format: 'book', format_label: 'Book', year: null, first_year: null,
         edition: null, publisher: null, language: null, isbns: [], lccn: null, oclc: null, summary: null, subjects: [], libraries: 1,
         available_at: 1, holdings: [{ library_id: 'l2', library: 'Oak Library', code: 'OAK', connection_id: 'c', record_id: '1',
-          call_number: null, location: null, copies: 1, available: 1, status: 'available', due: null }],
-      }], total: 1, searching: 0, done: true, catalogs: [{ connection_id: 'c', name: 'Oak', state: 'found', found: 1, shown: 1, message: null }] });
+          call_number: null, location: null, copies: 1, available: 1, status: 'available', due: null, checked: true }],
+      }], total: 1, searching: 0, more: false, done: true, catalogs: [{ connection_id: 'c', name: 'Oak', shared: false, state: 'found', found: 1, shown: 1, message: null }] });
       return Promise.resolve();
     });
     api.routeIllRequest.mockResolvedValue({ left_out: [], lenders: [

@@ -113,6 +113,41 @@ describe('LibrarySystemForm', () => {
     expect(config()).toMatchObject({ sip_host: null, sip_port: null, sip_password: null });
   });
 
+  it('can be copied into the shared catalog', async () => {
+    const update = vi.mocked(api.updateConnectorInstance).mockResolvedValue(SAVED);
+    const onSaved = vi.fn();
+    const saved = { ...SAVED, config: { ...SAVED.config, harvest: 'oai', harvest_url: 'https://maple.example.org/oai', harvest_password: '***REDACTED***' } };
+    const { container } = render(<LibrarySystemForm orgId="org" definitionId="d1" instance={saved} onSaved={onSaved} />);
+    const config = () => update.mock.lastCall![1].config as Record<string, unknown>;
+    expect(screen.getByLabelText('OAI-PMH address')).toHaveAccessibleDescription('Like https://catalog.example.org/cgi-bin/koha/oai.pl');
+    expect((await checkA11y(container)).violations).toEqual([]);
+    tryIt.mockResolvedValue({
+      ok: true, message: 'It works.', found: 1, read: 1, copies: 0, knows_availability: false, library_codes: [], sample: [],
+      cards: null, harvest: { ok: false, message: 'It wouldn’t let us in' },
+    });
+    press('Try it');
+    expect(await screen.findByText(/Copying: It wouldn’t let us in/)).toBeInTheDocument();
+    type('Set (if only part is copied)', 'books');
+    type('User name for copying (if it asks for one)', 'madrona');
+    press('Save');
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+    expect(config()).toMatchObject({
+      harvest: 'oai', harvest_url: 'https://maple.example.org/oai', harvest_set: 'books', harvest_user: 'madrona', harvest_password: '***REDACTED***',
+    });
+    fireEvent.click(screen.getByLabelText('Remove the saved password for copying'));
+    press('Save');
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(2));
+    expect(config().harvest_password).toBeNull();
+    type('How it’s copied', 'url');
+    expect(screen.getByLabelText('Web address of the file')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Set (if only part is copied)')).not.toBeInTheDocument();
+    type('How it’s copied', 'upload');
+    expect(screen.queryByLabelText('Web address of the file')).not.toBeInTheDocument();
+    press('Save');
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(3));
+    expect(config()).toMatchObject({ harvest: 'upload', harvest_url: null, harvest_password: null });
+  });
+
   it('names the field copies are in, for a system of its own kind', () => {
     render(<LibrarySystemForm orgId="org" definitionId="d1" instance={SAVED} onSaved={vi.fn()} />);
     expect(screen.queryByLabelText('MARC field')).not.toBeInTheDocument();

@@ -3,6 +3,7 @@ import { render, screen, waitFor, fireEvent, within, act } from '@testing-librar
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import IllSearchPage from '../../pages/bridge/ill/IllSearchPage';
+import IllCatalogsPage from '../../pages/bridge/ill/IllCatalogsPage';
 import IllLibrariesPage from '../../pages/bridge/ill/IllLibrariesPage';
 import IllLibraryPage from '../../pages/bridge/ill/IllLibraryPage';
 import * as illApi from '../../lib/api/ill';
@@ -10,7 +11,7 @@ import * as requestsApi from '../../lib/api/illRequests';
 import * as usePermissionsHook from '../../hooks/usePermissions';
 import { ApiError } from '../../lib/apiClient';
 import { checkA11y } from '../a11y';
-import type { IllHolding, IllLibrary, IllResults, IllTitle } from '../../lib/api/ill';
+import type { IllCatalog, IllHolding, IllLibrary, IllResults, IllTitle } from '../../lib/api/ill';
 
 vi.mock('../../hooks/usePermissions', () => ({ usePermissions: vi.fn() }));
 vi.mock('../../lib/api/ill', async (importOriginal) => ({
@@ -18,6 +19,7 @@ vi.mock('../../lib/api/ill', async (importOriginal) => ({
   searchIll: vi.fn(), getIllMe: vi.fn(), getIllLibraries: vi.fn(), getIllLibrary: vi.fn(), addIllLibrary: vi.fn(),
   updateIllLibrary: vi.fn(), deleteIllLibrary: vi.fn(), setIllStaff: vi.fn(), addIllClosure: vi.fn(),
   removeIllClosure: vi.fn(), getIllPeople: vi.fn(), getIllConnections: vi.fn(), getIllSystems: vi.fn(),
+  lookAtIllTitle: vi.fn(), getIllCatalogs: vi.fn(), copyIllCatalog: vi.fn(), uploadIllCatalog: vi.fn(),
 }));
 
 vi.mock('../../lib/api/illRequests', async (importOriginal) => ({
@@ -33,7 +35,7 @@ const grant = (...keys: string[]) => vi.mocked(usePermissionsHook.usePermissions
 
 const holding = (library: string, extra: Partial<IllHolding> = {}): IllHolding => ({
   library_id: library, library, code: library, connection_id: 'c', record_id: '1', call_number: '813 A', location: null,
-  copies: 1, available: 1, status: 'available', due: null, ...extra,
+  copies: 1, available: 1, status: 'available', due: null, checked: true, ...extra,
 });
 const title = (name: string, holdings: IllHolding[], extra: Partial<IllTitle> = {}): IllTitle => ({
   key: name, title: name, subtitle: null, author: 'Austen, Jane', format: 'book', format_label: 'Book', year: 1999,
@@ -41,7 +43,7 @@ const title = (name: string, holdings: IllHolding[], extra: Partial<IllTitle> = 
   summary: null, subjects: ['England'], holdings, libraries: holdings.length, available_at: 1, ...extra,
 });
 const catalog = (name: string, state: 'searching' | 'found' | 'failed', extra = {}) =>
-  ({ connection_id: name, name, state, found: 1, shown: 1, message: null, ...extra });
+  ({ connection_id: name, name, shared: false, state, found: 1, shown: 1, message: null, ...extra });
 
 const LIBRARY: IllLibrary = {
   library_id: 'l1', name: 'Maple Library', code: 'MAPLE', kind: 'public', city: 'Mapleton', state: null, lends: true,
@@ -66,6 +68,7 @@ function renderAt(path: string) {
       <MemoryRouter initialEntries={[`/organizations/org/bridge/ill${path}`]}>
         <Routes>
           <Route path={`${base}/search`} element={<IllSearchPage />} />
+          <Route path={`${base}/catalogs`} element={<IllCatalogsPage />} />
           <Route path={`${base}/libraries`} element={<IllLibrariesPage />} />
           <Route path={`${base}/libraries/new`} element={<IllLibraryPage />} />
           <Route path={`${base}/libraries/:libraryId`} element={<IllLibraryPage />} />
@@ -116,18 +119,18 @@ describe('searching libraries', () => {
   it('shows what has been found as libraries answer, and who didn’t', async () => {
     const { container } = renderAt('/search?q=emma');
     await waitFor(() => expect(ill.searchIll).toHaveBeenCalled());
-    act(() => hear({ titles: [EMMA], total: 1, searching: 1, done: false, catalogs: [catalog('Maple', 'found'), catalog('Oak', 'searching')] }));
+    act(() => hear({ titles: [EMMA], total: 1, searching: 1, more: false, done: false, catalogs: [catalog('Maple', 'found'), catalog('Oak', 'searching')] }));
     expect(await screen.findByRole('heading', { name: 'Emma' })).toBeInTheDocument();
     expect(screen.getByText(/1 of 2 catalogs have answered/)).toBeInTheDocument();
     act(() => hear({
-      titles: [EMMA, FILM], total: 2, searching: 0, done: true,
+      titles: [EMMA, FILM], total: 2, searching: 0, more: false, done: true,
       catalogs: [catalog('Maple', 'found', { found: 60, shown: 25 }), catalog('Pine', 'failed', { message: 'It didn’t answer in 10 seconds' })],
     }));
     await act(async () => finish());
     expect(screen.getByRole('heading', { name: '2 titles' })).toBeInTheDocument();
     expect(screen.getByText('Found 2 titles')).toHaveAttribute('role', 'status');
     expect(screen.getByText('Pine: It didn’t answer in 10 seconds')).toBeInTheDocument();
-    expect(screen.getByText(/Some libraries have more than is shown/)).toBeInTheDocument();
+    expect(screen.getByText(/The libraries have more than is shown/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Show 2 libraries' }));
     const rows = within(screen.getByRole('table', { name: 'Emma' })).getAllByRole('row').map((r) => r.textContent);
     expect(rows).toEqual(['LibraryWhereIs it in?', 'Maple813 AIn', expect.stringMatching(/^Oak813 AChecked out, due Dec 24/)]);
@@ -136,10 +139,38 @@ describe('searching libraries', () => {
     await waitFor(() => expect(ill.searchIll).toHaveBeenCalledTimes(2));
   });
 
+  it('shows what is in the shared catalog at once, and checks whether it’s in', async () => {
+    const unknown = { status: 'unknown' as const, available: 0, checked: false };
+    const t = title('Emma', [holding('Maple', unknown), holding('Oak', unknown)]);
+    renderAt('/search?q=emma');
+    await waitFor(() => expect(ill.searchIll).toHaveBeenCalled());
+    act(() => hear({ titles: [t], total: 1, searching: 1, more: true, done: false, catalogs: [catalog('Maple', 'searching', { shared: true })] }));
+    expect(await screen.findByText('Checking whether it’s in…')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Show 2 libraries' }));
+    const table = () => within(screen.getByRole('table', { name: 'Emma' })).getAllByRole('row').slice(1).map((r) => r.textContent);
+    expect(table()).toEqual(['Maple813 AChecking…', 'Oak813 AChecking…']);
+    expect(ill.lookAtIllTitle).not.toHaveBeenCalled();
+    // It wasn't one of those checked as they were found.
+    let say = (_: { holdings: IllHolding[] }) => {};
+    ill.lookAtIllTitle.mockReturnValue(new Promise((resolve) => { say = resolve; }));
+    act(() => hear({
+      titles: [t], total: 1, searching: 0, more: true, done: true,
+      catalogs: [catalog('Maple', 'found', { shared: true }), catalog('Oak', 'failed', { shared: true, message: 'Nothing answered' })],
+    }));
+    await act(async () => finish());
+    expect(screen.getByText('1 catalog couldn’t say which copies are in')).toBeInTheDocument();
+    expect(screen.getByText(/The libraries have more than is shown/)).toBeInTheDocument();
+    await waitFor(() => expect(ill.lookAtIllTitle).toHaveBeenCalledWith('/organizations/org/ill/search', 'Emma'));
+    expect(screen.getByText('Checking which copies are in')).toHaveAttribute('role', 'status');
+    await act(async () => say({ holdings: [holding('Maple', { status: 'out', available: 0 }), holding('Oak', unknown)] }));
+    await waitFor(() => expect(table()).toEqual(['Oak813 AMay be in', 'Maple813 AChecked out']));
+    expect(ill.lookAtIllTitle).toHaveBeenCalledTimes(1);
+  });
+
   it('is narrowed by format, library and what is in', async () => {
     renderAt('/search?q=emma');
     await waitFor(() => expect(ill.searchIll).toHaveBeenCalled());
-    act(() => hear({ titles: [EMMA, FILM], total: 2, searching: 0, done: true, catalogs: [catalog('Maple', 'found')] }));
+    act(() => hear({ titles: [EMMA, FILM], total: 2, searching: 0, more: false, done: true, catalogs: [catalog('Maple', 'found')] }));
     await act(async () => finish());
     fireEvent.click(screen.getByLabelText('DVD (1)'));
     expect(screen.queryByRole('heading', { name: 'Emma' })).not.toBeInTheDocument();
@@ -155,14 +186,14 @@ describe('searching libraries', () => {
   it('says when nothing has it, when nothing can be searched, and when it broke', async () => {
     const first = renderAt('/search?q=zzz');
     await waitFor(() => expect(ill.searchIll).toHaveBeenCalled());
-    act(() => hear({ titles: [], total: 0, searching: 0, done: true, catalogs: [catalog('Maple', 'found', { found: 0 })] }));
+    act(() => hear({ titles: [], total: 0, searching: 0, more: false, done: true, catalogs: [catalog('Maple', 'found', { found: 0 })] }));
     await act(async () => finish());
     expect(screen.getByText(/No library that answered has it/)).toBeInTheDocument();
     first.unmount();
 
     const second = renderAt('/search?q=zzz');
     await waitFor(() => expect(ill.searchIll).toHaveBeenCalledTimes(2));
-    act(() => hear({ titles: [], total: 0, searching: 0, done: true, catalogs: [] }));
+    act(() => hear({ titles: [], total: 0, searching: 0, more: false, done: true, catalogs: [] }));
     expect(screen.getByText(/No library’s catalog can be searched yet/)).toBeInTheDocument();
     second.unmount();
 
@@ -360,5 +391,101 @@ describe('a library outside the group', () => {
     ill.getIllLibrary.mockResolvedValue({ ...FAR, system_id: null, system_name: null });
     renderAt('/libraries/l9');
     expect(await screen.findByRole('region', { name: 'How it’s reached' })).toHaveTextContent('Nothing: it’s asked by hand');
+  });
+});
+
+describe('the catalogs', () => {
+  const CATALOG: IllCatalog = {
+    connector_instance_id: 'c1', name: 'Maple Koha', system_label: 'Koha', is_active: true, libraries: ['Maple Library'],
+    divided: false, harvest: 'oai', status: 'done', message: null, read: 0, records: 12000, without_copies: 0, shared: true,
+    finished_at: '2026-12-01T06:00:00Z', succeeded_at: '2026-12-01T06:00:00Z', next_at: '2099-12-02T06:00:00Z', files: [],
+    works: true, check_message: null, checked_at: '2026-12-01T06:00:00Z',
+  };
+  const catalogs = (...items: Partial<IllCatalog>[]) => ill.getIllCatalogs.mockResolvedValue({
+    items: items.map((x, i) => ({ ...CATALOG, connector_instance_id: `c${i}`, ...x })),
+  });
+  const row = (name: string) => screen.getByRole('rowheader', { name: new RegExp(`^${name}`) }).closest('tr')!;
+
+  it('say which are copied, and which have a problem', async () => {
+    catalogs(
+      {},
+      { name: 'Oak', harvest: 'none', status: 'off', shared: false, records: 0, works: false, check_message: 'Nothing answered', libraries: [] },
+      { name: 'Elm', status: 'failed', message: 'It took too long to answer', libraries: ['A', 'B', 'C', 'D'], divided: true, without_copies: 2 },
+      { name: 'Pine', is_active: false, works: false },
+      { name: 'Ash', status: 'running', read: 500, shared: false, works: null },
+      { name: 'Fir', harvest: 'upload', status: 'off', shared: false },
+      { name: 'Yew', status: 'waiting', next_at: '2020-01-01T00:00:00Z' },
+    );
+    const { container } = renderAt('/catalogs');
+    await screen.findByRole('table', { name: 'Catalogs' });
+    expect(screen.getByText(/^3 of 7 catalogs are copied into the shared catalog, with 36,000 titles\. 2 have a problem\.$/)).toBeInTheDocument();
+    expect(row('Maple Koha')).toHaveTextContent('WorksTried Dec 1, 2026');
+    expect(row('Maple Koha')).toHaveTextContent('12,000 titles');
+    expect(row('Oak')).toHaveTextContent('Doesn’t workNothing answered');
+    expect(row('Oak')).toHaveTextContent('No library uses it');
+    expect(within(row('Oak')).queryByRole('button')).not.toBeInTheDocument();
+    expect(row('Elm')).toHaveTextContent('4 libraries');
+    expect(row('Elm')).toHaveTextContent('It took too long to answer');
+    expect(row('Elm')).toHaveTextContent('2 titles can’t be found: their records don’t say which library has them.');
+    expect(row('Pine')).toHaveTextContent('Turned off');
+    expect(row('Ash')).toHaveTextContent('Not tried yetBeing copied now: 500 records so far');
+    expect(row('Fir')).toHaveTextContent('No file uploaded yet');
+    expect(row('Yew')).toHaveTextContent('To be copied in the next few minutes');
+    expect((await checkA11y(container)).violations).toEqual([]);
+    fireEvent.click(screen.getByLabelText('Only those with a problem'));
+    expect(screen.getAllByRole('row')).toHaveLength(3);
+    fireEvent.change(screen.getByLabelText('Find a catalog'), { target: { value: 'zzz' } });
+    expect(screen.getByText('None fit.')).toBeInTheDocument();
+  });
+
+  it('can be copied now', async () => {
+    catalogs({});
+    renderAt('/catalogs');
+    const copy = await screen.findByRole('button', { name: 'Copy now' });
+    expect(copy).toHaveAccessibleDescription('Maple Koha');
+    ill.copyIllCatalog.mockRejectedValueOnce(new ApiError('This connection is off. Turn it on first', 409));
+    fireEvent.click(copy);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Maple Koha: This connection is off');
+    ill.copyIllCatalog.mockResolvedValue({ ...CATALOG, connector_instance_id: 'c0', status: 'waiting', next_at: '2020-01-01T00:00:00Z' });
+    fireEvent.click(copy);
+    expect(await screen.findByText('Maple Koha will be copied in the next few minutes.')).toHaveAttribute('role', 'status');
+    expect(ill.copyIllCatalog).toHaveBeenLastCalledWith('org', 'c0');
+    await waitFor(() => expect(copy).toHaveAttribute('aria-disabled', 'true'));
+    fireEvent.click(copy);
+    expect(ill.copyIllCatalog).toHaveBeenCalledTimes(2);
+  });
+
+  it('can be uploaded', async () => {
+    catalogs({ harvest: 'upload', status: 'off', shared: false });
+    const { container } = renderAt('/catalogs');
+    fireEvent.click(await screen.findByRole('button', { name: 'Upload' }));
+    const form = within(screen.getByRole('form', { name: 'Upload Maple Koha' }));
+    expect((await checkA11y(container)).violations).toEqual([]);
+    fireEvent.click(form.getByRole('button', { name: 'Upload' }));
+    expect(form.getByRole('alert')).toHaveTextContent('Choose a file.');
+    const choose = (file: File) => fireEvent.change(form.getByLabelText('File of records'), { target: { files: [file] } });
+    const big = new File(['x'], 'all.mrc');
+    Object.defineProperty(big, 'size', { value: 31 * 1024 * 1024 });
+    choose(big);
+    fireEvent.click(form.getByRole('button', { name: 'Upload' }));
+    expect(form.getByRole('alert')).toHaveTextContent('larger than 30 MB');
+    const file = new File(['x'], 'part.mrc');
+    choose(file);
+    fireEvent.click(form.getByLabelText('Part of it'));
+    ill.uploadIllCatalog.mockRejectedValueOnce(new ApiError('The file isn’t MARC records', 422))
+      .mockResolvedValue({ ...CATALOG, connector_instance_id: 'c0', harvest: 'upload', status: 'waiting', files: ['part.mrc'], shared: false });
+    fireEvent.click(form.getByRole('button', { name: 'Upload' }));
+    expect(await form.findByRole('alert')).toHaveTextContent('isn’t MARC records');
+    fireEvent.click(form.getByRole('button', { name: 'Upload' }));
+    expect(await form.findByText(/^part.mrc is uploaded/)).toBeInTheDocument();
+    expect(ill.uploadIllCatalog).toHaveBeenLastCalledWith('org', 'c0', file, false);
+    expect(row('Maple Koha')).toHaveTextContent('Waiting to be read: part.mrc');
+  });
+
+  it('are for those who run interlibrary loan', () => {
+    grant('ill.view');
+    renderAt('/catalogs');
+    expect(screen.getByText(/takes the permission to run interlibrary loan/)).toBeInTheDocument();
+    expect(ill.getIllCatalogs).not.toHaveBeenCalled();
   });
 });
