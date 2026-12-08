@@ -297,7 +297,7 @@ def current_patron(
 def _patron_out(patron: LibraryPatron, today: date) -> dict:
     block = library_patrons.block_in_force(patron, today)
     return {
-        "display_name": library_patrons.display_name(patron),
+        "display_name": library_patrons.own_name(patron),
         "card_number": patron.card_number,
         "registration_current": not library_patrons.is_expired(patron, today),
         "registration_ends": patron.expires_on.isoformat() if patron.expires_on else None,

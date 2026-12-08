@@ -212,7 +212,7 @@ class TestSignIn:
 
         res = client.post(f"{_base(lib.slug)}/sign-in/exchange", json={"token": token})
         assert res.status_code == 200
-        assert res.json["patron"]["display_name"] == "Okafor, Ada"
+        assert res.json["patron"]["display_name"] == "Ada Okafor"
         cookie = _cookie(res)
         assert cookie and "HttpOnly" in cookie and f"Path={_base(lib.slug)}" in cookie
         assert "samesite=lax" in cookie.lower()
@@ -259,7 +259,7 @@ class TestSessions:
         _sign_in(client, db_session, lib, lib.ada)
         patron = client.get(f"{_base(lib.slug)}/session").json["patron"]
         assert patron == {
-            "display_name": "Okafor, Ada", "card_number": "R-1", "registration_current": True,
+            "display_name": "Ada Okafor", "card_number": "R-1", "registration_current": True,
             "registration_ends": None, "blocked": False, "blocked_until": None, "block_message": None,
             "has_pin": False,
         }
@@ -432,7 +432,7 @@ class TestRequests:
         first = _place(client, lib, lib.items.free).json
         mine = client.get(f"{_base(lib.slug)}/requests").json
         assert [r["request_id"] for r in mine["open"]] == [first["request_id"]] and mine["closed"] == []
-        assert mine["patron"]["display_name"] == "Okafor, Ada"
+        assert mine["patron"]["display_name"] == "Ada Okafor"
 
         # Someone else's request is not found.
         assert client.post(f"{_base(lib.slug)}/requests/{bens['request_id']}/cancel").status_code == 404

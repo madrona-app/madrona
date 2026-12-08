@@ -28,7 +28,21 @@ function Opener() {
   );
 }
 
+function Loaded({ data }: { data?: string[] }) {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  useFocusWhenLost(data, () => headingRef.current);
+  return data ? <h2 ref={headingRef} tabIndex={-1}>{data.length} things</h2> : <p>Loading…</p>;
+}
+
 describe('focusWhenLost', () => {
+  it('a list that loads moves no one; one that changes afterwards can', () => {
+    const { rerender } = render(<Loaded />);
+    rerender(<Loaded data={['a', 'b']} />);
+    expect(document.body).toHaveFocus();
+    rerender(<Loaded data={['a']} />);
+    expect(screen.getByRole('heading', { name: '1 things' })).toHaveFocus();
+  });
+
   it('knows when focus is lost, and focuses only then', () => {
     render(<><button type="button">A</button><button type="button">B</button></>);
     document.body.focus();

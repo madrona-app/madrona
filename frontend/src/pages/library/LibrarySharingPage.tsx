@@ -151,8 +151,9 @@ function Recipients({ orgId, canManage, canDownload }: { orgId: string; canManag
     if (editing) return firstField(area?.querySelector<HTMLElement>(`[data-recipient="${editing}"]`));
     return area?.querySelector<HTMLElement>(`[data-recipient="${last}"] [data-change]`) ?? addRef.current;
   });
-  // One removed: its row and buttons are gone.
-  useFocusWhenLost(data, () => addRef.current);
+  // One removed here: its row and buttons are gone.
+  const removed = useRef(false);
+  useFocusWhenLost(data, () => (removed.current ? addRef.current : null));
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: key });
     void queryClient.invalidateQueries({ queryKey: ['library-disclosures', orgId] });
@@ -277,7 +278,9 @@ function Recipients({ orgId, canManage, canDownload }: { orgId: string; canManag
         onConfirm={() => {
           const r = removing;
           setRemoving(null);
-          if (r) void act(() => removeLibraryRecipient(orgId, r.recipient_id), `Removed ${r.name}.`);
+          if (!r) return;
+          removed.current = true;
+          void act(() => removeLibraryRecipient(orgId, r.recipient_id), `Removed ${r.name}.`);
         }}
         title={removing ? `Remove ${removing.name}?` : 'Remove this organization?'}
         message="No patron has agreed to it and nothing has gone to it, so nothing is lost."

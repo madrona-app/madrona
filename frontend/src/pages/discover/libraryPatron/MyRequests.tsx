@@ -63,8 +63,11 @@ export function MyRequests({ orgSlug, data, note, canRequest, report }: {
 }) {
   const queryClient = useQueryClient();
   const openRef = useRef<HTMLHeadingElement>(null);
-  useFocusWhenLost(data, () => openRef.current);
+  // A request cancelled here takes its row away; other changes move no one.
+  const cancelled = useRef(false);
+  useFocusWhenLost(data, () => (cancelled.current ? openRef.current : null));
   const cancel = async (request: MyLibraryRequest) => {
+    cancelled.current = true;
     try {
       await cancelMyLibraryRequest(orgSlug, request.request_id);
       report.said(`Cancelled: ${request.title ?? 'the request'}.`);

@@ -50,7 +50,7 @@ const catalog = vi.mocked(catalogApi);
 const patrons = vi.mocked(patronApi);
 
 const ADA: LibraryPatronIdentity = {
-  display_name: 'Okafor, Ada', card_number: 'R-1', registration_current: true, registration_ends: null,
+  display_name: 'Ada Okafor', card_number: 'R-1', registration_current: true, registration_ends: null,
   blocked: false, blocked_until: null, block_message: null, has_pin: false,
 };
 const NOTE = 'Requests before noon are ready the same day.';
@@ -160,7 +160,7 @@ describe('requesting from a record', () => {
     patrons.placeMyLibraryRequest.mockRejectedValueOnce(new Error('Someone else has asked for this copy.'));
     patrons.placeMyLibraryRequest.mockResolvedValueOnce(request('q1', 'pending'));
     renderAt('/c/lib/library/r1');
-    expect(await screen.findByText(/Signed in as Okafor, Ada/)).toBeInTheDocument();
+    expect(await screen.findByText(/Signed in as Ada Okafor/)).toBeInTheDocument();
     expect(screen.getByText(NOTE)).toBeInTheDocument();
     fireEvent.click(await screen.findByRole('button', { name: 'Request v.1' }));
     const form = screen.getByRole('form', { name: 'Request v.1' });
@@ -282,9 +282,45 @@ describe('LibraryPatronWelcomePage', () => {
     expect(screen.getByRole('link', { name: 'Request a new sign-in link' })).toHaveAttribute('href', '/c/lib/library/patron/sign-in');
   });
 
-  it('only goes back within this library', () => {
-    rememberReturn('lib', 'https://elsewhere.example/phish');
+  it('only goes back to a search or a record in this library', () => {
+    for (const elsewhere of ['https://elsewhere.example/phish', '/c/lib/libraryish', '/c/other/library/r1', '/c/lib/library']) {
+      rememberReturn('lib', elsewhere);
+      expect(takeReturn('lib')).toBeNull();
+    }
+    window.localStorage.setItem('library-patron-return:lib', '/c/lib/library/r1');
     expect(takeReturn('lib')).toBeNull();
+  });
+
+  it('goes back only to what was looked at lately, and once', () => {
+    rememberReturn('lib', '/c/lib/library?q=trees');
+    expect(takeReturn('lib')).toBe('/c/lib/library?q=trees');
+    expect(takeReturn('lib')).toBeNull();
+    vi.useFakeTimers({ now: Date.now() - 61 * 60 * 1000 });
+    rememberReturn('lib', '/c/lib/library?q=trees');
+    vi.useRealTimers();
+    expect(takeReturn('lib')).toBeNull();
+  });
+
+  it('offers the way back to a search', async () => {
+    patrons.exchangeLibraryPatronSignInLink.mockResolvedValue(ADA);
+    rememberReturn('lib', '/c/lib/library?q=trees');
+    window.history.replaceState(null, '', '/c/lib/library/patron/welcome#token=abc123');
+    renderAt('/c/lib/library/patron/welcome');
+    expect(await screen.findByRole('link', { name: 'Back to your search' })).toHaveAttribute('href', '/c/lib/library?q=trees');
+  });
+});
+
+describe('opening the account page', () => {
+  it('moves no one as it loads, and has the way back to the catalog', async () => {
+    signedIn(ADA, OPEN_DAILY, EVERYTHING);
+    patrons.getMyLibraryHolds.mockResolvedValue({ patron: ADA, cannot_hold: null, pickup_days: 7, open: [hold('h1', 'waiting')], closed: [] });
+    renderAt('/c/lib/library/patron/account');
+    expect(await screen.findByRole('heading', { name: 'Holds' })).toBeInTheDocument();
+    await screen.findByRole('heading', { name: 'Reading-room requests' });
+    expect(document.body).toHaveFocus();
+    const crumbs = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    expect(within(crumbs).getByRole('link', { name: 'Library catalog' })).toHaveAttribute('href', '/c/lib/library');
+    expect(within(crumbs).getByText('My account')).toBeInTheDocument();
   });
 });
 

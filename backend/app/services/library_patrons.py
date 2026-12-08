@@ -61,6 +61,11 @@ def display_name(patron: LibraryPatron) -> str:
     return ", ".join(part for part in (patron.family_name, patron.given_names) if part)
 
 
+def own_name(patron: LibraryPatron) -> str:
+    """"Given Family": the patron's name as they are shown it themselves."""
+    return " ".join(part for part in (patron.given_names, patron.family_name) if part)
+
+
 def renewed_until(patron: LibraryPatron, months: int, today: date) -> date:
     """The end date after renewing for ``months``: counted from the current
     end date, or from today once that has passed."""
