@@ -70,6 +70,18 @@ export function validate(f: FormData, hidden: Set<string>): Partial<Record<Check
 
 export const SECTION_GROUP_DEFS: SectionGroup[] = [
   {
+    id: 'copies',
+    label: 'Copies',
+    icon: Library,
+    defaultExpanded: true,
+    sections: [
+      { id: 'holdings', label: 'Holdings and items', dataKey: 'holdings' },
+      { id: 'holds', label: 'Holds', dataKey: 'holds' },
+      { id: 'copy_notes', label: 'About the library’s copies', dataKey: 'copy_notes' },
+      { id: 'media', label: 'Covers and pages', dataKey: 'media' },
+    ],
+  },
+  {
     id: 'description',
     label: 'Description',
     icon: BookOpen,
@@ -94,18 +106,6 @@ export const SECTION_GROUP_DEFS: SectionGroup[] = [
     ],
   },
   {
-    id: 'copies',
-    label: 'Copies',
-    icon: Library,
-    defaultExpanded: false,
-    sections: [
-      { id: 'holdings', label: 'Holdings and items', dataKey: 'holdings' },
-      { id: 'holds', label: 'Holds', dataKey: 'holds' },
-      { id: 'copy_notes', label: 'About the library’s copies', dataKey: 'copy_notes' },
-      { id: 'media', label: 'Covers and pages', dataKey: 'media' },
-    ],
-  },
-  {
     id: 'admin',
     label: 'Admin',
     icon: History,
@@ -120,7 +120,7 @@ export const SECTION_GROUPS: Record<string, string> = Object.fromEntries(
 export const GROUP_ORDER = SECTION_GROUP_DEFS.map((g) => g.id);
 export const ALL_SECTION_IDS = SECTION_GROUP_DEFS.flatMap((g) => g.sections.map((s) => s.id));
 
-/** Open at first: the title, and the copies a desk most often looks for. */
+/** Open at first: the copies a desk most often looks for, and the title. */
 export const INITIAL_EXPANDED_SECTIONS: Record<string, boolean> = Object.fromEntries(
-  ALL_SECTION_IDS.map((id) => [id, id === 'title' || id === 'publication' || id === 'holdings']),
+  ALL_SECTION_IDS.map((id) => [id, id === 'title' || id === 'holdings']),
 );

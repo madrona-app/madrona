@@ -52,6 +52,7 @@ import {
 } from '../../lib/api/library';
 import { usePermissions } from '../../hooks/usePermissions';
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
+import TimeZoneNotice from '../../components/library/TimeZoneNotice';
 import { formatMoney, parseMoney } from '../../components/library/fineText';
 import NoticeWording from '../../components/library/NoticeWording';
 import SignInServiceForm from '../../components/library/SignInServiceForm';
@@ -1132,6 +1133,7 @@ export default function LibrarySettingsPage() {
         <Settings size={22} aria-hidden="true" className="text-bark" />
         Library settings
       </h1>
+      <TimeZoneNotice orgId={orgId} />
 
       <section aria-labelledby={`${id}-heading`} className="bg-parchment rounded-lg border border-lichen shadow-sm">
         <div className="px-6 py-4 border-b border-lichen">

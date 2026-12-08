@@ -238,22 +238,19 @@ describe('checking in a copy a hold wants', () => {
   it('tells the desk, where it can see it, to take it to the hold shelf', async () => {
     const back: LibraryLoan = {
       loan_id: 'l1', patron: ADA, item: item('Field guide', { barcode: 'H-1', status: 'awaiting_pickup' }),
-      loan_policy: null, loaned_at: '2026-11-01T10:00:00Z', loaned_by: null, due_at: '2026-11-22T04:59:00Z', overdue: false,
+      loan_policy: null, loaned_at: '2026-11-01T10:00:00Z', loaned_by: null, due_at: '2026-11-22T04:59:00Z', due_on: '2026-11-21', due_time: null, overdue: false,
       renewals: 0, last_renewed_at: null, returned_at: '2026-12-02T10:00:00Z', returned_by: 'Desk', put_aside_for: READY,
     };
     lib.getLibraryLoans.mockResolvedValue({ items: [], total: 0, limit: 25, offset: 0 });
     lib.checkInLibraryCopy.mockResolvedValueOnce(back);
     renderAt('/organizations/org-1/library/loans');
     const form = await screen.findByRole('form', { name: 'Check in' });
-    fireEvent.change(within(form).getByLabelText('Barcode'), { target: { value: 'H-1' } });
+    fireEvent.change(within(form).getByLabelText('Copy’s barcode'), { target: { value: 'H-1' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Check in' }));
-    expect(await screen.findByText(
-      `Field guide: Put it on the hold shelf for Lund, Ben (card P-2), to collect by ${formatDayShort('2026-12-09')}.`,
-      { selector: 'p' },
+    const log = await screen.findByRole('list', { name: 'Just checked in' });
+    expect(await within(log).findByText(
+      `Put it on the hold shelf for Lund, Ben (card P-2), to collect by ${formatDayShort('2026-12-09')}.`,
     )).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
-    expect(screen.queryByRole('button', { name: 'Done' })).not.toBeInTheDocument();
-    expect(screen.queryByText(/Put it on the hold shelf/, { selector: 'p.font-medium' })).not.toBeInTheDocument();
   });
 });
 

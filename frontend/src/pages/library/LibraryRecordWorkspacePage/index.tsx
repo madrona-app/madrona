@@ -213,6 +213,30 @@ function LibraryRecordWorkspace() {
       )}
 
       <div className="flex flex-col gap-4">
+        {!isCreate && record && (
+          <>
+            {useNewLayout && <SectionGroupDivider label="Copies" icon={Library} />}
+            {section('holdings', 'Holdings and items', <Library size={18} />, (
+              <LibraryHoldings orgId={orgId} recordId={record.bib_record_id} holdings={record.holdings ?? []} canEdit={canEditCopies} />
+            ))}
+            {hasPermission('library.circulation.view') && section('holds', 'Holds', <Bookmark size={18} />, (
+              <RecordHolds orgId={orgId} recordId={record.bib_record_id} title={record.title ?? ''} holdings={record.holdings ?? []} />
+            ))}
+            {section('copy_notes', 'About the library’s copies', <ScrollText size={18} />, (
+              <LibraryCopyNotes
+                orgId={orgId}
+                recordId={record.bib_record_id}
+                notes={record.copy_notes ?? []}
+                holdings={record.holdings ?? []}
+                canEdit={canEditCopies}
+              />
+            ))}
+            {section('media', 'Covers and pages', <Image size={18} />, (
+              <LibraryMedia orgId={orgId} target={{ kind: 'record', recordId: record.bib_record_id }} canEdit={canEditCopies} title="Covers and pages" isbn={record.isbn} />
+            ))}
+          </>
+        )}
+
         {useNewLayout && <SectionGroupDivider label="Description" icon={BookOpen} />}
         {section('title', 'Title and responsibility', <BookOpen size={18} />, (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -305,26 +329,6 @@ function LibraryRecordWorkspace() {
                 canEdit={canEditCopies}
                 canCreate={hasPermission('library.create')}
               />
-            ))}
-
-            {useNewLayout && <SectionGroupDivider label="Copies" icon={Library} />}
-            {section('holdings', 'Holdings and items', <Library size={18} />, (
-              <LibraryHoldings orgId={orgId} recordId={record.bib_record_id} holdings={record.holdings ?? []} canEdit={canEditCopies} />
-            ))}
-            {hasPermission('library.circulation.view') && section('holds', 'Holds', <Bookmark size={18} />, (
-              <RecordHolds orgId={orgId} recordId={record.bib_record_id} title={record.title ?? ''} holdings={record.holdings ?? []} />
-            ))}
-            {section('copy_notes', 'About the library’s copies', <ScrollText size={18} />, (
-              <LibraryCopyNotes
-                orgId={orgId}
-                recordId={record.bib_record_id}
-                notes={record.copy_notes ?? []}
-                holdings={record.holdings ?? []}
-                canEdit={canEditCopies}
-              />
-            ))}
-            {section('media', 'Covers and pages', <Image size={18} />, (
-              <LibraryMedia orgId={orgId} target={{ kind: 'record', recordId: record.bib_record_id }} canEdit={canEditCopies} title="Covers and pages" isbn={record.isbn} />
             ))}
 
             {useNewLayout && <SectionGroupDivider label="Admin" icon={History} />}

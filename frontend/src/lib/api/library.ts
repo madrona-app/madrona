@@ -1473,6 +1473,10 @@ export interface LibraryLoan {
   /** The self-check machine it was lent at, when not by staff. */
   lent_at_self_check?: string | null;
   due_at: string;
+  /** The same in the library's own time: the day (YYYY-MM-DD), and the time
+   * ("15:30") only for a loan counted in hours. */
+  due_on: string;
+  due_time: string | null;
   /** Open and past its due date. */
   overdue: boolean;
   renewals: number;
@@ -1558,6 +1562,33 @@ export function getLibraryLoans(
   params?: { status?: LoanStatusFilter; patron_id?: string; item_id?: string; q?: string; limit?: number; offset?: number },
 ): Promise<{ items: LibraryLoan[]; total: number; limit: number; offset: number }> {
   return apiFetch(`${lib(orgId)}/loans${buildQueryString(params || {})}`);
+}
+
+/** A patron at the loan desk: what staff need to know before lending. */
+export interface LibraryDeskPatron extends LibraryRequestPatron {
+  category_name: string | null;
+  /** Why they can't borrow anything today, if they can't. */
+  cannot_borrow: string | null;
+  on_loan: number;
+  overdue: number;
+  /** What they owe the library. */
+  owed: string;
+  currency: string;
+  /** On the hold shelf for them, and still to come. */
+  holds_ready: LibraryHold[];
+  holds_waiting: number;
+}
+
+/** Refreshed with the loans: every loans query starts with the first two. */
+export const libraryDeskPatronKey = (orgId: string, patronId: string) => ['library-loans', orgId, 'desk-patron', patronId];
+
+/** Whose card this is. Not found (404), no patron has it. */
+export function findLibraryPatronByCard(orgId: string, cardNumber: string): Promise<LibraryDeskPatron> {
+  return apiFetch(`${lib(orgId)}/loans/patron`, json('POST', { card_number: cardNumber }));
+}
+
+export function getLibraryDeskPatron(orgId: string, patronId: string): Promise<LibraryDeskPatron> {
+  return apiFetch(`${lib(orgId)}/loans/patron/${patronId}`);
 }
 
 /** Lend a copy: the patron by id or card number, the copy by id or barcode. */

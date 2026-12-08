@@ -1,18 +1,18 @@
 /**
  * PatronLoans — the copies a patron has on loan, due soonest first, on their
- * page, with a way to lend them more. Shown to those who may see loans
- * (library.circulation.view).
+ * page. Shown to those who may see loans (library.circulation.view).
  */
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { getLibraryLoans } from '../../lib/api/library';
-import { formatDateShort, formatNumber } from '@/lib/formatters';
+import { formatNumber } from '@/lib/formatters';
+import { dueText } from '../../lib/libraryDates';
 import { copyLabel } from './libraryRequests';
 
 const SHOWN = 20;
 const focusRing = 'focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
 
-export default function PatronLoans({ orgId, patronId, canLend }: { orgId: string; patronId: string; canLend: boolean }) {
+export default function PatronLoans({ orgId, patronId }: { orgId: string; patronId: string }) {
   const { data, isLoading, error } = useQuery({
     queryKey: ['library-loans', orgId, 'patron', patronId],
     queryFn: () => getLibraryLoans(orgId, { status: 'open', patron_id: patronId, limit: SHOWN }),
@@ -23,13 +23,6 @@ export default function PatronLoans({ orgId, patronId, canLend }: { orgId: strin
 
   return (
     <div>
-      <div className="flex flex-wrap items-center justify-end gap-3 mb-3">
-        {canLend && (
-          <Link to={`${base}/loans?patron=${patronId}`} className={`btn btn-secondary min-h-[44px] flex items-center ${focusRing}`}>
-            Check out to this patron
-          </Link>
-        )}
-      </div>
       {isLoading ? (
         <p className="text-sm text-archive">Loading loans…</p>
       ) : error ? (
@@ -46,7 +39,7 @@ export default function PatronLoans({ orgId, patronId, canLend }: { orgId: strin
                   <Link to={`${base}/${l.item.bib_record_id}`} className={`text-copper-dark hover:text-ink rounded ${focusRing}`}>{copyLabel(l.item)}</Link>
                 ) : <span className="text-archive">{copyLabel(null)}</span>}
                 <span className={`text-sm ${l.overdue ? 'text-semantic-error font-medium' : 'text-archive'}`}>
-                  {l.overdue ? 'Overdue: was due' : 'Due'} {formatDateShort(l.due_at)}
+                  {l.overdue ? 'Overdue: was due' : 'Due'} {dueText(l.due_on, l.due_time)}
                 </span>
               </li>
             ))}

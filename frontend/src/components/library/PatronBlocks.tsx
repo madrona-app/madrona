@@ -18,6 +18,7 @@ import {
   createLibraryPatronBlock,
   deleteLibraryPatronBlock,
   getLibraryPatronBlocks,
+  libraryDeskPatronKey,
   liftLibraryPatronBlock,
   updateLibraryPatronBlock,
   type LibraryPatronBlock,
@@ -282,6 +283,7 @@ export default function PatronBlocks({ orgId, patronId, patronName, canEdit }: {
     void queryClient.invalidateQueries({ queryKey: ['library-patron', orgId, patronId] });
     void queryClient.invalidateQueries({ queryKey: ['library-patrons', orgId] });
     void queryClient.invalidateQueries({ queryKey: ['library-requests', orgId] });
+    void queryClient.invalidateQueries({ queryKey: libraryDeskPatronKey(orgId, patronId) });
   };
 
   const save = async (input: LibraryPatronBlockInput) => {

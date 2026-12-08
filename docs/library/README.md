@@ -24,7 +24,10 @@ organization's Discover portal; see [Public catalog](public-catalog.md).
 
 Every date rule in the app uses the library's own day, in the organization's
 time zone: a loan due "on 12 March" is due at 23:59 on 12 March where the
-library is.
+library is. A new organization's time zone is UTC until someone sets it in
+the organization's settings; until then **Circulation rules**, **Calendar**
+and **Library settings** say so. When it is set, loans already out stay due
+at the end of the same day.
 
 ## The guides
 
