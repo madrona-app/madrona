@@ -207,7 +207,7 @@ describe('asking', () => {
     });
     const link = screen.getByRole('link', { name: 'See where it is' });
     expect(link).toHaveAttribute('href', '/borrow/group/requests/r1#the-key');
-    expect(link).toHaveFocus();
+    await waitFor(() => expect(link).toHaveFocus());
     expect(within(await found('Emma')).queryByRole('button', { name: 'Ask for it' })).not.toBeInTheDocument();
   });
 
@@ -425,7 +425,7 @@ describe('one request', () => {
     expect(await screen.findByRole('region', { name: 'Cancelled' })).toBeInTheDocument();
     expect(api.doToReaderRequest).toHaveBeenLastCalledWith('group', 'r1', 'the-key', 'cancel');
     expect(screen.queryByRole('list', { name: 'How far it has got' })).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Emma' })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Emma' })).toHaveFocus());
   });
 
   it('can be kept for longer', async () => {

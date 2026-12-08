@@ -200,7 +200,7 @@ describe('a request', () => {
     screen.getByRole('button', { name: 'We’ll send it' }).focus();
     click('We’ll send it');
     expect(await screen.findByRole('region', { name: 'To send' })).toBeInTheDocument();
-    expect(screen.getByRole('group', { name: 'What you can do' })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('group', { name: 'What you can do' })).toHaveFocus());
     expect(screen.getByText('Oak Library is going to send it to Maple Library.', { selector: '[role=status]' })).toBeInTheDocument();
 
     const strap = new Blob(['%PDF']);
@@ -282,7 +282,7 @@ describe('a request', () => {
     click('Save');
     await waitFor(() => expect(screen.getByRole('region', { name: 'Who it’s for' })).toHaveTextContent('NameBo'));
     expect(api.changeIllRequest).toHaveBeenLastCalledWith('org', 'r1', expect.objectContaining({ patron_name: 'Bo', needed_by: '2027-01-15' }));
-    expect(screen.getByRole('button', { name: 'Change' })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Change' })).toHaveFocus());
   });
 
   it('has messages, read once shown', async () => {
@@ -449,7 +449,7 @@ describe('whom a library borrows from', () => {
     click('Save');
     await waitFor(() => expect(screen.getByRole('region', { name: 'Whom it borrows from' })).toHaveTextContent('Asked firstNoneNever askedPine Library'));
     expect(api.setIllPreferences).toHaveBeenLastCalledWith('org', 'l1', [], ['l3']);
-    expect(screen.getByRole('button', { name: 'Change whom it borrows from' })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Change whom it borrows from' })).toHaveFocus());
   });
 
   it('is its own business', async () => {

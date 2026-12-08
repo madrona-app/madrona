@@ -275,7 +275,7 @@ describe('a library', () => {
     fireEvent.click(within(form).getByRole('button', { name: 'Save' }));
     expect(await screen.findByRole('heading', { name: 'Maple Free Library' })).toBeInTheDocument();
     expect(ill.updateIllLibrary).toHaveBeenLastCalledWith('org', 'l1', expect.objectContaining({ code: 'MFL', connector_instance_id: 'c1' }));
-    expect(screen.getByRole('button', { name: 'Change' })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Change' })).toHaveFocus());
   });
 
   it('says what its readers can do, or leaves it to the group', async () => {
@@ -552,7 +552,7 @@ describe('a spreadsheet of libraries', () => {
     expect((await checkA11y(container)).violations).toEqual([]);
     screen.getByRole('button', { name: 'Load it' }).focus();
     press('Load it');
-    expect(await screen.findByText('Loaded: 1 library added, 1 changed, 3 the same.')).toHaveFocus();
+    await waitFor(() => expect(screen.getByText('Loaded: 1 library added, 1 changed, 3 the same.')).toHaveFocus());
     expect(ill.loadIllDirectory).toHaveBeenLastCalledWith('org', file, false);
     expect(screen.queryByRole('button', { name: 'Load it' })).not.toBeInTheDocument();
     press('Check the file');
