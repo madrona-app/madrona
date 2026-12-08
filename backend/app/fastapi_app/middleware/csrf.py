@@ -62,6 +62,7 @@ CSRF_EXEMPT_PATTERNS = (
 CSRF_REQUIRED_PATTERNS = (
     re.compile(r"^/api/discover/[^/]+/member(/|$)"),
     re.compile(r"^/api/discover/[^/]+/library/patron(/|$)"),
+    re.compile(r"^/api/borrow/"),
 )
 
 
@@ -86,7 +87,7 @@ class CSRFMiddleware(BaseHTTPMiddleware):
         if not path.startswith("/api/"):
             return await call_next(request)
 
-        # The member and patron APIs take no API keys, so the
+        # The member, patron and reader APIs take no API keys, so the
         # machine-to-machine skip below must not apply to them either.
         csrf_required = any(pattern.match(path) for pattern in CSRF_REQUIRED_PATTERNS)
 

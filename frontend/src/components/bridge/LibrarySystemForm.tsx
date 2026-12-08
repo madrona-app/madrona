@@ -1,14 +1,15 @@
 /**
  * LibrarySystemForm — connect a library's catalog to Bridge, or change its
- * connection: which library system it is, where its Z39.50 server is, and how
- * its records say who has a copy. It can be tried out before it is saved.
+ * connection: which library system it is, where its Z39.50 server is, how its
+ * records say who has a copy, and where its readers' cards can be checked. It
+ * can be tried out before it is saved.
  *
- * A saved password isn't sent back; it is kept unless another is typed or it
+ * Saved passwords aren't sent back; one is kept unless another is typed or it
  * is removed, and isn't sent to a server it wasn't given for.
  * Backend: routers/connectors.py, routers/ill_libraries.py (try),
  * connectors/core/library_system.py.
  */
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import { CheckCircle, XCircle } from 'lucide-react';
 import { createConnectorInstance, updateConnectorInstance } from '../../lib/api';
 import { tryIllConnection, type IllTryResult } from '../../lib/api/ill';
@@ -21,14 +22,21 @@ import {
   COPY_SUBFIELDS, configOf, formOf, LIBRARY_SYSTEMS, NEW_CONFIG, withSystem, type LibrarySystemConfig,
 } from './librarySystems';
 
-function Tried({ result }: { result: IllTryResult }) {
-  const Icon = result.ok ? CheckCircle : XCircle;
+function Outcome({ ok, children }: { ok: boolean; children: ReactNode }) {
+  const Icon = ok ? CheckCircle : XCircle;
   return (
-    <div className={`border rounded-lg p-4 text-sm text-ink ${result.ok ? 'border-semantic-success/40' : 'border-semantic-error/40'}`}>
-      <p className="flex items-start gap-2 font-medium">
-        <Icon size={18} aria-hidden="true" className={`shrink-0 mt-0.5 ${result.ok ? 'text-semantic-success' : 'text-semantic-error'}`} />
-        {result.message}
-      </p>
+    <p className="flex items-start gap-2 font-medium">
+      <Icon size={18} aria-hidden="true" className={`shrink-0 mt-0.5 ${ok ? 'text-semantic-success' : 'text-semantic-error'}`} />
+      {children}
+    </p>
+  );
+}
+
+function Tried({ result }: { result: IllTryResult }) {
+  const ok = result.ok && result.cards?.ok !== false;
+  return (
+    <div className={`border rounded-lg p-4 text-sm text-ink ${ok ? 'border-semantic-success/40' : 'border-semantic-error/40'}`}>
+      <Outcome ok={result.ok}>{result.cards && 'Catalog: '}{result.message}</Outcome>
       {result.ok && !!result.found && (
         <dl className="mt-2 grid gap-x-4 gap-y-1 sm:grid-cols-[auto_1fr]">
           <dt className="text-archive">Titles found</dt><dd>{formatNumber(result.found)}</dd>
@@ -36,6 +44,7 @@ function Tried({ result }: { result: IllTryResult }) {
           <dt className="text-archive">Library codes on their copies</dt><dd>{result.library_codes.join(', ') || 'None'}</dd>
         </dl>
       )}
+      {result.cards && <div className="mt-2"><Outcome ok={result.cards.ok}>Cards: {result.cards.message}</Outcome></div>}
     </div>
   );
 }
@@ -52,10 +61,12 @@ export default function LibrarySystemForm({ orgId, definitionId, instance, canEd
   const id = useId();
   const savedConfig = instance?.config ?? {};
   const hasPassword = !!savedConfig.password;
+  const hasSipPassword = !!savedConfig.sip_password;
   const [name, setName] = useState(instance?.name ?? '');
   const [form, setForm] = useState<LibrarySystemConfig>(() => (instance ? formOf(savedConfig) : NEW_CONFIG));
   const [on, setOn] = useState(instance ? instance.status !== 'disabled' : true);
   const [dropPassword, setDropPassword] = useState(false);
+  const [dropSipPassword, setDropSipPassword] = useState(false);
   const [busy, setBusy] = useState<'' | 'try' | 'save'>('');
   const [error, setError] = useState('');
   const [tried, setTried] = useState<IllTryResult | null>(null);
@@ -64,13 +75,17 @@ export default function LibrarySystemForm({ orgId, definitionId, instance, canEd
     setForm((f) => ({ ...f, [key]: value }));
     setTried(null);
   };
-  const text = (key: 'host' | 'port' | 'database' | 'user' | 'group' | 'copy_tag' | 'available_when' | 'seconds' | 'at_once') => ({
+  const text = (key: {
+    [K in keyof LibrarySystemConfig]: string extends LibrarySystemConfig[K] ? K : never
+  }[keyof LibrarySystemConfig]) => ({
     value: form[key],
     onChange: (e: { target: { value: string } }) => set(key, e.target.value),
     className: fieldClass,
     autoComplete: 'off',
   });
-  const config = () => configOf(form, form.password ? 'set' : hasPassword && !dropPassword ? 'keep' : 'clear');
+  const becomes = (typed: string, has: boolean, drop: boolean) => (typed ? 'set' : has && !drop ? 'keep' : 'clear');
+  const config = () => configOf(form, becomes(form.password, hasPassword, dropPassword),
+    becomes(form.sip_password, hasSipPassword, dropSipPassword));
 
   const tryIt = async () => {
     if (busy) return;
@@ -103,7 +118,9 @@ export default function LibrarySystemForm({ orgId, definitionId, instance, canEd
           organization_id: orgId, connector_definition_id: definitionId, name: name.trim(), config: config(),
         });
       set('password', '');
+      set('sip_password', '');
       setDropPassword(false);
+      setDropSipPassword(false);
       setBusy('');
       onSaved(saved);
     } catch (err) {
@@ -221,6 +238,39 @@ export default function LibrarySystemForm({ orgId, definitionId, instance, canEd
                 {(ids) => <input {...ids} inputMode="numeric" {...text('at_once')} />}
               </Labelled>
             </div>
+          </div>
+        </details>
+
+        <details className="border border-lichen rounded-lg" open={!!savedConfig.sip_host || undefined}>
+          <summary className={`px-4 py-3 text-sm font-medium text-ink cursor-pointer rounded-lg ${focusRing}`}>
+            Checking readers’ cards (SIP2)
+          </summary>
+          <div className="px-4 pb-4 space-y-4">
+            <p className="text-sm text-archive">
+              Readers can then sign in with their library card and PIN. Leave the address empty if the library has no SIP2 server.
+            </p>
+            <div className="grid gap-4 sm:grid-cols-[2fr_1fr]">
+              <Labelled label="SIP2 address">{(ids) => <input {...ids} maxLength={255} {...text('sip_host')} />}</Labelled>
+              <Labelled label="SIP2 port">{(ids) => <input {...ids} inputMode="numeric" {...text('sip_port')} />}</Labelled>
+            </div>
+            <Tick label="Connect to it securely (TLS)" hint="Without it, PINs are sent as they are typed." checked={form.sip_tls}
+              onChange={(v) => set('sip_tls', v)} />
+            <div className={advanced}>
+              <Labelled label="SIP2 user name (if it asks for one)">{(ids) => <input {...ids} maxLength={255} {...text('sip_user')} />}</Labelled>
+              <Labelled label="SIP2 password (if it asks for one)"
+                hint={hasSipPassword ? 'One is saved. Leave this empty to keep it.' : undefined}>
+                {(ids) => (
+                  <input {...ids} type="password" maxLength={255} autoComplete="new-password" value={form.sip_password} className={fieldClass}
+                    onChange={(e) => set('sip_password', e.target.value)} />
+                )}
+              </Labelled>
+              <Labelled label="Location code (if it asks for one)">{(ids) => <input {...ids} maxLength={255} {...text('sip_location')} />}</Labelled>
+              <Labelled label="Institution (if it asks for one)">{(ids) => <input {...ids} maxLength={255} {...text('sip_institution')} />}</Labelled>
+            </div>
+            {hasSipPassword && !form.sip_password && (
+              <Tick label="Remove the saved SIP2 password" checked={dropSipPassword}
+                onChange={(v) => { setDropSipPassword(v); setTried(null); }} />
+            )}
           </div>
         </details>
 

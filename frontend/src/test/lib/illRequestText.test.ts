@@ -37,6 +37,9 @@ describe('what has been done', () => {
     [event('expired', {}, null), 'A library no longer listed didn’t answer in time'],
     [event('undone', { undid: 'shipped' }), 'Undone: sent'],
     [event('undone'), 'Undone: the last step'],
+    [event('placed', { by: 'reader' }), 'The reader asked for it'],
+    [event('renewal_asked', { by: 'reader' }), 'The reader asked for more time'],
+    [event('cancelled', { by: 'reader' }), 'The reader cancelled it'],
     [event('something_new'), 'something_new'],
   ])('%#', (e, said) => expect(eventText(e)).toBe(said));
 

@@ -1,5 +1,15 @@
-/** Narrowing and ordering what an interlibrary loan search found. */
-import type { IllAvailability, IllHolding, IllTitle } from '../../lib/api/ill';
+/** What to look for in an interlibrary loan search, and narrowing and
+ *  ordering what it found. */
+import type { IllAvailability, IllHolding, IllQuery, IllTitle } from '../../lib/api/ill';
+
+const FIELDS = ['q', 'title', 'author', 'subject', 'isbn'] as const;
+
+/** What to look for, as a page's address has it. */
+export const queryOf = (params: URLSearchParams): IllQuery =>
+  Object.fromEntries(FIELDS.map((f) => [f, params.get(f) ?? ''])) as unknown as IllQuery;
+
+export const paramsOf = (query: IllQuery): Record<string, string> =>
+  Object.fromEntries(FIELDS.map((f) => [f, query[f].trim()]).filter(([, v]) => v));
 
 export type IllSort = 'best' | 'title' | 'author' | 'newest' | 'most';
 export const ILL_SORTS: { value: IllSort; label: string }[] = [

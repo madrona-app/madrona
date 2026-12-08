@@ -82,6 +82,37 @@ describe('LibrarySystemForm', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('No network');
   });
 
+  it('can check readers’ cards', async () => {
+    const update = vi.mocked(api.updateConnectorInstance).mockResolvedValue(SAVED);
+    const onSaved = vi.fn();
+    const saved = { ...SAVED, config: { ...SAVED.config, sip_host: 'sip.example.org', sip_port: 6001, sip_password: '***REDACTED***' } };
+    render(<LibrarySystemForm orgId="org" definitionId="d1" instance={saved} onSaved={onSaved} />);
+    const config = () => update.mock.lastCall![1].config as Record<string, unknown>;
+    tryIt.mockResolvedValue({
+      ok: true, message: 'It works.', found: 1, read: 1, copies: 0, knows_availability: false, library_codes: [], sample: [],
+      cards: { ok: false, message: 'It refused the user name and password' },
+    });
+    press('Try it');
+    expect(await screen.findByText(/It refused the user name and password/)).toBeInTheDocument();
+    type('SIP2 port', '6002');
+    type('Institution (if it asks for one)', ' MAIN ');
+    fireEvent.click(screen.getByLabelText('Connect to it securely (TLS)'));
+    press('Save');
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+    expect(config()).toMatchObject({
+      sip_host: 'sip.example.org', sip_port: 6002, sip_tls: true, sip_institution: 'MAIN', sip_password: '***REDACTED***',
+    });
+    fireEvent.click(screen.getByLabelText('Remove the saved SIP2 password'));
+    press('Save');
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(2));
+    expect(config().sip_password).toBeNull();
+    // With no server, nothing of it is kept.
+    type('SIP2 address', '');
+    press('Save');
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(3));
+    expect(config()).toMatchObject({ sip_host: null, sip_port: null, sip_password: null });
+  });
+
   it('names the field copies are in, for a system of its own kind', () => {
     render(<LibrarySystemForm orgId="org" definitionId="d1" instance={SAVED} onSaved={vi.fn()} />);
     expect(screen.queryByLabelText('MARC field')).not.toBeInTheDocument();

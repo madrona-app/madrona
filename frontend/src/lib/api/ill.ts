@@ -51,6 +51,15 @@ export const ILL_NOTIFY_LABELS: Record<IllNotify, string> = {
   never: 'Never',
 };
 
+/** Whether readers may ask for things themselves. */
+export type IllReaderRequests = 'off' | 'review' | 'direct';
+
+export const ILL_READER_LABELS: Record<IllReaderRequests, string> = {
+  off: 'No: they ask at their library',
+  review: 'Yes, and their library looks at each first',
+  direct: 'Yes, and other libraries are asked at once',
+};
+
 export interface IllClosure {
   closure_id: string;
   /** Null: every library is closed. */
@@ -101,6 +110,11 @@ export interface IllLibrary extends IllLibrarySummary {
   formats_not_lent: string[];
   /** Whether it is emailed about its requests. */
   notify: IllNotify;
+  /** What its readers may ask for themselves, and whether they are emailed. Null: as the group does. */
+  reader_requests: IllReaderRequests | null;
+  email_readers: boolean | null;
+  /** Whether its library system checks its readers' cards. */
+  checks_cards: boolean;
   closures: IllClosure[];
   staff: IllStaffMember[];
   admin_note: string | null;
@@ -115,7 +129,8 @@ export type IllLibraryFields = Partial<Pick<
   IllLibrary,
   | 'name' | 'code' | 'kind' | 'connector_instance_id' | 'branch_codes' | 'lends' | 'borrows' | 'is_active'
   | 'contact_name' | 'email' | 'phone' | 'website' | 'street' | 'city' | 'state' | 'postal_code' | 'courier_stop'
-  | 'delivery_note' | 'hours' | 'lending_policy' | 'loan_days' | 'formats_not_lent' | 'notify' | 'admin_note'
+  | 'delivery_note' | 'hours' | 'lending_policy' | 'loan_days' | 'formats_not_lent' | 'notify' | 'reader_requests' | 'email_readers'
+  | 'admin_note'
 >>;
 
 export interface IllMe {
@@ -181,6 +196,8 @@ export interface IllConnection {
 }
 
 export interface IllTryResult {
+  /** The same of the server readers' cards are checked with, if it has one. */
+  cards: { ok: boolean; message: string } | null;
   ok: boolean;
   message: string;
   found: number | null;
@@ -261,12 +278,16 @@ export interface IllQuery { q: string; title: string; author: string; subject: s
 
 export const illQueryIsEmpty = (query: IllQuery) => !Object.values(query).some((v) => v.trim());
 
+/** Where an organization's staff search. */
+export const illSearchAt = (orgId: string) => `${base(orgId)}/search/stream`;
+
 /**
  * Search every library's catalog. ``onResults`` gets everything found so far,
  * each time more libraries have answered; it is done when they all have.
+ * ``at`` is where: for staff, or for readers (illReaders.ts).
  */
 export async function searchIll(
-  orgId: string,
+  at: string,
   query: IllQuery,
   onResults: (results: IllResults) => void,
   signal?: AbortSignal,
@@ -274,7 +295,7 @@ export async function searchIll(
   const params = new URLSearchParams();
   for (const [k, v] of Object.entries(query)) if (v.trim()) params.set(k, v.trim());
   const role = getRoleOverride();
-  const response = await fetch(`${API_BASE_URL}${base(orgId)}/search/stream?${params}`, {
+  const response = await fetch(`${API_BASE_URL}${at}?${params}`, {
     credentials: 'include',
     headers: role ? { 'X-Role-Override': role } : undefined,
     signal,

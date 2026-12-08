@@ -160,7 +160,7 @@ class TestThePages:
 
     def test_nobody_elses_page_asks_for_them(self, pages):
         body = json.dumps({"library_id": lid(pages, "Maple"), "title": "X"})
-        for headers in ({"X-CSRF-Token": ""}, {"X-CSRF-Token": "wrong"}):
+        for headers in ({"X-CSRF-Token": ""}, {"X-CSRF-Token": "wrong"}, {"X-CSRF-Token": "", "X-API-Key": "x"}):
             r = pages.client.post(f"{pages.pages}/requests", data=body, content_type="application/json", headers=headers)
             assert r.status_code == 403 and "CSRF" in why(r.get_json())
 
@@ -231,10 +231,10 @@ class TestAsking:
 
     def test_if_their_library_lets_them(self, pages):
         library(pages, "Maple", reader_requests="off")
-        assert "doesn’t take requests" in why(want(pages, "Oak", status=403))
+        assert "doesn’t take requests" in why(want(pages, "Oak", status=409))
         library(pages, "Maple", reader_requests=None)
         settings(pages, reader_requests="off")
-        want(pages, "Oak", status=403)
+        want(pages, "Oak", status=409)
         library(pages, "Maple", reader_requests="review")
         want(pages, "Oak")
         library(pages, "Maple", is_active=False)
@@ -267,7 +267,7 @@ class TestTheirCard:
             assert "PIN" in why(want(pages, "Oak", status=422))
             assert "don’t match" in why(want(pages, "Oak", pin="9", status=422))
             assert "don’t match" in why(want(pages, "Oak", card="1", pin="1234", status=422))
-            assert "can’t be used to borrow" in why(want(pages, "Oak", card="28888", pin="4321", status=403))
+            assert "can’t be used to borrow" in why(want(pages, "Oak", card="28888", pin="4321", status=409))
             assert listed(pages, "Maple", "borrowing") == []
             # Its own system's name for them is the one used.
             made = want(pages, "Oak", pin="1234", email=None)["request"]
@@ -280,11 +280,12 @@ class TestTheirCard:
     def test_and_then_others_may_be_asked_at_once(self, pages):
         library(pages, "Maple", reader_requests="direct")
         with checking(pages):
-            made = want(pages, "Maple", "Oak", pin="1234")["request"]
+            made = want(pages, pin="1234", lenders=[*has(pages, "Maple", status="out"), *has(pages, "Oak")])["request"]
             assert (made["status"], look(pages, "Oak", made)["status"]) == ("asking", "asking")
             # Which one isn't the reader's business until it says yes.
             assert made["lender"] is None
-            # What nobody else has, and what was typed in, are looked at.
+            # What is in at their library, what nobody else has, and what was typed in, are looked at.
+            assert want(pages, "Maple", "Oak", title="A", pin="1234")["request"]["status"] == "review"
             assert want(pages, "Maple", title="B", pin="1234")["request"]["status"] == "review"
             assert want(pages, title="C", pin="1234")["request"]["status"] == "review"
 

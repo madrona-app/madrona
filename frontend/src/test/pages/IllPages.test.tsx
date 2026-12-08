@@ -49,6 +49,7 @@ const LIBRARY: IllLibrary = {
   phone: null, courier_stop: 'R2', connector_instance_id: 'c1', connection_name: 'Maple Koha', branch_codes: ['MAPLE'],
   website: null, street: '1 Main St', postal_code: '00000', delivery_note: null, hours: { mon: '9–5' }, lending_policy: null,
   loan_days: 28, formats_not_lent: ['dvd'], notify: 'each', closures: [], staff: [], admin_note: null, may_edit: true, may_manage: true,
+  reader_requests: null, email_readers: null, checks_cards: false,
   created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z',
 };
 
@@ -238,6 +239,22 @@ describe('a library', () => {
     expect(await screen.findByRole('heading', { name: 'Maple Free Library' })).toBeInTheDocument();
     expect(ill.updateIllLibrary).toHaveBeenLastCalledWith('org', 'l1', expect.objectContaining({ code: 'MFL', connector_instance_id: 'c1' }));
     expect(screen.getByRole('button', { name: 'Change' })).toHaveFocus();
+  });
+
+  it('says what its readers can do, or leaves it to the group', async () => {
+    ill.updateIllLibrary.mockResolvedValue(LIBRARY);
+    renderAt('/libraries/l1');
+    fireEvent.click(await screen.findByRole('button', { name: 'Change' }));
+    expect(screen.getByLabelText('May they ask for things themselves?')).toHaveAccessibleDescription(/doesn’t check their cards/);
+    fireEvent.change(screen.getByLabelText('May they ask for things themselves?'), { target: { value: 'off' } });
+    fireEvent.change(screen.getByLabelText('Are they emailed about what they asked for?'), { target: { value: 'no' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(ill.updateIllLibrary).toHaveBeenLastCalledWith(
+      'org', 'l1', expect.objectContaining({ reader_requests: 'off', email_readers: false })));
+    fireEvent.click(await screen.findByRole('button', { name: 'Change' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(ill.updateIllLibrary).toHaveBeenLastCalledWith(
+      'org', 'l1', expect.objectContaining({ reader_requests: null, email_readers: null })));
   });
 
   it('leaves its own manager the library’s part of its entry', async () => {

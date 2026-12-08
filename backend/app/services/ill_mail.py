@@ -76,7 +76,7 @@ def compose(library: IllLibrary | None, what: str, request: IllRequest, *, note:
     if library is None or library.notify != "each" or not library.email:
         return None
     title = _short(request.title)
-    by = f" by {request.author}" if request.author else ""
+    by = f" ({request.author})" if request.author else ""
     borrower = request.borrower.name
     lender = request.lender.name if request.lender_id and request.lender else "The lending library"
     due = f"It is due back on {_day(request.due_on)}." if request.due_on else ""
@@ -142,7 +142,7 @@ def to_reader(request: IllRequest, what: str, settings: IllSettings, slug: str) 
     if not wanted or not request.patron_email:
         return None
     title, where, due = _short(request.title), library.name, _day(request.due_on)
-    it = f"“{title}”{f' by {request.author}' if request.author else ''}"
+    it = f"“{title}”{f' ({request.author})' if request.author else ''}"
     lines: list[str]
     if what == "placed":
         subject = f"You asked for “{title}”"

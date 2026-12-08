@@ -614,7 +614,7 @@ class TestEmail:
         (m,) = four.mail
         assert (m.to, m.reply_to) == ("loans@oak.example.org", "loans@maple.example.org")
         assert m.subject == "Can you lend “Trees & <b>shrubs</b>”? (interlibrary loan 1)"
-        assert "Maple Library would like to borrow “Trees & <b>shrubs</b>” by Powers, Richard. " \
+        assert "Maple Library would like to borrow “Trees & <b>shrubs</b>” (Powers, Richard). " \
                "It is needed by Friday, January 15, 2027." in m.text
         assert "by Monday, December 14, 2026" in m.text and "> Any\n> edition <i>" in m.text
         assert f"/organizations/{four.org.organization_id}/bridge/ill/requests/{made['request_id']}" in m.text

@@ -245,7 +245,7 @@ def place(
     _limit(_place_limit, _caller(request), "place")
     library = _library(db, group, body.library_id)
     if ill_readers.mode(library, group.settings) == OFF:
-        raise HTTPException(status_code=403, detail=f"{library.name} doesn’t take requests here. Ask its staff.")
+        raise HTTPException(status_code=409, detail=f"{library.name} doesn’t take requests here. Ask its staff.")
     if body.needed_by is not None and body.needed_by < library_time.today(db, group.id):
         raise HTTPException(status_code=422, detail="The day you need it by has passed")
 
@@ -273,7 +273,9 @@ def place(
             _limit(_inbox_place_limit, f"{group.id}:{who.email.lower()}", "place_inbox")
 
     lenders = _holdings(body.lenders)
-    elsewhere = any(x.library_id != library.library_id for x in lenders)
+    # Not what their own library has in, nor what no other has.
+    sendable = any(x.library_id != library.library_id for x in lenders) and not any(
+        x.library_id == library.library_id and x.status == "available" for x in lenders)
     work = Work(db, group.id, as_reader=True)
     try:
         # One at a time, so that two at once can't be one too many.
@@ -288,7 +290,7 @@ def place(
              "staff_note": body.note,
              "patron_name": who.name, "patron_barcode": who.card, "patron_email": who.email, "patron_phone": who.phone,
              "placed_by": "patron", "reader_checked": checked},
-            lenders, review=not (checked and elsewhere and ill_readers.mode(library, settings) == DIRECT))
+            lenders, review=not (checked and sendable and ill_readers.mode(library, settings) == DIRECT))
     except Problem as problem:
         db.rollback()
         raise HTTPException(status_code=problem.status, detail=problem.message) from None
@@ -316,7 +318,7 @@ def _check(db: Session, group: Group, request: Request, target, who: Reader, pin
     if not person.valid or person.pin_ok is False:
         return None, False
     if person.blocked:
-        raise HTTPException(status_code=403, detail="Your library says your card can’t be used to borrow now. Ask them why.")
+        raise HTTPException(status_code=409, detail="Your library says your card can’t be used to borrow now. Ask them why.")
     return Reader(who.library_id, who.card, person.name or who.name, who.email or person.email,
                   who.phone or person.phone), ill_readers.known(person)
 
@@ -392,7 +394,7 @@ def mine(group: Group = Depends(_group), reader: Reader | None = Depends(_reader
         raise HTTPException(status_code=401, detail="Sign in to see what you’ve asked for")
     found = db.query(IllRequest).options(selectinload(IllRequest.borrower), selectinload(IllRequest.lender)).filter(
         *ill_readers.of_card(group.id, reader.library_id, reader.card),
-    ).order_by(IllRequest.status.in_(ILL_CLOSED), IllRequest.created_at.desc()).limit(200).all()
+    ).order_by(IllRequest.status.in_(ILL_CLOSED), IllRequest.created_at.desc(), IllRequest.number.desc()).limit(200).all()
     return {"items": _requests(db, group, found)}
 
 
@@ -407,7 +409,7 @@ def links(
     _limit(_inbox_limit, f"{group.id}:{email}", "links_inbox")
     found = db.query(IllRequest).options(selectinload(IllRequest.borrower)).filter(
         IllRequest.organization_id == group.id, func.lower(IllRequest.patron_email) == email,
-        IllRequest.status.notin_(ILL_CLOSED)).order_by(IllRequest.created_at.desc()).limit(50).all()
+        IllRequest.status.notin_(ILL_CLOSED)).order_by(IllRequest.created_at.desc(), IllRequest.number.desc()).limit(50).all()
     if found:
         background.add_task(ill_mail.send, [ill_mail.with_links(found[0].patron_email, found, group.slug)])
     return {"message": LINKS_MESSAGE}

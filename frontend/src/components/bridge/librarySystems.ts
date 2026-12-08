@@ -38,6 +38,14 @@ export interface LibrarySystemConfig {
   available_when: string;
   seconds: string;
   at_once: string;
+  /** Where readers' cards are checked (SIP2). */
+  sip_host: string;
+  sip_port: string;
+  sip_tls: boolean;
+  sip_user: string;
+  sip_password: string;
+  sip_location: string;
+  sip_institution: string;
 }
 
 type Preset = Partial<Pick<LibrarySystemConfig, 'port' | 'database' | 'record_syntax' | 'copies'>>;
@@ -76,10 +84,12 @@ const NO_SUBFIELDS = Object.fromEntries(COPY_SUBFIELDS.map(([k]) => [k, ''])) as
 
 export const NEW_CONFIG: LibrarySystemConfig = {
   system: 'koha', host: '', tls: false, user: '', password: '', group: '', search_style: 'each_word',
-  copy_tag: '', copy_subfields: NO_SUBFIELDS, available_when: '', seconds: '10', at_once: '4', ...usualFor('koha'),
+  copy_tag: '', copy_subfields: NO_SUBFIELDS, available_when: '', seconds: '10', at_once: '4',
+  sip_host: '', sip_port: '6001', sip_tls: false, sip_user: '', sip_password: '', sip_location: '', sip_institution: '',
+  ...usualFor('koha'),
 };
 
-/** The form, from a saved connection. Its password is never sent back. */
+/** The form, from a saved connection. Its passwords are never sent back. */
 export function formOf(saved: Record<string, unknown>): LibrarySystemConfig {
   const text = (k: string, otherwise = '') => (saved[k] == null ? otherwise : String(saved[k]));
   const fields = (saved.copy_fields ?? {}) as Record<string, unknown>;
@@ -102,14 +112,24 @@ export function formOf(saved: Record<string, unknown>): LibrarySystemConfig {
     available_when: Array.isArray(fields.available_when) ? fields.available_when.join(', ') : '',
     seconds: text('seconds', '10'),
     at_once: text('at_once', '4'),
+    sip_host: text('sip_host'),
+    sip_port: text('sip_port', '6001'),
+    sip_tls: saved.sip_tls === true,
+    sip_user: text('sip_user'),
+    sip_location: text('sip_location'),
+    sip_institution: text('sip_institution'),
   };
 }
 
 const number = (v: string) => (/^\d+$/.test(v.trim()) ? Number(v.trim()) : undefined);
 
+/** What becomes of a saved password. */
+export type PasswordChange = 'keep' | 'clear' | 'set';
+
 /** What is saved. Everything is sent, so that what was cleared is cleared. */
-export function configOf(form: LibrarySystemConfig, password: 'keep' | 'clear' | 'set'): Record<string, unknown> {
+export function configOf(form: LibrarySystemConfig, password: PasswordChange, sipPassword: PasswordChange): Record<string, unknown> {
   const or = (v: string) => v.trim() || null;
+  const secret = (change: PasswordChange, typed: string) => (change === 'keep' ? REDACTED : change === 'set' ? typed : null);
   const config: Record<string, unknown> = {
     system: form.system,
     host: form.host.trim(),
@@ -117,7 +137,7 @@ export function configOf(form: LibrarySystemConfig, password: 'keep' | 'clear' |
     database: form.database.trim(),
     tls: form.tls,
     user: or(form.user),
-    password: password === 'keep' ? REDACTED : password === 'set' ? form.password : null,
+    password: secret(password, form.password),
     group: or(form.group),
     record_syntax: form.copies === 'opac' ? 'opac' : form.record_syntax,
     search_style: form.search_style,
@@ -129,6 +149,14 @@ export function configOf(form: LibrarySystemConfig, password: 'keep' | 'clear' |
     },
     seconds: number(form.seconds) ?? 0,
     at_once: number(form.at_once) ?? 0,
+    sip_host: or(form.sip_host),
+    // Nothing is asked of a server that isn't given.
+    sip_port: form.sip_host.trim() ? number(form.sip_port) ?? 0 : null,
+    sip_tls: form.sip_tls,
+    sip_user: or(form.sip_user),
+    sip_password: secret(form.sip_host.trim() ? sipPassword : 'clear', form.sip_password),
+    sip_location: or(form.sip_location),
+    sip_institution: or(form.sip_institution),
   };
   return config;
 }

@@ -1,5 +1,5 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
-import { searchIll, type IllResults } from '../../lib/api/ill';
+import { illSearchAt, searchIll, type IllResults } from '../../lib/api/ill';
 
 const answer = (found: number, done: boolean): IllResults => ({ titles: [], total: found, catalogs: [], searching: done ? 0 : 1, done });
 const QUERY = { q: ' emma ', title: '', author: 'austen', subject: '', isbn: '' };
@@ -19,7 +19,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 async function heard() {
   const all: number[] = [];
-  await searchIll('org', QUERY, (r) => all.push(r.total));
+  await searchIll(illSearchAt('org'), QUERY, (r) => all.push(r.total));
   return all;
 }
 

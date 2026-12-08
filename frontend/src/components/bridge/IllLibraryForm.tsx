@@ -7,7 +7,7 @@ import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
-  addIllLibrary, getIllConnections, ILL_FORMATS, ILL_KIND_LABELS, ILL_NOTIFY_LABELS, illKeys, updateIllLibrary,
+  addIllLibrary, getIllConnections, ILL_FORMATS, ILL_KIND_LABELS, ILL_NOTIFY_LABELS, ILL_READER_LABELS, illKeys, updateIllLibrary,
   type IllLibrary, type IllLibraryKind, type IllNotify,
 } from '../../lib/api/ill';
 import { getFriendlyErrorMessage } from '../../lib/apiClient';
@@ -36,7 +36,7 @@ export default function IllLibraryForm({ orgId, library, everything, onSaved, on
   });
   const set = (change: Partial<LibraryForm>) => setForm((f) => ({ ...f, ...change }));
   type TextKey = {
-    [K in keyof LibraryForm]: LibraryForm[K] extends string ? K : never
+    [K in keyof LibraryForm]: string extends LibraryForm[K] ? K : never
   }[keyof LibraryForm];
   const text = (key: TextKey, maxLength = 200) => ({
     value: form[key], maxLength, className: fieldClass,
@@ -168,6 +168,32 @@ export default function IllLibraryForm({ orgId, library, everything, onSaved, on
             ))}
           </div>
         </fieldset>
+      </fieldset>
+      <fieldset>
+        <legend className={legend}>Its readers</legend>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Labelled label="May they ask for things themselves?" hint={library && !library.checks_cards
+            ? 'Its library system doesn’t check their cards, so staff look at each first whatever is chosen.'
+            : 'On the group’s pages for readers, if it has them.'}>
+            {(ids) => (
+              <select {...ids} value={form.reader_requests} className={fieldClass}
+                onChange={(e) => set({ reader_requests: e.target.value as LibraryForm['reader_requests'] })}>
+                <option value="">As the group does</option>
+                {Object.entries(ILL_READER_LABELS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+              </select>
+            )}
+          </Labelled>
+          <Labelled label="Are they emailed about what they asked for?">
+            {(ids) => (
+              <select {...ids} value={form.email_readers} className={fieldClass}
+                onChange={(e) => set({ email_readers: e.target.value as LibraryForm['email_readers'] })}>
+                <option value="">As the group does</option>
+                <option value="yes">Yes</option>
+                <option value="no">No</option>
+              </select>
+            )}
+          </Labelled>
+        </div>
       </fieldset>
       {everything && (
         <Labelled label="Note" hint="Seen only by those who run interlibrary loan.">

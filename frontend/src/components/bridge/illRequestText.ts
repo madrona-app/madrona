@@ -132,8 +132,10 @@ export function whereItIs(r: IllRequest): string {
 export function eventText(e: IllEvent): string {
   const library = e.library ?? 'A library no longer listed';
   const d = e.detail;
+  // Readers can do some of it themselves.
+  const reader = d.by === 'reader';
   switch (e.what) {
-    case 'placed': return 'Asked for';
+    case 'placed': return reader ? 'The reader asked for it' : 'Asked for';
     case 'approved': return 'Approved';
     case 'asked': return `${library} was asked, to answer by ${day(d.respond_by)}`;
     case 'lenders': return 'Libraries to ask changed';
@@ -145,13 +147,13 @@ export function eventText(e: IllEvent): string {
     case 'shipped': return `${library} sent it, due back on ${day(d.due_on)}`;
     case 'received': return `It arrived at ${library}`;
     case 'collected': return 'The reader collected it';
-    case 'renewal_asked': return `${library} asked for more time`;
+    case 'renewal_asked': return reader ? 'The reader asked for more time' : `${library} asked for more time`;
     case 'renewed': return `${library} gave until ${day(d.due_on)}`;
     case 'renewal_refused': return `${library} couldn’t give more time`;
     case 'returned': return `${library} sent it back`;
     case 'done': return `It’s back at ${library}`;
     case 'lost': return 'Marked as lost';
-    case 'cancelled': return 'Cancelled';
+    case 'cancelled': return reader ? 'The reader cancelled it' : 'Cancelled';
     case 'undone': return `Undone: ${UNDONE[d.undid as string] ?? 'the last step'}`;
     case 'changed': return 'Details changed';
     default: return e.what;

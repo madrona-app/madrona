@@ -1,6 +1,7 @@
 /**
  * useIllSearch — search every library for interlibrary loan, and hear what
  * has been found as they answer. A new search stops the one before it.
+ * ``at`` is where: illSearchAt(orgId), or readerSearchAt(orgSlug).
  */
 import { useCallback, useEffect, useState } from 'react';
 import { illQueryIsEmpty, searchIll, type IllQuery, type IllResults } from '../lib/api/ill';
@@ -16,14 +17,14 @@ export interface IllSearch {
 
 interface Heard { of: string; results: IllResults | null; error: string; done: boolean }
 
-export function useIllSearch(orgId: string, query: IllQuery): IllSearch {
+export function useIllSearch(at: string, query: IllQuery): IllSearch {
   const [round, setRound] = useState(0);
   const [heard, setHeard] = useState<Heard | null>(null);
   const asked = JSON.stringify(query);
   // What was heard of another search isn't this one's.
-  const of = `${orgId} ${round} ${asked}`;
+  const of = `${at} ${round} ${asked}`;
   const now = heard?.of === of ? heard : null;
-  const empty = !orgId || illQueryIsEmpty(query);
+  const empty = illQueryIsEmpty(query);
 
   useEffect(() => {
     if (empty) return;
@@ -32,12 +33,12 @@ export function useIllSearch(orgId: string, query: IllQuery): IllSearch {
       if (stop.signal.aborted) return;
       setHeard((h) => ({ ...(h?.of === of ? h : { of, results: null, error: '', done: false }), ...change }));
     };
-    searchIll(orgId, JSON.parse(asked) as IllQuery, (results) => hear({ results }), stop.signal).then(
+    searchIll(at, JSON.parse(asked) as IllQuery, (results) => hear({ results }), stop.signal).then(
       () => hear({ done: true }),
       (err: unknown) => hear({ error: getFriendlyErrorMessage(err), done: true }),
     );
     return () => stop.abort();
-  }, [orgId, asked, of, empty]);
+  }, [at, asked, of, empty]);
 
   return {
     results: now?.results ?? null,

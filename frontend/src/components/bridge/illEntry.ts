@@ -1,5 +1,5 @@
 /** A library's entry in the interlibrary loan directory, as its form has it. */
-import type { IllLibrary, IllLibraryFields, IllLibraryKind, IllNotify } from '../../lib/api/ill';
+import type { IllLibrary, IllLibraryFields, IllLibraryKind, IllNotify, IllReaderRequests } from '../../lib/api/ill';
 
 export const DAYS = [
   ['mon', 'Monday'], ['tue', 'Tuesday'], ['wed', 'Wednesday'], ['thu', 'Thursday'], ['fri', 'Friday'],
@@ -30,6 +30,9 @@ export interface LibraryForm {
   loan_days: string;
   formats_not_lent: string[];
   notify: IllNotify;
+  /** Empty: as the group does. */
+  reader_requests: IllReaderRequests | '';
+  email_readers: 'yes' | 'no' | '';
   admin_note: string;
 }
 
@@ -53,6 +56,8 @@ export function libraryFormOf(l?: IllLibrary): LibraryForm {
     loan_days: l?.loan_days == null ? '' : String(l.loan_days),
     formats_not_lent: l?.formats_not_lent ?? [],
     notify: l?.notify ?? 'each',
+    reader_requests: l?.reader_requests ?? '',
+    email_readers: l?.email_readers == null ? '' : l.email_readers ? 'yes' : 'no',
     admin_note: l?.admin_note ?? '',
   };
 }
@@ -67,6 +72,8 @@ export function libraryFieldsOf(form: LibraryForm, everything: boolean): IllLibr
     loan_days: form.loan_days.trim() ? Number(form.loan_days) : null,
     formats_not_lent: form.formats_not_lent,
     notify: form.notify,
+    reader_requests: form.reader_requests || null,
+    email_readers: form.email_readers ? form.email_readers === 'yes' : null,
   };
   if (!everything) return fields;
   return {

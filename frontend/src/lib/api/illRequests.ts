@@ -4,7 +4,7 @@
  * Backend: routers/ill_requests.py, ill_print.py, ill_reports.py.
  */
 import { apiFetch } from '../apiClient';
-import { illKeys, type IllAvailability } from './ill';
+import { illKeys, type IllAvailability, type IllReaderRequests } from './ill';
 
 const base = (orgId: string) => `/organizations/${orgId}/ill`;
 
@@ -50,6 +50,8 @@ export interface IllRequestRow {
   lender: IllLibraryName | null;
   patron_name: string | null;
   placed_by: 'staff' | 'patron';
+  /** Placed by its reader, whose card and PIN their library's system knew. */
+  reader_checked: boolean;
   needed_by: string | null;
   respond_by: string | null;
   due_on: string | null;
@@ -177,6 +179,14 @@ export interface IllSettings {
   max_lenders: number;
   spread_requests: boolean;
   forget_patron_days: number;
+  /** Whether readers have pages of their own, and where they are. */
+  reader_pages: boolean;
+  reader_address: string;
+  reader_requests: IllReaderRequests;
+  /** How much a reader may have asked for at once. */
+  reader_limit: number;
+  reader_note: string | null;
+  email_readers: boolean;
 }
 
 export type IllPrintKind = 'list' | 'straps' | 'labels';
@@ -280,7 +290,7 @@ export const setIllPreferences = (orgId: string, libraryId: string, preferred: s
 
 export const getIllSettings = (orgId: string) => apiFetch<IllSettings>(`${base(orgId)}/settings`);
 
-export const changeIllSettings = (orgId: string, fields: Partial<IllSettings>) =>
+export const changeIllSettings = (orgId: string, fields: Partial<Omit<IllSettings, 'reader_address'>>) =>
   apiFetch<IllSettings>(`${base(orgId)}/settings`, { method: 'PATCH', body: JSON.stringify(fields) });
 
 export const getIllSheets = (orgId: string) => apiFetch<{ items: IllSheet[] }>(`${base(orgId)}/print/sheets`);

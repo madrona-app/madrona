@@ -73,6 +73,10 @@ import {
   // Bridge
   BridgeOverview,
   ConnectorsPage,
+  BorrowLayout,
+  BorrowMinePage,
+  BorrowRequestPage,
+  BorrowSearchPage,
   IllLibrariesPage,
   IllLibraryPage,
   IllNewRequestPage,
@@ -373,6 +377,13 @@ export function AppRoutes() {
         <Route path="/c/:orgSlug/library/:recordId" element={<Suspense fallback={<PageLoadingFallback />}><LibraryRecordPublicPage /></Suspense>} />
       </Route>
       <Route path="/c/:orgSlug/*" element={<Suspense fallback={<PageLoadingFallback />}><NotFoundPublicPage /></Suspense>} />
+
+      {/* Interlibrary loan, for readers - no auth required */}
+      <Route path="/borrow/:orgSlug" element={<BorrowLayout />}>
+        <Route index element={<BorrowSearchPage />} />
+        <Route path="mine" element={<BorrowMinePage />} />
+        <Route path="requests/:requestId" element={<BorrowRequestPage />} />
+      </Route>
 
       {/* Legacy routes - redirect to org-scoped routes */}
       <Route path="/" element={<RedirectToOrg />} />

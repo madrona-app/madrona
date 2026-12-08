@@ -44,7 +44,7 @@ const entry = (l: typeof MAPLE, extra: Partial<IllLibrary> = {}): IllLibrary => 
   searched: true, contact_name: null, email: null, phone: '555 0100', courier_stop: 'R2', connector_instance_id: null,
   connection_name: null, branch_codes: [], website: null, street: '1 Main St', postal_code: '00000', delivery_note: null,
   hours: {}, lending_policy: null, loan_days: null, formats_not_lent: [], notify: 'each', closures: [], staff: [],
-  admin_note: null, may_edit: true, may_manage: true, created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z',
+  admin_note: null, may_edit: true, may_manage: true, reader_requests: null, email_readers: null, checks_cards: false, created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z',
   ...extra,
 });
 
@@ -59,7 +59,7 @@ const request = (extra: Partial<IllRequest> = {}): IllRequest => ({
   unread: false, sides: ['borrower'], created_at: '2026-12-08T09:00:00Z', updated_at: '2026-12-08T09:00:00Z',
   publisher: null, edition: null, isbns: ['9780000000001'], oclc: null, lccn: null, note: 'Any edition', item_barcode: null,
   renewals: 0, collected_at: null, shipped_at: null, received_at: null, returned_at: null, closed_at: null,
-  patron_barcode: '29', patron_email: 'ann@example.org', patron_phone: null, staff_note: null,
+  patron_barcode: '29', patron_email: 'ann@example.org', patron_phone: null, staff_note: null, reader_checked: false,
   attempts: [attempt(OAK, { status: 'asked', asked_at: '2026-12-08T09:00:00Z' }), attempt(PINE)],
   events: [{ at: '2026-12-08T09:00:00Z', what: 'placed', library: null, who: 'Jo', detail: {} }],
   messages: [], usual_due_on: '2027-01-05', may: ['lenders', 'receive', 'cancel', 'message'], ...extra,
@@ -459,11 +459,13 @@ describe('whom a library borrows from', () => {
 });
 
 describe('settings', () => {
-  const SETTINGS = { respond_days: 3, loan_days: 28, renewal_days: 14, max_renewals: 1, max_lenders: 10, spread_requests: true, forget_patron_days: 30 };
-  beforeEach(() => { api.getIllSettings.mockResolvedValue(SETTINGS); });
+  const SETTINGS = { respond_days: 3, loan_days: 28, renewal_days: 14, max_renewals: 1, max_lenders: 10, spread_requests: true, forget_patron_days: 30,
+    reader_pages: false, reader_requests: 'review' as const, reader_limit: 10, reader_note: null, email_readers: true };
+  const ADDRESS = 'https://example.org/borrow/group';
+  beforeEach(() => { api.getIllSettings.mockResolvedValue({ ...SETTINGS, reader_address: ADDRESS }); });
 
   it('are changed', async () => {
-    api.changeIllSettings.mockRejectedValueOnce(new ApiError('Not just now', 500)).mockImplementation((_o, s) => Promise.resolve({ ...SETTINGS, ...s }));
+    api.changeIllSettings.mockRejectedValueOnce(new ApiError('Not just now', 500)).mockImplementation((_o, s) => Promise.resolve({ ...SETTINGS, reader_address: ADDRESS, ...s }));
     const { container } = renderAt('/settings');
     await screen.findByRole('form', { name: 'Settings' });
     expect((await checkA11y(container)).violations).toEqual([]);
@@ -478,6 +480,23 @@ describe('settings', () => {
     await act(async () => {});
     await waitFor(() => expect(screen.getByText('Saved')).toBeInTheDocument());
     expect(api.changeIllSettings).toHaveBeenLastCalledWith('org', { ...SETTINGS, respond_days: 4, spread_requests: false });
+  });
+
+  it('say whether readers have pages, and what they can do there', async () => {
+    api.changeIllSettings.mockImplementation((_o, s) => Promise.resolve({ ...SETTINGS, reader_address: ADDRESS, ...s }));
+    const { container } = renderAt('/settings');
+    fireEvent.click(await screen.findByLabelText('Pages for readers'));
+    expect(screen.queryByRole('link', { name: /borrow\/group/ })).not.toBeInTheDocument();
+    type('May readers ask for things themselves?', 'direct');
+    type('What to tell readers', ' It’s free. ');
+    fireEvent.click(screen.getByLabelText('Email readers'));
+    type('Things a reader can ask for at once', '3');
+    click('Save');
+    expect(await screen.findByRole('link', { name: /borrow\/group/ })).toHaveAttribute('href', ADDRESS);
+    expect(api.changeIllSettings).toHaveBeenLastCalledWith('org', {
+      ...SETTINGS, reader_pages: true, reader_requests: 'direct', reader_note: 'It’s free.', email_readers: false, reader_limit: 3,
+    });
+    expect((await checkA11y(container)).violations).toEqual([]);
   });
 
   it('are only seen by others', async () => {

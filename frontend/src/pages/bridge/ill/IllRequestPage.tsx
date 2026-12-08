@@ -113,7 +113,11 @@ function ForWhom({ orgId, request: r, canEdit, onSaved }: {
   const facts: [string, ReactNode][] = [
     ['Name', r.patron_name], ['Card number', r.patron_barcode],
     ['Email', r.patron_email && <a href={`mailto:${r.patron_email}`} className={linkClass}>{r.patron_email}</a>],
-    ['Phone', r.patron_phone], ['Needed by', r.needed_by && formatDayShort(r.needed_by)],
+    ['Phone', r.patron_phone],
+    ['Asked for', r.placed_by === 'patron' && (r.reader_checked
+      ? 'By the reader, whose card and PIN your library’s system knew'
+      : 'By the reader, whose card hasn’t been checked')],
+    ['Needed by', r.needed_by && formatDayShort(r.needed_by)],
     ['Collected', r.collected_at && formatDateTime(r.collected_at)],
     ['Note to the lender', r.note], ['Your staff’s note', r.staff_note],
   ];
@@ -205,7 +209,7 @@ export default function IllRequestPage() {
   const returning = borrowing && r.lender && r.status === 'received';
   const label = STATUS_LABELS[borrowing ? 'borrowing' : 'lending'][r.status];
   return (
-    <div className="max-w-4xl mx-auto">
+    <div className="relative max-w-4xl mx-auto">
       <p className="mb-2 text-sm">
         <Link to={`${list}?side=${borrowing ? 'borrowing' : 'lending'}`} className={linkClass}>All requests</Link>
       </p>
