@@ -136,6 +136,8 @@ export default function SetupWizardPage() {
     const groups: Record<string, typeof connectorDefinitions> = {};
 
     for (const def of connectorDefinitions) {
+      // Searched where it is, not copied by a pipeline.
+      if (def.category === 'library') continue;
       const category = def.category || 'other';
       if (!groups[category]) {
         groups[category] = [];

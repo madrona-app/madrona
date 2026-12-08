@@ -334,6 +334,7 @@ export const updateConnectorInstance = async (
   updates: {
     name?: string;
     config?: Record<string, any>;
+    status?: 'active' | 'disabled';
   }
 ): Promise<ConnectorInstance> => {
   const data = await apiFetch(`/connector-instances/${instanceId}`, {

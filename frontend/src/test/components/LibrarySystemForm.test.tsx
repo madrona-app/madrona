@@ -1,0 +1,98 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import LibrarySystemForm from '../../components/bridge/LibrarySystemForm';
+import * as api from '../../lib/api';
+import * as illApi from '../../lib/api/ill';
+import { ApiError } from '../../lib/apiClient';
+import type { ConnectorInstance } from '../../lib/schemas';
+import { checkA11y } from '../a11y';
+
+vi.mock('../../lib/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lib/api')>()),
+  createConnectorInstance: vi.fn(), updateConnectorInstance: vi.fn(),
+}));
+vi.mock('../../lib/api/ill', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lib/api/ill')>()),
+  tryIllConnection: vi.fn(),
+}));
+
+const tryIt = vi.mocked(illApi.tryIllConnection);
+const SAVED = {
+  connector_instance_id: 'c1', organization_id: 'org', connector_definition_id: 'd1', name: 'Maple', status: 'active',
+  created_at: '', config: { system: 'koha', host: 'maple.example.org', port: 210, database: 'biblios', copies: 'koha', password: '***REDACTED***' },
+} as ConnectorInstance;
+const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+
+beforeEach(() => vi.clearAllMocks());
+
+describe('LibrarySystemForm', () => {
+  it('connects a library, tried out first', async () => {
+    const onSaved = vi.fn();
+    vi.mocked(api.createConnectorInstance).mockRejectedValueOnce(new ApiError('Give the port, a number from 1 to 65535', 422)).mockResolvedValue(SAVED);
+    const { container } = render(<LibrarySystemForm orgId="org" definitionId="d1" onSaved={onSaved} />);
+    expect((await checkA11y(container)).violations).toEqual([]);
+    press('Save');
+    expect(screen.getByRole('alert')).toHaveTextContent('Give the connection a name');
+    type('Name', 'Maple');
+    type('Z39.50 address', 'maple.example.org');
+    tryIt.mockResolvedValue({ ok: true, message: 'It works, and says which copies are in.', found: 12, read: 5, copies: 9, knows_availability: true, library_codes: ['MAIN'], sample: ['Emma'] });
+    press('Try it');
+    expect(await screen.findByText('It works, and says which copies are in.')).toBeInTheDocument();
+    expect(screen.getByText('MAIN')).toBeInTheDocument();
+    expect(tryIt).toHaveBeenCalledWith('org', expect.objectContaining({ host: 'maple.example.org', port: 210, database: 'biblios', copies: 'koha', password: null }), undefined);
+    // What was tried isn't what is there any more.
+    type('Port', 'x');
+    expect(screen.queryByText(/It works/)).not.toBeInTheDocument();
+    press('Save');
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Give the port'));
+    type('Port', '9999');
+    press('Save');
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(SAVED));
+  });
+
+  it('keeps a saved password, changes it or removes it', async () => {
+    const update = vi.mocked(api.updateConnectorInstance).mockResolvedValue(SAVED);
+    const onSaved = vi.fn();
+    render(<LibrarySystemForm orgId="org" definitionId="d1" instance={SAVED} onSaved={onSaved} />);
+    const password = () => (update.mock.lastCall![1].config as Record<string, unknown>).password;
+    press('Save');
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+    expect(password()).toBe('***REDACTED***');
+    fireEvent.click(screen.getByLabelText('Remove the saved password'));
+    press('Save');
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(2));
+    expect(password()).toBeNull();
+    type('Password (if it asks for one)', 'another');
+    fireEvent.click(screen.getByLabelText('Search this catalog'));
+    press('Save');
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(3));
+    expect(password()).toBe('another');
+    expect(update.mock.lastCall![1].status).toBe('disabled');
+  });
+
+  it('says what went wrong when it is tried', async () => {
+    tryIt.mockResolvedValueOnce({ ok: false, message: 'Nothing answered', found: null, read: null, copies: null, knows_availability: null, library_codes: [], sample: [] })
+      .mockRejectedValueOnce(new Error('No network'));
+    render(<LibrarySystemForm orgId="org" definitionId="d1" instance={SAVED} onSaved={vi.fn()} />);
+    press('Try it');
+    expect(await screen.findByText('Nothing answered')).toBeInTheDocument();
+    expect(tryIt.mock.lastCall![2]).toBe('c1');
+    press('Try it');
+    expect(await screen.findByRole('alert')).toHaveTextContent('No network');
+  });
+
+  it('names the field copies are in, for a system of its own kind', () => {
+    render(<LibrarySystemForm orgId="org" definitionId="d1" instance={SAVED} onSaved={vi.fn()} />);
+    expect(screen.queryByLabelText('MARC field')).not.toBeInTheDocument();
+    type('Where it says which copies are in', 'custom');
+    expect(screen.getByLabelText('MARC field')).toBeInTheDocument();
+    expect(screen.getByLabelText('Due date subfield')).toBeInTheDocument();
+  });
+
+  it('is only read by those who can’t edit connectors', () => {
+    render(<LibrarySystemForm orgId="org" definitionId="d1" instance={SAVED} canEdit={false} onSaved={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Name')).toBeDisabled();
+  });
+});

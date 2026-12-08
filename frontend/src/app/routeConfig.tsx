@@ -73,6 +73,10 @@ import {
   // Bridge
   BridgeOverview,
   ConnectorsPage,
+  IllLibrariesPage,
+  IllLibraryPage,
+  IllSearchPage,
+  NewLibrarySystemPage,
   DatasetDetailPage,
   DatasetsPage,
   PipelineDetailPage,
@@ -388,6 +392,7 @@ export function AppRoutes() {
             <Route path="datasets" element={<SetupDatasetsPage />} />
             <Route path="display-fields" element={<ProjectionConfigPage />} />
             <Route path="connectors" element={<ConnectorsPage />} />
+            <Route path="connectors/new/library-system" element={<NewLibrarySystemPage />} />
             <Route path="connectors/:instanceId" element={<SettingsPage />} />
             <Route path="pipelines" element={<PipelinesPage />} />
             <Route path="pipelines/:pipelineId" element={<PipelineDetailPage />} />
@@ -401,6 +406,10 @@ export function AppRoutes() {
           <Route path="/organizations/:orgId/bridge/datasets/:datasetId" element={<DatasetDetailPage />} />
           <Route path="/organizations/:orgId/bridge/search" element={<EntitySearchPage />} />
           <Route path="/organizations/:orgId/bridge/entities/:entityKey" element={<EntityDetailPage />} />
+          <Route path="/organizations/:orgId/bridge/ill/search" element={<IllSearchPage />} />
+          <Route path="/organizations/:orgId/bridge/ill/libraries" element={<IllLibrariesPage />} />
+          <Route path="/organizations/:orgId/bridge/ill/libraries/new" element={<IllLibraryPage />} />
+          <Route path="/organizations/:orgId/bridge/ill/libraries/:libraryId" element={<IllLibraryPage />} />
         </Route>
         {/* Legacy Bridge route redirects */}
         <Route path="/organizations/:orgId/setup/*" element={<Navigate to="../bridge/setup" replace />} />

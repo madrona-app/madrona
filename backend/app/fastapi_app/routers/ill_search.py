@@ -56,7 +56,14 @@ class _Asked:
 async def _catalogs(org_id: UUID, asked: _Asked, db: Session) -> list[ill_search.Catalog]:
     if not asked.search:
         raise HTTPException(status_code=422, detail="Give something to look for")
-    return await run_in_threadpool(ill_search.catalogs, db, org_id, asked.libraries)
+    def read():
+        found = ill_search.catalogs(db, org_id, asked.libraries)
+        # Libraries may take seconds to answer. The database connection is
+        # given back first, for everyone else.
+        db.commit()
+        return found
+
+    return await run_in_threadpool(read)
 
 
 @router.get(_BASE + "/search", response_model=IllSearchResults, summary="Search every library's catalog")

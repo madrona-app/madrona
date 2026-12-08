@@ -181,6 +181,29 @@ export const products: Product[] = [
         dataTour: 'nav-search',
       },
       {
+        // Libraries lending to one another: routers/ill_libraries.py.
+        id: 'ill',
+        label: 'Interlibrary loan',
+        icon: ArrowLeftRight,
+        requiresPermission: 'ill.view',
+        children: [
+          {
+            id: 'ill-search',
+            label: 'Search libraries',
+            path: '/organizations/:orgId/bridge/ill/search',
+            icon: BookOpen,
+            requiresPermission: 'ill.view',
+          },
+          {
+            id: 'ill-libraries',
+            label: 'Libraries',
+            path: '/organizations/:orgId/bridge/ill/libraries',
+            icon: Building2,
+            requiresPermission: 'ill.view',
+          },
+        ],
+      },
+      {
         id: 'config',
         label: 'Configuration',
         path: '/organizations/:orgId/bridge/setup',

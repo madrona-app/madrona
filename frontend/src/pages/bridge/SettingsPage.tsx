@@ -15,6 +15,8 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { classifyConnectorField, canEditConnectorSettings, getFieldLockReason } from '../../lib/connectorPermissions';
 import CatalogBrowser from '../../components/CatalogBrowser';
 import DataPreviewModal from '../../components/DataPreviewModal';
+import LibrarySystemForm from '../../components/bridge/LibrarySystemForm';
+import { LIBRARY_SYSTEM_KEY } from '../../components/bridge/librarySystems';
 
 export default function SettingsPage() {
   const { instanceId, orgId } = useParams<{ instanceId: string; orgId: string }>();
@@ -295,12 +297,23 @@ export default function SettingsPage() {
       )}
 
       {successMessage && (
-        <div className="px-4 py-3 bg-semantic-success/10 border border-semantic-success/20 rounded-md text-semantic-success mb-6">
+        <div role="status" className="px-4 py-3 bg-semantic-success/10 border border-semantic-success/20 rounded-md text-semantic-success mb-6">
           {successMessage}
         </div>
       )}
 
+      {definition.key === LIBRARY_SYSTEM_KEY && (
+        <LibrarySystemForm
+          orgId={instance.organization_id}
+          definitionId={definition.connector_definition_id}
+          instance={instance}
+          canEdit={hasEditPermission}
+          onSaved={(saved) => { setInstance(saved); setSuccessMessage('Settings saved'); }}
+        />
+      )}
+
       {/* Configuration Form */}
+      {definition.key !== LIBRARY_SYSTEM_KEY && (<>
       <div className="bg-parchment border border-lichen rounded-lg p-6">
         <h2 className="text-lg font-semibold mb-5 text-forest">
           Configuration
@@ -514,6 +527,7 @@ export default function SettingsPage() {
           Make sure to save your settings after making changes. Required fields are marked with an asterisk (*).
         </p>
       </div>
+      </>)}
 
       {/* Data Preview Modal */}
       {isDatabaseConnector && instanceId && (

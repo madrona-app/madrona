@@ -1,0 +1,297 @@
+/**
+ * Interlibrary loan (Bridge): the directory of libraries, the library systems
+ * they are searched through, and searching them all at once.
+ * Backend: routers/ill_libraries.py, routers/ill_search.py.
+ */
+import { ApiError, API_BASE_URL, apiFetch, getRoleOverride } from '../apiClient';
+
+const base = (orgId: string) => `/organizations/${orgId}/ill`;
+
+// ── The directory ──────────────────────────────────────────────────────────
+
+export type IllLibraryKind = 'public' | 'school' | 'academic' | 'special' | 'other';
+
+export const ILL_KIND_LABELS: Record<IllLibraryKind, string> = {
+  public: 'Public',
+  school: 'School',
+  academic: 'College or university',
+  special: 'Special',
+  other: 'Other',
+};
+
+/** What a title is: services/ill_search.py FORMATS. */
+export const ILL_FORMATS: Record<string, string> = {
+  book: 'Book',
+  large_print: 'Large print',
+  braille: 'Braille',
+  audiobook: 'Audiobook',
+  music: 'Music recording',
+  dvd: 'DVD',
+  bluray: 'Blu-ray',
+  video: 'Video',
+  periodical: 'Magazine or journal',
+  score: 'Music score',
+  map: 'Map',
+  software: 'Software or game',
+  kit: 'Kit',
+  object: 'Object or equipment',
+  manuscript: 'Manuscript',
+  ebook: 'E-book',
+  eaudio: 'Online audio',
+  evideo: 'Online video',
+  online: 'Online resource',
+  other: 'Other',
+};
+
+export interface IllClosure {
+  closure_id: string;
+  /** Null: every library is closed. */
+  library_id: string | null;
+  starts_on: string;
+  ends_on: string;
+  reason: string | null;
+}
+
+export interface IllLibrarySummary {
+  library_id: string;
+  name: string;
+  code: string;
+  kind: IllLibraryKind;
+  city: string | null;
+  state: string | null;
+  lends: boolean;
+  borrows: boolean;
+  is_active: boolean;
+  /** The last day it is closed, if it is closed today. */
+  closed_until: string | null;
+  /** Whether its catalog is searched. */
+  searched: boolean;
+  contact_name: string | null;
+  email: string | null;
+  phone: string | null;
+  courier_stop: string | null;
+}
+
+export interface IllStaffMember {
+  user_id: string;
+  name: string;
+  email: string;
+  is_manager: boolean;
+}
+
+export interface IllLibrary extends IllLibrarySummary {
+  connector_instance_id: string | null;
+  connection_name: string | null;
+  branch_codes: string[];
+  website: string | null;
+  street: string | null;
+  postal_code: string | null;
+  delivery_note: string | null;
+  hours: Record<string, string>;
+  lending_policy: string | null;
+  loan_days: number | null;
+  formats_not_lent: string[];
+  closures: IllClosure[];
+  staff: IllStaffMember[];
+  admin_note: string | null;
+  may_edit: boolean;
+  may_manage: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+/** What can be changed of a library; only what is sent is. */
+export type IllLibraryFields = Partial<Pick<
+  IllLibrary,
+  | 'name' | 'code' | 'kind' | 'connector_instance_id' | 'branch_codes' | 'lends' | 'borrows' | 'is_active'
+  | 'contact_name' | 'email' | 'phone' | 'website' | 'street' | 'city' | 'state' | 'postal_code' | 'courier_stop'
+  | 'delivery_note' | 'hours' | 'lending_policy' | 'loan_days' | 'formats_not_lent' | 'admin_note'
+>>;
+
+export interface IllMe {
+  /** Runs interlibrary loan: may act for every library. */
+  everything: boolean;
+  libraries: { library_id: string; name: string; code: string; is_manager: boolean }[];
+}
+
+export interface IllPerson { user_id: string; name: string; email: string }
+
+export const illKeys = {
+  all: (orgId: string) => ['ill', orgId] as const,
+  me: (orgId: string) => ['ill', orgId, 'me'] as const,
+  libraries: (orgId: string) => ['ill', orgId, 'libraries'] as const,
+  library: (orgId: string, id: string) => ['ill', orgId, 'libraries', id] as const,
+  connections: (orgId: string) => ['ill', orgId, 'connections'] as const,
+  people: (orgId: string, q: string) => ['ill', orgId, 'people', q] as const,
+};
+
+export const getIllMe = (orgId: string) => apiFetch<IllMe>(`${base(orgId)}/me`);
+
+export const getIllLibraries = (orgId: string) =>
+  apiFetch<{ items: IllLibrarySummary[]; closures: IllClosure[] }>(`${base(orgId)}/libraries`);
+
+export const getIllLibrary = (orgId: string, id: string) => apiFetch<IllLibrary>(`${base(orgId)}/libraries/${id}`);
+
+export const addIllLibrary = (orgId: string, fields: IllLibraryFields) =>
+  apiFetch<IllLibrary>(`${base(orgId)}/libraries`, { method: 'POST', body: JSON.stringify(fields) });
+
+export const updateIllLibrary = (orgId: string, id: string, fields: IllLibraryFields) =>
+  apiFetch<IllLibrary>(`${base(orgId)}/libraries/${id}`, { method: 'PATCH', body: JSON.stringify(fields) });
+
+export const deleteIllLibrary = (orgId: string, id: string) =>
+  apiFetch(`${base(orgId)}/libraries/${id}`, { method: 'DELETE' });
+
+export const setIllStaff = (orgId: string, id: string, staff: { user_id: string; is_manager: boolean }[]) =>
+  apiFetch<IllLibrary>(`${base(orgId)}/libraries/${id}/staff`, { method: 'PUT', body: JSON.stringify({ staff }) });
+
+export interface IllClosureDraft { starts_on: string; ends_on: string | null; reason: string | null }
+
+/** Close a library for some days; with no library, all of them. */
+export const addIllClosure = (orgId: string, libraryId: string | null, closure: IllClosureDraft) =>
+  apiFetch<IllClosure>(libraryId ? `${base(orgId)}/libraries/${libraryId}/closures` : `${base(orgId)}/closures`, {
+    method: 'POST',
+    body: JSON.stringify(closure),
+  });
+
+export const removeIllClosure = (orgId: string, closureId: string) =>
+  apiFetch(`${base(orgId)}/closures/${closureId}`, { method: 'DELETE' });
+
+export const getIllPeople = (orgId: string, q: string) =>
+  apiFetch<{ items: IllPerson[] }>(`${base(orgId)}/people?${new URLSearchParams({ q })}`);
+
+// ── Library systems ────────────────────────────────────────────────────────
+
+export interface IllConnection {
+  connector_instance_id: string;
+  name: string;
+  system: string;
+  system_label: string;
+  is_active: boolean;
+  libraries: string[];
+}
+
+export interface IllTryResult {
+  ok: boolean;
+  message: string;
+  found: number | null;
+  read: number | null;
+  copies: number | null;
+  knows_availability: boolean | null;
+  library_codes: string[];
+  sample: string[];
+}
+
+export const getIllConnections = (orgId: string) =>
+  apiFetch<{ items: IllConnection[] }>(`${base(orgId)}/connections`);
+
+export const tryIllConnection = (orgId: string, config: Record<string, unknown>, instanceId?: string) =>
+  apiFetch<IllTryResult>(`${base(orgId)}/connections/try`, {
+    method: 'POST',
+    body: JSON.stringify({ config, connector_instance_id: instanceId ?? null }),
+  });
+
+// ── Searching ──────────────────────────────────────────────────────────────
+
+export type IllAvailability = 'available' | 'out' | 'not_lent' | 'unknown';
+
+export interface IllHolding {
+  library_id: string;
+  library: string;
+  code: string;
+  connection_id: string;
+  record_id: string | null;
+  call_number: string | null;
+  location: string | null;
+  copies: number;
+  available: number;
+  status: IllAvailability;
+  due: string | null;
+}
+
+export interface IllTitle {
+  key: string;
+  title: string;
+  subtitle: string | null;
+  author: string | null;
+  format: string;
+  format_label: string;
+  year: number | null;
+  first_year: number | null;
+  edition: string | null;
+  publisher: string | null;
+  language: string | null;
+  isbns: string[];
+  lccn: string | null;
+  oclc: string | null;
+  summary: string | null;
+  subjects: string[];
+  holdings: IllHolding[];
+  libraries: number;
+  available_at: number;
+}
+
+export interface IllCatalogState {
+  connection_id: string;
+  name: string;
+  state: 'searching' | 'found' | 'failed';
+  found: number;
+  shown: number;
+  message: string | null;
+}
+
+export interface IllResults {
+  titles: IllTitle[];
+  total: number;
+  catalogs: IllCatalogState[];
+  searching: number;
+  done: boolean;
+}
+
+export interface IllQuery { q: string; title: string; author: string; subject: string; isbn: string }
+
+export const illQueryIsEmpty = (query: IllQuery) => !Object.values(query).some((v) => v.trim());
+
+/**
+ * Search every library's catalog. ``onResults`` gets everything found so far,
+ * each time more libraries have answered; it is done when they all have.
+ */
+export async function searchIll(
+  orgId: string,
+  query: IllQuery,
+  onResults: (results: IllResults) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  const params = new URLSearchParams();
+  for (const [k, v] of Object.entries(query)) if (v.trim()) params.set(k, v.trim());
+  const role = getRoleOverride();
+  const response = await fetch(`${API_BASE_URL}${base(orgId)}/search/stream?${params}`, {
+    credentials: 'include',
+    headers: role ? { 'X-Role-Override': role } : undefined,
+    signal,
+  });
+  if (!response.ok || !response.body) {
+    const body = await response.json().catch(() => null);
+    throw new ApiError(body?.error?.message || 'The search didn’t work.', response.status, body?.error?.code);
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let rest = '';
+  let last: IllResults | null = null;
+  const hear = (line: string) => {
+    if (!line.trim()) return;
+    last = JSON.parse(line) as IllResults;
+    onResults(last);
+  };
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    rest += decoder.decode(value, { stream: true });
+    const lines = rest.split('\n');
+    rest = lines.pop() ?? '';
+    // Each line has all there was in the ones before it.
+    const whole = lines.filter((l) => l.trim());
+    if (whole.length) hear(whole[whole.length - 1]);
+  }
+  hear(rest + decoder.decode());
+  if (!last || !(last as IllResults).done) throw new Error('The search stopped before every library answered. Try again.');
+}

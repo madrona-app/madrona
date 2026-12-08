@@ -217,6 +217,8 @@ services:
       Z3950_HOST_PORT: ${Z3950_HOST_PORT:-210}
       Z3950_PUBLIC_ADDRESS: ${Z3950_PUBLIC_ADDRESS:-}
       Z3950_IDLE_SECONDS: ${Z3950_IDLE_SECONDS:-600}
+      # Interlibrary loan: whether library systems may be on this network.
+      LIBRARY_SYSTEM_ALLOW_PRIVATE_ADDRESSES: ${LIBRARY_SYSTEM_ALLOW_PRIVATE_ADDRESSES:-false}
     depends_on:
       postgres:
         condition: service_healthy

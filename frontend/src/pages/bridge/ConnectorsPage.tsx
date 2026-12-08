@@ -16,6 +16,7 @@ import ConfirmDialog from '../../components/ConfirmDialog';
 import DatabaseConnectionWizard from '../../components/DatabaseConnectionWizard';
 import ApiConnectionWizard from '../../components/ApiConnectionWizard';
 import FileSourceWizard from '../../components/FileSourceWizard';
+import { LIBRARY_SYSTEM_KEY } from '../../components/bridge/librarySystems';
 import { ConnectorIcon } from '../../lib/connectorIcons';
 import { Plug } from 'lucide-react';
 
@@ -69,6 +70,7 @@ export default function ConnectorsPage() {
     api: 'APIs',
     file: 'Files',
     cloud: 'Cloud Services',
+    library: 'Library systems',
     madrona: 'Madrona',
   };
 
@@ -87,7 +89,7 @@ export default function ConnectorsPage() {
     }
 
     // Sort categories: database, api, file, cloud, other
-    const categoryOrder = ['database', 'api', 'file', 'cloud', 'other'];
+    const categoryOrder = ['database', 'api', 'file', 'cloud', 'library', 'other'];
     const sortedGroups: Record<string, typeof definitions> = {};
 
     for (const cat of categoryOrder) {
@@ -266,6 +268,15 @@ export default function ConnectorsPage() {
                           </button>
                         )}
 
+                        {def.key === LIBRARY_SYSTEM_KEY && organizationId && (
+                          <Link
+                            to={`/organizations/${organizationId}/bridge/setup/connectors/new/library-system`}
+                            className="block text-center w-full mt-2 px-3 py-1.5 bg-bark text-parchment text-sm rounded hover:bg-copper-dark hover:text-parchment transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2"
+                          >
+                            Connect a library
+                          </Link>
+                        )}
+
                         {def.config_schema && (
                           <details className="mt-2">
                             <summary className="text-sm text-bark cursor-pointer hover:text-copper-dark">View schema</summary>
@@ -326,7 +337,7 @@ export default function ConnectorsPage() {
                   Connector Definition
                 </span>
                 <div role="group" aria-labelledby="connector-definition-label" className="grid grid-cols-2 md:grid-cols-3 gap-2">
-                  {definitions?.map((def) => (
+                  {definitions?.filter((def) => def.key !== LIBRARY_SYSTEM_KEY).map((def) => (
                     <button
                       key={def.connector_definition_id}
                       type="button"
@@ -462,7 +473,9 @@ export default function ConnectorsPage() {
                         </p>
                         {/* Pipeline usage context */}
                         <p className="text-sm text-archive mt-2">
-                          {(() => {
+                          {definition?.key === LIBRARY_SYSTEM_KEY ? (
+                            <span>{instance.status === 'disabled' ? 'Turned off' : 'Searched for interlibrary loan'}</span>
+                          ) : (() => {
                             const pipelineCount = pipelines?.filter(
                               (p) =>
                                 p.sources?.some(s => s.connector_instance_id === instance.connector_instance_id) ||

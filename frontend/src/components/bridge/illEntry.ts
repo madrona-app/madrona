@@ -1,0 +1,87 @@
+/** A library's entry in the interlibrary loan directory, as its form has it. */
+import type { IllLibrary, IllLibraryFields, IllLibraryKind } from '../../lib/api/ill';
+
+export const DAYS = [
+  ['mon', 'Monday'], ['tue', 'Tuesday'], ['wed', 'Wednesday'], ['thu', 'Thursday'], ['fri', 'Friday'],
+  ['sat', 'Saturday'], ['sun', 'Sunday'],
+] as const;
+
+export interface LibraryForm {
+  name: string;
+  code: string;
+  kind: IllLibraryKind;
+  is_active: boolean;
+  lends: boolean;
+  borrows: boolean;
+  connector_instance_id: string;
+  branch_codes: string;
+  contact_name: string;
+  email: string;
+  phone: string;
+  website: string;
+  street: string;
+  city: string;
+  state: string;
+  postal_code: string;
+  courier_stop: string;
+  delivery_note: string;
+  hours: Record<string, string>;
+  lending_policy: string;
+  loan_days: string;
+  formats_not_lent: string[];
+  admin_note: string;
+}
+
+const TEXT = [
+  'contact_name', 'email', 'phone', 'website', 'street', 'city', 'state', 'postal_code', 'courier_stop', 'delivery_note',
+  'lending_policy',
+] as const;
+
+export function libraryFormOf(l?: IllLibrary): LibraryForm {
+  return {
+    name: l?.name ?? '',
+    code: l?.code ?? '',
+    kind: l?.kind ?? 'public',
+    is_active: l?.is_active ?? true,
+    lends: l?.lends ?? true,
+    borrows: l?.borrows ?? true,
+    connector_instance_id: l?.connector_instance_id ?? '',
+    branch_codes: l?.branch_codes.join(', ') ?? '',
+    ...(Object.fromEntries(TEXT.map((k) => [k, l?.[k] ?? ''])) as Record<(typeof TEXT)[number], string>),
+    hours: l?.hours ?? {},
+    loan_days: l?.loan_days == null ? '' : String(l.loan_days),
+    formats_not_lent: l?.formats_not_lent ?? [],
+    admin_note: l?.admin_note ?? '',
+  };
+}
+
+/** What to save. Its own manager leaves what takes running interlibrary loan. */
+export function libraryFieldsOf(form: LibraryForm, everything: boolean): IllLibraryFields {
+  const fields: IllLibraryFields = {
+    lends: form.lends,
+    borrows: form.borrows,
+    ...Object.fromEntries(TEXT.map((k) => [k, form[k].trim() || null])),
+    hours: form.hours,
+    loan_days: form.loan_days.trim() ? Number(form.loan_days) : null,
+    formats_not_lent: form.formats_not_lent,
+  };
+  if (!everything) return fields;
+  return {
+    ...fields,
+    name: form.name.trim(),
+    code: form.code.trim(),
+    kind: form.kind,
+    is_active: form.is_active,
+    connector_instance_id: form.connector_instance_id || null,
+    branch_codes: form.branch_codes.split(',').map((c) => c.trim()).filter(Boolean),
+    admin_note: form.admin_note.trim() || null,
+  };
+}
+
+/** What is wrong with the form, if anything is. */
+export function libraryProblem(form: LibraryForm): string {
+  if (!form.name.trim() || !form.code.trim()) return 'Give the library’s name and its code.';
+  const days = form.loan_days.trim();
+  if (days && (!/^\d+$/.test(days) || Number(days) < 1 || Number(days) > 365)) return 'It lends for 1 to 365 days.';
+  return '';
+}

@@ -52,6 +52,9 @@ MAX_TITLES = 300
 # Connections open at once, whoever is searching (per server process).
 MAX_CONNECTIONS = 200
 CACHE_SECONDS = 120
+# The least time between telling whoever is searching what has been found and
+# telling them again, which is all of it again: short at first, then longer.
+FIRST_WAIT, MOST_WAIT = 0.3, 2.0
 CACHE_ENTRIES = 500
 
 # What a title is. Those that are read on a screen can't be lent.
@@ -516,8 +519,14 @@ async def run(asked: list[Catalog], search: CatalogSearch, count: int = PER_CATA
     tasks = {asyncio.create_task(one(c)) for c in asked}
     try:
         yield said(len(tasks))
+        wait, at = FIRST_WAIT, time.monotonic()
         while tasks:
             finished, tasks = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+            soon = at + wait - time.monotonic()
+            if tasks and soon > 0:
+                # Those that answer at about the same time are told of together.
+                also, tasks = await asyncio.wait(tasks, timeout=soon)
+                finished |= also
             for task in finished:
                 catalog, answer, problem = task.result()
                 state = states[catalog.connection_id]
@@ -528,6 +537,7 @@ async def run(asked: list[Catalog], search: CatalogSearch, count: int = PER_CATA
                 results.add(hits)
                 state.update(state="found", found=total, shown=min(total, count))
             yield said(len(tasks))
+            wait, at = min(wait * 1.5, MOST_WAIT), time.monotonic()
     finally:
         # Whoever was searching has gone, or has everything.
         for task in tasks:

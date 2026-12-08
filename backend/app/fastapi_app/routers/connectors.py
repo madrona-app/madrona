@@ -448,6 +448,7 @@ def update_connector_instance(
             })
         instance.status = body.status
     if body.config is not None:
+        _refuse_to_move_a_password(instance, body.config)
         instance.config = merge_config_preserving_secrets(body.config, instance.config)
         _validate_file_source_config(instance.connector_definition, instance.config, org_id)
         _validate_library_system_config(instance.connector_definition, instance.config)
@@ -1158,6 +1159,22 @@ def _validate_library_system_config(definition: ConnectorDefinition | None, conf
         library_system.check_config(config)
     except library_system.LibrarySystemError as e:
         raise HTTPException(status_code=422, detail={"code": "validation_error", "message": str(e)}) from None
+
+
+def _refuse_to_move_a_password(instance: ConnectorInstance, config: dict) -> None:
+    """A library system's saved password is for the server it was given for:
+    sent to another, it would be given away."""
+    from app.connectors.core import library_system
+
+    saved = instance.config or {}
+    if instance.connector_definition is None or instance.connector_definition.key != library_system.LIBRARY_SYSTEM_KEY:
+        return
+    moved = any(k in config and config[k] != saved.get(k) for k in ("host", "port"))
+    if moved and saved.get("password") and config.get("password", REDACTED) == REDACTED:
+        raise HTTPException(status_code=422, detail={
+            "code": "validation_error",
+            "message": "The address changed. Give the password again, or clear it.",
+        })
 
 
 def _validate_file_source_config(definition, config: dict, organization_id: str) -> None:

@@ -396,6 +396,11 @@ class TestApi:
             made = self._create(_config(theirs, user="madrona", password="s3cret"))
             moved = {**made["config"], "port": elsewhere.port}
             assert self._try(moved, made["connector_instance_id"]).get_json()["ok"] is False
+        # Nor is it moved there by saving.
+        url = f"/api/connector-instances/{made['connector_instance_id']}"
+        for config, status in ((moved, 422), ({"port": elsewhere.port}, 422), ({**moved, "password": None}, 200)):
+            r = self.staff.patch(url, data=json.dumps({"config": config}), content_type="application/json")
+            assert r.status_code == status, r.get_json()
 
     def test_who_may_try(self, bridge):
         token, _ = _Permissions()._member(self.db, self.org, ["connectors.view", "ill.view", "ill.manage"])

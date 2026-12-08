@@ -204,6 +204,56 @@
       "appKey": "bridge"
     },
     {
+      "id": "bridge:ill-libraries",
+      "product": "bridge",
+      "label": "Libraries",
+      "pathPattern": "/organizations/:orgId/bridge/ill/libraries",
+      "breadcrumb": [
+        "Interlibrary loan",
+        "Libraries"
+      ],
+      "keywords": [
+        "bridge",
+        "consortium",
+        "courier",
+        "ill",
+        "interlibrary",
+        "interlibrary loan",
+        "lending policies",
+        "libraries",
+        "library directory",
+        "loan"
+      ],
+      "permission": "ill.view",
+      "appKey": "bridge"
+    },
+    {
+      "id": "bridge:ill-search",
+      "product": "bridge",
+      "label": "Search libraries",
+      "pathPattern": "/organizations/:orgId/bridge/ill/search",
+      "breadcrumb": [
+        "Interlibrary loan",
+        "Search libraries"
+      ],
+      "keywords": [
+        "borrow from another library",
+        "bridge",
+        "ill",
+        "interlibrary",
+        "interlibrary loan",
+        "libraries",
+        "loan",
+        "other libraries",
+        "search",
+        "search libraries",
+        "shared catalog",
+        "union catalog"
+      ],
+      "permission": "ill.view",
+      "appKey": "bridge"
+    },
+    {
       "id": "bridge:pipeline",
       "product": "bridge",
       "label": "Pipeline",
