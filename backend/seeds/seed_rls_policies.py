@@ -227,6 +227,9 @@ RLS_TABLES = [
     # flow schema
     ("flow", "change_events", True),
     ("flow", "connector_instances", True),
+    ("flow", "ill_closures", True),
+    ("flow", "ill_libraries", True),
+    ("flow", "ill_library_staff", True),
     ("flow", "dataset_transformers", True),
     ("flow", "datasets", True),
     ("flow", "entity_current", True),
@@ -746,6 +749,9 @@ RLS_POLICIES = [
     # ── flow schema ──
     ("flow", "change_events", "change_events_org_isolation", "ALL", _STD, _STD),
     ("flow", "connector_instances", "connector_instances_org_isolation", "ALL", _STD, _STD),
+    ("flow", "ill_closures", "ill_closures_org_isolation", "ALL", _STD, _STD),
+    ("flow", "ill_libraries", "ill_libraries_org_isolation", "ALL", _STD, _STD),
+    ("flow", "ill_library_staff", "ill_library_staff_org_isolation", "ALL", _STD, _STD),
     ("flow", "dataset_transformers", "dataset_transformers_org_isolation", "ALL", _STD, _STD),
     ("flow", "datasets", "datasets_org_isolation", "ALL", _STD, _STD),
     ("flow", "entity_current", "entity_current_org_isolation", "ALL", _STD, _STD),

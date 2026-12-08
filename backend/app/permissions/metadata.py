@@ -347,6 +347,27 @@ PERMISSION_REGISTRY: Dict[Permission, PermissionMetadata] = {
         display_name='Manage Library Settings',
         description="Change the library's settings: its MARC code, catalog accounts, notices, fines and privacy"
     ),
+    Permission.ILL_VIEW: PermissionMetadata(
+        key=Permission.ILL_VIEW.value,
+        scope='ill',
+        action='view',
+        display_name='Search Libraries for Loans',
+        description="Search the libraries' catalogs and see the directory of libraries"
+    ),
+    Permission.ILL_REQUEST: PermissionMetadata(
+        key=Permission.ILL_REQUEST.value,
+        scope='ill',
+        action='request',
+        display_name='Handle Interlibrary Loans',
+        description='Ask for loans and answer requests, for the libraries one works for'
+    ),
+    Permission.ILL_MANAGE: PermissionMetadata(
+        key=Permission.ILL_MANAGE.value,
+        scope='ill',
+        action='manage',
+        display_name='Manage Interlibrary Loan',
+        description="Run interlibrary loan: every library's entry, staff and loans, and the settings they share"
+    ),
     Permission.DISCOVER_PUBLISH: PermissionMetadata(
         key=Permission.DISCOVER_PUBLISH.value,
         scope='discover',

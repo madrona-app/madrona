@@ -161,6 +161,8 @@ def create_app() -> FastAPI:
     from app.fastapi_app.routers.library_covers import router as library_covers_router
     from app.fastapi_app.routers.library_fast_add import router as library_fast_add_router
     from app.fastapi_app.routers.library_loads import router as library_loads_router
+    from app.fastapi_app.routers.ill_libraries import router as ill_libraries_router
+    from app.fastapi_app.routers.ill_search import router as ill_search_router
     from app.fastapi_app.routers.library_sharing import router as library_sharing_router
     from app.fastapi_app.routers.library_reads import router as library_reads_router
     from app.fastapi_app.routers.library_notice_texts import router as library_notice_texts_router
@@ -263,6 +265,8 @@ def create_app() -> FastAPI:
     app.include_router(organizations_router)
     app.include_router(connectors_router)
     app.include_router(pipelines_router)
+    app.include_router(ill_libraries_router)
+    app.include_router(ill_search_router)
     app.include_router(runs_router)
     app.include_router(health_router)
     # Unauthenticated by necessity — it runs before any account exists.

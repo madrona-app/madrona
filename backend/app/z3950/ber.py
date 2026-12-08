@@ -1,11 +1,14 @@
 """BER, the encoding Z39.50 speaks: tag, length, value.
 
-Only what Z39.50 needs, written here so the server depends on nothing:
-definite lengths (short and long form), tags of any number in the four
-classes, primitive and constructed values; and the value types the
+Only what Z39.50 needs, written here so the server and the client depend on
+nothing: definite lengths (short and long form), tags of any number in the
+four classes, primitive and constructed values; and the value types the
 protocol uses: INTEGER, BOOLEAN, OCTET STRING and the character strings,
-BIT STRING, OBJECT IDENTIFIER, NULL. An indefinite length is refused: the
-clients this serves (YAZ and those built on it) send definite ones.
+BIT STRING, OBJECT IDENTIFIER, NULL.
+
+An indefinite length is refused unless asked for: the clients the server
+answers (YAZ and those built on it) send definite ones, but some library
+systems the client asks (app/z3950/client.py) answer with indefinite ones.
 """
 
 from __future__ import annotations
@@ -161,9 +164,12 @@ def uni_int(n: int) -> bytes:
 # Decoding
 # ---------------------------------------------------------------------------
 
-def header(data: bytes, pos: int = 0) -> tuple[int, int, bool, int, int]:
+def header(data: bytes, pos: int = 0, *, indefinite: bool = False) -> tuple[int, int, bool, int, int | None]:
     """The element at ``pos``: (class, tag, constructed, where its value
-    starts, its length). Raises BerError if the header isn't all there."""
+    starts, its length). Raises BerError if the header isn't all there.
+
+    With ``indefinite``, a constructed element may say only where its value
+    ends (two zero bytes after its last child): its length is then None."""
     if pos >= len(data):
         raise Incomplete("No element")
     first = data[pos]
@@ -189,6 +195,8 @@ def header(data: bytes, pos: int = 0) -> tuple[int, int, bool, int, int]:
         return cls, tag, is_constructed, pos, first_len
     count = first_len & 0x7F
     if count == 0:
+        if indefinite and is_constructed:
+            return cls, tag, is_constructed, pos, None
         raise BerError("Indefinite lengths are not supported")
     if count > 4:
         raise BerError("A length is too large")
@@ -207,28 +215,63 @@ def element_size(data: bytes) -> int | None:
     return start + length
 
 
-def decode(data: bytes, pos: int = 0, end: int | None = None, depth: int = 0) -> tuple[Node, int]:
+def _extent(data: bytes, pos: int, depth: int = 0) -> int:
+    """Where the element at ``pos`` ends, whichever way it gives its length.
+    Incomplete if it hasn't all arrived."""
+    if depth > 64:
+        raise BerError("Nested too deeply")
+    _, _, _, start, length = header(data, pos, indefinite=True)
+    if length is not None:
+        return start + length
+    at = start
+    while data[at:at + 2] != b"\x00\x00":
+        if at >= len(data) or len(data) - at < 2:
+            raise Incomplete("An element hasn't all arrived")
+        at = _extent(data, at, depth + 1)
+        if at > len(data):
+            raise Incomplete("An element hasn't all arrived")
+    return at + 2
+
+
+def answer_size(data: bytes) -> int | None:
+    """``element_size``, for an element that may have indefinite lengths."""
+    try:
+        return _extent(data, 0)
+    except Incomplete:
+        return None
+
+
+def decode(data: bytes, pos: int = 0, end: int | None = None, depth: int = 0, *,
+           indefinite: bool = False) -> tuple[Node, int]:
     """The element at ``pos``, and where the next one starts."""
     if depth > 64:
         raise BerError("Nested too deeply")
     end = len(data) if end is None else end
-    cls, tag, is_constructed, start, length = header(data, pos)
+    cls, tag, is_constructed, start, length = header(data, pos, indefinite=indefinite)
+    node = Node(cls, tag, is_constructed)
+    if length is None:
+        at = start
+        while data[at:min(at + 2, end)] != b"\x00\x00":
+            if at >= end:
+                raise BerError("An element runs past its end")
+            child, at = decode(data, at, end, depth + 1, indefinite=True)
+            node.children.append(child)
+        return node, at + 2
     stop = start + length
     if stop > end:
         raise BerError("An element runs past its end")
-    node = Node(cls, tag, is_constructed)
     if is_constructed:
         at = start
         while at < stop:
-            child, at = decode(data, at, stop, depth + 1)
+            child, at = decode(data, at, stop, depth + 1, indefinite=indefinite)
             node.children.append(child)
     else:
         node.value = data[start:stop]
     return node, stop
 
 
-def decode_all(data: bytes) -> Node:
-    node, end = decode(data)
+def decode_all(data: bytes, *, indefinite: bool = False) -> Node:
+    node, end = decode(data, indefinite=indefinite)
     if end != len(data):
         raise BerError("Bytes after the element")
     return node

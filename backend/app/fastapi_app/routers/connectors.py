@@ -362,6 +362,7 @@ def create_connector_instance(
         })
 
     _validate_file_source_config(definition, body.config or {}, str(body.organization_id))
+    _validate_library_system_config(definition, body.config or {})
 
     instance = ConnectorInstance(
         organization_id=body.organization_id,
@@ -439,9 +440,17 @@ def update_connector_instance(
 
     if body.name is not None:
         instance.name = body.name
+    if body.status is not None:
+        if body.status not in ("active", "disabled"):
+            raise HTTPException(status_code=422, detail={
+                "code": "validation_error",
+                "message": "A connector is active or disabled",
+            })
+        instance.status = body.status
     if body.config is not None:
         instance.config = merge_config_preserving_secrets(body.config, instance.config)
         _validate_file_source_config(instance.connector_definition, instance.config, org_id)
+        _validate_library_system_config(instance.connector_definition, instance.config)
 
     db.commit()
     db.refresh(instance)
@@ -629,6 +638,24 @@ def test_connector_instance(
             "code": "not_found",
             "message": "Connector definition not found",
         })
+
+    if definition.source_type == "library_system":
+        import asyncio
+        import time
+
+        from app.connectors.core import library_system
+
+        started = time.monotonic()
+        # A sync route, so this runs in a worker thread with no loop of its own.
+        tried = asyncio.run(library_system.try_connection(instance.config or {}))
+        return {
+            "ok": tried["ok"], "latencyMs": round((time.monotonic() - started) * 1000, 2),
+            "server": {"vendor": "library_system"}, "capabilities": {},
+            "message": tried["message"],
+            "error": None if tried["ok"] else {
+                "code": DbErrorCode.UNKNOWN.value, "message": tried["message"], "vendorCode": None, "retryable": True,
+            },
+        }
 
     source_type = _resolve_source_type(definition)
     if source_type is None:
@@ -1119,6 +1146,18 @@ async def preview_source_data(
 # =============================================================================
 # Bridge file source: upload + preview
 # =============================================================================
+
+
+def _validate_library_system_config(definition: ConnectorDefinition | None, config: dict) -> None:
+    """A library system connection must be one that can be made."""
+    from app.connectors.core import library_system
+
+    if definition is None or definition.key != library_system.LIBRARY_SYSTEM_KEY:
+        return
+    try:
+        library_system.check_config(config)
+    except library_system.LibrarySystemError as e:
+        raise HTTPException(status_code=422, detail={"code": "validation_error", "message": str(e)}) from None
 
 
 def _validate_file_source_config(definition, config: dict, organization_id: str) -> None:

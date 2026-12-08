@@ -336,7 +336,7 @@ def get_user_role_id_for_app(
 # AppRoleAssignment) rather than only their organization role
 # (dependencies/apps.py require_app_permission), and the permissions that are
 # that app's own.
-APP_ROLE_ENFORCED = {"library": "library."}
+APP_ROLE_ENFORCED = {"bridge": "ill.", "library": "library."}
 
 
 def app_role_override_id(user_id: UUID | str, organization_id: UUID | str, app_key: str, session=None) -> UUID | None:
