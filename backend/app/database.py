@@ -4,14 +4,20 @@ Standalone SQLAlchemy engine, session, and base class.
 Provides:
 - Base: DeclarativeBase for all models
 - get_db(): FastAPI dependency yielding a session
+- get_turn(): FastAPI dependency limiting how many requests use the database at once
 - get_session(): Context manager for Celery tasks and service code
 - current_session(): Access the active session from any context
 """
 
+import asyncio
+import os
 from collections.abc import AsyncGenerator, Generator
 from contextlib import contextmanager
 from contextvars import ContextVar
+from threading import Lock
+from weakref import WeakKeyDictionary
 
+from fastapi import Depends, HTTPException
 from sqlalchemy import create_engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
@@ -25,6 +31,8 @@ class Base(DeclarativeBase):
 
 
 _engine = None
+_admin_engine = None
+_admin_engine_lock = Lock()
 _SessionLocal = None
 _current_session: ContextVar[Session | None] = ContextVar("_current_session", default=None)
 
@@ -71,7 +79,78 @@ def get_session_factory():
     return _SessionLocal
 
 
-async def get_db() -> AsyncGenerator[Session, None]:
+# Connections that requests leave free, for whatever else in the process needs
+# one: websockets, agents' tools, notifications written on a session of their own.
+_KEPT_FREE = 10
+
+_turns: WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore] = WeakKeyDictionary()
+
+
+def requests_at_once() -> int:
+    """How many requests may use the database at once in this process."""
+    settings = get_settings()
+    return max(1, settings.db_pool_size + settings.db_max_overflow - _KEPT_FREE)
+
+
+class Turn:
+    """One request's turn at the database: while it has one, there is a
+    connection in the pool for it.
+
+    Most requests keep theirs to the end. One that spends a long time on
+    something else, such as a stream waiting on other systems, can commit (so
+    its session gives its connection back), ``give_back`` its turn, and
+    ``take`` one again before it next reads.
+    """
+
+    def __init__(self) -> None:
+        loop = asyncio.get_running_loop()
+        if loop not in _turns:
+            _turns[loop] = asyncio.Semaphore(requests_at_once())
+        self._of = _turns[loop]
+        self._has = False
+
+    async def take(self) -> None:
+        """Wait for a turn. If there is none in ``DB_POOL_TIMEOUT`` seconds, a 503."""
+        if self._has:
+            return
+        try:
+            async with asyncio.timeout(get_settings().db_pool_timeout):
+                await self._of.acquire()
+        except TimeoutError:
+            raise HTTPException(
+                status_code=503,
+                detail="The server is busy. Try again in a moment.",
+                headers={"Retry-After": "5"},
+            ) from None
+        self._has = True
+
+    def give_back(self) -> None:
+        if self._has:
+            self._has = False
+            self._of.release()
+
+
+async def get_turn() -> AsyncGenerator[Turn, None]:
+    """FastAPI dependency: wait for a turn at the database.
+
+    ``get_db`` and ``get_admin_db`` depend on it, and FastAPI gives a request
+    one turn however many of its dependencies ask.
+
+    Without it, a request too many stops the whole process. The permission
+    dependencies read the database on the event loop, so when the pool is empty
+    they block the loop, and the requests holding the connections need the loop
+    to finish and give them back: nothing moves until the pool's timeout, 30
+    seconds later. Here the wait is the loop's own, and the rest carry on.
+    """
+    turn = Turn()
+    await turn.take()
+    try:
+        yield turn
+    finally:
+        turn.give_back()
+
+
+async def get_db(_turn: Turn = Depends(get_turn)) -> AsyncGenerator[Session, None]:
     """FastAPI dependency that yields a session and binds it as the current one.
 
     Async on purpose, and this is the whole reason.
@@ -108,7 +187,30 @@ async def get_db() -> AsyncGenerator[Session, None]:
         session.close()
 
 
-def get_admin_db() -> Generator[Session, None, None]:
+def get_admin_engine():
+    """The owner role's engine for requests (singleton): its connections are
+    kept and reused. Each public page reads as the owner, and connecting afresh
+    for each took longer than most of them take to answer."""
+    global _admin_engine
+    if _admin_engine is None:
+        with _admin_engine_lock:
+            if _admin_engine is None:
+                settings = get_settings()
+                url = os.environ.get("ALEMBIC_DATABASE_URL") or settings.sqlalchemy_database_uri
+                _admin_engine = create_engine(
+                    _psycopg3_uri(url),
+                    # A few kept open, and as many as there are turns when busy.
+                    pool_size=min(5, requests_at_once()),
+                    max_overflow=requests_at_once(),
+                    pool_recycle=settings.db_pool_recycle,
+                    pool_pre_ping=True,
+                    pool_timeout=settings.db_pool_timeout,
+                    echo=settings.sqlalchemy_echo,
+                )
+    return _admin_engine
+
+
+def get_admin_db(_turn: Turn = Depends(get_turn)) -> Generator[Session, None, None]:
     """FastAPI dependency yielding a BYPASSRLS owner-connection session.
 
     Use sparingly: this skips every RLS policy. Appropriate for pre-auth
@@ -117,9 +219,9 @@ def get_admin_db() -> Generator[Session, None, None]:
     by an authenticated org user should go through `get_db` so tenant
     isolation holds.
     """
-    from app.tasks.rls_helpers import admin_db_session
-    with admin_db_session() as session:
+    with Session(get_admin_engine()) as session:
         yield session
+        session.commit()
 
 
 @contextmanager

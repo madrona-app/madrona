@@ -98,6 +98,13 @@ services:
       # admin_db_session via ALEMBIC_DATABASE_URL). See backend/.env.example.
       DB_APP_USERNAME: ${DB_APP_USERNAME:-madrona_app}
       DB_APP_PASSWORD: ${DB_APP_PASSWORD:-madrona_app_test}
+    # Each of the backend's 4 workers may hold 50 connections as the app and, when
+    # public pages are busy, 45 as the owner. PostgreSQL's own default is 100 in
+    # all. docker-compose.backup.yml has its own command, with this in it too.
+    command: ["postgres", "-c", "max_connections=${POSTGRES_MAX_CONNECTIONS:-400}"]
+    # Docker's default of 64 MB is too little for parallel queries and VACUUM on
+    # a large catalog, which then fail with "could not resize shared memory".
+    shm_size: 256mb
     volumes:
       - postgres_data:/var/lib/postgresql/data
     ports:
@@ -141,6 +148,10 @@ services:
       DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://${DB_APP_USERNAME:-madrona_app}:${DB_APP_PASSWORD:-madrona_app_test}@postgres:5432/${POSTGRES_DB:-madrona}}
       # Migrations + admin_db_session use the owner (BYPASSRLS) role.
       ALEMBIC_DATABASE_URL: ${ALEMBIC_DATABASE_URL:-postgresql+psycopg://${POSTGRES_USER:-madrona}:${POSTGRES_PASSWORD:-madrona}@postgres:5432/${POSTGRES_DB:-madrona}}
+      # Worker processes, and each one's database connections.
+      UVICORN_WORKERS: ${UVICORN_WORKERS:-4}
+      DB_POOL_SIZE: ${DB_POOL_SIZE:-20}
+      DB_MAX_OVERFLOW: ${DB_MAX_OVERFLOW:-30}
       REDIS_URL: ${REDIS_URL:-redis://:${REDIS_PASSWORD:-madrona-redis-changeme}@redis:6379/0}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
