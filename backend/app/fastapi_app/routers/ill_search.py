@@ -2,17 +2,21 @@
 
   GET /api/organizations/{org_id}/ill/search          everything found   ill.view
   GET /api/organizations/{org_id}/ill/search/stream   as it is found     ill.view
+  GET /api/organizations/{org_id}/ill/search/title    who has one in     ill.view
 
-Both take what to look for (``q`` anywhere, ``title``, ``author``,
+The first two take what to look for (``q`` anywhere, ``title``, ``author``,
 ``subject``, ``isbn``: everything given must be found), whose catalogs to look
 in (``library``, any number; without it, all) and how many records to ask each
-for (``count``). The stream is a line of JSON each time a library answers, each
-the whole list so far (services/ill_search.py run).
+for (``count``). The stream is a line of JSON each time a library answers:
+what is new or different since the last (services/ill_search.py changes). The
+third asks, of a title found in the shared catalog (``key``), whether the
+libraries' copies are in.
 """
 
 from __future__ import annotations
 
 import json
+from typing import AsyncIterator
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -24,9 +28,9 @@ from app.connectors.core.library_system import CatalogSearch
 from app.database import get_db
 from app.fastapi_app.dependencies.apps import require_app_permission
 from app.fastapi_app.dependencies.auth import AuthContext
-from app.fastapi_app.schemas.ill import IllSearchResults
+from app.fastapi_app.schemas.ill import IllHoldings, IllSearchResults
 from app.permissions import Permission
-from app.services import ill_search
+from app.services import ill_search, ill_shared
 
 router = APIRouter(tags=["interlibrary loan"])
 
@@ -53,26 +57,61 @@ class _Asked:
         self.count = count
 
 
-async def _catalogs(org_id: UUID, asked: _Asked, db: Session) -> list[ill_search.Catalog]:
+async def _run(org_id: UUID, asked: _Asked, db: Session) -> AsyncIterator[dict]:
+    """The search: what has been found, as it is."""
     if not asked.search:
         raise HTTPException(status_code=422, detail="Give something to look for")
-    def read():
-        found = ill_search.catalogs(db, org_id, asked.libraries)
-        # Libraries may take seconds to answer. The database connection is
-        # given back first, for everyone else.
-        db.commit()
-        return found
 
-    return await run_in_threadpool(read)
+    def read():
+        catalogs = ill_search.catalogs(db, org_id, asked.libraries)
+        return catalogs, *ill_shared.find(db, org_id, catalogs, asked.search)
+
+    catalogs, shared, more = await _read(db, read)
+    return ill_search.run(catalogs, asked.search, asked.count, shared=shared, more=more)
+
+
+async def _read(db: Session, read):
+    """What ``read`` reads of the database, with no connection to it held
+    before its turn or after: many may be searching, and libraries may take
+    seconds to answer."""
+    # What checked who is asking took one.
+    db.commit()
+
+    def reading():
+        out = read()
+        db.commit()
+        return out
+
+    async with ill_search.turn():
+        return await run_in_threadpool(reading)
+
+
+def lines(found: AsyncIterator[dict]) -> StreamingResponse:
+    async def each():
+        async for said in ill_search.changes(found):
+            yield json.dumps(said) + "\n"
+
+    return StreamingResponse(each(), media_type="application/x-ndjson",
+                             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+
+
+async def _look(org_id: UUID, key: str, db: Session) -> dict:
+    def read():
+        catalogs = ill_search.catalogs(db, org_id)
+        return catalogs, ill_shared.titled(db, org_id, catalogs, key)
+
+    return {"holdings": await ill_search.look(*await _read(db, read))}
+
+
+Key = Query(min_length=24, max_length=24, pattern="^[0-9a-f]+$", description="Which title")
 
 
 @router.get(_BASE + "/search", response_model=IllSearchResults, summary="Search every library's catalog")
 async def search(
     org_id: UUID, asked: _Asked = Depends(), auth: AuthContext = Depends(_VIEW), db: Session = Depends(get_db),
 ):
-    catalogs = await _catalogs(org_id, asked, db)
     last: dict = {}
-    async for last in ill_search.run(catalogs, asked.search, asked.count):
+    async for last in await _run(org_id, asked, db):
         pass
     return last
 
@@ -83,11 +122,11 @@ async def search(
 async def search_stream(
     org_id: UUID, asked: _Asked = Depends(), auth: AuthContext = Depends(_VIEW), db: Session = Depends(get_db),
 ):
-    catalogs = await _catalogs(org_id, asked, db)
+    return lines(await _run(org_id, asked, db))
 
-    async def lines():
-        async for said in ill_search.run(catalogs, asked.search, asked.count):
-            yield json.dumps(said) + "\n"
 
-    return StreamingResponse(lines(), media_type="application/x-ndjson",
-                             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+@router.get(_BASE + "/search/title", response_model=IllHoldings, summary="Whether a title in the shared catalog is in")
+async def search_title(
+    org_id: UUID, key: str = Key, auth: AuthContext = Depends(_VIEW), db: Session = Depends(get_db),
+):
+    return await _look(org_id, key, db)

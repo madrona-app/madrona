@@ -4,6 +4,7 @@ Under /api/borrow/{org_slug}, for anyone:
 
   GET     (nothing)                  the libraries, and what they let readers do
   GET     /search/stream             search every library's catalog
+  GET     /search/title              whether a title is in
   POST    /requests                  ask one's library for something
   GET     /requests/{id}             see where it is      its key, or signed in
   POST    /requests/{id}/cancel      not to want it       its key, or signed in
@@ -48,8 +49,9 @@ from starlette.responses import StreamingResponse
 from app.config import get_settings
 from app.database import get_admin_db
 from app.fastapi_app.routers.ill_requests import _holdings
-from app.fastapi_app.routers.ill_search import _Asked, _catalogs
+from app.fastapi_app.routers.ill_search import Key, _Asked, _look, _run, lines
 from app.fastapi_app.schemas.common import MessageResponse
+from app.fastapi_app.schemas.ill import IllHoldings
 from app.fastapi_app.schemas.ill_readers import (
     ReaderLinks,
     ReaderPages,
@@ -211,16 +213,19 @@ def _searching(request: Request, group: Group = Depends(_group)) -> Group:
 async def search(
     asked: _Asked = Depends(), group: Group = Depends(_searching), db: Session = Depends(get_admin_db),
 ):
-    catalogs = await _catalogs(group.id, asked, db)
+    found = await _run(group.id, asked, db)
 
-    async def lines():
-        async for said in ill_search.run(catalogs, asked.search, asked.count):
+    async def for_readers():
+        async for said in found:
             # What went wrong with a library's system is for staff to know.
-            catalogs_said = [{**c, "message": None} for c in said["catalogs"]]
-            yield json.dumps({**said, "catalogs": catalogs_said}) + "\n"
+            yield {**said, "catalogs": [{**c, "message": None} for c in said["catalogs"]]}
 
-    return StreamingResponse(lines(), media_type="application/x-ndjson",
-                             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+    return lines(for_readers())
+
+
+@router.get(_BASE + "/search/title", response_model=IllHoldings, summary="Whether a title in the shared catalog is in")
+async def search_title(key: str = Key, group: Group = Depends(_searching), db: Session = Depends(get_admin_db)):
+    return await _look(group.id, key, db)
 
 
 # ---------------------------------------------------------------------------

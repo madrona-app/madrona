@@ -268,6 +268,8 @@ export interface IllHolding {
   available: number;
   status: IllAvailability;
   due: string | null;
+  /** Whether its system was asked. If not, the copy is in the shared catalog, and may or may not be in. */
+  checked: boolean;
 }
 
 export interface IllTitle {
@@ -295,6 +297,9 @@ export interface IllTitle {
 export interface IllCatalogState {
   connection_id: string;
   name: string;
+  /** It is copied into the shared catalog: what it has is found, whether or not its system answers. */
+  shared: boolean;
+  /** For one that is shared, whether its system has said which of its copies are in. */
   state: 'searching' | 'found' | 'failed';
   found: number;
   shown: number;
@@ -306,8 +311,13 @@ export interface IllResults {
   total: number;
   catalogs: IllCatalogState[];
   searching: number;
+  /** There are more titles than these. */
+  more: boolean;
   done: boolean;
 }
+
+/** A line of the search's answer: ``titles`` are only those new or different; ``order`` is the keys of them all. */
+type IllResultsLine = IllResults & { order: string[] };
 
 export interface IllQuery { q: string; title: string; author: string; subject: string; isbn: string }
 
@@ -342,22 +352,28 @@ export async function searchIll(
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let rest = '';
-  let last: IllResults | null = null;
-  const hear = (line: string) => {
-    if (!line.trim()) return;
-    last = JSON.parse(line) as IllResults;
-    onResults(last);
+  let done = false;
+  const titles = new Map<string, IllTitle>();
+  const hear = (lines: string[]) => {
+    let last: IllResultsLine | null = null;
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      last = JSON.parse(line) as IllResultsLine;
+      for (const t of last.titles) titles.set(t.key, t);
+    }
+    if (!last) return;
+    const { order, ...results } = last;
+    done = results.done;
+    onResults({ ...results, titles: order.flatMap((key) => titles.get(key) ?? []) });
   };
   for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    rest += decoder.decode(value, { stream: true });
+    const read = await reader.read();
+    if (read.done) break;
+    rest += decoder.decode(read.value, { stream: true });
     const lines = rest.split('\n');
     rest = lines.pop() ?? '';
-    // Each line has all there was in the ones before it.
-    const whole = lines.filter((l) => l.trim());
-    if (whole.length) hear(whole[whole.length - 1]);
+    hear(lines);
   }
-  hear(rest + decoder.decode());
-  if (!last || !(last as IllResults).done) throw new Error('The search stopped before every library answered. Try again.');
+  hear([rest + decoder.decode()]);
+  if (!done) throw new Error('The search stopped before every library answered. Try again.');
 }

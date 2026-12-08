@@ -25,6 +25,14 @@ and the library looks.
 
 A system with a SIP2 server (``sip_host`` and the rest) can also be asked
 whether a reader's card and PIN are good (sip2/client.py).
+
+Its catalog may also be copied into the shared catalog every night, so that
+searching needn't wait for it (``harvest``; services/ill_harvest.py):
+
+  none    it isn't: it is searched where it is
+  oai     over OAI-PMH, at ``harvest_url``: what has changed since last time
+  url     from a file of MARC records at ``harvest_url``
+  upload  from files of MARC records that staff upload
 """
 
 from __future__ import annotations
@@ -34,6 +42,7 @@ import re
 from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any, Iterable
+from urllib.parse import urlsplit
 
 import jsonschema
 from pymarc import Record
@@ -64,6 +73,7 @@ SYSTEMS = {
 }
 COPIES = ("koha", "alma", "marc", "opac", "custom", "none")
 SEARCH_STYLES = ("each_word", "word_list", "phrase")
+HARVESTS = ("none", "oai", "url", "upload")
 COPY_FIELDS = ("library", "location", "call_number", "barcode", "type", "due", "status", "note")
 
 DEFAULT_SECONDS = 10
@@ -106,6 +116,11 @@ CONFIG_SCHEMA: dict[str, Any] = {
         "sip_password": _TEXT,
         "sip_location": _TEXT,
         "sip_institution": _TEXT,
+        "harvest": {"type": "string", "enum": list(HARVESTS)},
+        "harvest_url": {"type": ["string", "null"], "maxLength": 1000},
+        "harvest_set": _TEXT,
+        "harvest_user": _TEXT,
+        "harvest_password": _TEXT,
     },
     "required": ["host", "port", "database"],
     "additionalProperties": False,
@@ -117,9 +132,10 @@ DEFINITION: dict[str, Any] = {
     "direction": "source",
     "implementation_key": "app.connectors.core.library_system:LibrarySystemConnector",
     "source_type": "library_system",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "category": CATEGORY,
-    "capabilities": {"search": True, "availability": True, "cards": True, "incremental": False, "full_refresh": False},
+    "capabilities": {"search": True, "availability": True, "cards": True, "shared_catalog": True, "incremental": False,
+                     "full_refresh": False},
     "config_schema": CONFIG_SCHEMA,
     "default_config": {"system": "other", "port": 210, "database": "Default", "record_syntax": "usmarc",
                        "copies": "marc", "search_style": "each_word"},
@@ -128,7 +144,8 @@ DEFINITION: dict[str, Any] = {
 
 # A saved password is for the server it was given for: what each is kept in,
 # and what says which server that is.
-PASSWORDS = {"password": ("host", "port"), "sip_password": ("sip_host", "sip_port")}
+PASSWORDS = {"password": ("host", "port"), "sip_password": ("sip_host", "sip_port"),
+             "harvest_password": ("harvest_url",)}
 
 
 class LibrarySystemError(ValueError):
@@ -162,6 +179,14 @@ def check_config(config: dict[str, Any]) -> None:
             raise LibrarySystemError("What its SIP2 server is told can't have a | in it")
     if not str(config["database"]).strip():
         raise LibrarySystemError(_FIELD_PROBLEMS["database"])
+    if config.get("harvest") in ("oai", "url"):
+        try:
+            address = urlsplit((config.get("harvest_url") or "").strip())
+            ok = address.scheme in ("http", "https") and address.hostname and address.username is None
+        except ValueError:
+            ok = False
+        if not ok:
+            raise LibrarySystemError("Give the whole address its catalog is copied from, starting https://")
     if config.get("copies") == "opac" and config.get("record_syntax") != "opac":
         raise LibrarySystemError("To read copies from OPAC records, ask for records in the OPAC format")
     if config.get("copies") == "custom" and not (config.get("copy_fields") or {}).get("tag"):
@@ -279,6 +304,17 @@ async def search_catalog(config: dict[str, Any], search: CatalogSearch, *, start
             raise
         query = query_of(search, style, anywhere_in=(client.TITLE, client.AUTHOR, client.SUBJECT))
         found = await client.find(target, query, start=start, count=count, seconds=limit)
+    return await _read_all(found, config)
+
+
+async def find_in_catalog(config: dict[str, Any], query, *, count: int = 25, seconds: float | None = None) -> CatalogFound:
+    """The records a Z39.50 query finds. client.Z3950Error if it can't be asked."""
+    return await _read_all(
+        await client.find(target_of(config), query, count=count, seconds=seconds or config.get("seconds") or DEFAULT_SECONDS),
+        config)
+
+
+async def _read_all(found: client.Found, config: dict[str, Any]) -> CatalogFound:
     # Reading MARC takes the processor, which would hold up the other libraries.
     records = await asyncio.to_thread(lambda: [r for r in (read(raw, config) for raw in found.records) if r])
     return CatalogFound(found.count, records)
@@ -317,8 +353,12 @@ class Copy:
     count: int = 1
 
 
-def copies_of(record: Record, raw: client.RawRecord, config: dict[str, Any]) -> list[Copy]:
+def copies_of(record: Record, raw: client.RawRecord | None, config: dict[str, Any]) -> list[Copy]:
+    """The copies a record says there are. Without it ``raw`` as Z39.50 sent it,
+    what OPAC records say isn't to be had, and MARC's holdings do instead."""
     kind = config.get("copies") or "marc"
+    if kind == "opac" and raw is None:
+        kind = "marc"
     if kind == "koha":
         return _koha(record)
     if kind == "alma":
@@ -455,16 +495,22 @@ def _custom(record: Record, fields: dict[str, Any]) -> list[Copy]:
 TRIAL_WORDS = "history"
 
 
-async def try_connection(config: dict[str, Any]) -> dict[str, Any]:
+async def try_connection(config: dict[str, Any], *, harvest: bool = True) -> dict[str, Any]:
     """Connect, search and read a few records: whether it worked and, in words
     for staff, what was found or what went wrong. With ``cards``, the same of
-    the server its cards are checked with, if it has one."""
+    the server its cards are checked with, if it has one; and with ``harvest``
+    of where its catalog is copied from."""
     try:
         check_config(config)
     except LibrarySystemError as error:
         return {"ok": False, "message": str(error)}
-    cards, catalog = await asyncio.gather(_try_cards(config), _try_catalog(config))
-    return catalog if cards is None else {**catalog, "cards": cards}
+    tried = [_try_catalog(config), _try_cards(config)]
+    if harvest:
+        from app.services.ill_harvest import try_source
+
+        tried.append(asyncio.to_thread(try_source, config))
+    catalog, *others = await asyncio.gather(*tried)
+    return {**catalog, **{k: v for k, v in zip(("cards", "harvest"), others) if v is not None}}
 
 
 async def _try_cards(config: dict[str, Any]) -> dict[str, Any] | None:

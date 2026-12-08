@@ -310,11 +310,12 @@ class TestSettings:
             spec.loader.exec_module(module)
             return module
 
-        made, cards = migration("a41c7e90b2d5").DEFINITION, migration("c94be1d7305f")
-        schema = made["config_schema"]
-        assert ls.DEFINITION == {
-            **made, "version": cards.VERSION, "capabilities": {**made["capabilities"], **cards.CAPABILITIES},
-            "config_schema": {**schema, "properties": {**schema["properties"], **cards.PROPERTIES}}}
+        made, *changes = migration("a41c7e90b2d5").DEFINITION, migration("c94be1d7305f"), migration("e26f9b71d4c8")
+        for change in changes:
+            schema = made["config_schema"]
+            made = {**made, "version": change.VERSION, "capabilities": {**made["capabilities"], **change.CAPABILITIES},
+                    "config_schema": {**schema, "properties": {**schema["properties"], **change.PROPERTIES}}}
+        assert ls.DEFINITION == made
 
 
 class TestTrying:

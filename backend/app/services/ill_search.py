@@ -13,6 +13,10 @@ on are one title, with who holds it, and whether it is in.
   * A system is asked only so many things at once (its connection's
     ``at_once``), so that one everyone searches isn't overrun; what it
     answered is kept for two minutes, for the next person to search the same.
+  * A catalog that is copied into the shared catalog (services/ill_shared.py)
+    is found there at once, whether or not its system answers. Its system is
+    then asked only whether its copies of what comes first are in: what comes
+    after is checked when someone looks at it (``look``).
 
 Whose a copy is comes from the directory: a connection's copies are its one
 library's, or, where libraries share a system, the one the copy's code says.
@@ -31,16 +35,18 @@ import unicodedata
 import uuid
 import weakref
 from collections import OrderedDict
-from dataclasses import dataclass, field
-from typing import AsyncIterator
+from dataclasses import dataclass, field, replace
+from functools import lru_cache
+from typing import AsyncIterator, Iterable
 
 from pymarc import Record
 from sqlalchemy.orm import Session
 
 from app.connectors.core import library_system
 from app.connectors.core.library_system import AVAILABLE, NOT_LENT, OUT, UNKNOWN, CatalogSearch, Copy
-from app.models import ConnectorDefinition, ConnectorInstance, IllLibrary
+from app.models import ConnectorDefinition, ConnectorInstance, IllHarvest, IllLibrary
 from app.services import marc_crosswalk
+from app.z3950 import client
 from app.z3950.client import Z3950Error
 
 logger = logging.getLogger(__name__)
@@ -51,9 +57,15 @@ MAX_PER_CATALOG = 100
 MAX_TITLES = 300
 # Connections open at once, whoever is searching (per server process).
 MAX_CONNECTIONS = 200
+# People searching the shared catalog at once (the same): the rest wait.
+AT_ONCE = 8
 CACHE_SECONDS = 120
+# How many of the titles found in the shared catalog have whether they are in
+# checked, and how many of them a system is asked about at once.
+CHECKED = 50
+CHECKED_AT_ONCE = 25
 # The least time between telling whoever is searching what has been found and
-# telling them again, which is all of it again: short at first, then longer.
+# telling them again: short at first, then longer.
 FIRST_WAIT, MOST_WAIT = 0.3, 2.0
 CACHE_ENTRIES = 500
 
@@ -103,6 +115,8 @@ class Catalog:
     name: str
     config: dict = field(hash=False, compare=False)
     libraries: tuple[Lender, ...] = ()
+    # It is in the shared catalog.
+    shared: bool = False
 
     def library_of(self, copy: Copy) -> Lender | None:
         """Whose ``copy`` is: the library its code names; or, if it has the
@@ -126,10 +140,11 @@ def catalogs(db: Session, org_id: uuid.UUID, library_ids: set[uuid.UUID] | None 
     uses, or only those of ``library_ids``. Copies in them are still told
     apart by every library that shares them."""
     rows = (
-        db.query(ConnectorInstance, IllLibrary)
+        db.query(ConnectorInstance, IllLibrary, IllHarvest)
         .join(ConnectorDefinition,
               ConnectorDefinition.connector_definition_id == ConnectorInstance.connector_definition_id)
         .join(IllLibrary, IllLibrary.connector_instance_id == ConnectorInstance.connector_instance_id)
+        .outerjoin(IllHarvest, IllHarvest.connector_instance_id == ConnectorInstance.connector_instance_id)
         .filter(
             ConnectorInstance.organization_id == org_id, ConnectorInstance.status == "active",
             ConnectorDefinition.key == library_system.LIBRARY_SYSTEM_KEY,
@@ -137,11 +152,11 @@ def catalogs(db: Session, org_id: uuid.UUID, library_ids: set[uuid.UUID] | None 
         )
         .order_by(ConnectorInstance.name, IllLibrary.name)
     )
-    found: "OrderedDict[uuid.UUID, tuple[ConnectorInstance, list[IllLibrary]]]" = OrderedDict()
-    for instance, library in rows:
-        found.setdefault(instance.connector_instance_id, (instance, []))[1].append(library)
+    found: "OrderedDict[uuid.UUID, tuple[ConnectorInstance, IllHarvest | None, list[IllLibrary]]]" = OrderedDict()
+    for instance, library, harvest in rows:
+        found.setdefault(instance.connector_instance_id, (instance, harvest, []))[2].append(library)
     out = []
-    for instance, libraries in found.values():
+    for instance, harvest, libraries in found.values():
         if library_ids is not None and not any(lib.library_id in library_ids for lib in libraries):
             continue
         out.append(Catalog(
@@ -151,6 +166,8 @@ def catalogs(db: Session, org_id: uuid.UUID, library_ids: set[uuid.UUID] | None 
                        tuple(str(c).strip().lower() for c in lib.branch_codes or [] if str(c).strip()))
                 for lib in libraries
             ),
+            shared=harvest is not None and harvest.succeeded_at is not None
+            and (instance.config or {}).get("harvest", "none") != "none",
         ))
     return out
 
@@ -171,13 +188,15 @@ class Holding:
     available: int
     status: str
     due: str | None
+    # Its system was asked. If not, whether it is in isn't known yet.
+    checked: bool = True
 
     def as_dict(self) -> dict:
         return {
             "library_id": self.library.library_id, "library": self.library.name, "code": self.library.code,
             "connection_id": self.connection_id, "record_id": self.record_id, "call_number": self.call_number,
             "location": self.location, "copies": self.copies, "available": self.available, "status": self.status,
-            "due": self.due,
+            "due": self.due, "checked": self.checked,
         }
 
 
@@ -266,6 +285,7 @@ def normal(text: str | None) -> str:
     return re.sub(r"[\W_]+", " ", text.replace("'", "").replace("’", "")).strip()
 
 
+@lru_cache(maxsize=10_000)
 def normal_title(text: str | None) -> str:
     return _ARTICLES.sub("", normal(text))
 
@@ -305,20 +325,15 @@ def _summary(record: Record) -> str | None:
     return None
 
 
-def hit_of(catalog: Catalog, found: library_system.CatalogRecord, position: int) -> Hit | None:
-    """A catalog's record, as a title some of the libraries hold; None if none
-    of them does, or it can't be lent."""
-    record = found.record
+def about(record: Record) -> dict | None:
+    """What is shown of a record: a Hit, but for what makes it one catalog's.
+    None if it can't be lent, or has no title."""
     columns = marc_crosswalk.mapped_columns(record)
     if not columns["title"]:
         return None
     format_ = format_of(record)
     if format_ in ONLINE_FORMATS:
         return None
-    holdings = _holdings(catalog, found)
-    if not holdings:
-        return None
-    author = _heading(record)
     isbns: list[str] = []
     for f in record.get_fields("020"):
         for value in f.get_subfields("a"):
@@ -329,29 +344,41 @@ def hit_of(catalog: Catalog, found: library_system.CatalogRecord, position: int)
     for subject in marc_crosswalk.mapped_subjects(record):
         if subject.heading and subject.heading not in subjects:
             subjects.append(subject.heading)
-    return Hit(
-        key=title_key(columns["title"], author, format_), title=columns["title"], subtitle=columns["subtitle"],
-        author=author, format=format_, year=columns["date_latest"] or columns["date_earliest"],
-        edition=columns["edition"], publisher=columns["publisher"], language=columns["language"], isbns=isbns[:10],
-        lccn=columns["lccn"], oclc=columns["oclc_number"], summary=_summary(record), subjects=subjects[:12],
-        holdings=holdings, position=position,
-    )
+    author = _heading(record)
+    return {
+        "key": title_key(columns["title"], author, format_), "title": columns["title"], "subtitle": columns["subtitle"],
+        "author": author, "format": format_, "year": columns["date_latest"] or columns["date_earliest"],
+        "edition": columns["edition"], "publisher": columns["publisher"], "language": columns["language"],
+        "isbns": isbns[:10], "lccn": columns["lccn"], "oclc": columns["oclc_number"], "summary": _summary(record),
+        "subjects": subjects[:12],
+    }
 
 
-def _holdings(catalog: Catalog, found: library_system.CatalogRecord) -> list[Holding]:
-    record_id, _ = marc_crosswalk.control_number(found.record)
-    if not found.copies:
+def hit_of(catalog: Catalog, found: library_system.CatalogRecord, position: int) -> Hit | None:
+    """A catalog's record, as a title some of the libraries hold; None if none
+    of them does, or it can't be lent."""
+    described = about(found.record)
+    if described is None:
+        return None
+    number, _ = marc_crosswalk.control_number(found.record)
+    holdings = holdings_of(catalog, found.copies, number)
+    return Hit(**described, holdings=holdings, position=position) if holdings else None
+
+
+def holdings_of(catalog: Catalog, copies: list[Copy], record_id: str | None, *, checked: bool = True) -> list[Holding]:
+    """What each library has, of the copies in a catalog's record."""
+    if not copies:
         # The catalog doesn't say what copies there are: it has the title.
         only = catalog.only
-        return [Holding(only, catalog.connection_id, record_id, None, None, 1, 0, UNKNOWN, None)] if only else []
+        return [Holding(only, catalog.connection_id, record_id, None, None, 1, 0, UNKNOWN, None, checked)] if only else []
     by_library: "OrderedDict[str, tuple[Lender, list[Copy]]]" = OrderedDict()
-    for copy in found.copies:
+    for copy in copies:
         library = catalog.library_of(copy)
         if library is not None:
             by_library.setdefault(library.library_id, (library, []))[1].append(copy)
     out = []
-    for library, copies in by_library.values():
-        lendable = [c for c in copies if c.status != NOT_LENT]
+    for library, its in by_library.values():
+        lendable = [c for c in its if c.status != NOT_LENT]
         available = sum(c.count for c in lendable if c.status == AVAILABLE)
         if available:
             status = AVAILABLE
@@ -359,11 +386,11 @@ def _holdings(catalog: Catalog, found: library_system.CatalogRecord) -> list[Hol
             status = UNKNOWN
         else:
             status = OUT if lendable else NOT_LENT
-        shown = next((c for c in copies if c.status == status), copies[0])
+        shown = next((c for c in its if c.status == status), its[0])
         dues = sorted(c.due for c in lendable if c.status == OUT and c.due)
         out.append(Holding(
             library, catalog.connection_id, record_id, shown.call_number, shown.location,
-            sum(c.count for c in copies), available, status, dues[0] if status == OUT and dues else None,
+            sum(c.count for c in its), available, status, dues[0] if status == OUT and dues else None, checked,
         ))
     return out
 
@@ -382,14 +409,55 @@ class Results:
     def __init__(self, search: CatalogSearch):
         self.search = search
         self._groups: "OrderedDict[str, list[Hit]]" = OrderedDict()
+        # What has been made of them: the same dict until it changes.
+        self._made: dict[str, dict] = {}
 
-    def add(self, hits: list[Hit]) -> None:
+    def add(self, hits: Iterable[Hit]) -> None:
         for hit in hits:
             self._groups.setdefault(hit.key, []).append(hit)
+            self._made.pop(hit.key, None)
+
+    def _ranked(self) -> list[list[Hit]]:
+        return sorted(self._groups.values(), key=self._rank)
 
     def titles(self, limit: int = MAX_TITLES) -> list[dict]:
-        ranked = sorted(self._groups.values(), key=self._rank)
-        return [self._title(hits) for hits in ranked[:limit]]
+        out = []
+        for hits in self._ranked()[:limit]:
+            made = self._made.get(hits[0].key)
+            if made is None:
+                made = self._made[hits[0].key] = self._title(hits)
+            out.append(made)
+        return out
+
+    def to_check(self, limit: int = CHECKED) -> dict[str, list[Hit]]:
+        """What isn't known to be in, of what comes first: by whose connection
+        would know."""
+        out: dict[str, list[Hit]] = {}
+        for hits in self._ranked()[:limit]:
+            for hit in hits:
+                unchecked = next((h for h in hit.holdings if not h.checked), None)
+                if unchecked is not None:
+                    out.setdefault(unchecked.connection_id, []).append(hit)
+        return out
+
+    def checked(self, catalog: Catalog, found: list[Hit]) -> None:
+        """What a catalog's system said of what was to be checked."""
+        fresh: dict[str, list[Hit]] = {}
+        for hit in found:
+            fresh.setdefault(hit.key, []).append(hit)
+        for key, hits in fresh.items():
+            stale = [h for h in self._groups.get(key, ())
+                     if h.holdings[0].connection_id == catalog.connection_id and not h.holdings[0].checked]
+            if not stale:
+                continue
+            at = min(h.position for h in stale)
+            # What it didn't speak of is as it was.
+            spoken = {x.library.library_id for h in hits for x in h.holdings}
+            left = [replace(h, holdings=[x for x in h.holdings if x.library.library_id not in spoken]) for h in stale]
+            self._made.pop(key, None)
+            self._groups[key] = (
+                [h for h in self._groups[key] if not any(h is x for x in stale)]
+                + [replace(h, position=at) for h in hits] + [h for h in left if h.holdings])
 
     def __len__(self) -> int:
         return len(self._groups)
@@ -417,6 +485,7 @@ class Results:
                 holdings[holding.library.library_id] = Holding(
                     first.library, first.connection_id, first.record_id, first.call_number, first.location,
                     first.copies + second.copies, first.available + second.available, first.status, first.due,
+                    first.checked and second.checked,
                 )
         listed = sorted(holdings.values(), key=lambda h: (_STATUS_ORDER[h.status], h.library.name.lower()))
         years = sorted({h.year for h in hits if h.year})
@@ -449,11 +518,16 @@ def _limit(name: str, size: int) -> asyncio.Semaphore:
     return limits.setdefault(f"{name}/{size}", asyncio.Semaphore(size))
 
 
+def turn() -> asyncio.Semaphore:
+    """A turn to search the shared catalog."""
+    return _limit("shared", AT_ONCE)
+
+
 _cache: "OrderedDict[str, tuple[float, int, list[Hit]]]" = OrderedDict()
 
 
-def _cache_key(catalog: Catalog, search: CatalogSearch, count: int) -> str:
-    said = json.dumps([catalog.connection_id, catalog.config, [vars(lib) for lib in catalog.libraries], vars(search), count],
+def _cache_key(catalog: Catalog, what, count: int) -> str:
+    said = json.dumps([catalog.connection_id, catalog.config, [vars(lib) for lib in catalog.libraries], what, count],
                       sort_keys=True, default=str)
     # Hashed: a connection's settings have its password in them.
     return hashlib.sha256(said.encode()).hexdigest()
@@ -464,10 +538,9 @@ def forget() -> None:
     _cache.clear()
 
 
-async def ask(catalog: Catalog, search: CatalogSearch, count: int = PER_CATALOG) -> tuple[int, list[Hit]]:
-    """What one catalog has: how many records it found, and the titles among
-    the first ``count`` that the libraries hold. Z3950Error if it can't say."""
-    key = _cache_key(catalog, search, count)
+async def _asked(catalog: Catalog, key: str, what) -> tuple[int, list[Hit]]:
+    """What a catalog answers ``what`` (given how long it has), and the titles
+    in it that the libraries hold. Z3950Error if it can't say."""
     kept = _cache.get(key)
     if kept is not None and time.monotonic() - kept[0] < CACHE_SECONDS:
         return kept[1], kept[2]
@@ -477,7 +550,7 @@ async def ask(catalog: Catalog, search: CatalogSearch, count: int = PER_CATALOG)
         async with asyncio.timeout(seconds):
             async with (_limit(catalog.connection_id, catalog.config.get("at_once") or library_system.DEFAULT_AT_ONCE),
                         _limit("all", MAX_CONNECTIONS)):
-                found = await library_system.search_catalog(catalog.config, search, count=count, seconds=seconds)
+                found = await what(seconds)
     except TimeoutError:
         raise Z3950Error("timeout", f"The library's system took more than {seconds:g} seconds") from None
     hits = await asyncio.to_thread(
@@ -488,35 +561,98 @@ async def ask(catalog: Catalog, search: CatalogSearch, count: int = PER_CATALOG)
     return found.count, hits
 
 
-async def run(asked: list[Catalog], search: CatalogSearch, count: int = PER_CATALOG) -> AsyncIterator[dict]:
+async def ask(catalog: Catalog, search: CatalogSearch, count: int = PER_CATALOG) -> tuple[int, list[Hit]]:
+    """What one catalog has: how many records it found, and the titles among
+    the first ``count`` that the libraries hold."""
+    return await _asked(
+        catalog, _cache_key(catalog, vars(search), count),
+        lambda seconds: library_system.search_catalog(catalog.config, search, count=count, seconds=seconds))
+
+
+def _is_one_of(hits: list[Hit], style: str):
+    """The query for any of ``hits``: by ISBN, or else by title and author."""
+    terms, isbns = [], set()
+    for hit in hits:
+        if hit.isbns:
+            if hit.isbns[0] not in isbns:
+                isbns.add(hit.isbns[0])
+                terms.append(client.Term(client.ISBN, hit.isbns[0]))
+            continue
+        asked = library_system.query_of(CatalogSearch(title=hit.title, author=(hit.author or "").split(",")[0]), style)
+        if asked is not None and asked not in terms:
+            terms.append(asked)
+    if not terms:
+        return None
+    return terms[0] if len(terms) == 1 else client.Or(tuple(terms))
+
+
+async def check(catalog: Catalog, hits: list[Hit]) -> list[Hit]:
+    """The same titles as ``hits``, from the shared catalog, as the catalog's
+    own system has them now: those of them it finds."""
+    out: list[Hit] = []
+    wanted = {h.key for h in hits}
+    for first in range(0, len(hits), CHECKED_AT_ONCE):
+        some = hits[first:first + CHECKED_AT_ONCE]
+        query = _is_one_of(some, catalog.config.get("search_style") or "each_word")
+        if query is None:
+            continue
+        _, found = await _asked(
+            catalog, _cache_key(catalog, repr(query), 0),
+            lambda seconds, query=query: library_system.find_in_catalog(
+                catalog.config, query, count=2 * CHECKED_AT_ONCE, seconds=seconds))
+        out.extend(h for h in found if h.key in wanted)
+    return out
+
+
+async def _safely(catalog: Catalog, answer) -> tuple[Catalog, object, str | None]:
+    """A catalog's answer, or why there isn't one."""
+    try:
+        return catalog, await answer, None
+    except Z3950Error as error:
+        return catalog, None, error.message
+    except Exception:  # noqa: BLE001 - one library's answer must not lose the others'
+        logger.exception("Interlibrary loan: searching %s failed", catalog.connection_id)
+        return catalog, None, "Something went wrong reading this library's answer"
+
+
+async def run(asked: list[Catalog], search: CatalogSearch, count: int = PER_CATALOG, *,
+              shared: Iterable[Hit] = (), more: bool = False) -> AsyncIterator[dict]:
     """Search, and say what has been found as each catalog answers:
 
-        {"titles": [...], "catalogs": [{"connection_id", "name", "state",
-         "found", "shown", "message"}...], "searching": 3, "done": false}
+        {"titles": [...], "catalogs": [{"connection_id", "name", "shared",
+         "state", "found", "shown", "message"}...], "searching": 3,
+         "more": false, "done": false}
 
-    ``state`` is searching, found (with how many) or failed (with why). The
-    first says only who is being asked; the last is ``done``."""
+    ``shared`` is what was found in the shared catalog (services/ill_shared.py),
+    and ``more`` whether there was more of it. ``state`` is searching, found
+    (with how many) or failed (with why): for a catalog in the shared one, that
+    is asking whether what it has is in. The first says only what is in the
+    shared catalog and who is being asked; the last is ``done``."""
+    shared = list(shared)
     results = Results(search)
-    states = OrderedDict(
-        (c.connection_id, {"connection_id": c.connection_id, "name": c.name, "state": "searching", "found": 0,
-                           "shown": 0, "message": None})
-        for c in asked
-    )
+    results.add(shared)
+    in_shared: dict[str, int] = {}
+    for hit in shared:
+        in_shared[hit.holdings[0].connection_id] = in_shared.get(hit.holdings[0].connection_id, 0) + 1
+    to_check = results.to_check()
+    states = OrderedDict()
+    tasks = set()
+    for c in asked:
+        here = in_shared.get(c.connection_id, 0) if c.shared else 0
+        state = {"connection_id": c.connection_id, "name": c.name, "shared": c.shared, "state": "searching",
+                 "found": here, "shown": here, "message": None}
+        states[c.connection_id] = state
+        if not c.shared:
+            tasks.add(asyncio.create_task(_safely(c, ask(c, search, count))))
+        elif c.connection_id in to_check:
+            tasks.add(asyncio.create_task(_safely(c, check(c, to_check[c.connection_id]))))
+        else:
+            state["state"] = "found"
 
     def said(waiting: int) -> dict:
         return {"titles": results.titles(), "total": len(results), "catalogs": list(states.values()),
-                "searching": waiting, "done": waiting == 0}
+                "searching": waiting, "more": more or len(results) > MAX_TITLES, "done": waiting == 0}
 
-    async def one(catalog: Catalog):
-        try:
-            return catalog, await ask(catalog, search, count), None
-        except Z3950Error as error:
-            return catalog, None, error.message
-        except Exception:  # noqa: BLE001 - one library's answer must not lose the others'
-            logger.exception("Interlibrary loan: searching %s failed", catalog.connection_id)
-            return catalog, None, "Something went wrong reading this library's answer"
-
-    tasks = {asyncio.create_task(one(c)) for c in asked}
     try:
         yield said(len(tasks))
         wait, at = FIRST_WAIT, time.monotonic()
@@ -532,13 +668,43 @@ async def run(asked: list[Catalog], search: CatalogSearch, count: int = PER_CATA
                 state = states[catalog.connection_id]
                 if answer is None:
                     state.update(state="failed", message=problem)
-                    continue
-                total, hits = answer
-                results.add(hits)
-                state.update(state="found", found=total, shown=min(total, count))
+                elif catalog.shared:
+                    results.checked(catalog, answer)
+                    state.update(state="found")
+                else:
+                    total, hits = answer
+                    results.add(hits)
+                    state.update(state="found", found=total, shown=min(total, count))
             yield said(len(tasks))
             wait, at = min(wait * 1.5, MOST_WAIT), time.monotonic()
     finally:
         # Whoever was searching has gone, or has everything.
         for task in tasks:
             task.cancel()
+
+
+async def changes(found: AsyncIterator[dict]) -> AsyncIterator[dict]:
+    """What ``run`` says, saying each title only when it is new or different:
+    ``titles`` are those, and ``order`` is the keys of them all, in order.
+    Hundreds of titles that a hundred libraries hold are too much to send over
+    again every time a library answers."""
+    told: dict[str, dict] = {}
+    async for said in found:
+        titles = said["titles"]
+        yield {**said, "titles": [t for t in titles if told.get(t["key"]) is not t], "order": [t["key"] for t in titles]}
+        told.update((t["key"], t) for t in titles)
+
+
+async def look(asked: list[Catalog], shared: list[Hit]) -> list[dict]:
+    """Who has a title that is in the shared catalog, and whether it is in: its
+    holdings, checked where they could be."""
+    results = Results(CatalogSearch())
+    results.add(shared)
+    by_id = {c.connection_id: c for c in asked}
+    answers = await asyncio.gather(*(
+        _safely(by_id[connection_id], check(by_id[connection_id], hits))
+        for connection_id, hits in results.to_check().items() if connection_id in by_id))
+    for catalog, answer, _ in answers:
+        if answer is not None:
+            results.checked(catalog, answer)
+    return [h for t in results.titles() for h in t["holdings"]]

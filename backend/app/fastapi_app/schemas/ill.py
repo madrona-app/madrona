@@ -297,6 +297,41 @@ class IllConnectionList(BaseModel):
     items: list[IllConnection]
 
 
+class IllCatalog(BaseModel):
+    """A library system's catalog: whether it is in the shared one, and whether
+    its connection works."""
+    connector_instance_id: str
+    name: str
+    system_label: str
+    is_active: bool
+    libraries: list[str]
+    # More than one library's, or only the copies marked with one's codes.
+    divided: bool
+    harvest: Literal["none", "oai", "url", "upload"]
+    status: Literal["off", "waiting", "running", "done", "failed"]
+    message: str | None = None
+    # How many records have been read, if it is being copied; and how many are
+    # in the shared catalog, with those that don't say what copies there are.
+    read: int
+    records: int
+    without_copies: int
+    # It is searched in the shared catalog.
+    shared: bool
+    finished_at: datetime | None = None
+    succeeded_at: datetime | None = None
+    next_at: datetime | None = None
+    # Files waiting to be read.
+    files: list[str]
+    # Whether its connection worked when last tried. None: it hasn't been.
+    works: bool | None = None
+    check_message: str | None = None
+    checked_at: datetime | None = None
+
+
+class IllCatalogList(BaseModel):
+    items: list[IllCatalog]
+
+
 class IllTryConnection(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -336,8 +371,10 @@ class IllTryCards(BaseModel):
 
 
 class IllTryResult(BaseModel):
-    # The same of the server its readers' cards are checked with, if it has one.
+    # The same of the server its readers' cards are checked with, if it has
+    # one, and of where its catalog is copied from, if it is.
     cards: IllTryCards | None = None
+    harvest: IllTryCards | None = None
     ok: bool
     message: str
     found: int | None = None
@@ -365,6 +402,12 @@ class IllHolding(BaseModel):
     status: Literal["available", "out", "not_lent", "unknown"]
     # When the first of its copies is due back, if they are all out.
     due: date | None = None
+    # Its library's system was asked. If not, whether it is in isn't known.
+    checked: bool
+
+
+class IllHoldings(BaseModel):
+    holdings: list[IllHolding]
 
 
 class IllTitle(BaseModel):
@@ -393,6 +436,8 @@ class IllTitle(BaseModel):
 class IllCatalogState(BaseModel):
     connection_id: str
     name: str
+    # It is in the shared catalog: its system is asked only what is in.
+    shared: bool
     state: Literal["searching", "found", "failed"]
     found: int
     shown: int
@@ -404,4 +449,6 @@ class IllSearchResults(BaseModel):
     total: int
     catalogs: list[IllCatalogState]
     searching: int
+    # There are more titles than these.
+    more: bool
     done: bool

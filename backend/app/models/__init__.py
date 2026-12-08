@@ -29,6 +29,7 @@ from app.models.objects import *  # noqa: F401,F403
 from app.models.contacts import *  # noqa: F401,F403
 from app.models.research_visits import *  # noqa: F401,F403
 from app.models.ill import *  # noqa: F401,F403
+from app.models.ill_catalog import *  # noqa: F401,F403
 from app.models.ill_requests import *  # noqa: F401,F403
 from app.models.library import *  # noqa: F401,F403
 from app.models.procedures import *  # noqa: F401,F403

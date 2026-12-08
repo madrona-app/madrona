@@ -223,6 +223,13 @@ celery_app.conf.beat_schedule = {
         'schedule': crontab(minute=25),
         'options': {'queue': 'default'},
     },
+    # Interlibrary loan: copy catalogs into the shared one, a few minutes of
+    # it at a time (services/ill_harvest.py).
+    'harvest-ill-catalogs': {
+        'task': 'app.tasks.ill.harvest_ill_catalogs',
+        'schedule': crontab(minute='*/5'),
+        'options': {'queue': 'default', 'expires': 280},
+    },
     # SLA deadline checking — evaluate policies and send escalation notifications
     'check-sla-deadlines': {
         'task': 'app.tasks.sla.check_sla_deadlines',
