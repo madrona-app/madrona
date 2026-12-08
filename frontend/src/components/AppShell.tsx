@@ -53,7 +53,7 @@ function AppShellContent({ children }: AppShellContentProps) {
   const { orgId } = useParams<{ orgId: string }>();
   const auth = useAuth();
   const { activeOrganizationId, isAuthenticated, hasAppAccess, user } = auth;
-  const { isConnected } = useWebSocket();
+  const { connectionLost } = useWebSocket();
   const effectiveOrgId = orgId || activeOrganizationId;
   const { isOpen: isChatOpen, openChat, closeChat } = useAgentChatContext();
   const hasGuideApp = hasAppAccess('guide');
@@ -134,7 +134,7 @@ function AppShellContent({ children }: AppShellContentProps) {
         {/* The status region is always present so the message is announced
             when it appears; only its content is conditional. */}
         <div role="status" className="empty:hidden">
-          {isAuthenticated && !isConnected && (
+          {isAuthenticated && connectionLost && (
             <div className="bg-semantic-warning/10 text-semantic-warning text-sm px-4 py-2 text-center">
               Connection lost. Reconnecting…
             </div>
