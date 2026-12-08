@@ -288,7 +288,7 @@ class TestClosures:
     def test_open_on(self):
         from app.models import IllClosure, IllLibrary
 
-        unsaid, weekends = IllLibrary(hours={}), IllLibrary(hours={"sat": "9-1", "sun": "9-1"})
+        unsaid, weekends = IllLibrary(hours={}), IllLibrary(hours={"sat": "9-1", "sun": "9-1", "wed": "Closed"})
         wednesday, saturday = TODAY, TODAY + timedelta(days=3)
         assert ill_libraries.open_on(unsaid, wednesday, []) and not ill_libraries.open_on(unsaid, saturday, [])
         assert ill_libraries.open_on(weekends, saturday, []) and not ill_libraries.open_on(weekends, wednesday, [])

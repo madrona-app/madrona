@@ -69,7 +69,7 @@ function Entry({ orgId, library: l }: { orgId: string; library: IllLibrary }) {
         ]} />
       </Section>
       <Section title="Hours">
-        <Facts facts={DAYS.map(([day, label]) => [label, l.hours[day]])} />
+        <Facts facts={Object.keys(l.hours).length ? DAYS.map(([day, label]) => [label, l.hours[day] || 'Closed']) : []} />
       </Section>
       {l.may_manage && (
         <Section title="Catalog">

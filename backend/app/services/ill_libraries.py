@@ -71,7 +71,7 @@ def open_on(library: IllLibrary, day: date, closures: list[IllClosure]) -> bool:
     said, on weekdays) and its closures."""
     weekday = ILL_WEEKDAYS[day.weekday()]
     if library.hours:
-        if not str(library.hours.get(weekday) or "").strip():
+        if str(library.hours.get(weekday) or "").strip().lower() in ("", "closed"):
             return False
     elif day.weekday() >= 5:
         return False

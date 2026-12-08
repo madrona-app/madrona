@@ -136,7 +136,7 @@ export default function IllLibraryForm({ orgId, library, everything, onSaved, on
             </Labelled>
           ))}
         </div>
-        <p className="text-xs text-archive mt-1">Like 9–5, or Closed.</p>
+        <p className="text-xs text-archive mt-1">Like 9–5. A day left empty is one it’s closed; with none given, it’s taken to be open on weekdays.</p>
       </fieldset>
       <fieldset>
         <legend className={legend}>Lending and borrowing</legend>
