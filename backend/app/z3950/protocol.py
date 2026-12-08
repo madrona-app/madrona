@@ -4,8 +4,8 @@ Init, Search, Present and Close, in BER (app/z3950/ber.py), with the tags
 the standard's ASN.1 gives them. A search's query is type-1 (RPN) with
 Bib-1 attributes, turned into the same search SRU runs
 (services/library_sru.py): ``bib1_to_cql``. Records go out as MARC 21
-(USMARC), MARCXML or SUTRS, each in an EXTERNAL; problems as Bib-1
-diagnostics.
+(USMARC), MARCXML, SUTRS or OPAC (MARC 21, with the copies and whether each
+is in: ``opac_record``), each in an EXTERNAL; problems as Bib-1 diagnostics.
 """
 
 from __future__ import annotations
@@ -27,7 +27,8 @@ BIB1_DIAG = "1.2.840.10003.4.1"
 USMARC = "1.2.840.10003.5.10"
 MARCXML = "1.2.840.10003.5.109.10"
 SUTRS = "1.2.840.10003.5.101"
-SYNTAXES = {USMARC: "usmarc", MARCXML: "marcxml", SUTRS: "sutrs"}
+OPAC = "1.2.840.10003.5.102"
+SYNTAXES = {USMARC: "usmarc", MARCXML: "marcxml", SUTRS: "sutrs", OPAC: "opac"}
 
 # Options this server offers: search, present, named result sets.
 OPTIONS = [0, 1, 14]
@@ -294,6 +295,63 @@ def init_response(request: Init, *, accepted: bool, message_size: int, record_si
     )
 
 
+@dataclass
+class OpacCopy:
+    """One copy, for an OPAC record."""
+    available: bool
+    due: str | None = None
+    restrictions: str | None = None
+    on_hold: bool = False
+    enumeration: str | None = None
+    temporary_location: str | None = None
+
+
+@dataclass
+class OpacHolding:
+    """Copies shelved together, for an OPAC record."""
+    library: str | None = None
+    branch: str | None = None
+    location: str | None = None
+    call_number: str | None = None
+    note: str | None = None
+    enumeration: str | None = None
+    copies: list[OpacCopy] = field(default_factory=list)
+
+
+def _texts(*fields: tuple[int, str | None]) -> list[bytes]:
+    return [ber.ctx_text(tag, text) for tag, text in fields if text]
+
+
+def opac_record(marc: bytes, holdings: list[OpacHolding]) -> bytes:
+    """An OPACRecord (Z39.50 appendix REC.2): the record in MARC 21, and its
+    holdings, each as HoldingsAndCircData."""
+    out = []
+    for h in holdings:
+        copies = [
+            ber.constructed(
+                UNIVERSAL, ber.SEQUENCE,
+                ber.ctx_bool(1, c.available),
+                *_texts((2, c.due), (4, c.restrictions)),
+                # Whether it can be renewed, which depends on who has it: not said to be.
+                ber.ctx_bool(6, False),
+                ber.ctx_bool(7, c.on_hold),
+                *_texts((8, c.enumeration), (10, c.temporary_location)),
+            )
+            for c in h.copies
+        ]
+        out.append(ber.constructed(
+            CONTEXT, 2,
+            *_texts((8, h.library), (9, h.branch), (10, h.location), (11, h.call_number), (14, h.note),
+                    (17, h.enumeration)),
+            *([ber.constructed(CONTEXT, 19, *copies)] if copies else []),
+        ))
+    return ber.constructed(
+        UNIVERSAL, ber.SEQUENCE,
+        ber.constructed(CONTEXT, 1, ber.uni_oid(USMARC), ber.tlv(CONTEXT, 1, marc)),
+        *([ber.constructed(CONTEXT, 2, *out)] if out else []),
+    )
+
+
 def _records(records: list[tuple[str, str, bytes]], database: str) -> bytes:
     """Response records: (syntax OID, kind, bytes) each, as NamePlusRecord."""
     out = []
@@ -305,6 +363,9 @@ def _records(records: list[tuple[str, str, bytes]], database: str) -> bytes:
             # syntax's own BER, which plain text isn't; YAZ and ZOOM refuse
             # it ("Required data element missing").
             encoding = ber.constructed(CONTEXT, 0, ber.tlv(UNIVERSAL, ber.GENERAL_STRING, data))
+        elif syntax == OPAC:
+            # ASN.1 too, and already in BER.
+            encoding = ber.constructed(CONTEXT, 0, data)
         else:
             # MARC 21 and MARCXML aren't ASN.1: their bytes go as they are.
             encoding = ber.tlv(CONTEXT, 1, data)

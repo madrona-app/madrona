@@ -86,7 +86,12 @@ export const LIBRARY_SYSTEMS: Record<string, LibrarySystem> = {
   destiny: { label: 'Follett Destiny', hint: 'Destiny’s Z39.50 server is turned on in Destiny’s own settings, which show the address.' },
   evergreen: { label: 'Evergreen', oai: 'Like https://catalog.example.org/opac/extras/oai/biblio' },
   libraryworld: { label: 'LibraryWorld', hint: 'LibraryWorld gives out the address, port and database.' },
-  madrona: { label: 'Madrona Library', hint: 'In that library’s Madrona, Library settings gives the address and the database.' },
+  madrona: {
+    label: 'Madrona Library',
+    usual: { record_syntax: 'opac', copies: 'opac' },
+    hint: 'In that library’s Madrona, Library settings gives the address and the database.',
+    oai: 'In that library’s Madrona, Library settings gives it.',
+  },
   opals: { label: 'OPALS', hint: 'The library’s OPALS support gives out the address, port and database.' },
   polaris: { label: 'Polaris' },
   sierra: { label: 'Sierra', usual: { database: 'innopac', record_syntax: 'opac', copies: 'opac' } },

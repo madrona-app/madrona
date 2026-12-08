@@ -246,7 +246,8 @@ with a button to copy it:
 - **SRU, for searching**: versions 1.1 and 1.2, with CQL; records as MARCXML
   or Dublin Core.
 - **Z39.50, for searching**: **Host and port**, and **Database**. Bib-1
-  searches; records as MARC 21 (UTF-8), MARCXML or SUTRS.
+  searches; records as MARC 21 (UTF-8), MARCXML or SUTRS, or as OPAC records,
+  which say whether each copy is in and, if it isn't, when it's due back.
 
 While the public catalog is off, the section says so, and none of them
 answers. The Z39.50 server runs apart from the rest of Madrona; whoever runs

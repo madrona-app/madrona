@@ -453,6 +453,11 @@ def _marc(record: Record) -> list[Copy]:
     return out
 
 
+# What a system says of a copy it doesn't lend, among an OPAC record's "restrictions".
+_STAYS_IN = re.compile(r"library use|use only|not for loan|non.?circulat|does not circulate|reference|restricted",
+                       re.IGNORECASE)
+
+
 def _opac(holdings: list[dict]) -> list[Copy]:
     out = []
     for h in holdings:
@@ -462,6 +467,9 @@ def _opac(holdings: list[dict]) -> list[Copy]:
             status = UNKNOWN
             if c.get("available") is not None:
                 status = AVAILABLE if c["available"] and not c.get("on_hold") else OUT
+            # In, perhaps, but only to be used there.
+            if status == AVAILABLE and _STAYS_IN.search(c.get("note") or ""):
+                status = NOT_LENT
             out.append(replace(base, barcode=c.get("barcode"), status=status, note=c.get("note") or base.note,
                                due=_due(c.get("due")) if status == OUT else None))
         if not h.get("circulation"):
