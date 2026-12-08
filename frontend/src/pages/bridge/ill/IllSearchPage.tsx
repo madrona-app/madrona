@@ -2,21 +2,28 @@
  * IllSearchPage — search every library's catalog at once, for interlibrary
  * loan.
  *
- * Route: /organizations/:orgId/bridge/ill/search   (?q, title, author, subject, isbn)
+ * Route: /organizations/:orgId/bridge/ill/search   (?q, title, author, subject, isbn; request)
  *
  * What is looked for is in the address, so a search can be gone back to or
  * passed on. Libraries answer in their own time, and what they have is shown
  * as they do, narrowed here by format, library, author, subject and year.
+ * What is found can be requested; or, looking for who else has something
+ * already requested (``request``), its libraries asked for that.
  * Backend: routers/ill_search.py, services/ill_search.py.
  */
-import { useId, useMemo, useState, type FormEvent } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { useId, useMemo, useRef, useState, type FormEvent } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Search, X } from 'lucide-react';
 import { useIllSearch } from '../../../hooks/useIllSearch';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { illQueryIsEmpty, type IllCatalogState, type IllHolding, type IllQuery, type IllTitle } from '../../../lib/api/ill';
+import { doToIllRequest, getIllRequest, illRequestKeys, type IllRequest } from '../../../lib/api/illRequests';
+import { getFriendlyErrorMessage } from '../../../lib/apiClient';
+import { firstField, useFocusWhenLost } from '../../../lib/focusWhenLost';
 import { formatDayShort, formatNumber } from '@/lib/formatters';
 import { FacetGroup } from '../../../components/library/FacetGroup';
+import IllRequestForm from '../../../components/bridge/IllRequestForm';
 import { Labelled, PageHeader, Tick } from '../../../components/bridge/illUi';
 import { button, fieldClass, focusRing, linkClass } from '../../../components/bridge/illStyles';
 import {
@@ -94,7 +101,72 @@ function Holding({ holding: h }: { holding: IllHolding }) {
   );
 }
 
-function Title({ title: t, holdings }: { title: IllTitle; holdings: IllHolding[] }) {
+/** Request a title: or have these libraries asked for ``request``. */
+function Request({ orgId, title: t, titleId, request }: { orgId: string; title: IllTitle; titleId: string; request: IllRequest | null }) {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [placed, setPlaced] = useState<IllRequest | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [error, setError] = useState('');
+  const areaRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  useFocusWhenLost(`${open} ${placed?.request_id}`, () => (open
+    ? firstField(areaRef.current)
+    : placed ? areaRef.current?.querySelector<HTMLElement>('a') : buttonRef.current));
+  const at = (r: IllRequest) => `/organizations/${orgId}/bridge/ill/requests/${r.request_id}`;
+
+  const ask = async () => {
+    if (asking || !request) return;
+    setAsking(true);
+    setError('');
+    try {
+      const done = await doToIllRequest(orgId, request, 'lenders', {
+        lenders: t.holdings.map((h) => ({ library_id: h.library_id, status: h.status, call_number: h.call_number, location: h.location })),
+      });
+      queryClient.setQueryData(illRequestKeys.one(orgId, done.request_id), done);
+      void queryClient.invalidateQueries({ queryKey: [...illRequestKeys.all(orgId), 'list'] });
+      navigate(at(done));
+    } catch (err) {
+      setError(getFriendlyErrorMessage(err));
+      setAsking(false);
+    }
+  };
+  return (
+    <div ref={areaRef} className="mt-3">
+      <p role="status" className="text-sm text-ink">
+        {placed && (
+          <>Requested. <Link to={at(placed)} className={linkClass}>See request {placed.number}</Link></>
+        )}
+      </p>
+      {error && <p role="alert" className="text-sm text-semantic-error mb-2">{error}</p>}
+      {open ? (
+        <div className="border border-lichen rounded-lg p-4">
+          <IllRequestForm orgId={orgId} title={t} onCancel={() => setOpen(false)}
+            onPlaced={(made) => {
+              queryClient.setQueryData(illRequestKeys.one(orgId, made.request_id), made);
+              void queryClient.invalidateQueries({ queryKey: illRequestKeys.all(orgId) });
+              setPlaced(made);
+              setOpen(false);
+            }} />
+        </div>
+      ) : !placed && (
+        <button ref={buttonRef} type="button" aria-describedby={titleId} aria-disabled={asking || undefined}
+          className={button.secondary} onClick={() => (request ? void ask() : setOpen(true))}>
+          {request ? (asking ? 'Asking…' : 'Ask these libraries') : 'Request'}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function Title({ orgId, title: t, holdings, request, canRequest }: {
+  orgId: string;
+  title: IllTitle;
+  holdings: IllHolding[];
+  request: IllRequest | null;
+  canRequest: boolean;
+}) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const years = t.first_year && t.year && t.first_year !== t.year ? `${t.first_year}–${t.year}` : t.year;
@@ -140,6 +212,7 @@ function Title({ title: t, holdings }: { title: IllTitle; holdings: IllHolding[]
           </>
         )}
       </div>
+      {canRequest && <Request orgId={orgId} title={t} titleId={`${id}-title`} request={request} />}
     </li>
   );
 }
@@ -204,7 +277,7 @@ function Filters({ titles, filters, onChange }: { titles: IllTitle[]; filters: I
   );
 }
 
-function Results({ orgId, query }: { orgId: string; query: IllQuery }) {
+function Results({ orgId, query, request }: { orgId: string; query: IllQuery; request: IllRequest | null }) {
   const id = useId();
   const { hasPermission } = usePermissions();
   const { results, error, searching, again } = useIllSearch(orgId, query);
@@ -280,7 +353,9 @@ function Results({ orgId, query }: { orgId: string; query: IllQuery }) {
           )}
           {left.length > 0 && (
             <ul className="space-y-3">
-              {left.slice(0, shown).map(({ t, holdings }) => <Title key={t.key} title={t} holdings={holdings} />)}
+              {left.slice(0, shown).map(({ t, holdings }) => (
+                <Title key={t.key} orgId={orgId} title={t} holdings={holdings} request={request} canRequest={hasPermission('ill.request')} />
+              ))}
             </ul>
           )}
           {left.length > shown && (
@@ -299,12 +374,32 @@ export default function IllSearchPage() {
   const [params, setParams] = useSearchParams();
   const query = Object.fromEntries(FIELDS.map((f) => [f, params.get(f) ?? ''])) as unknown as IllQuery;
   const key = JSON.stringify(query);
+  const requestId = params.get('request') ?? '';
+  const { data } = useQuery({
+    queryKey: illRequestKeys.one(orgId, requestId),
+    queryFn: () => getIllRequest(orgId, requestId),
+    enabled: !!requestId,
+  });
+  // One that can't be added to now is left alone.
+  const request = requestId && data?.may.includes('lenders') ? data : null;
+  const search = (q: IllQuery) => setParams({
+    ...Object.fromEntries(Object.entries(q).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v)),
+    ...(requestId && { request: requestId }),
+  });
   return (
     <div className="max-w-6xl mx-auto">
       <PageHeader icon={Search} title="Search libraries" intro="Every library’s catalog at once, with who has it in now." />
-      <SearchForm query={query}
-        onSearch={(q) => setParams(Object.fromEntries(Object.entries(q).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v)))} />
-      {!illQueryIsEmpty(query) && <Results key={key} orgId={orgId} query={query} />}
+      {request && (
+        <p className="bg-parchment border border-lichen rounded-lg px-6 py-3 mb-4 text-sm text-ink">
+          Looking for libraries to ask for{' '}
+          <Link to={`/organizations/${orgId}/bridge/ill/requests/${request.request_id}`} className={linkClass}>
+            request {request.number}, {request.title}
+          </Link>.{' '}
+          <Link to={`?${new URLSearchParams(Object.entries(query).filter(([, v]) => v))}`} className={linkClass}>Just search</Link>
+        </p>
+      )}
+      <SearchForm query={query} onSearch={search} />
+      {!illQueryIsEmpty(query) && <Results key={key} orgId={orgId} query={query} request={request} />}
     </div>
   );
 }

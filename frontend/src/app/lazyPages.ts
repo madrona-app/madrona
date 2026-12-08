@@ -27,6 +27,10 @@ export const DatasetDetailPage = React.lazy(() => import('../pages/bridge/Datase
 export const DatasetsPage = React.lazy(() => import('../pages/bridge/DatasetsPage'));
 export const IllLibrariesPage = React.lazy(() => import('../pages/bridge/ill/IllLibrariesPage'));
 export const IllLibraryPage = React.lazy(() => import('../pages/bridge/ill/IllLibraryPage'));
+export const IllNewRequestPage = React.lazy(() => import('../pages/bridge/ill/IllNewRequestPage'));
+export const IllRequestPage = React.lazy(() => import('../pages/bridge/ill/IllRequestPage'));
+export const IllRequestsPage = React.lazy(() => import('../pages/bridge/ill/IllRequestsPage'));
+export const IllSettingsPage = React.lazy(() => import('../pages/bridge/ill/IllSettingsPage'));
 export const IllSearchPage = React.lazy(() => import('../pages/bridge/ill/IllSearchPage'));
 export const NewLibrarySystemPage = React.lazy(() => import('../pages/bridge/NewLibrarySystemPage'));
 export const PipelineDetailPage = React.lazy(() => import('../pages/bridge/PipelineDetailPage'));

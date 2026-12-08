@@ -75,7 +75,11 @@ import {
   ConnectorsPage,
   IllLibrariesPage,
   IllLibraryPage,
+  IllNewRequestPage,
+  IllRequestPage,
+  IllRequestsPage,
   IllSearchPage,
+  IllSettingsPage,
   NewLibrarySystemPage,
   DatasetDetailPage,
   DatasetsPage,
@@ -407,6 +411,10 @@ export function AppRoutes() {
           <Route path="/organizations/:orgId/bridge/search" element={<EntitySearchPage />} />
           <Route path="/organizations/:orgId/bridge/entities/:entityKey" element={<EntityDetailPage />} />
           <Route path="/organizations/:orgId/bridge/ill/search" element={<IllSearchPage />} />
+          <Route path="/organizations/:orgId/bridge/ill/requests" element={<IllRequestsPage />} />
+          <Route path="/organizations/:orgId/bridge/ill/requests/new" element={<IllNewRequestPage />} />
+          <Route path="/organizations/:orgId/bridge/ill/requests/:requestId" element={<IllRequestPage />} />
+          <Route path="/organizations/:orgId/bridge/ill/settings" element={<IllSettingsPage />} />
           <Route path="/organizations/:orgId/bridge/ill/libraries" element={<IllLibrariesPage />} />
           <Route path="/organizations/:orgId/bridge/ill/libraries/new" element={<IllLibraryPage />} />
           <Route path="/organizations/:orgId/bridge/ill/libraries/:libraryId" element={<IllLibraryPage />} />

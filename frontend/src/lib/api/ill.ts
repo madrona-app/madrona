@@ -43,6 +43,14 @@ export const ILL_FORMATS: Record<string, string> = {
   other: 'Other',
 };
 
+export type IllNotify = 'each' | 'daily' | 'never';
+
+export const ILL_NOTIFY_LABELS: Record<IllNotify, string> = {
+  each: 'Each time something happens',
+  daily: 'Once a day, if there’s something to do',
+  never: 'Never',
+};
+
 export interface IllClosure {
   closure_id: string;
   /** Null: every library is closed. */
@@ -91,6 +99,8 @@ export interface IllLibrary extends IllLibrarySummary {
   lending_policy: string | null;
   loan_days: number | null;
   formats_not_lent: string[];
+  /** Whether it is emailed about its requests. */
+  notify: IllNotify;
   closures: IllClosure[];
   staff: IllStaffMember[];
   admin_note: string | null;
@@ -105,7 +115,7 @@ export type IllLibraryFields = Partial<Pick<
   IllLibrary,
   | 'name' | 'code' | 'kind' | 'connector_instance_id' | 'branch_codes' | 'lends' | 'borrows' | 'is_active'
   | 'contact_name' | 'email' | 'phone' | 'website' | 'street' | 'city' | 'state' | 'postal_code' | 'courier_stop'
-  | 'delivery_note' | 'hours' | 'lending_policy' | 'loan_days' | 'formats_not_lent' | 'admin_note'
+  | 'delivery_note' | 'hours' | 'lending_policy' | 'loan_days' | 'formats_not_lent' | 'notify' | 'admin_note'
 >>;
 
 export interface IllMe {

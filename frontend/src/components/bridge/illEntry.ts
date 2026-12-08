@@ -1,5 +1,5 @@
 /** A library's entry in the interlibrary loan directory, as its form has it. */
-import type { IllLibrary, IllLibraryFields, IllLibraryKind } from '../../lib/api/ill';
+import type { IllLibrary, IllLibraryFields, IllLibraryKind, IllNotify } from '../../lib/api/ill';
 
 export const DAYS = [
   ['mon', 'Monday'], ['tue', 'Tuesday'], ['wed', 'Wednesday'], ['thu', 'Thursday'], ['fri', 'Friday'],
@@ -29,6 +29,7 @@ export interface LibraryForm {
   lending_policy: string;
   loan_days: string;
   formats_not_lent: string[];
+  notify: IllNotify;
   admin_note: string;
 }
 
@@ -51,6 +52,7 @@ export function libraryFormOf(l?: IllLibrary): LibraryForm {
     hours: l?.hours ?? {},
     loan_days: l?.loan_days == null ? '' : String(l.loan_days),
     formats_not_lent: l?.formats_not_lent ?? [],
+    notify: l?.notify ?? 'each',
     admin_note: l?.admin_note ?? '',
   };
 }
@@ -64,6 +66,7 @@ export function libraryFieldsOf(form: LibraryForm, everything: boolean): IllLibr
     hours: form.hours,
     loan_days: form.loan_days.trim() ? Number(form.loan_days) : null,
     formats_not_lent: form.formats_not_lent,
+    notify: form.notify,
   };
   if (!everything) return fields;
   return {

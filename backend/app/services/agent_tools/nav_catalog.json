@@ -228,6 +228,30 @@
       "appKey": "bridge"
     },
     {
+      "id": "bridge:ill-requests",
+      "product": "bridge",
+      "label": "Requests",
+      "pathPattern": "/organizations/:orgId/bridge/ill/requests",
+      "breadcrumb": [
+        "Interlibrary loan",
+        "Requests"
+      ],
+      "keywords": [
+        "borrow",
+        "bridge",
+        "ill",
+        "interlibrary",
+        "interlibrary loan",
+        "lend",
+        "loan",
+        "pull list",
+        "requests",
+        "requests from other libraries"
+      ],
+      "permission": "ill.view",
+      "appKey": "bridge"
+    },
+    {
       "id": "bridge:ill-search",
       "product": "bridge",
       "label": "Search libraries",
@@ -251,6 +275,30 @@
         "union catalog"
       ],
       "permission": "ill.view",
+      "appKey": "bridge"
+    },
+    {
+      "id": "bridge:ill-settings",
+      "product": "bridge",
+      "label": "Loan settings",
+      "pathPattern": "/organizations/:orgId/bridge/ill/settings",
+      "breadcrumb": [
+        "Interlibrary loan",
+        "Loan settings"
+      ],
+      "keywords": [
+        "bridge",
+        "days to answer",
+        "ill",
+        "interlibrary",
+        "interlibrary loan",
+        "loan",
+        "loan period",
+        "loan settings",
+        "renewals",
+        "settings"
+      ],
+      "permission": "ill.manage",
       "appKey": "bridge"
     },
     {

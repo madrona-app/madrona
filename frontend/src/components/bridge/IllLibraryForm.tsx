@@ -7,8 +7,8 @@ import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
-  addIllLibrary, getIllConnections, ILL_FORMATS, ILL_KIND_LABELS, illKeys, updateIllLibrary,
-  type IllLibrary, type IllLibraryKind,
+  addIllLibrary, getIllConnections, ILL_FORMATS, ILL_KIND_LABELS, ILL_NOTIFY_LABELS, illKeys, updateIllLibrary,
+  type IllLibrary, type IllLibraryKind, type IllNotify,
 } from '../../lib/api/ill';
 import { getFriendlyErrorMessage } from '../../lib/apiClient';
 import { Labelled, Tick } from './illUi';
@@ -111,6 +111,13 @@ export default function IllLibraryForm({ orgId, library, everything, onSaved, on
           <Labelled label="Email">{(ids) => <input {...ids} type="email" {...text('email', 255)} />}</Labelled>
           <Labelled label="Phone">{(ids) => <input {...ids} type="tel" {...text('phone', 50)} />}</Labelled>
           <Labelled label="Website">{(ids) => <input {...ids} type="url" {...text('website', 500)} />}</Labelled>
+          <Labelled label="Email it about its requests" hint="At the address above.">
+            {(ids) => (
+              <select {...ids} value={form.notify} className={fieldClass} onChange={(e) => set({ notify: e.target.value as IllNotify })}>
+                {Object.entries(ILL_NOTIFY_LABELS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+              </select>
+            )}
+          </Labelled>
         </div>
       </fieldset>
       <fieldset>

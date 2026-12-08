@@ -69,6 +69,8 @@ const SYNONYMS: Record<string, string[]> = {
     'items',
   ],
   'ill-search': ['interlibrary loan', 'ILL', 'union catalog', 'other libraries', 'shared catalog', 'borrow from another library'],
+  'ill-requests': ['interlibrary loan', 'ILL', 'borrow', 'lend', 'requests from other libraries', 'pull list'],
+  'ill-settings': ['interlibrary loan', 'ILL', 'loan period', 'renewals', 'days to answer'],
   'ill-libraries': ['interlibrary loan', 'ILL', 'library directory', 'lending policies', 'consortium', 'courier'],
   'library-catalog': ['books', 'bibliographic records', 'holdings', 'barcodes', 'braille', 'large print', 'audio books', 'serials'],
   'library-types': ['item types', 'formats', 'material type', 'loan type', 'circulation type'],

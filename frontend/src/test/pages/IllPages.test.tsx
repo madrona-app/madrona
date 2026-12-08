@@ -6,6 +6,7 @@ import IllSearchPage from '../../pages/bridge/ill/IllSearchPage';
 import IllLibrariesPage from '../../pages/bridge/ill/IllLibrariesPage';
 import IllLibraryPage from '../../pages/bridge/ill/IllLibraryPage';
 import * as illApi from '../../lib/api/ill';
+import * as requestsApi from '../../lib/api/illRequests';
 import * as usePermissionsHook from '../../hooks/usePermissions';
 import { ApiError } from '../../lib/apiClient';
 import { checkA11y } from '../a11y';
@@ -19,7 +20,13 @@ vi.mock('../../lib/api/ill', async (importOriginal) => ({
   removeIllClosure: vi.fn(), getIllPeople: vi.fn(), getIllConnections: vi.fn(),
 }));
 
+vi.mock('../../lib/api/illRequests', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lib/api/illRequests')>()),
+  getIllPreferences: vi.fn(), setIllPreferences: vi.fn(),
+}));
+
 const ill = vi.mocked(illApi);
+const requests = vi.mocked(requestsApi);
 const grant = (...keys: string[]) => vi.mocked(usePermissionsHook.usePermissions).mockReturnValue({
   hasPermission: (k: string) => keys.includes(k),
 } as never);
@@ -41,7 +48,7 @@ const LIBRARY: IllLibrary = {
   borrows: true, is_active: true, closed_until: null, searched: true, contact_name: 'Ines', email: 'ines@example.org',
   phone: null, courier_stop: 'R2', connector_instance_id: 'c1', connection_name: 'Maple Koha', branch_codes: ['MAPLE'],
   website: null, street: '1 Main St', postal_code: '00000', delivery_note: null, hours: { mon: '9–5' }, lending_policy: null,
-  loan_days: 28, formats_not_lent: ['dvd'], closures: [], staff: [], admin_note: null, may_edit: true, may_manage: true,
+  loan_days: 28, formats_not_lent: ['dvd'], notify: 'each', closures: [], staff: [], admin_note: null, may_edit: true, may_manage: true,
   created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z',
 };
 
@@ -74,6 +81,7 @@ beforeEach(() => {
   ill.getIllMe.mockResolvedValue({ everything: true, libraries: [] });
   ill.getIllLibraries.mockResolvedValue({ items: [LIBRARY], closures: [] });
   ill.getIllLibrary.mockResolvedValue(LIBRARY);
+  requests.getIllPreferences.mockResolvedValue({ preferred: [], blocked: [], may_edit: true });
   ill.getIllConnections.mockResolvedValue({ items: [
     { connector_instance_id: 'c1', name: 'Maple Koha', system: 'koha', system_label: 'Koha', is_active: true, libraries: [] },
   ] });

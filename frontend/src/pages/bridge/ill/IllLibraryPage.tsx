@@ -13,7 +13,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Building2 } from 'lucide-react';
 import {
-  deleteIllLibrary, getIllLibrary, ILL_FORMATS, ILL_KIND_LABELS, illKeys, type IllLibrary,
+  deleteIllLibrary, getIllLibrary, getIllMe, ILL_FORMATS, ILL_KIND_LABELS, ILL_NOTIFY_LABELS, illKeys, type IllLibrary,
 } from '../../../lib/api/ill';
 import { getFriendlyErrorMessage } from '../../../lib/apiClient';
 import { firstField, useFocusWhenLost } from '../../../lib/focusWhenLost';
@@ -23,6 +23,7 @@ import { MadronaLoader } from '../../../components/ui/MadronaLoader';
 import ConfirmDialog from '../../../components/ConfirmDialog';
 import IllClosures from '../../../components/bridge/IllClosures';
 import IllLibraryForm from '../../../components/bridge/IllLibraryForm';
+import IllPreferences from '../../../components/bridge/IllPreferences';
 import IllStaff from '../../../components/bridge/IllStaff';
 import { PageHeader, Section } from '../../../components/bridge/illUi';
 import { button, linkClass } from '../../../components/bridge/illStyles';
@@ -54,6 +55,7 @@ function Entry({ orgId, library: l }: { orgId: string; library: IllLibrary }) {
           ['Email', l.email && <a href={`mailto:${l.email}`} className={linkClass}>{l.email}</a>],
           ['Phone', l.phone],
           ['Website', l.website && <a href={l.website} className={linkClass}>{l.website}</a>],
+          ['Emailed', l.may_edit && ILL_NOTIFY_LABELS[l.notify]],
         ]} />
       </Section>
       <Section title="Where books are sent">
@@ -105,6 +107,8 @@ export default function IllLibraryPage() {
     queryFn: () => getIllLibrary(orgId, libraryId),
     enabled: !isNew,
   });
+  const { data: me } = useQuery({ queryKey: illKeys.me(orgId), queryFn: () => getIllMe(orgId) });
+  const mine = !!me?.libraries.some((l) => l.library_id === libraryId);
   const keep = (saved: IllLibrary) => {
     queryClient.setQueryData(illKeys.library(orgId, saved.library_id), saved);
     void queryClient.invalidateQueries({ queryKey: illKeys.libraries(orgId), exact: true });
@@ -167,6 +171,7 @@ export default function IllLibraryPage() {
       ) : (
         <>
           <Entry orgId={orgId} library={library} />
+          {(library.may_edit || mine) && library.borrows && <IllPreferences orgId={orgId} libraryId={libraryId} />}
           <IllClosures orgId={orgId} libraryId={libraryId} title="Closed days" closures={library.closures} canEdit={library.may_edit}
             onChanged={() => queryClient.invalidateQueries({ queryKey: illKeys.libraries(orgId) })} />
           {library.may_edit && <IllStaff orgId={orgId} library={library} onChanged={keep} />}

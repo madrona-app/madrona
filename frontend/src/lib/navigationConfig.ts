@@ -188,6 +188,13 @@ export const products: Product[] = [
         requiresPermission: 'ill.view',
         children: [
           {
+            id: 'ill-requests',
+            label: 'Requests',
+            path: '/organizations/:orgId/bridge/ill/requests',
+            icon: ArrowLeftRight,
+            requiresPermission: 'ill.view',
+          },
+          {
             id: 'ill-search',
             label: 'Search libraries',
             path: '/organizations/:orgId/bridge/ill/search',
@@ -200,6 +207,13 @@ export const products: Product[] = [
             path: '/organizations/:orgId/bridge/ill/libraries',
             icon: Building2,
             requiresPermission: 'ill.view',
+          },
+          {
+            id: 'ill-settings',
+            label: 'Loan settings',
+            path: '/organizations/:orgId/bridge/ill/settings',
+            icon: Settings,
+            requiresPermission: 'ill.manage',
           },
         ],
       },
