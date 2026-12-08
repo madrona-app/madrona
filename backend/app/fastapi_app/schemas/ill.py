@@ -52,6 +52,7 @@ class _LibraryFields(BaseModel):
     lending_policy: str | None = Field(default=None, max_length=10000)
     loan_days: int | None = Field(default=None, ge=1, le=365)
     formats_not_lent: list[str] | None = None
+    notify: Literal["each", "daily", "never"] | None = None
     admin_note: str | None = Field(default=None, max_length=10000)
 
     @field_validator(
@@ -204,6 +205,8 @@ class IllLibraryOut(IllLibrarySummary):
     lending_policy: str | None = None
     loan_days: int | None = None
     formats_not_lent: list[str]
+    # Whether it is emailed about its requests.
+    notify: Literal["each", "daily", "never"]
     closures: list[IllClosureOut]
     # For those who run interlibrary loan or manage this library; else empty.
     staff: list[IllStaffMember]

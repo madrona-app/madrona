@@ -27,7 +27,7 @@ from datetime import date, timedelta
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func, or_
+from sqlalchemy import exists, func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
@@ -55,9 +55,11 @@ from app.fastapi_app.schemas.ill import (
 from app.models import (
     ConnectorDefinition,
     ConnectorInstance,
+    IllAttempt,
     IllClosure,
     IllLibrary,
     IllLibraryStaff,
+    IllRequest,
     OrganizationMembership,
     User,
 )
@@ -72,6 +74,7 @@ _VIEW = require_app_permission(_APP, Permission.ILL_VIEW)
 _MANAGE = require_app_permission(_APP, Permission.ILL_MANAGE)
 _CONNECT = require_app_permission(_APP, Permission.CONNECTORS_EDIT)
 _TAKEN = "Another library has that name or code"
+_HAS_LOANS = "It has requests, which would be lost. Take it out of the group instead"
 
 # What a library's own manager may not change: who it is to the others, and
 # how its catalog is reached.
@@ -157,7 +160,7 @@ def _out(db: Session, org_id: UUID, library: IllLibrary, access: ill_libraries.A
         "branch_codes": library.branch_codes or [], "website": library.website, "street": library.street,
         "postal_code": library.postal_code, "delivery_note": library.delivery_note, "hours": library.hours or {},
         "lending_policy": library.lending_policy, "loan_days": library.loan_days,
-        "formats_not_lent": library.formats_not_lent or [],
+        "formats_not_lent": library.formats_not_lent or [], "notify": library.notify,
         "closures": [_closure_out(c) for c in closures], "staff": staff,
         "admin_note": library.admin_note if access.everything else None,
         "may_edit": may_edit, "may_manage": access.everything,
@@ -187,7 +190,7 @@ def _apply(db: Session, org_id: UUID, library: IllLibrary, fields: dict) -> None
             raise HTTPException(status_code=422, detail="Give the library's name and its code")
         if value is None:
             # Not a value these can have: left as they are.
-            if name in ("kind", "lends", "borrows", "is_active"):
+            if name in ("kind", "lends", "borrows", "is_active", "notify"):
                 continue
             if name in ("branch_codes", "formats_not_lent"):
                 value = []
@@ -280,8 +283,18 @@ def update_library(
 def delete_library(
     org_id: UUID, library_id: UUID, auth: AuthContext = Depends(_MANAGE), db: Session = Depends(get_db),
 ):
-    db.delete(_library(db, org_id, library_id))
-    db.commit()
+    library = _library(db, org_id, library_id)
+    if db.query(or_(
+        exists().where(or_(IllRequest.borrower_id == library_id, IllRequest.lender_id == library_id)),
+        exists().where(IllAttempt.library_id == library_id),
+    )).scalar():
+        raise HTTPException(status_code=409, detail=_HAS_LOANS)
+    db.delete(library)
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise integrity_http_error(exc, _HAS_LOANS) from None
     return {"message": "Removed"}
 
 

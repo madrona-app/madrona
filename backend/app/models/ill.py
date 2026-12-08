@@ -89,6 +89,10 @@ class IllLibrary(Base):
     loan_days: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
     # Formats it doesn't lend (services/ill_search.py FORMATS).
     formats_not_lent: Mapped[list] = mapped_column(JSONType, nullable=False, default=list, server_default=text("'[]'"))
+    # Whether it is emailed about its requests: each time, once a day, or never.
+    notify: Mapped[str] = mapped_column(String(10), nullable=False, default="each", server_default="each")
+    # The last day it was.
+    notified_on: Mapped[date | None] = mapped_column(Date, nullable=True)
     # For the people who run interlibrary loan; the libraries don't see it.
     admin_note: Mapped[str | None] = mapped_column(Text, nullable=True)
 
@@ -107,6 +111,7 @@ class IllLibrary(Base):
         CheckConstraint("btrim(code) <> ''", name="check_ill_libraries_code"),
         CheckConstraint("kind IN ('public', 'school', 'academic', 'special', 'other')", name="check_ill_libraries_kind"),
         CheckConstraint("loan_days IS NULL OR loan_days BETWEEN 1 AND 365", name="check_ill_libraries_loan_days"),
+        CheckConstraint("notify IN ('each', 'daily', 'never')", name="check_ill_libraries_notify"),
         Index("uq_ill_libraries_org_code", "organization_id", text("lower(code)"), unique=True),
         Index("uq_ill_libraries_org_name", "organization_id", text("lower(name)"), unique=True),
         Index("ix_ill_libraries_connection", "connector_instance_id"),
