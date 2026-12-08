@@ -4,7 +4,7 @@ import { useSidebar } from '../../contexts/SidebarContext';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useAuth } from '../../hooks/useAuth';
 import { ProductNavItem } from './ProductNavItem';
-import type { Product } from '../../lib/navigationConfig';
+import { navPages, visibleNavItems, type Product } from '../../lib/navigationConfig';
 
 interface ProductNavProps {
   product: Product;
@@ -22,11 +22,8 @@ export function ProductNav({ product, orgId }: ProductNavProps) {
   const hasAccess = product.appKey ? hasAppAccess(product.appKey) : true;
 
   // Filter items by permissions
-  const visibleItems = product.items.filter(item => {
-    if (item.requiresApp && !hasAppAccess(item.requiresApp)) return false;
-    if (!item.requiresPermission) return true;
-    return hasPermission(item.requiresPermission);
-  });
+  const visibleItems = visibleNavItems(product.items, { hasPermission, hasAppAccess });
+  const pages = navPages(visibleItems);
 
   // Don't render if:
   // 1. No access to this app
@@ -59,7 +56,7 @@ export function ProductNav({ product, orgId }: ProductNavProps) {
         </div>
         <nav aria-label={`${product.label} navigation`}>
           {visibleItems.map(item => (
-            <ProductNavItem key={item.id} item={item} orgId={orgId} siblings={visibleItems} />
+            <ProductNavItem key={item.id} item={item} orgId={orgId} pages={pages} />
           ))}
         </nav>
       </div>
@@ -98,7 +95,7 @@ export function ProductNav({ product, orgId }: ProductNavProps) {
           aria-label={`${product.label} navigation`}
         >
           {visibleItems.map(item => (
-            <ProductNavItem key={item.id} item={item} orgId={orgId} siblings={visibleItems} />
+            <ProductNavItem key={item.id} item={item} orgId={orgId} pages={pages} />
           ))}
         </nav>
       )}

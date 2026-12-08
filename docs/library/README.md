@@ -90,31 +90,36 @@ patrons.
 
 ## The Library menu
 
-| Menu entry | Shown with |
-| --- | --- |
-| **Catalog** | `library.view` |
-| **Patrons** | `library.patrons.view` |
-| **Reading room** | `library.circulation.view` |
-| **Loans** | `library.circulation.view` |
-| **Holds** | `library.circulation.view` |
-| **Fines** | `library.circulation.view` |
-| **Notices** | `library.circulation.view` |
-| **Reports** | `library.view` |
-| **Inventory** | `library.view` |
-| **Labels** | `library.view` |
-| **To catalog** | `library.view` |
-| **Batch edit** | `library.edit` |
-| **Names** | `library.view` |
-| **Subjects** | `library.view` |
-| **Shelving locations** | `library.view` |
-| **Material and loan types** | `library.view` |
-| **Circulation rules** | `library.circulation.view` |
-| **Calendar** | `library.circulation.view` |
-| **Self-check** | `library.circulation.manage` |
-| **Sharing patron data** | `library.patrons.view` |
-| **Who saw patrons' details** | `library.manage` |
-| **Move from another system** | `library.create` |
-| **Settings** | `library.manage` |
+The menu groups the pages of the desk, of cataloging, and of setting the
+library up. Select a group's name to open or close it; the group of the page
+you are on opens by itself. These guides leave the group out: **Library ›
+Settings** is **Settings**, under **Setup**.
+
+| Group | Page | Shown with |
+| --- | --- | --- |
+|  | **Catalog** | `library.view` |
+| **Desk** | **Loans** | `library.circulation.view` |
+| **Desk** | **Holds** | `library.circulation.view` |
+| **Desk** | **Patrons** | `library.patrons.view` |
+| **Desk** | **Reading room** | `library.circulation.view` |
+| **Desk** | **Fines** | `library.circulation.view` |
+| **Desk** | **Notices** | `library.circulation.view` |
+| **Cataloging** | **To catalog** | `library.view` |
+| **Cataloging** | **Batch edit** | `library.edit` |
+| **Cataloging** | **Names** | `library.view` |
+| **Cataloging** | **Subjects** | `library.view` |
+| **Cataloging** | **Labels** | `library.view` |
+| **Cataloging** | **Inventory** | `library.view` |
+|  | **Reports** | `library.view` |
+| **Setup** | **Settings** | `library.manage` |
+| **Setup** | **Circulation rules** | `library.circulation.view` |
+| **Setup** | **Calendar** | `library.circulation.view` |
+| **Setup** | **Shelving locations** | `library.view` |
+| **Setup** | **Material and loan types** | `library.view` |
+| **Setup** | **Self-check** | `library.circulation.manage` |
+| **Setup** | **Sharing patron data** | `library.patrons.view` |
+| **Setup** | **Who saw patrons' details** | `library.manage` |
+| **Setup** | **Move from another system** | `library.create` |
 
 People who manage the organization's settings (`org.manage_settings`) can also
 change the library's settings, from the same page.

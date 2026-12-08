@@ -948,7 +948,7 @@
         "transactions",
         "transport"
       ],
-      "permission": "shipments.view",
+      "permission": "collections.view",
       "appKey": "collections"
     },
     {
@@ -1197,11 +1197,13 @@
       "label": "Batch edit",
       "pathPattern": "/organizations/:orgId/library/batch-edit",
       "breadcrumb": [
+        "Cataloging",
         "Batch edit"
       ],
       "keywords": [
         "batch",
         "batch edit",
+        "cataloging",
         "edit",
         "library"
       ],
@@ -1214,6 +1216,7 @@
       "label": "Calendar",
       "pathPattern": "/organizations/:orgId/library/calendar",
       "breadcrumb": [
+        "Setup",
         "Calendar"
       ],
       "keywords": [
@@ -1225,7 +1228,8 @@
         "holidays",
         "library",
         "library calendar",
-        "opening days"
+        "opening days",
+        "setup"
       ],
       "permission": "library.circulation.view",
       "appKey": "library"
@@ -1259,6 +1263,7 @@
       "label": "Circulation rules",
       "pathPattern": "/organizations/:orgId/library/circulation-rules",
       "breadcrumb": [
+        "Setup",
         "Circulation rules"
       ],
       "keywords": [
@@ -1273,7 +1278,8 @@
         "loan rules",
         "policy matrix",
         "renewals",
-        "rules"
+        "rules",
+        "setup"
       ],
       "permission": "library.circulation.view",
       "appKey": "library"
@@ -1284,12 +1290,14 @@
       "label": "Fines",
       "pathPattern": "/organizations/:orgId/library/fines",
       "breadcrumb": [
+        "Desk",
         "Fines"
       ],
       "keywords": [
         "balance",
         "cash up",
         "charges",
+        "desk",
         "fees",
         "fines",
         "library",
@@ -1309,9 +1317,11 @@
       "label": "Holds",
       "pathPattern": "/organizations/:orgId/library/holds",
       "breadcrumb": [
+        "Desk",
         "Holds"
       ],
       "keywords": [
+        "desk",
         "hold shelf",
         "holds",
         "holds queue",
@@ -1334,9 +1344,11 @@
       "label": "Inventory",
       "pathPattern": "/organizations/:orgId/library/inventory",
       "breadcrumb": [
+        "Cataloging",
         "Inventory"
       ],
       "keywords": [
+        "cataloging",
         "inventory",
         "library"
       ],
@@ -1349,9 +1361,11 @@
       "label": "Labels",
       "pathPattern": "/organizations/:orgId/library/labels",
       "breadcrumb": [
+        "Cataloging",
         "Labels"
       ],
       "keywords": [
+        "cataloging",
         "labels",
         "library"
       ],
@@ -1364,6 +1378,7 @@
       "label": "Loans",
       "pathPattern": "/organizations/:orgId/library/loans",
       "breadcrumb": [
+        "Desk",
         "Loans"
       ],
       "keywords": [
@@ -1373,6 +1388,7 @@
         "checkin",
         "checkout",
         "circulation desk",
+        "desk",
         "issue",
         "lending",
         "library",
@@ -1390,11 +1406,13 @@
       "label": "Shelving locations",
       "pathPattern": "/organizations/:orgId/library/locations",
       "breadcrumb": [
+        "Setup",
         "Shelving locations"
       ],
       "keywords": [
         "library",
         "locations",
+        "setup",
         "shelving",
         "shelving locations"
       ],
@@ -1407,6 +1425,7 @@
       "label": "Move from another system",
       "pathPattern": "/organizations/:orgId/library/move",
       "breadcrumb": [
+        "Setup",
         "Move from another system"
       ],
       "keywords": [
@@ -1415,6 +1434,7 @@
         "library",
         "move",
         "move from another system",
+        "setup",
         "system"
       ],
       "permission": "library.create",
@@ -1426,9 +1446,11 @@
       "label": "Names",
       "pathPattern": "/organizations/:orgId/library/names",
       "breadcrumb": [
+        "Cataloging",
         "Names"
       ],
       "keywords": [
+        "cataloging",
         "library",
         "names"
       ],
@@ -1441,10 +1463,12 @@
       "label": "Notices",
       "pathPattern": "/organizations/:orgId/library/notices",
       "breadcrumb": [
+        "Desk",
         "Notices"
       ],
       "keywords": [
         "courtesy notices",
+        "desk",
         "due date reminders",
         "hold pickup notices",
         "library",
@@ -1463,6 +1487,7 @@
       "label": "Who saw patrons' details",
       "pathPattern": "/organizations/:orgId/library/patron-reads",
       "breadcrumb": [
+        "Setup",
         "Who saw patrons' details"
       ],
       "keywords": [
@@ -1470,6 +1495,7 @@
         "library",
         "patrons",
         "saw",
+        "setup",
         "who",
         "who saw patrons' details"
       ],
@@ -1482,10 +1508,12 @@
       "label": "Patrons",
       "pathPattern": "/organizations/:orgId/library/patrons",
       "breadcrumb": [
+        "Desk",
         "Patrons"
       ],
       "keywords": [
         "borrowers",
+        "desk",
         "library",
         "library card",
         "patron category",
@@ -1519,12 +1547,14 @@
       "label": "Reading room",
       "pathPattern": "/organizations/:orgId/library/requests",
       "breadcrumb": [
+        "Desk",
         "Reading room"
       ],
       "keywords": [
         "call slips",
         "checkouts",
         "circulation",
+        "desk",
         "library",
         "paging list",
         "pull list",
@@ -1551,6 +1581,7 @@
       "label": "Self-check",
       "pathPattern": "/organizations/:orgId/library/self-check",
       "breadcrumb": [
+        "Setup",
         "Self-check"
       ],
       "keywords": [
@@ -1566,6 +1597,7 @@
         "self check",
         "self-check",
         "self-service",
+        "setup",
         "sip",
         "sip2"
       ],
@@ -1578,6 +1610,7 @@
       "label": "Settings",
       "pathPattern": "/organizations/:orgId/library/settings",
       "breadcrumb": [
+        "Setup",
         "Settings"
       ],
       "keywords": [
@@ -1586,6 +1619,7 @@
         "library code",
         "marc organization code",
         "settings",
+        "setup",
         "union catalog"
       ],
       "permission": "library.manage",
@@ -1597,12 +1631,14 @@
       "label": "Sharing patron data",
       "pathPattern": "/organizations/:orgId/library/sharing",
       "breadcrumb": [
+        "Setup",
         "Sharing patron data"
       ],
       "keywords": [
         "data",
         "library",
         "patron",
+        "setup",
         "sharing",
         "sharing patron data"
       ],
@@ -1615,9 +1651,11 @@
       "label": "Subjects",
       "pathPattern": "/organizations/:orgId/library/subjects",
       "breadcrumb": [
+        "Cataloging",
         "Subjects"
       ],
       "keywords": [
+        "cataloging",
         "library",
         "subjects"
       ],
@@ -1630,10 +1668,12 @@
       "label": "To catalog",
       "pathPattern": "/organizations/:orgId/library/to-catalog",
       "breadcrumb": [
+        "Cataloging",
         "To catalog"
       ],
       "keywords": [
         "catalog",
+        "cataloging",
         "library",
         "to",
         "to catalog"
@@ -1647,6 +1687,7 @@
       "label": "Material and loan types",
       "pathPattern": "/organizations/:orgId/library/types",
       "breadcrumb": [
+        "Setup",
         "Material and loan types"
       ],
       "keywords": [
@@ -1660,6 +1701,7 @@
         "material",
         "material and loan types",
         "material type",
+        "setup",
         "types"
       ],
       "permission": "library.view",
