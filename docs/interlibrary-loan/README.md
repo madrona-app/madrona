@@ -68,6 +68,9 @@ in the directory.
 
 ## The menu
 
+For those whose libraries lend to one another, Bridge opens on **Requests**.
+**Library › Interlibrary loan** goes there too.
+
 Under **Bridge › Interlibrary loan**:
 
 | Menu entry | Shown with |

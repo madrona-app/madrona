@@ -68,6 +68,7 @@ from app.services import ill_libraries, ill_links, ill_mail, ill_outside, ill_re
 from app.services.ill_libraries import Access
 from app.services.ill_requests import BORROWER, LENDER, PATRON_FIELDS, Problem, Work
 from app.services.ill_search import FORMATS
+from app.services.public_cache import invalidate_org_cache_by_id
 
 router = APIRouter(tags=["interlibrary loan"])
 
@@ -498,4 +499,7 @@ def update_ill_settings(
     db.refresh(settings)
     out = _settings_out(db, settings)
     db.commit()
+    if body.reader_pages is not None:
+        # The organization's public site, which is cached, says whether there are any.
+        invalidate_org_cache_by_id(org_id, section="info")
     return out

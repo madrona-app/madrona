@@ -403,7 +403,7 @@
       "id": "bridge:pipeline",
       "product": "bridge",
       "label": "Pipeline",
-      "pathPattern": "/organizations/:orgId/bridge",
+      "pathPattern": "/organizations/:orgId/bridge/pipeline",
       "breadcrumb": [
         "Pipeline"
       ],
@@ -413,18 +413,21 @@
         "etl",
         "pipeline"
       ],
+      "permission": "pipelines.view",
       "appKey": "bridge"
     },
     {
       "id": "bridge:reports",
       "product": "bridge",
-      "label": "Reports",
+      "label": "Pipeline Reports",
       "pathPattern": "/organizations/:orgId/bridge/reports",
       "breadcrumb": [
-        "Reports"
+        "Pipeline Reports"
       ],
       "keywords": [
         "bridge",
+        "pipeline",
+        "pipeline reports",
         "reports"
       ],
       "appKey": "bridge"
@@ -450,13 +453,15 @@
     {
       "id": "bridge:search",
       "product": "bridge",
-      "label": "Search",
+      "label": "Entity Search",
       "pathPattern": "/organizations/:orgId/bridge/search",
       "breadcrumb": [
-        "Search"
+        "Entity Search"
       ],
       "keywords": [
         "bridge",
+        "entity",
+        "entity search",
         "search"
       ],
       "appKey": "bridge"

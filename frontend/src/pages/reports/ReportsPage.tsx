@@ -34,7 +34,7 @@ export default function ReportsPage() {
       <div className="space-y-6">
         <div className="flex justify-between items-center">
           <div>
-            <h1 className="text-2xl font-semibold text-ink">Reports</h1>
+            <h1 className="text-2xl font-semibold text-ink">Pipeline Reports</h1>
             <p className="text-sm text-archive mt-1">Loading dashboard metrics...</p>
           </div>
         </div>
@@ -55,7 +55,7 @@ export default function ReportsPage() {
       <div className="space-y-6">
         <div className="flex justify-between items-center">
           <div>
-            <h1 className="text-2xl font-semibold text-ink">Reports</h1>
+            <h1 className="text-2xl font-semibold text-ink">Pipeline Reports</h1>
           </div>
         </div>
         <div className="bg-semantic-error/10 border border-semantic-error/20 rounded-lg p-6 text-center">
@@ -78,7 +78,7 @@ export default function ReportsPage() {
       {/* Header */}
       <div className="flex justify-between items-center">
         <div>
-          <h1 className="text-2xl font-semibold text-ink">Reports</h1>
+          <h1 className="text-2xl font-semibold text-ink">Pipeline Reports</h1>
           <p className="text-sm text-archive mt-1">
             Pipeline health and data metrics for the last {summary?.period_days || 30} days
           </p>

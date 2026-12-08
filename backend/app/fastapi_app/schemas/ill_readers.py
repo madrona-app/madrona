@@ -33,6 +33,8 @@ class ReaderPages(BaseModel):
     name: str
     note: str | None = None
     libraries: list[ReaderLibrary]
+    # The organization's own library has a public catalog, at /c/{org_slug}/library.
+    library_catalog: bool = False
 
 
 class ReaderSignIn(_In):

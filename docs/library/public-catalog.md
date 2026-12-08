@@ -45,6 +45,11 @@ narrow the results with **Available now**, the format, and **Subject**,
 match**, **Title**, **Newest first** or **Oldest first**. Each result says how
 many copies the library has and how many are available.
 
+Where the organization has [pages for readers to borrow from other
+libraries](../interlibrary-loan/running-it.md#readers-pages), **Search other
+libraries** looks there for the same words: when the catalog has nothing, after
+its results, and on the page of a title with no copy in.
+
 ### A record's page
 
 A record's page shows its description, its names and subjects (each a search

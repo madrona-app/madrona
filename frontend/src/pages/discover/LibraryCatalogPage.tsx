@@ -16,6 +16,7 @@ import { getDiscoverInfo } from '../../lib/api/discover';
 import { searchPublicLibrary, type PublicLibraryQuery, type PublicLibraryRecordSummary } from '../../lib/api/discoverLibrary';
 import { RECORD_TYPES, recordTypeLabel, type LibrarySort } from '../../lib/api/library';
 import { ApiError } from '../../lib/apiClient';
+import { borrowPath } from '../../lib/otherLibraries';
 import { formatNumber } from '@/lib/formatters';
 import { CollectionSiteShell } from './components/CollectionSiteShell';
 import { FacetGroup } from '../../components/library/FacetGroup';
@@ -128,6 +129,8 @@ export default function LibraryCatalogPage() {
   const status = data && !isFetching
     ? `${plural(total, 'record', 'records')}${q ? ` for “${q}”` : ''}.${pages > 1 ? ` Page ${page} of ${pages}.` : ''}`
     : '';
+  // Where they can be asked for what isn't here.
+  const elsewhere = info?.borrow_pages ? borrowPath(orgSlug!, { q }) : null;
   const recordPath = (id: string) => `/c/${orgSlug}/library/${id}`;
 
   return (
@@ -235,7 +238,17 @@ export default function LibraryCatalogPage() {
             ) : error && !missing ? (
               <p role="alert" className="text-semantic-error">The catalog could not be searched. Try again in a moment.</p>
             ) : data && data.items.length === 0 ? (
-              <p className="text-archive py-8">No records match. Try fewer words or fewer filters.</p>
+              <div className="py-8 space-y-4">
+                <p className="text-archive">No records match. Try fewer words or fewer filters.</p>
+                {elsewhere && (
+                  <>
+                    <p className="text-ink">Another library may have it, and can lend it to you through yours.</p>
+                    <Link to={elsewhere} className={`btn btn-primary min-h-[44px] inline-flex items-center ${focusRing}`}>
+                      Search other libraries
+                    </Link>
+                  </>
+                )}
+              </div>
             ) : data ? (
               <ol className="space-y-4" start={(page - 1) * LIMIT + 1}>
                 {data.items.map((r) => (
@@ -276,6 +289,14 @@ export default function LibraryCatalogPage() {
                   </button>
                 </div>
               </nav>
+            )}
+            {elsewhere && q && total > 0 && (
+              <p className="mt-6 text-sm text-ink">
+                Not what you’re looking for?{' '}
+                <Link to={elsewhere} className={`text-copper-dark hover:text-ink underline rounded ${focusRing}`}>
+                  Search other libraries for “{q}”
+                </Link>
+              </p>
             )}
           </section>
         </div>

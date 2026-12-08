@@ -20,6 +20,9 @@ class DiscoverInfoOut(BaseModel):
     show_object_count: bool = True
     # The Library public catalog is on (Library app, and the portal's switch).
     library_catalog: bool = False
+    # Readers can borrow from other libraries, at /borrow/{org_slug}
+    # (interlibrary loan, in Bridge).
+    borrow_pages: bool = False
     default_view_mode: str = "grid"
     default_sort: str = "relevance"
     header_logo_url: str | None = None

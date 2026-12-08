@@ -1,13 +1,16 @@
 /**
  * PatronHolds — a patron's open holds on their page: copies on the hold
  * shelf for them first, with the day to collect by, then their place in
- * each queue; with a way to place more. Shown to those who may see holds
+ * each queue; with ways to place more, and to borrow what the library doesn't
+ * have from another. Shown to those who may see holds
  * (library.circulation.view).
  */
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { getLibraryHolds } from '../../lib/api/library';
 import { formatNumber } from '@/lib/formatters';
+import { illSearchPath } from '../../lib/otherLibraries';
+import { useInterlibraryLoan } from '../../hooks/useInterlibraryLoan';
 import { holdState, holdTarget, libraryHoldsQueryKey } from './holdText';
 
 const SHOWN = 20;
@@ -18,6 +21,7 @@ export default function PatronHolds({ orgId, patronId, canPlace }: { orgId: stri
     queryKey: [...libraryHoldsQueryKey(orgId), 'patron', patronId],
     queryFn: () => getLibraryHolds(orgId, { status: 'open', patron_id: patronId, limit: SHOWN }),
   });
+  const { mayRequest } = useInterlibraryLoan();
   const base = `/organizations/${orgId}/library`;
   const holds = data?.items ?? [];
   const ready = holds.filter((h) => h.status === 'ready').length;
@@ -25,6 +29,11 @@ export default function PatronHolds({ orgId, patronId, canPlace }: { orgId: stri
   return (
     <div>
       <div className="flex flex-wrap items-center justify-end gap-3 mb-3">
+        {mayRequest && (
+          <Link to={illSearchPath(orgId, {}, patronId)} className={`btn btn-tertiary min-h-[44px] flex items-center ${focusRing}`}>
+            Borrow from another library
+          </Link>
+        )}
         <Link to={`${base}/holds?patron=${patronId}`} className={`btn btn-secondary min-h-[44px] flex items-center ${focusRing}`}>
           {canPlace ? 'Place a hold for this patron' : 'All their holds'}
         </Link>

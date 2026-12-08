@@ -312,7 +312,7 @@ function LibraryRecordWorkspace() {
               <LibraryHoldings orgId={orgId} recordId={record.bib_record_id} holdings={record.holdings ?? []} canEdit={canEditCopies} />
             ))}
             {hasPermission('library.circulation.view') && section('holds', 'Holds', <Bookmark size={18} />, (
-              <RecordHolds orgId={orgId} recordId={record.bib_record_id} title={record.title ?? ''} holdings={record.holdings ?? []} />
+              <RecordHolds orgId={orgId} recordId={record.bib_record_id} title={record.title ?? ''} names={record.names} holdings={record.holdings ?? []} />
             ))}
             {section('copy_notes', 'About the library’s copies', <ScrollText size={18} />, (
               <LibraryCopyNotes

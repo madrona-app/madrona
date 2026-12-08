@@ -7,7 +7,7 @@ const KEYS: (keyof IllForWhom)[] = [
   'patron_name', 'patron_barcode', 'patron_email', 'patron_phone', 'needed_by', 'note', 'staff_note',
 ];
 
-export const forWhomFormOf = (r?: IllForWhom): ForWhomForm =>
+export const forWhomFormOf = (r?: Partial<IllForWhom>): ForWhomForm =>
   Object.fromEntries(KEYS.map((k) => [k, r?.[k] ?? ''])) as ForWhomForm;
 
 export const forWhomOf = (form: ForWhomForm): IllForWhom =>

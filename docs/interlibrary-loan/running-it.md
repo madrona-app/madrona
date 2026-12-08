@@ -177,6 +177,8 @@ otherwise about those marked with an asterisk.
 Pages where anyone can search every library, ask for things and see where they
 are, with no account in Madrona. Turn on **Pages for readers** in **Loan
 settings**: the address is shown there, to link to from libraries' websites.
+If the organization has a [public catalog](../library/public-catalog.md) in
+the Library app, the two link to each other.
 
 **May readers ask for things themselves?** has three answers:
 

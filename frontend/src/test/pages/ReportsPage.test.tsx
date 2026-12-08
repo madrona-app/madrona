@@ -119,7 +119,7 @@ describe('ReportsPage', () => {
 
       renderReportsPage();
 
-      expect(screen.getByText('Reports')).toBeInTheDocument();
+      expect(screen.getByText('Pipeline Reports')).toBeInTheDocument();
     });
 
     it('shows skeleton cards during loading', () => {
@@ -234,7 +234,7 @@ describe('ReportsPage', () => {
 
     it('renders Reports heading', () => {
       renderReportsPage();
-      expect(screen.getByText('Reports')).toBeInTheDocument();
+      expect(screen.getByText('Pipeline Reports')).toBeInTheDocument();
     });
 
     it('renders period days in description', () => {

@@ -134,6 +134,41 @@ class TestThePages:
         pages.pages = "/api/borrow/no-such-place"
         gone()
 
+    def test_the_public_site_and_they_know_of_each_other(self, pages, db_session, monkeypatch):
+        from app.fastapi_app.routers import discover_public
+        from app.fastapi_app.routers import ill_requests as staff_routes
+        from app.models import DiscoverConfig
+        from tests.conftest import enable_app
+
+        org = pages.org.organization_id
+        config = DiscoverConfig(organization_id=org, library_catalog_enabled=False)
+        db_session.add(config)
+        for app in ("discover", "library"):
+            enable_app(db_session, org, app)
+        db_session.commit()
+
+        def site():
+            r = pages.client.get(f"/api/discover/{pages.slug}/info")
+            assert r.status_code == 200, r.get_json()
+            return r.get_json()["borrow_pages"]
+
+        # The site, which is cached, is told of it being turned on or off.
+        told = []
+        monkeypatch.setattr(discover_public, "pub_cache_get", lambda key: None)
+        monkeypatch.setattr(staff_routes, "invalidate_org_cache_by_id", lambda org_id, section=None: told.append((org_id, section)))
+        assert site() is True and ask(pages, "get")["library_catalog"] is False
+        settings(pages, reader_note="Hello")
+        assert told == []
+        settings(pages, reader_pages=False)
+        assert told == [(org, "info")] and site() is False
+        settings(pages, reader_pages=True)
+        config.library_catalog_enabled = True
+        db_session.commit()
+        assert site() is True and ask(pages, "get")["library_catalog"] is True
+        enable_app(db_session, org, "bridge", enabled=False)
+        db_session.commit()
+        assert site() is False
+
     def test_what_they_say_of_libraries(self, pages):
         library(pages, "Oak", is_active=False)
         library(pages, "Elm", borrows=False, admin_note="They never answer", lending_policy="One at a time")

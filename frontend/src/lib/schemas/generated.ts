@@ -4252,6 +4252,7 @@ export const DiscoverInfoOutSchema = z.object({
   page_subtitle: z.string().nullable().optional(),
   show_object_count: z.boolean().optional(),
   library_catalog: z.boolean().optional(),
+  borrow_pages: z.boolean().optional(),
   default_view_mode: z.string().optional(),
   default_sort: z.string().optional(),
   header_logo_url: z.string().nullable().optional(),

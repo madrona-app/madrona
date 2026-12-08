@@ -104,6 +104,7 @@ Settings** is **Settings**, under **Setup**.
 | **Desk** | **Reading room** | `library.circulation.view` |
 | **Desk** | **Fines** | `library.circulation.view` |
 | **Desk** | **Notices** | `library.circulation.view` |
+| **Desk** | **Interlibrary loan** | `ill.view`, with the Bridge app on |
 | **Cataloging** | **To catalog** | `library.view` |
 | **Cataloging** | **Batch edit** | `library.edit` |
 | **Cataloging** | **Names** | `library.view` |

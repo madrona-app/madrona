@@ -25,7 +25,7 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from app.connectors.core import library_system
-from app.models import ConnectorInstance, IllLibrary, IllRequest, IllSettings
+from app.models import ConnectorInstance, IllLibrary, IllRequest, IllSettings, Organization
 from app.services.ill_requests import PATRON_FIELDS, Problem
 from app.services.oidc_client import _fernet
 from app.sip2 import client as sip2
@@ -95,6 +95,17 @@ def unseal(org_id: uuid.UUID, token: str | None) -> tuple[Reader, int, bool] | N
 # ---------------------------------------------------------------------------
 # What a library lets its readers do
 # ---------------------------------------------------------------------------
+
+def pages_of(db: Session, slug: str) -> tuple[Organization, IllSettings] | None:
+    """The organization whose pages for readers are at a slug, and its
+    settings; None if it has none, or has them turned off."""
+    from app.services.discovery_service import get_public_org
+
+    org = get_public_org(db, slug, "bridge")
+    settings = None if org is None else db.query(IllSettings).filter(
+        IllSettings.organization_id == org.organization_id, IllSettings.reader_pages).first()
+    return None if settings is None else (org, settings)
+
 
 def mode(library: IllLibrary, settings: IllSettings) -> str:
     """Whether a library's readers may ask for things themselves: OFF, REVIEW

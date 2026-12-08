@@ -17,7 +17,8 @@ database first; migrations run on boot and are not reversible.
   Z39.50 (or a shared catalog copied nightly), see who has something in, ask
   for it, and follow it there and back; with a directory, preferred and blocked
   lenders, straps and labels, reports, and loans passed to and from other
-  systems (ISO 18626, ILLiad, OpenURL). See
+  systems (ISO 18626, ILLiad, OpenURL). Bridge opens on it for those who use
+  it, and the Library app's catalogs and patrons link to it. See
   [docs/interlibrary-loan](docs/interlibrary-loan/README.md).
 
 ### Fixed

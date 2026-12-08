@@ -15,6 +15,8 @@ import {
 } from '../../lib/api/library';
 import { getFriendlyErrorMessage } from '../../lib/apiClient';
 import { formatNumber } from '@/lib/formatters';
+import { illSearchPath } from '../../lib/otherLibraries';
+import { useInterlibraryLoan } from '../../hooks/useInterlibraryLoan';
 import { usePermissions } from '../../hooks/usePermissions';
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
 import { FacetGroup } from '../../components/library/FacetGroup';
@@ -52,6 +54,7 @@ export default function LibraryRecordsPage() {
   const { orgId } = useParams<{ orgId: string }>();
   const location = useLocation();
   const { hasPermission } = usePermissions();
+  const { maySearch } = useInterlibraryLoan();
   const uid = useId();
   const [search, setSearch] = useState('');
   const [debounced, setDebounced] = useState('');
@@ -379,6 +382,13 @@ export default function LibraryRecordsPage() {
           <h2 className="text-lg font-medium text-forest">
             {filtered ? 'No library records match' : 'No library records yet'}
           </h2>
+          {debounced && maySearch && (
+            <p className="mt-3">
+              <Link to={illSearchPath(orgId!, { q: debounced })} className={`btn btn-secondary min-h-[44px] inline-flex items-center ${focusRing}`}>
+                Search other libraries
+              </Link>
+            </p>
+          )}
         </div>
       ) : (
         <div className="bg-parchment border border-lichen rounded-lg overflow-x-auto">

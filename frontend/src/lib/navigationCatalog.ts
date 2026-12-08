@@ -190,7 +190,9 @@ function flattenItems(
   const entries: NavEntry[] = [];
   for (const item of items) {
     const currentBreadcrumb = [...breadcrumb, item.label];
-    if (item.path) {
+    // A link to another app's page is that app's to list.
+    const elsewhere = !!item.requiresApp && !!item.path?.includes(`/:orgId/${item.requiresApp}/`);
+    if (item.path && !elsewhere) {
       entries.push({
         id: `${productId}:${item.id}`,
         product: productId,

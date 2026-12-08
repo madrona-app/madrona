@@ -9,7 +9,7 @@ import { useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ILL_FORMATS, type IllTitle } from '../../lib/api/ill';
 import {
-  illRequestKeys, placeIllRequest, routeIllRequest, type IllLenderIn, type IllRequest,
+  illRequestKeys, placeIllRequest, routeIllRequest, type IllForWhom, type IllLenderIn, type IllRequest,
 } from '../../lib/api/illRequests';
 import { getFriendlyErrorMessage } from '../../lib/apiClient';
 import { useMyIllLibraries } from '../../hooks/useMyIllLibraries';
@@ -23,10 +23,12 @@ import { WHY_NOT } from './illRequestText';
 const ONLINE = new Set(['ebook', 'eaudio', 'evideo', 'online']);
 const NOBODY: IllLenderIn[] = [];
 
-export default function IllRequestForm({ orgId, title, onPlaced, onCancel }: {
+export default function IllRequestForm({ orgId, title, forWhom, onPlaced, onCancel }: {
   orgId: string;
   /** What the search found; none, and it's typed in. */
   title?: IllTitle;
+  /** Who it's for, if that's known. */
+  forWhom?: Partial<IllForWhom>;
   onPlaced: (request: IllRequest) => void;
   onCancel: () => void;
 }) {
@@ -35,7 +37,7 @@ export default function IllRequestForm({ orgId, title, onPlaced, onCancel }: {
   const [chosenBorrower, setBorrower] = useState('');
   const borrower = chosenBorrower || (libraries.filter((l) => l.borrows)[0] ?? borrowers[0])?.library_id || '';
   const [what, setWhat] = useState({ title: '', author: '', format: 'book', year: '', isbn: '' });
-  const [whom, setWhom] = useState(forWhomFormOf());
+  const [whom, setWhom] = useState(forWhomFormOf(forWhom));
   // Until someone changes the order, it is the one worked out.
   const [order, setOrder] = useState<LenderChoice[] | null>(null);
   const [error, setError] = useState('');

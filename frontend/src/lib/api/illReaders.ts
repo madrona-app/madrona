@@ -25,7 +25,13 @@ export interface ReaderLibrary {
   checks_cards: boolean;
 }
 
-export interface ReaderPages { name: string; note: string | null; libraries: ReaderLibrary[] }
+export interface ReaderPages {
+  name: string;
+  note: string | null;
+  libraries: ReaderLibrary[];
+  /** The organization's own library has a public catalog, at /c/:orgSlug/library. */
+  library_catalog?: boolean;
+}
 
 export interface Reader {
   library_id: string;

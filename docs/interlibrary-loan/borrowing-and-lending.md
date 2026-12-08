@@ -58,6 +58,9 @@ answers stand; **Search again** tries again.
 The first library is asked at once. You needn't do anything more until it
 comes.
 
+For a patron in Madrona's Library app, start from **Holds** on their record:
+**Borrow from another library** fills in who it's for.
+
 ### How the order is decided
 
 Madrona leaves out libraries that don't lend that format or that copy, and

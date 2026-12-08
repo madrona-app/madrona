@@ -268,6 +268,15 @@ You can also place a hold from a patron's record (**Place a hold for this
 patron**) or a record's **Holds** section (**Place a hold on this title**).
 Patrons can place holds in the public catalog where the library allows it.
 
+For what the library doesn't have, or won't have in for a while, people with
+an [interlibrary loan role](../interlibrary-loan/README.md#roles) also see:
+
+- **Borrow from another library**, in **Holds** on a patron's record. It
+  searches the other libraries, and fills in the patron's name, card, email and
+  phone on what you request.
+- **Other libraries that have it**, in **Holds** on a title's record.
+- **Search other libraries**, when a search of the catalog finds nothing.
+
 A hold is placed when:
 
 - the patron's registration is current, no block stops them, and they don't

@@ -214,7 +214,7 @@ const MEDIA: ScreenshotConfig[] = [
 const BRIDGE: ScreenshotConfig[] = [
   {
     name: 'Pipeline Overview',
-    path: `${BASE}/bridge`,
+    path: `${BASE}/bridge/pipeline`,
     filename: 'bridge-pipeline',
     delay: 2000,
   },

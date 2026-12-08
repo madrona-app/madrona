@@ -73,6 +73,7 @@ export default function BorrowLayout() {
               <nav aria-label="Main" className="flex flex-wrap items-center gap-x-4">
                 <NavLink to={home} end className={navClass}>Search</NavLink>
                 <NavLink to={`${home}/mine`} className={navClass}>My requests</NavLink>
+                {pages.library_catalog && <NavLink to={`/c/${orgSlug}/library`} className={navClass}>Library catalog</NavLink>}
               </nav>
               {reader && (
                 <div className="flex flex-wrap items-center gap-3 text-sm">

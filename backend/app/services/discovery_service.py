@@ -26,10 +26,11 @@ logger = logging.getLogger(__name__)
 
 
 # Apps whose switch takes a public surface on or off: Discover (the portal,
-# IIIF and linked data), Content (the site's pages and blog) and Library (its
-# public catalog, in the portal). Their public responses share the
+# IIIF and linked data), Content (the site's pages and blog), Library (its
+# public catalog, in the portal) and Bridge (interlibrary loan's pages for
+# readers, which the portal links to). Their public responses share the
 # organization's slug-keyed cache.
-PUBLIC_SURFACE_APPS = frozenset({"discover", "content", "library"})
+PUBLIC_SURFACE_APPS = frozenset({"discover", "content", "library", "bridge"})
 
 
 def portal_app_changed(organization_id, org_slug: str | None, app_key: str) -> None:

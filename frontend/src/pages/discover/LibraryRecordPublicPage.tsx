@@ -24,6 +24,7 @@ import { getDiscoverInfo } from '../../lib/api/discover';
 import { getPublicLibraryRecord, type PublicLibraryItem, type PublicLibraryRecord } from '../../lib/api/discoverLibrary';
 import { itemMediaUsageLabel, nameRoleLabel, PROVENANCE_ROLES, recordTypeLabel } from '../../lib/api/library';
 import { ApiError } from '../../lib/apiClient';
+import { borrowPath, lookForRecord } from '../../lib/otherLibraries';
 import { CollectionSiteShell } from './components/CollectionSiteShell';
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
 import RequestCopy from './libraryPatron/RequestCopy';
@@ -129,6 +130,8 @@ export default function LibraryRecordPublicPage() {
   const byVolume = volumes.size > 1;
   const holdOne = (item: PublicLibraryItem) => ready && holdsOffer && byVolume && !!(item.enumeration || item.chronology);
   const requestOne = requestsOffer && patronSession.enabled && !stopped;
+  const copies = (record?.holdings ?? []).flatMap((h) => h.items);
+  const allOut = copies.length > 0 && !copies.some((i) => i.status === 'available');
   const refreshRecord = () => queryClient.invalidateQueries({ queryKey: ['public-library-record', orgSlug, recordId] });
   const catalog = `/c/${orgSlug}/library`;
   const search = (key: string, value: string) => `${catalog}?${new URLSearchParams({ [key]: value }).toString()}`;
@@ -243,6 +246,12 @@ export default function LibraryRecordPublicPage() {
                       />
                     )}
                   </div>
+                )}
+                {info?.borrow_pages && allOut && (
+                  <p className="text-sm text-ink mb-3">
+                    No copy is in now. Another library may have one:{' '}
+                    <Link to={borrowPath(orgSlug!, lookForRecord(record))} className={linkClass}>search other libraries</Link>
+                  </p>
                 )}
                 {record.holdings.length === 0 ? (
                   <p className="text-sm text-archive">No copies are listed. Ask the library.</p>

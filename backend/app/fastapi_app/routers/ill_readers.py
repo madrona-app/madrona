@@ -64,6 +64,7 @@ from app.fastapi_app.schemas.ill_readers import (
 )
 from app.models import ILL_CLOSED, IllLibrary, IllRequest, IllSettings, Organization
 from app.services import ill_libraries, ill_links, ill_mail, ill_outside, ill_readers, ill_requests, ill_search, library_time
+from app.services.discovery_service import get_library_catalog_org
 from app.services.ill_libraries import Access
 from app.services.ill_readers import DIRECT, OFF, Reader
 from app.services.ill_requests import Problem, Work
@@ -100,14 +101,10 @@ class Group:
 
 
 def _group(org_slug: str, db: Session = Depends(get_admin_db)) -> Group:
-    from app.services.discovery_service import get_public_org
-
-    org = get_public_org(db, org_slug, "bridge")
-    settings = None if org is None else db.query(IllSettings).filter(
-        IllSettings.organization_id == org.organization_id, IllSettings.reader_pages).first()
-    if settings is None:
+    found = ill_readers.pages_of(db, org_slug)
+    if found is None:
         raise HTTPException(status_code=404, detail="Not found")
-    return Group(org, settings)
+    return Group(*found)
 
 
 def _limit(limiter: RateLimiter, who: str, what: str) -> None:
@@ -199,7 +196,8 @@ def about(group: Group = Depends(_group), db: Session = Depends(get_admin_db)):
     libraries = db.query(IllLibrary).filter(IllLibrary.organization_id == group.id, IllLibrary.is_active, ~IllLibrary.outside).order_by(
         func.lower(IllLibrary.name)).all()
     tell = _Libraries(db, group, libraries)
-    return {"name": group.org.name, "note": group.settings.reader_note, "libraries": [tell.out(x) for x in libraries]}
+    return {"name": group.org.name, "note": group.settings.reader_note, "libraries": [tell.out(x) for x in libraries],
+            "library_catalog": get_library_catalog_org(db, group.slug) is not None}
 
 
 def _searching(request: Request, group: Group = Depends(_group)) -> Group:

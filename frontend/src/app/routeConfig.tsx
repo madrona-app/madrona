@@ -71,6 +71,7 @@ import {
   RecoverMfaPage,
   SignInPage,
   // Bridge
+  BridgeHomePage,
   BridgeOverview,
   ConnectorsPage,
   BorrowLayout,
@@ -408,7 +409,8 @@ export function AppRoutes() {
         {/* Bridge routes */}
         <Route element={<AppAccessGuard name="Bridge" appKey="bridge" />}>
           <Route element={<DocumentTitleFromHeading suffix="Bridge · Madrona" />}>
-            <Route path="/organizations/:orgId/bridge" element={<BridgeOverview />} />
+            <Route path="/organizations/:orgId/bridge" element={<BridgeHomePage />} />
+            <Route path="/organizations/:orgId/bridge/pipeline" element={<BridgeOverview />} />
             <Route path="/organizations/:orgId/bridge/setup" element={<SetupPage />}>
               <Route index element={<SetupWizardPage />} />
               <Route path="datasets" element={<SetupDatasetsPage />} />

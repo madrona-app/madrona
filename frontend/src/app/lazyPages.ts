@@ -21,6 +21,7 @@ export const SignInPage = React.lazy(() => import('../pages/auth/SignInPage'));
 // ---------------------------------------------------------------------------
 // Bridge
 // ---------------------------------------------------------------------------
+export const BridgeHomePage = React.lazy(() => import('../pages/bridge/BridgeHomePage'));
 export const BridgeOverview = React.lazy(() => import('../pages/bridge/BridgeOverview'));
 export const ConnectorsPage = React.lazy(() => import('../pages/bridge/ConnectorsPage'));
 export const DatasetDetailPage = React.lazy(() => import('../pages/bridge/DatasetDetailPage'));

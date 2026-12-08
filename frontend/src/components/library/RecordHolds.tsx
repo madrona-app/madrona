@@ -6,7 +6,9 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { getLibraryHolds, type BibHolding, type LibraryHoldShelving } from '../../lib/api/library';
+import { getLibraryHolds, type BibHolding, type BibName, type LibraryHoldShelving } from '../../lib/api/library';
+import { illSearchPath, lookForRecord } from '../../lib/otherLibraries';
+import { useInterlibraryLoan } from '../../hooks/useInterlibraryLoan';
 import { usePermissions } from '../../hooks/usePermissions';
 import { AddArea } from './AddArea';
 import HoldActions from './HoldActions';
@@ -25,13 +27,15 @@ function copyChoice(item: CopyFields): string {
   return item.barcode ? `${label} (${item.barcode})` : label;
 }
 
-export default function RecordHolds({ orgId, recordId, title, holdings }: {
+export default function RecordHolds({ orgId, recordId, title, names, holdings }: {
   orgId: string;
   recordId: string;
   title: string;
+  names?: BibName[];
   holdings: BibHolding[];
 }) {
   const { hasPermission } = usePermissions();
+  const { maySearch } = useInterlibraryLoan();
   const queryClient = useQueryClient();
   const canAct = hasPermission('library.circulation.edit');
   const canSeePatrons = hasPermission('library.patrons.view');
@@ -57,6 +61,14 @@ export default function RecordHolds({ orgId, recordId, title, holdings }: {
       <p className="text-sm text-archive mb-3">
         Patrons waiting for this title, in order.{' '}
         <Link to={`${base}/holds`} className={`text-copper-dark hover:text-ink underline rounded ${focusRing}`}>The holds desk</Link>
+        {maySearch && (
+          <>
+            {' · '}
+            <Link to={illSearchPath(orgId, lookForRecord({ title, names }))} className={`text-copper-dark hover:text-ink underline rounded ${focusRing}`}>
+              Other libraries that have it
+            </Link>
+          </>
+        )}
       </p>
       <p role="status" aria-live="polite" className="sr-only">{said}</p>
       {failure && <p role="alert" className="mb-3 p-3 rounded-lg bg-semantic-error/10 border border-semantic-error/30 text-sm text-semantic-error">{failure}</p>}
