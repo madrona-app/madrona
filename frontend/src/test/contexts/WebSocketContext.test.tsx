@@ -8,7 +8,10 @@ const createMockSocket = () => ({
   on: vi.fn(),
   off: vi.fn(),
   emit: vi.fn(),
+  connect: vi.fn(),
   disconnect: vi.fn(),
+  // Whether Socket.IO is connected or reconnecting by itself.
+  active: true,
   connected: true,
   id: 'mock-socket-id',
 });
@@ -56,6 +59,7 @@ function WebSocketConsumer() {
   return (
     <div>
       <span data-testid="connected">{ws.isConnected.toString()}</span>
+      <span data-testid="lost">{ws.connectionLost.toString()}</span>
       <button onClick={() => ws.subscribeToRun('run-123')}>Subscribe Run</button>
       <button onClick={() => ws.unsubscribeFromRun('run-123')}>Unsubscribe Run</button>
       <button onClick={() => ws.subscribeToPipeline('pipe-123')}>Subscribe Pipeline</button>
@@ -125,10 +129,11 @@ describe('WebSocketContext', () => {
       );
 
       expect(socketIoClient.io).toHaveBeenCalledWith(
-        expect.any(String),
+        window.location.origin,
         expect.objectContaining({
           withCredentials: true,
           transports: ['websocket', 'polling'],
+          tryAllTransports: true,
           autoConnect: true,
         })
       );
@@ -171,6 +176,85 @@ describe('WebSocketContext', () => {
       unmount();
 
       expect(mockSocket.disconnect).toHaveBeenCalled();
+    });
+  });
+
+  describe('a lost connection', () => {
+    const draw = () => render(<WebSocketProvider><WebSocketConsumer /></WebSocketProvider>);
+    const happens = (what: string, ...args: unknown[]) =>
+      act(() => mockSocket.on.mock.calls.find(([event]) => event === what)![1](...args));
+    const wait = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
+    const lost = () => screen.getByTestId('lost').textContent;
+
+    beforeEach(() => { vi.useFakeTimers(); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('is not said of one still being made, or that soon comes back', () => {
+      draw();
+      wait(60_000);
+      expect(lost()).toBe('false');
+      happens('connect');
+      happens('disconnect');
+      wait(4_900);
+      expect(lost()).toBe('false');
+      happens('connect');
+      wait(60_000);
+      expect(lost()).toBe('false');
+    });
+
+    it('is said once it has been gone a while, until it is back', () => {
+      draw();
+      happens('connect');
+      happens('disconnect');
+      // Trying again and failing doesn't start the wait again.
+      wait(3_000);
+      happens('connect_error', new Error('no'));
+      wait(2_100);
+      expect(lost()).toBe('true');
+      happens('connect');
+      expect(lost()).toBe('false');
+    });
+
+    it('is said of one that can’t be made at all', () => {
+      draw();
+      happens('connect_error', new Error('no'));
+      wait(5_100);
+      expect(lost()).toBe('true');
+    });
+
+    it('is never said with no organization to connect for', () => {
+      mockAuth.activeOrganizationId = null as unknown as string;
+      draw();
+      wait(60_000);
+      expect(lost()).toBe('false');
+    });
+
+    it('is asked for again if the server ended it', () => {
+      mockSocket.active = false;
+      draw();
+      happens('connect');
+      happens('disconnect');
+      wait(14_900);
+      expect(mockSocket.connect).not.toHaveBeenCalled();
+      wait(200);
+      expect(mockSocket.connect).toHaveBeenCalledTimes(1);
+    });
+
+    it('is left to Socket.IO to make again if it was cut off', () => {
+      draw();
+      happens('connect');
+      happens('disconnect');
+      wait(60_000);
+      expect(mockSocket.connect).not.toHaveBeenCalled();
+    });
+
+    it('is forgotten when the page is done with it', () => {
+      mockSocket.active = false;
+      const { unmount } = draw();
+      happens('disconnect');
+      unmount();
+      wait(60_000);
+      expect(mockSocket.connect).not.toHaveBeenCalled();
     });
   });
 
