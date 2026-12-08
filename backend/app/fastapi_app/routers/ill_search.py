@@ -25,7 +25,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.responses import StreamingResponse
 
 from app.connectors.core.library_system import CatalogSearch
-from app.database import get_db
+from app.database import Turn, get_db, get_turn
 from app.fastapi_app.dependencies.apps import require_app_permission
 from app.fastapi_app.dependencies.auth import AuthContext
 from app.fastapi_app.schemas.ill import IllHoldings, IllSearchResults
@@ -57,7 +57,7 @@ class _Asked:
         self.count = count
 
 
-async def _run(org_id: UUID, asked: _Asked, db: Session) -> AsyncIterator[dict]:
+async def _run(org_id: UUID, asked: _Asked, db: Session, turn: Turn) -> AsyncIterator[dict]:
     """The search: what has been found, as it is."""
     if not asked.search:
         raise HTTPException(status_code=422, detail="Give something to look for")
@@ -66,24 +66,28 @@ async def _run(org_id: UUID, asked: _Asked, db: Session) -> AsyncIterator[dict]:
         catalogs = ill_search.catalogs(db, org_id, asked.libraries)
         return catalogs, *ill_shared.find(db, org_id, catalogs, asked.search)
 
-    catalogs, shared, more = await _read(db, read)
+    catalogs, shared, more = await _read(db, turn, read)
     return ill_search.run(catalogs, asked.search, asked.count, shared=shared, more=more)
 
 
-async def _read(db: Session, read):
-    """What ``read`` reads of the database, with no connection to it held
-    before its turn or after: many may be searching, and libraries may take
-    seconds to answer."""
-    # What checked who is asking took one.
-    db.commit()
+async def _read(db: Session, turn: Turn, read):
+    """What ``read`` reads of the database, with no connection to it (nor a
+    turn at one) held before or after: many may be searching, and libraries
+    may take seconds to answer."""
 
     def reading():
         out = read()
         db.commit()
         return out
 
+    # What checked who is asking took one.
+    db.commit()
+    turn.give_back()
     async with ill_search.turn():
-        return await run_in_threadpool(reading)
+        await turn.take()
+        out = await run_in_threadpool(reading)
+    turn.give_back()
+    return out
 
 
 def lines(found: AsyncIterator[dict]) -> StreamingResponse:
@@ -95,12 +99,12 @@ def lines(found: AsyncIterator[dict]) -> StreamingResponse:
                              headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
 
 
-async def _look(org_id: UUID, key: str, db: Session) -> dict:
+async def _look(org_id: UUID, key: str, db: Session, turn: Turn) -> dict:
     def read():
         catalogs = ill_search.catalogs(db, org_id)
         return catalogs, ill_shared.titled(db, org_id, catalogs, key)
 
-    return {"holdings": await ill_search.look(*await _read(db, read))}
+    return {"holdings": await ill_search.look(*await _read(db, turn, read))}
 
 
 Key = Query(min_length=24, max_length=24, pattern="^[0-9a-f]+$", description="Which title")
@@ -109,9 +113,10 @@ Key = Query(min_length=24, max_length=24, pattern="^[0-9a-f]+$", description="Wh
 @router.get(_BASE + "/search", response_model=IllSearchResults, summary="Search every library's catalog")
 async def search(
     org_id: UUID, asked: _Asked = Depends(), auth: AuthContext = Depends(_VIEW), db: Session = Depends(get_db),
+    turn: Turn = Depends(get_turn),
 ):
     last: dict = {}
-    async for last in await _run(org_id, asked, db):
+    async for last in await _run(org_id, asked, db, turn):
         pass
     return last
 
@@ -121,12 +126,14 @@ async def search(
             responses={200: {"content": {"application/x-ndjson": {}}, "description": "A line of JSON per answer"}})
 async def search_stream(
     org_id: UUID, asked: _Asked = Depends(), auth: AuthContext = Depends(_VIEW), db: Session = Depends(get_db),
+    turn: Turn = Depends(get_turn),
 ):
-    return lines(await _run(org_id, asked, db))
+    return lines(await _run(org_id, asked, db, turn))
 
 
 @router.get(_BASE + "/search/title", response_model=IllHoldings, summary="Whether a title in the shared catalog is in")
 async def search_title(
     org_id: UUID, key: str = Key, auth: AuthContext = Depends(_VIEW), db: Session = Depends(get_db),
+    turn: Turn = Depends(get_turn),
 ):
-    return await _look(org_id, key, db)
+    return await _look(org_id, key, db, turn)

@@ -47,7 +47,7 @@ from sqlalchemy.orm import Session, selectinload
 from starlette.responses import StreamingResponse
 
 from app.config import get_settings
-from app.database import get_admin_db
+from app.database import Turn, get_admin_db, get_turn
 from app.fastapi_app.routers.ill_requests import _holdings
 from app.fastapi_app.routers.ill_search import Key, _Asked, _look, _run, lines
 from app.fastapi_app.schemas.common import MessageResponse
@@ -212,8 +212,9 @@ def _searching(request: Request, group: Group = Depends(_group)) -> Group:
             responses={200: {"content": {"application/x-ndjson": {}}, "description": "A line of JSON per answer"}})
 async def search(
     asked: _Asked = Depends(), group: Group = Depends(_searching), db: Session = Depends(get_admin_db),
+    turn: Turn = Depends(get_turn),
 ):
-    found = await _run(group.id, asked, db)
+    found = await _run(group.id, asked, db, turn)
 
     async def for_readers():
         async for said in found:
@@ -224,8 +225,11 @@ async def search(
 
 
 @router.get(_BASE + "/search/title", response_model=IllHoldings, summary="Whether a title in the shared catalog is in")
-async def search_title(key: str = Key, group: Group = Depends(_searching), db: Session = Depends(get_admin_db)):
-    return await _look(group.id, key, db)
+async def search_title(
+    key: str = Key, group: Group = Depends(_searching), db: Session = Depends(get_admin_db),
+    turn: Turn = Depends(get_turn),
+):
+    return await _look(group.id, key, db, turn)
 
 
 # ---------------------------------------------------------------------------
