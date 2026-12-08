@@ -196,7 +196,7 @@ def _libraries(scope: Scope) -> Table:
     nothing = dict.fromkeys(_COUNTS, 0)
     rows = [
         {"library": lib.name, "code": lib.code, **_worked_out(work.get(library_id, nothing))}
-        for library_id, lib in _names(scope).items() if lib.is_active or library_id in work
+        for library_id, lib in _names(scope).items() if (lib.is_active and not lib.outside) or library_id in work
     ]
     total = {name: sum(w[name] for w in work.values()) for name in _COUNTS}
     return Table(rows, {"library": "Together", **_worked_out(total)} if len(rows) > 1 else None)

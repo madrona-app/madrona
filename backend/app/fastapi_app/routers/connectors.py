@@ -362,7 +362,7 @@ def create_connector_instance(
         })
 
     _validate_file_source_config(definition, body.config or {}, str(body.organization_id))
-    _validate_library_system_config(definition, body.config or {})
+    _validate_library_config(definition, body.config or {})
 
     instance = ConnectorInstance(
         organization_id=body.organization_id,
@@ -451,7 +451,7 @@ def update_connector_instance(
         _refuse_to_move_a_password(instance, body.config)
         instance.config = merge_config_preserving_secrets(body.config, instance.config)
         _validate_file_source_config(instance.connector_definition, instance.config, org_id)
-        _validate_library_system_config(instance.connector_definition, instance.config)
+        _validate_library_config(instance.connector_definition, instance.config)
 
     db.commit()
     db.refresh(instance)
@@ -640,18 +640,22 @@ def test_connector_instance(
             "message": "Connector definition not found",
         })
 
-    if definition.source_type == "library_system":
+    if definition.source_type in ("library_system", "ill_system"):
         import asyncio
         import time
 
         from app.connectors.core import library_system
+        from app.services import ill_outside
 
         started = time.monotonic()
-        # A sync route, so this runs in a worker thread with no loop of its own.
-        tried = asyncio.run(library_system.try_connection(instance.config or {}))
+        if definition.source_type == "ill_system":
+            tried = ill_outside.try_connection(instance.config or {})
+        else:
+            # A sync route, so this runs in a worker thread with no loop of its own.
+            tried = asyncio.run(library_system.try_connection(instance.config or {}))
         return {
             "ok": tried["ok"], "latencyMs": round((time.monotonic() - started) * 1000, 2),
-            "server": {"vendor": "library_system"}, "capabilities": {},
+            "server": {"vendor": definition.source_type}, "capabilities": {},
             "message": tried["message"],
             "error": None if tried["ok"] else {
                 "code": DbErrorCode.UNKNOWN.value, "message": tried["message"], "vendorCode": None, "retryable": True,
@@ -1149,27 +1153,33 @@ async def preview_source_data(
 # =============================================================================
 
 
-def _validate_library_system_config(definition: ConnectorDefinition | None, config: dict) -> None:
-    """A library system connection must be one that can be made."""
+def _library_type(definition: ConnectorDefinition | None):
+    """The module of a type of connection that libraries have, if it is one."""
+    from app.connectors.core import ill_system, library_system
+
+    return {library_system.LIBRARY_SYSTEM_KEY: library_system, ill_system.ILL_SYSTEM_KEY: ill_system}.get(
+        definition.key if definition is not None else None)
+
+
+def _validate_library_config(definition: ConnectorDefinition | None, config: dict) -> None:
+    """A library's connection must be one that can be made."""
     from app.connectors.core import library_system
 
-    if definition is None or definition.key != library_system.LIBRARY_SYSTEM_KEY:
+    kind = _library_type(definition)
+    if kind is None:
         return
     try:
-        library_system.check_config(config)
+        kind.check_config(config)
     except library_system.LibrarySystemError as e:
         raise HTTPException(status_code=422, detail={"code": "validation_error", "message": str(e)}) from None
 
 
 def _refuse_to_move_a_password(instance: ConnectorInstance, config: dict) -> None:
-    """A library system's saved password is for the server it was given for:
-    sent to another, it would be given away."""
-    from app.connectors.core import library_system
-
+    """A library's saved password is for the server it was given for: sent to
+    another, it would be given away."""
     saved = instance.config or {}
-    if instance.connector_definition is None or instance.connector_definition.key != library_system.LIBRARY_SYSTEM_KEY:
-        return
-    for password, server in library_system.PASSWORDS.items():
+    kind = _library_type(instance.connector_definition)
+    for password, server in (kind.PASSWORDS if kind is not None else {}).items():
         moved = any(k in config and config[k] != saved.get(k) for k in server)
         if moved and saved.get(password) and config.get(password, REDACTED) == REDACTED:
             raise HTTPException(status_code=422, detail={

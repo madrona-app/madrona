@@ -22,6 +22,11 @@ them). ``IllEvent`` is everything that was done to a request, and by whom;
 ``IllLenderPreference`` is whom a library would rather ask first, or not at
 all, and ``IllSettings`` what is the same for every library.
 
+A request to or from a library outside the group may be passed to the system
+that library is reached through: ``outside_*`` is what is known of it there,
+and ``IllSystemMessage`` each thing that system is told
+(services/ill_outside.py).
+
 Who it is for (``patron_*``) is for the borrowing library's eyes only, and is
 forgotten some days after the loan is over.
 """
@@ -44,7 +49,7 @@ from app.models.ill import SCHEMA, IllLibrary, _library_fk, _org_fk, _user_fk
 
 __all__ = [
     "ILL_ATTEMPT_STATUSES", "ILL_CLOSED", "ILL_REFUSALS", "ILL_STATUSES", "IllAttempt", "IllEvent", "IllLenderPreference",
-    "IllMessage", "IllRequest", "IllSettings",
+    "IllMessage", "IllRequest", "IllSettings", "IllSystemMessage",
 ]
 
 ILL_STATUSES = (
@@ -121,6 +126,12 @@ class IllRequest(Base):
     received_at: Mapped[datetime | None] = _when()
     returned_at: Mapped[datetime | None] = _when()
     closed_at: Mapped[datetime | None] = _when()
+    # In the system of the library outside the group that is asked for it, or
+    # asks for it: what it is called there, how it is getting on, in that
+    # system's words, and the symbol this group's library goes by there.
+    outside_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    outside_status: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    outside_as: Mapped[str | None] = mapped_column(String(100), nullable=True)
     # When each library last read the messages about it.
     borrower_read_at: Mapped[datetime | None] = _when()
     lender_read_at: Mapped[datetime | None] = _when()
@@ -145,6 +156,7 @@ class IllRequest(Base):
         Index("ix_ill_requests_borrower", "borrower_id", "status"),
         Index("ix_ill_requests_lender", "lender_id", "status"),
         Index("ix_ill_requests_org_created", "organization_id", "created_at"),
+        Index("ix_ill_requests_outside", "borrower_id", "outside_id", postgresql_where=text("outside_id IS NOT NULL")),
         {"schema": SCHEMA},
     )
 
@@ -236,6 +248,37 @@ class IllMessage(Base):
     )
 
 
+class IllSystemMessage(Base):
+    """Something the system a library outside the group is reached through is
+    to be told about a request: waiting, until it has been (sent), won't
+    listen (failed), or someone has told that library some other way (dropped)."""
+
+    __tablename__ = "ill_system_messages"
+
+    message_id: Mapped[uuid.UUID] = uuid_pk()
+    organization_id: Mapped[uuid.UUID] = _org_fk()
+    request_id: Mapped[uuid.UUID] = uuid_fk("flow.ill_requests.request_id")
+    connector_instance_id: Mapped[uuid.UUID] = uuid_fk("flow.connector_instances.connector_instance_id")
+    library_id: Mapped[uuid.UUID] = _library_fk()
+    what: Mapped[str] = mapped_column(String(30), nullable=False)
+    # Just as it is sent.
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(10), nullable=False, default="waiting", server_default="waiting")
+    created_at: Mapped[datetime] = timestamp_now()
+    tries: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0, server_default=text("0"))
+    next_try_at: Mapped[datetime] = timestamp_now()
+    sent_at: Mapped[datetime | None] = _when()
+    error: Mapped[str | None] = mapped_column(String(500), nullable=True)
+
+    __table_args__ = (
+        CheckConstraint("status IN ('waiting', 'sent', 'failed', 'dropped')", name="check_ill_system_messages_status"),
+        Index("ix_ill_system_messages_request", "request_id", "created_at"),
+        Index("ix_ill_system_messages_waiting", "organization_id", "next_try_at",
+              postgresql_where=text("status = 'waiting'")),
+        {"schema": SCHEMA},
+    )
+
+
 class IllLenderPreference(Base):
     """A library another would rather ask first (in order of ``rank``), or
     not ask at all."""
@@ -266,6 +309,8 @@ class IllSettings(Base):
         UUID(as_uuid=True), ForeignKey("organizations.organization_id", ondelete="CASCADE"), primary_key=True)
     # How many days it is open a library has to answer.
     respond_days: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=3, server_default=text("3"))
+    # How many days a library outside the group has.
+    outside_days: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=10, server_default=text("10"))
     # How long a loan is, if the lending library doesn't say, and how much
     # longer each time it is renewed.
     loan_days: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=28, server_default=text("28"))
@@ -298,6 +343,7 @@ class IllSettings(Base):
 
     __table_args__ = (
         CheckConstraint("respond_days BETWEEN 1 AND 30", name="check_ill_settings_respond_days"),
+        CheckConstraint("outside_days BETWEEN 1 AND 30", name="check_ill_settings_outside_days"),
         CheckConstraint("loan_days BETWEEN 1 AND 365", name="check_ill_settings_loan_days"),
         CheckConstraint("renewal_days BETWEEN 1 AND 365", name="check_ill_settings_renewal_days"),
         CheckConstraint("max_renewals BETWEEN 0 AND 20", name="check_ill_settings_max_renewals"),

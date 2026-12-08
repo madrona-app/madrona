@@ -26,6 +26,9 @@ CSRF_EXEMPT_PREFIXES = (
     "/api/webhooks/",
     "/api/discover/",
     "/api/gallery/",
+    # Other interlibrary loan systems' messages: no session, but a key in the
+    # address (routers/ill_systems.py).
+    "/api/ill/iso18626/",
     "/public/",
     # Test-only, hard-gated to non-production (404 in prod via
     # routers/test_support.py). Pre-auth like /api/auth/login, so exempt

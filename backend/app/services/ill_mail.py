@@ -73,7 +73,7 @@ def _day(day: date | None) -> str:
 def compose(library: IllLibrary | None, what: str, request: IllRequest, *, note: str | None = None,
             respond_by: date | None = None, why: str | None = None, sender: IllLibrary | None = None) -> Mail | None:
     """The email that tells ``library`` what happened; None if it isn't told."""
-    if library is None or library.notify != "each" or not library.email:
+    if library is None or library.outside or library.notify != "each" or not library.email:
         return None
     title = _short(request.title)
     by = f" ({request.author})" if request.author else ""

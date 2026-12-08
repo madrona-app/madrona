@@ -9,8 +9,10 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.connectors.core.ill_system import is_symbol
 from app.models.ill import ILL_WEEKDAYS
 from app.services.ill_search import FORMATS
+from app.services.iso18626 import symbol_parts
 
 LibraryKind = Literal["public", "school", "academic", "special", "other"]
 # Whether readers may ask for things themselves (models/ill_requests.py IllSettings).
@@ -37,6 +39,9 @@ class _LibraryFields(BaseModel):
     kind: LibraryKind | None = None
     connector_instance_id: UUID | None = None
     branch_codes: list[str] | None = Field(default=None, max_length=50)
+    outside: bool | None = None
+    system_id: UUID | None = None
+    symbol: str | None = Field(default=None, max_length=100)
     lends: bool | None = None
     borrows: bool | None = None
     is_active: bool | None = None
@@ -62,7 +67,7 @@ class _LibraryFields(BaseModel):
 
     @field_validator(
         "name", "code", "contact_name", "email", "phone", "website", "street", "city", "state", "postal_code",
-        "courier_stop", "delivery_note", "lending_policy", "admin_note", mode="before",
+        "courier_stop", "delivery_note", "lending_policy", "admin_note", "symbol", mode="before",
     )
     @classmethod
     def _blank(cls, value):
@@ -74,6 +79,15 @@ class _LibraryFields(BaseModel):
         if value is not None and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", value):
             raise ValueError("Give the library's email address, such as loans@example.org")
         return value
+
+    @field_validator("symbol")
+    @classmethod
+    def _symbol(cls, value):
+        if value is None:
+            return None
+        if not is_symbol(value):
+            raise ValueError("Give a symbol's type and value with a colon between, such as ISIL:US-MB")
+        return ":".join(symbol_parts(value))
 
     @field_validator("website")
     @classmethod
@@ -188,6 +202,8 @@ class IllLibrarySummary(BaseModel):
     lends: bool
     borrows: bool
     is_active: bool
+    # It isn't one of the group.
+    outside: bool
     # The last day it is closed, if it is closed today.
     closed_until: date | None = None
     # Whether its catalog is searched: it has a connection, which is on.
@@ -202,6 +218,11 @@ class IllLibraryOut(IllLibrarySummary):
     connector_instance_id: str | None = None
     connection_name: str | None = None
     branch_codes: list[str]
+    # The interlibrary loan system a library outside the group is reached
+    # through, and the symbol other systems know this one by.
+    system_id: str | None = None
+    system_name: str | None = None
+    symbol: str | None = None
     website: str | None = None
     street: str | None = None
     postal_code: str | None = None
@@ -283,6 +304,30 @@ class IllTryConnection(BaseModel):
     # The connection being changed: what it keeps secret and wasn't sent
     # again is taken from it.
     connector_instance_id: UUID | None = None
+
+
+class IllSystem(BaseModel):
+    """An interlibrary loan system that loans are passed to, or come from."""
+    connector_instance_id: str
+    name: str
+    kind: Literal["iso18626", "illiad", "openurl"]
+    is_active: bool
+    # The libraries reached through it.
+    libraries: list[str]
+    # Where it sends its messages, for ISO 18626.
+    address: str | None = None
+    # How many messages to it are waiting to be sent, and couldn't be.
+    waiting: int
+    failed: int
+
+
+class IllSystemList(BaseModel):
+    items: list[IllSystem]
+
+
+class IllSystemTried(BaseModel):
+    ok: bool
+    message: str
 
 
 class IllTryCards(BaseModel):

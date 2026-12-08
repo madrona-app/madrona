@@ -1,16 +1,18 @@
 """Interlibrary loan: which libraries to ask for something, in what order.
 
-A library isn't asked for what it wants itself; nor if it has left the group,
+A library isn't asked for what it wants itself; nor one outside the group for
+what another outside it wants; nor if it has left the group,
 doesn't lend (or not that format, or not that copy), or the library that
 wants it has blocked it. The rest are asked in this order:
 
-  1. those that have a copy in, or may; then those whose copies are all out;
-  2. those that are open; then those closed for a while;
-  3. those the library that wants it prefers, in its order;
-  4. those that say a copy is in; then those that don't say;
-  5. those that have been asked for least lately (unless the group's settings
+  1. those in the group; then those outside it;
+  2. those that have a copy in, or may; then those whose copies are all out;
+  3. those that are open; then those closed for a while;
+  4. those the library that wants it prefers, in its order;
+  5. those that say a copy is in; then those that don't say;
+  6. those that have been asked for least lately (unless the group's settings
      say not to count), so that no library lends for all the rest;
-  6. and otherwise by lot.
+  7. and otherwise by lot.
 
 At most ``max_lenders`` of them are asked.
 """
@@ -82,6 +84,8 @@ def choose(
     } if ids else {}
     if set(ids) - set(libraries):
         raise UnknownLibrary("One of those libraries isn't in the directory")
+    from_outside = db.query(IllLibrary.outside).filter(
+        IllLibrary.organization_id == org_id, IllLibrary.library_id == borrower_id).scalar()
     preferred, blocked = preferences(db, org_id, borrower_id)
     closures = ill_libraries.closures_now(db, org_id, today, days=366)
 
@@ -91,12 +95,15 @@ def choose(
         choice = Choice(library, holding, library.library_id in preferred,
                         ill_libraries.closed_until(library.library_id, today, closures))
         choice.why = _why_not(library, holding, borrower_id, format_, blocked)
+        if choice.why is None and library.outside and from_outside:
+            choice.why = GONE
         (not_to if choice.why else to_ask).append(choice)
 
     if not keep_order:
         lately = asked_lately(db, org_id, [c.library.library_id for c in to_ask]) if settings.spread_requests else {}
         lot = {c.library.library_id: random.random() for c in to_ask}  # noqa: S311 - nothing rests on it
         to_ask.sort(key=lambda c: (
+            c.library.outside,
             c.holding.status == OUT,
             closed_for_a_while(c.library.library_id, today, closures) is not None,
             preferred.get(c.library.library_id, len(preferred)),

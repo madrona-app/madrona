@@ -65,7 +65,7 @@ from app.models import (
     User,
 )
 from app.permissions import Permission
-from app.services import ill_libraries, ill_links, ill_mail, ill_requests, ill_routing, library_time
+from app.services import ill_libraries, ill_links, ill_mail, ill_outside, ill_requests, ill_routing, library_time
 from app.services.ill_libraries import Access
 from app.services.ill_requests import BORROWER, LENDER, PATRON_FIELDS, Problem, Work
 from app.services.ill_search import FORMATS
@@ -80,7 +80,7 @@ _MANAGE = require_app_permission("bridge", Permission.ILL_MANAGE)
 # What the library lending something is told of what was done: by itself, or by both.
 _LENDERS_OWN = ("asked", "will_send", "cannot", "changed")
 _SHARED = ("shipped", "received", "returned", "done", "renewal_asked", "renewed", "renewal_refused", "lost",
-           "cancelled", "undone")
+           "cancelled", "undone", "not_told", "noted")
 
 
 def _http(problem: Problem) -> HTTPException:
@@ -205,7 +205,7 @@ def _out(db: Session, org_id: UUID, request: IllRequest, access: Access) -> dict
             "side": BORROWER if m.library_id == request.borrower_id else LENDER if m.library_id else None,
             "body": m.body,
         } for m, name, user in messages],
-        "usual_due_on": usual, "may": may,
+        "usual_due_on": usual, "outside": ill_outside.about(db, request, borrowing), "may": may,
     }
 
 
@@ -213,10 +213,12 @@ def _saved(db: Session, org_id: UUID, work: Work, request: IllRequest, access: A
     """What a request has become, saved; its email sent once that is said."""
     db.flush()
     db.refresh(request)
-    out = _out(db, org_id, request, access)
+    out, request_id = _out(db, org_id, request, access), request.request_id
     db.commit()
     if work.mail:
         background.add_task(ill_mail.send, work.mail)
+    if work.telling:
+        background.add_task(ill_outside.deliver_soon, org_id, request_id)
     return out
 
 

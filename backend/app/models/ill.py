@@ -8,6 +8,11 @@ them: who each is, how to reach it, what it lends, when it is closed
 share its connection, and are told apart by the codes the system marks their
 copies with (``branch_codes``).
 
+A library ``outside`` the group is in the directory too, so that loans to and
+from it are kept like any other. It has nobody here: the library that borrows
+from it, or lends to it, says what it has done; unless it is reached through a
+system that says for itself (``system_id``: connectors/core/ill_system.py).
+
 ``IllLibraryStaff`` says which of the organization's people work for which
 library: they act for it and no other, and its managers keep its entry.
 Everything is the organization's, and lives in Bridge's ``flow`` schema.
@@ -62,6 +67,13 @@ class IllLibrary(Base):
         "flow.connector_instances.connector_instance_id")
     # The codes its copies are marked with there. None: the catalog is its alone.
     branch_codes: Mapped[list] = mapped_column(JSONType, nullable=False, default=list, server_default=text("'[]'"))
+
+    # Not one of the group: asked after those that are, and by staff only.
+    outside: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
+    # The interlibrary loan system it is reached through. None: by hand.
+    system_id: Mapped[uuid.UUID | None] = uuid_fk_nullable("flow.connector_instances.connector_instance_id")
+    # What other systems know it by: ISIL:US-MB.
+    symbol: Mapped[str | None] = mapped_column(String(100), nullable=True)
 
     lends: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=text("true"))
     borrows: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=text("true"))
@@ -120,7 +132,9 @@ class IllLibrary(Base):
                         name="check_ill_libraries_reader_requests"),
         Index("uq_ill_libraries_org_code", "organization_id", text("lower(code)"), unique=True),
         Index("uq_ill_libraries_org_name", "organization_id", text("lower(name)"), unique=True),
+        Index("uq_ill_libraries_org_symbol", "organization_id", text("lower(symbol)"), unique=True),
         Index("ix_ill_libraries_connection", "connector_instance_id"),
+        Index("ix_ill_libraries_system", "system_id"),
         {"schema": SCHEMA},
     )
 

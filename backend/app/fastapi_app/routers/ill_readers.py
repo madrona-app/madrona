@@ -61,7 +61,7 @@ from app.fastapi_app.schemas.ill_readers import (
     ReaderSignIn,
 )
 from app.models import ILL_CLOSED, IllLibrary, IllRequest, IllSettings, Organization
-from app.services import ill_libraries, ill_links, ill_mail, ill_readers, ill_requests, ill_search, library_time
+from app.services import ill_libraries, ill_links, ill_mail, ill_outside, ill_readers, ill_requests, ill_search, library_time
 from app.services.ill_libraries import Access
 from app.services.ill_readers import DIRECT, OFF, Reader
 from app.services.ill_requests import Problem, Work
@@ -194,7 +194,7 @@ def _requests(db: Session, group: Group, requests: list[IllRequest]) -> list[dic
 
 @router.get(_BASE, response_model=ReaderPages, summary="The libraries, for readers")
 def about(group: Group = Depends(_group), db: Session = Depends(get_admin_db)):
-    libraries = db.query(IllLibrary).filter(IllLibrary.organization_id == group.id, IllLibrary.is_active).order_by(
+    libraries = db.query(IllLibrary).filter(IllLibrary.organization_id == group.id, IllLibrary.is_active, ~IllLibrary.outside).order_by(
         func.lower(IllLibrary.name)).all()
     tell = _Libraries(db, group, libraries)
     return {"name": group.org.name, "note": group.settings.reader_note, "libraries": [tell.out(x) for x in libraries]}
@@ -232,7 +232,7 @@ _LINK = re.compile(r"://|\bwww\.", re.IGNORECASE)
 
 def _library(db: Session, group: Group, library_id: UUID) -> IllLibrary:
     found = ill_libraries.library(db, group.id, library_id)
-    if found is None or not found.is_active:
+    if found is None or not found.is_active or found.outside:
         raise HTTPException(status_code=404, detail="That library isn’t one of these")
     return found
 
@@ -272,7 +272,9 @@ def place(
         if who.email:
             _limit(_inbox_place_limit, f"{group.id}:{who.email.lower()}", "place_inbox")
 
-    lenders = _holdings(body.lenders)
+    # Only staff ask libraries outside the group.
+    outside = {x for (x,) in db.query(IllLibrary.library_id).filter(IllLibrary.organization_id == group.id, IllLibrary.outside)}
+    lenders = [x for x in _holdings(body.lenders) if x.library_id not in outside]
     # Not what their own library has in, nor what no other has.
     sendable = any(x.library_id != library.library_id for x in lenders) and not any(
         x.library_id == library.library_id and x.status == "available" for x in lenders)
@@ -298,9 +300,15 @@ def place(
     out = {"request": _requests(db, group, [made])[0], "key": ill_links.key_of(made.request_id),
            "emailed": any(m.to == made.patron_email for m in work.mail)}
     db.commit()
+    _afterwards(group, work, made, background)
+    return out
+
+
+def _afterwards(group: Group, work: Work, request: IllRequest, background: BackgroundTasks) -> None:
     if work.mail:
         background.add_task(ill_mail.send, work.mail)
-    return out
+    if work.telling:
+        background.add_task(ill_outside.deliver_soon, group.id, request.request_id)
 
 
 def _check(db: Session, group: Group, request: Request, target, who: Reader, pin: str) -> tuple[Reader | None, bool]:
@@ -363,8 +371,7 @@ def _do(db: Session, group: Group, request: IllRequest, action: str, background:
     db.refresh(request)
     out = _requests(db, group, [request])[0]
     db.commit()
-    if work.mail:
-        background.add_task(ill_mail.send, work.mail)
+    _afterwards(group, work, request, background)
     return out
 
 

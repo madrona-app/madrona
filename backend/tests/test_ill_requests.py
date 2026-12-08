@@ -382,7 +382,8 @@ class TestTime:
         tell_time(monkeypatch, date(2026, 12, 14))
         assert hourly(four)["expired"] == 0
         tell_time(monkeypatch, date(2026, 12, 15))
-        assert hourly(four) == {"expired": 1, "asked": 0, "forgotten": 0, "emailed": 0, "reminded": 0, "failed": 0}
+        assert hourly(four) == {"expired": 1, "asked": 0, "forgotten": 0, "emailed": 0, "reminded": 0, "told": 0,
+                                "seen": 0, "failed": 0}
         now = look(four, "Maple", made)
         assert (lender(now), now["respond_by"], now["attempts"][0]["status"]) == ("ELM", "2026-12-18", "expired")
         assert hourly(four)["expired"] == 0
@@ -450,7 +451,8 @@ class TestTime:
 
         monkeypatch.setattr(ill_requests, "forget_patrons", broken)
         tell_time(monkeypatch, date(2026, 12, 16))
-        assert hourly(four) == {"expired": 1, "asked": 0, "forgotten": 0, "emailed": 0, "reminded": 0, "failed": 1}
+        assert hourly(four) == {"expired": 1, "asked": 0, "forgotten": 0, "emailed": 0, "reminded": 0, "told": 0,
+                                "seen": 0, "failed": 1}
 
     def test_the_task_is_on_the_schedule(self):
         from app.celery_app import celery_app
@@ -670,7 +672,7 @@ class TestSettings:
         url = f"{four.base}/settings"
         slug = four.db.query(Organization.slug).filter_by(organization_id=four.org.organization_id).scalar()
         assert call(four.at["Maple"], "get", url) == {
-            "respond_days": 3, "loan_days": 28, "renewal_days": 14, "max_renewals": 1, "max_lenders": 10,
+            "respond_days": 3, "outside_days": 10, "loan_days": 28, "renewal_days": 14, "max_renewals": 1, "max_lenders": 10,
             "spread_requests": True, "forget_patron_days": 30, "reader_pages": False, "reader_requests": "review",
             "reader_limit": 10, "reader_note": None, "email_readers": True,
             "reader_address": f"{get_settings().app_base_url}/borrow/{slug}"}

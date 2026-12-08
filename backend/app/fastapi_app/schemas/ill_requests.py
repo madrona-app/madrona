@@ -20,7 +20,7 @@ IllRefusal = Literal[
 ]
 IllSide = Literal["borrower", "lender"]
 IllActionName = Literal[
-    "approve", "lenders", "cancel", "receive", "collect", "ask_renewal", "return", "will_send", "cannot", "ship",
+    "approve", "lenders", "cancel", "pass_on", "receive", "collect", "ask_renewal", "return", "will_send", "cannot", "ship",
     "renew", "refuse_renewal", "complete", "lost", "message", "undo",
 ]
 
@@ -90,6 +90,7 @@ class IllPreferencesSet(_In):
 
 class IllSettingsOut(BaseModel):
     respond_days: int
+    outside_days: int
     loan_days: int
     renewal_days: int
     max_renewals: int
@@ -108,6 +109,7 @@ class IllSettingsOut(BaseModel):
 class IllSettingsUpdate(_In):
     """Only the fields sent are changed."""
     respond_days: int | None = Field(default=None, ge=1, le=30)
+    outside_days: int | None = Field(default=None, ge=1, le=30)
     loan_days: int | None = Field(default=None, ge=1, le=365)
     renewal_days: int | None = Field(default=None, ge=1, le=365)
     max_renewals: int | None = Field(default=None, ge=0, le=20)
@@ -195,6 +197,8 @@ class IllAction(_In):
     reason: IllRefusal | None = None
     due_on: date | None = None
     item_barcode: str | None = Field(default=None, max_length=80)
+    # What a library outside the group calls it.
+    outside_id: str | None = Field(default=None, max_length=255)
     # Which library someone who acts for both speaks for.
     side: IllSide | None = None
     lenders: list[IllLenderIn] | None = Field(default=None, max_length=500)
@@ -284,6 +288,30 @@ class IllMessageOut(BaseModel):
     body: str
 
 
+class IllOutside(BaseModel):
+    """A request to or from a library outside the group."""
+    class Unsent(BaseModel):
+        message_id: str
+        # What its system wasn't told.
+        what: str
+        # It won't be tried again.
+        failed: bool
+        why: str | None = None
+
+    # Which of the request's libraries that is.
+    side: IllSide
+    library: str
+    # The system it is reached through: none, if it is by hand.
+    how: Literal["iso18626", "illiad", "openurl"] | None = None
+    system: str | None = None
+    # What it is called there, and how it is getting on.
+    number: str | None = None
+    status: str | None = None
+    # Where to ask for it there.
+    link: str | None = None
+    unsent: list[Unsent]
+
+
 class IllRequestOut(IllRequestRow):
     publisher: str | None = None
     edition: str | None = None
@@ -309,6 +337,7 @@ class IllRequestOut(IllRequestRow):
     messages: list[IllMessageOut]
     # When it would be due back, sent or renewed today.
     usual_due_on: date | None = None
+    outside: IllOutside | None = None
     # What whoever asked may do.
     may: list[IllActionName]
 

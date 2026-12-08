@@ -33,6 +33,7 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from app.connectors.core import library_system
+from app.connectors.core.ill_system import ISO18626
 from app.database import get_db
 from app.fastapi_app.dependencies.apps import require_app_permission
 from app.fastapi_app.dependencies.auth import AuthContext
@@ -64,7 +65,7 @@ from app.models import (
     User,
 )
 from app.permissions import Permission
-from app.services import ill_libraries, library_time
+from app.services import ill_libraries, ill_outside, library_time
 
 router = APIRouter(tags=["interlibrary loan"])
 
@@ -74,12 +75,14 @@ _VIEW = require_app_permission(_APP, Permission.ILL_VIEW)
 _MANAGE = require_app_permission(_APP, Permission.ILL_MANAGE)
 _CONNECT = require_app_permission(_APP, Permission.CONNECTORS_EDIT)
 _TAKEN = "Another library has that name or code"
+_SYMBOL_TAKEN = "Another library has that symbol"
 _HAS_LOANS = "It has requests, which would be lost. Take it out of the group instead"
 
 # What a library's own manager may not change: who it is to the others, and
 # how its catalog is reached.
 _RUN_BY_MANAGERS_OF_ALL = frozenset({
-    "name", "code", "kind", "connector_instance_id", "branch_codes", "is_active", "admin_note",
+    "name", "code", "kind", "connector_instance_id", "branch_codes", "is_active", "admin_note", "outside", "system_id",
+    "symbol",
 })
 # Closures over a while ago aren't listed.
 _KEEP_CLOSURES = timedelta(days=30)
@@ -131,7 +134,7 @@ def _summary(library: IllLibrary, connections: dict, today: date, closures: list
     return {
         "library_id": str(library.library_id), "name": library.name, "code": library.code, "kind": library.kind,
         "city": library.city, "state": library.state, "lends": library.lends, "borrows": library.borrows,
-        "is_active": library.is_active,
+        "is_active": library.is_active, "outside": library.outside,
         "closed_until": ill_libraries.closed_until(library.library_id, today, closures),
         "searched": connection is not None and connection.status == "active",
         "contact_name": library.contact_name, "email": library.email, "phone": library.phone,
@@ -157,7 +160,12 @@ def _out(db: Session, org_id: UUID, library: IllLibrary, access: ill_libraries.A
         **_summary(library, connections, today, closures),
         "connector_instance_id": str(library.connector_instance_id) if library.connector_instance_id else None,
         "connection_name": connection.name if connection else None,
-        "branch_codes": library.branch_codes or [], "website": library.website, "street": library.street,
+        "branch_codes": library.branch_codes or [],
+        "system_id": str(library.system_id) if library.system_id else None,
+        "system_name": ill_outside.connections(db, org_id).filter(
+            ConnectorInstance.connector_instance_id == library.system_id).with_entities(ConnectorInstance.name).scalar()
+        if library.system_id else None,
+        "symbol": library.symbol, "website": library.website, "street": library.street,
         "postal_code": library.postal_code, "delivery_note": library.delivery_note, "hours": library.hours or {},
         "lending_policy": library.lending_policy, "loan_days": library.loan_days,
         "formats_not_lent": library.formats_not_lent or [], "notify": library.notify,
@@ -171,18 +179,14 @@ def _out(db: Session, org_id: UUID, library: IllLibrary, access: ill_libraries.A
     }
 
 
-def _check_taken(db: Session, org_id: UUID, name: str | None, code: str | None, own_id: UUID | None = None) -> None:
-    same = [c for c in (
-        func.lower(IllLibrary.name) == name.lower() if name else None,
-        func.lower(IllLibrary.code) == code.lower() if code else None,
-    ) if c is not None]
-    if not same:
-        return
-    query = db.query(IllLibrary.library_id).filter(IllLibrary.organization_id == org_id, or_(*same))
-    if own_id is not None:
-        query = query.filter(IllLibrary.library_id != own_id)
-    if query.first() is not None:
-        raise HTTPException(status_code=409, detail=_TAKEN)
+def _check_taken(db: Session, org_id: UUID, fields: dict, own_id: UUID | None = None) -> None:
+    for names, problem in ((("name", "code"), _TAKEN), (("symbol",), _SYMBOL_TAKEN)):
+        same = [func.lower(getattr(IllLibrary, x)) == fields[x].lower() for x in names if fields.get(x)]
+        if same and db.query(IllLibrary.library_id).filter(
+            IllLibrary.organization_id == org_id, or_(*same),
+            *([IllLibrary.library_id != own_id] if own_id is not None else []),
+        ).first() is not None:
+            raise HTTPException(status_code=409, detail=problem)
 
 
 def _apply(db: Session, org_id: UUID, library: IllLibrary, fields: dict) -> None:
@@ -193,13 +197,25 @@ def _apply(db: Session, org_id: UUID, library: IllLibrary, fields: dict) -> None
             raise HTTPException(status_code=422, detail="Give the library's name and its code")
         if value is None:
             # Not a value these can have: left as they are.
-            if name in ("kind", "lends", "borrows", "is_active", "notify"):
+            if name in ("kind", "lends", "borrows", "is_active", "notify", "outside"):
                 continue
             if name in ("branch_codes", "formats_not_lent"):
                 value = []
             if name == "hours":
                 value = {}
         setattr(library, name, value)
+    if library.outside:
+        # Its catalog isn't searched.
+        library.connector_instance_id, library.branch_codes = None, []
+    else:
+        library.system_id = None
+    if library.system_id is not None:
+        system = ill_outside.connections(db, org_id).filter(
+            ConnectorInstance.connector_instance_id == library.system_id).first()
+        if system is None:
+            raise HTTPException(status_code=404, detail="That isn't a connection to an interlibrary loan system")
+        if ill_outside.System.of(system).kind == ISO18626 and not library.symbol:
+            raise HTTPException(status_code=422, detail="Give the symbol the system knows the library by, such as ISIL:US-MB")
 
 
 @router.get(_BASE + "/me", response_model=IllMe, summary="The libraries you act for")
@@ -233,7 +249,7 @@ def list_libraries(org_id: UUID, auth: AuthContext = Depends(_VIEW), db: Session
 def create_library(
     org_id: UUID, body: IllLibraryCreate, auth: AuthContext = Depends(_MANAGE), db: Session = Depends(get_db),
 ):
-    _check_taken(db, org_id, body.name, body.code)
+    _check_taken(db, org_id, body.model_dump())
     library = IllLibrary(organization_id=org_id, created_by_id=auth.user_id, updated_by_id=auth.user_id)
     _apply(db, org_id, library, body.model_dump(exclude_unset=True))
     db.add(library)
@@ -267,8 +283,12 @@ def update_library(
     fields = body.model_dump(exclude_unset=True)
     if not access.everything and set(fields) & _RUN_BY_MANAGERS_OF_ALL:
         raise HTTPException(status_code=403, detail="Only those who run interlibrary loan can change that")
-    _check_taken(db, org_id, fields.get("name"), fields.get("code"), library_id)
-    _apply(db, org_id, library, fields)
+    _check_taken(db, org_id, fields, library_id)
+    try:
+        _apply(db, org_id, library, fields)
+    except HTTPException:
+        db.rollback()
+        raise
     library.updated_by_id = auth.user_id
     library.updated_at = func.now()
     try:

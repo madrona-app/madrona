@@ -133,7 +133,7 @@ def catalogs(db: Session, org_id: uuid.UUID, library_ids: set[uuid.UUID] | None 
         .filter(
             ConnectorInstance.organization_id == org_id, ConnectorInstance.status == "active",
             ConnectorDefinition.key == library_system.LIBRARY_SYSTEM_KEY,
-            IllLibrary.organization_id == org_id, IllLibrary.is_active, IllLibrary.lends,
+            IllLibrary.organization_id == org_id, IllLibrary.is_active, IllLibrary.lends, ~IllLibrary.outside,
         )
         .order_by(ConnectorInstance.name, IllLibrary.name)
     )

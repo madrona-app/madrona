@@ -20,6 +20,8 @@ x-worker-environment: &worker-environment
       # in this stack; without this the code default (a Vite dev port) would be
       # emailed to users.
       APP_BASE_URL: ${APP_BASE_URL:-http://localhost}
+      # Interlibrary loan: whether the systems loans are passed to may be on this network.
+      ILL_PRIVATE_ADDRESSES: ${ILL_PRIVATE_ADDRESSES:-false}
       # Sender and support addresses. Empty means <name>@<APP_BASE_URL host>.
       SES_ACCOUNTS_FROM: ${SES_ACCOUNTS_FROM:-}
       SES_NOTIFICATIONS_FROM: ${SES_NOTIFICATIONS_FROM:-}
@@ -219,6 +221,7 @@ services:
       Z3950_IDLE_SECONDS: ${Z3950_IDLE_SECONDS:-600}
       # Interlibrary loan: whether library systems may be on this network.
       LIBRARY_SYSTEM_ALLOW_PRIVATE_ADDRESSES: ${LIBRARY_SYSTEM_ALLOW_PRIVATE_ADDRESSES:-false}
+      ILL_PRIVATE_ADDRESSES: ${ILL_PRIVATE_ADDRESSES:-false}
     depends_on:
       postgres:
         condition: service_healthy
