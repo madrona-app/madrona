@@ -25,6 +25,9 @@ services:
   postgres:
     command:
       - postgres
+      # As in docker-compose.yml, whose command this replaces.
+      - -c
+      - max_connections=${POSTGRES_MAX_CONNECTIONS:-400}
       - -c
       - wal_level=replica
       - -c
