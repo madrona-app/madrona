@@ -59,6 +59,7 @@ Data integration pipelines:
 - Pipeline execution with change detection
 - Entity reconciliation and canonical store
 - OpenSearch indexing
+- [Interlibrary loan](docs/interlibrary-loan/README.md) for a group of libraries: search all their catalogs at once, request, lend and track, whatever system each uses
 
 ### Content
 

@@ -11,6 +11,15 @@ database first; migrations run on boot and are not reversible.
 
 ## [Unreleased]
 
+### Added
+- **Interlibrary loan**, in Bridge, for a group of libraries that each keep
+  their own library system. Staff and readers search every catalog at once over
+  Z39.50 (or a shared catalog copied nightly), see who has something in, ask
+  for it, and follow it there and back; with a directory, preferred and blocked
+  lenders, straps and labels, reports, and loans passed to and from other
+  systems (ISO 18626, ILLiad, OpenURL). See
+  [docs/interlibrary-loan](docs/interlibrary-loan/README.md).
+
 ### Fixed
 - **Many people at once no longer stop the server.** When more than 50 requests
   reached one of the backend's workers at the same time, it did nothing for 30
