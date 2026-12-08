@@ -200,6 +200,13 @@ export default function IllRequestsPage() {
               </div>
             </form>
           </div>
+          {side === 'lending' && (here?.by_status.asking || here?.by_status.sending) ? (
+            <p className="text-sm mb-3">
+              <Link to={`/organizations/${orgId}/bridge/ill/print${library ? `?library=${library}` : ''}`} className={linkClass}>
+                Print the list of what to find, and straps
+              </Link>
+            </p>
+          ) : null}
           {missing && <p role="alert" className="text-sm text-semantic-error mb-2">{missing}</p>}
           {isLoading && <MadronaLoader />}
           {error && <p role="alert" className="text-sm text-semantic-error">{getFriendlyErrorMessage(error)}</p>}

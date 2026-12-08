@@ -76,9 +76,12 @@ import {
   IllLibrariesPage,
   IllLibraryPage,
   IllNewRequestPage,
+  IllPrintPage,
+  IllReportsPage,
   IllRequestPage,
   IllRequestsPage,
   IllSearchPage,
+  IllScanPage,
   IllSettingsPage,
   NewLibrarySystemPage,
   DatasetDetailPage,
@@ -414,6 +417,9 @@ export function AppRoutes() {
           <Route path="/organizations/:orgId/bridge/ill/requests" element={<IllRequestsPage />} />
           <Route path="/organizations/:orgId/bridge/ill/requests/new" element={<IllNewRequestPage />} />
           <Route path="/organizations/:orgId/bridge/ill/requests/:requestId" element={<IllRequestPage />} />
+          <Route path="/organizations/:orgId/bridge/ill/scan" element={<IllScanPage />} />
+          <Route path="/organizations/:orgId/bridge/ill/print" element={<IllPrintPage />} />
+          <Route path="/organizations/:orgId/bridge/ill/reports" element={<IllReportsPage />} />
           <Route path="/organizations/:orgId/bridge/ill/settings" element={<IllSettingsPage />} />
           <Route path="/organizations/:orgId/bridge/ill/libraries" element={<IllLibrariesPage />} />
           <Route path="/organizations/:orgId/bridge/ill/libraries/new" element={<IllLibraryPage />} />

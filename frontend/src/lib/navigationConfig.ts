@@ -1,6 +1,7 @@
 import {
   CalendarDays,
   Printer,
+  ScanLine,
   Bookmark,
   Mail,
   FileBarChart,
@@ -199,6 +200,27 @@ export const products: Product[] = [
             label: 'Search libraries',
             path: '/organizations/:orgId/bridge/ill/search',
             icon: BookOpen,
+            requiresPermission: 'ill.view',
+          },
+          {
+            id: 'ill-scan',
+            label: 'Scan in and out',
+            path: '/organizations/:orgId/bridge/ill/scan',
+            icon: ScanLine,
+            requiresPermission: 'ill.request',
+          },
+          {
+            id: 'ill-print',
+            label: 'Print',
+            path: '/organizations/:orgId/bridge/ill/print',
+            icon: Printer,
+            requiresPermission: 'ill.view',
+          },
+          {
+            id: 'ill-reports',
+            label: 'Loan reports',
+            path: '/organizations/:orgId/bridge/ill/reports',
+            icon: BarChart3,
             requiresPermission: 'ill.view',
           },
           {

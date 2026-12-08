@@ -12,6 +12,7 @@ import * as illApi from '../../lib/api/ill';
 import * as requestsApi from '../../lib/api/illRequests';
 import * as usePermissionsHook from '../../hooks/usePermissions';
 import { ApiError } from '../../lib/apiClient';
+import { saveFile } from '../../lib/saveFile';
 import { checkA11y } from '../a11y';
 import type { IllLibrary, IllTitle } from '../../lib/api/ill';
 import type { IllAttempt, IllRequest, IllRequestRow, IllRouteLender } from '../../lib/api/illRequests';
@@ -25,8 +26,9 @@ vi.mock('../../lib/api/illRequests', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../lib/api/illRequests')>()),
   getIllRequests: vi.fn(), getIllCounts: vi.fn(), getIllRequest: vi.fn(), placeIllRequest: vi.fn(), changeIllRequest: vi.fn(),
   doToIllRequest: vi.fn(), readIllMessages: vi.fn(), routeIllRequest: vi.fn(), getIllPreferences: vi.fn(),
-  setIllPreferences: vi.fn(), getIllSettings: vi.fn(), changeIllSettings: vi.fn(),
+  setIllPreferences: vi.fn(), getIllSettings: vi.fn(), changeIllSettings: vi.fn(), printIll: vi.fn(),
 }));
+vi.mock('../../lib/saveFile', () => ({ saveFile: vi.fn() }));
 
 const ill = vi.mocked(illApi);
 const api = vi.mocked(requestsApi);
@@ -199,6 +201,14 @@ describe('a request', () => {
     expect(await screen.findByRole('region', { name: 'To send' })).toBeInTheDocument();
     expect(screen.getByRole('group', { name: 'What you can do' })).toHaveFocus();
     expect(screen.getByText('Oak Library is going to send it to Maple Library.', { selector: '[role=status]' })).toBeInTheDocument();
+
+    const strap = new Blob(['%PDF']);
+    api.printIll.mockRejectedValueOnce(new ApiError('Not just now', 500)).mockResolvedValue(strap);
+    click('Print a strap');
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    click('Print a strap');
+    await waitFor(() => expect(saveFile).toHaveBeenCalledWith(strap, 'strap-ILL12.pdf'));
+    expect(api.printIll).toHaveBeenLastCalledWith('org', { kind: 'straps', requests: ['r1'] });
 
     api.doToIllRequest.mockResolvedValue({ ...asked, status: 'shipped', may: ['undo'], due_on: '2027-02-01', updated_at: 'later still' });
     click('We’ve sent it');

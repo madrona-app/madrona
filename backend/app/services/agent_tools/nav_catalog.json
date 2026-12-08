@@ -228,6 +228,57 @@
       "appKey": "bridge"
     },
     {
+      "id": "bridge:ill-print",
+      "product": "bridge",
+      "label": "Print",
+      "pathPattern": "/organizations/:orgId/bridge/ill/print",
+      "breadcrumb": [
+        "Interlibrary loan",
+        "Print"
+      ],
+      "keywords": [
+        "book straps",
+        "bridge",
+        "ill",
+        "interlibrary",
+        "interlibrary loan",
+        "loan",
+        "mailing labels",
+        "pick list",
+        "print",
+        "pull list",
+        "shipping labels"
+      ],
+      "permission": "ill.view",
+      "appKey": "bridge"
+    },
+    {
+      "id": "bridge:ill-reports",
+      "product": "bridge",
+      "label": "Loan reports",
+      "pathPattern": "/organizations/:orgId/bridge/ill/reports",
+      "breadcrumb": [
+        "Interlibrary loan",
+        "Loan reports"
+      ],
+      "keywords": [
+        "bridge",
+        "fill rate",
+        "ill",
+        "interlibrary",
+        "interlibrary loan",
+        "loan",
+        "loan reports",
+        "net lender",
+        "overdue",
+        "reports",
+        "statistics",
+        "turnaround"
+      ],
+      "permission": "ill.view",
+      "appKey": "bridge"
+    },
+    {
       "id": "bridge:ill-requests",
       "product": "bridge",
       "label": "Requests",
@@ -249,6 +300,34 @@
         "requests from other libraries"
       ],
       "permission": "ill.view",
+      "appKey": "bridge"
+    },
+    {
+      "id": "bridge:ill-scan",
+      "product": "bridge",
+      "label": "Scan in and out",
+      "pathPattern": "/organizations/:orgId/bridge/ill/scan",
+      "breadcrumb": [
+        "Interlibrary loan",
+        "Scan in and out"
+      ],
+      "keywords": [
+        "and",
+        "arrived",
+        "barcode",
+        "bridge",
+        "ill",
+        "in",
+        "interlibrary",
+        "interlibrary loan",
+        "loan",
+        "out",
+        "receive",
+        "scan",
+        "scan in and out",
+        "send back"
+      ],
+      "permission": "ill.request",
       "appKey": "bridge"
     },
     {

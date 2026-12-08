@@ -1,7 +1,7 @@
 /**
  * Interlibrary loan (Bridge): its requests, whom each library would rather
- * ask, and the settings every library shares.
- * Backend: routers/ill_requests.py.
+ * ask, the settings every library shares, what is printed, and reports.
+ * Backend: routers/ill_requests.py, ill_print.py, ill_reports.py.
  */
 import { apiFetch } from '../apiClient';
 import { illKeys, type IllAvailability } from './ill';
@@ -156,7 +156,7 @@ export interface IllListQuery {
   side: IllListSide;
   library?: string;
   show?: 'todo' | 'open' | 'closed' | 'all';
-  status?: IllStatus;
+  status?: IllStatus | IllStatus[];
   q?: string;
   limit?: number;
   offset?: number;
@@ -179,6 +179,45 @@ export interface IllSettings {
   forget_patron_days: number;
 }
 
+export type IllPrintKind = 'list' | 'straps' | 'labels';
+
+export interface IllPrint {
+  kind: IllPrintKind;
+  requests: string[];
+  paper?: 'letter' | 'a4';
+  /** For labels: the sheet, and the first label of it to print on. */
+  sheet?: string;
+  start_at?: number;
+  /** For straps: say which reader it is for. */
+  reader?: boolean;
+}
+
+export interface IllSheet { key: string; name: string; per_sheet: number }
+
+export interface IllReportAbout {
+  key: string;
+  title: string;
+  about: string;
+  /** Whether it is of a period, rather than as things are now. */
+  period: boolean;
+}
+
+export interface IllReportColumn { key: string; label: string; kind: 'text' | 'number' | 'days' | 'percent' | 'date' }
+
+export type IllReportRow = Record<string, string | number | null>;
+
+export interface IllReport extends IllReportAbout {
+  start: string;
+  end: string;
+  columns: IllReportColumn[];
+  rows: IllReportRow[];
+  totals: IllReportRow | null;
+  /** How many rows there are: those here are the first of them. */
+  count: number;
+}
+
+export interface IllReportQuery { start: string; end: string; library: string }
+
 export const illRequestKeys = {
   all: (orgId: string) => [...illKeys.all(orgId), 'requests'] as const,
   list: (orgId: string, query: IllListQuery) => [...illKeys.all(orgId), 'requests', 'list', query] as const,
@@ -188,11 +227,16 @@ export const illRequestKeys = {
     [...illKeys.all(orgId), 'route', borrower, format, lenders] as const,
   preferences: (orgId: string, library: string) => [...illKeys.all(orgId), 'preferences', library] as const,
   settings: (orgId: string) => [...illKeys.all(orgId), 'settings'] as const,
+  sheets: (orgId: string) => [...illKeys.all(orgId), 'sheets'] as const,
+  reports: (orgId: string) => [...illKeys.all(orgId), 'reports'] as const,
+  report: (orgId: string, key: string, query: IllReportQuery) => [...illKeys.all(orgId), 'reports', key, query] as const,
 };
 
 export function getIllRequests(orgId: string, query: IllListQuery) {
   const params = new URLSearchParams();
-  for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== '') params.set(k, String(v));
+  for (const [k, v] of Object.entries(query)) {
+    for (const each of Array.isArray(v) ? v : [v]) if (each !== undefined && each !== '') params.append(k, String(each));
+  }
   return apiFetch<{ items: IllRequestRow[]; total: number }>(`${base(orgId)}/requests?${params}`);
 }
 
@@ -238,3 +282,21 @@ export const getIllSettings = (orgId: string) => apiFetch<IllSettings>(`${base(o
 
 export const changeIllSettings = (orgId: string, fields: Partial<IllSettings>) =>
   apiFetch<IllSettings>(`${base(orgId)}/settings`, { method: 'PATCH', body: JSON.stringify(fields) });
+
+export const getIllSheets = (orgId: string) => apiFetch<{ items: IllSheet[] }>(`${base(orgId)}/print/sheets`);
+
+export const printIll = (orgId: string, what: IllPrint) =>
+  apiFetch<Blob>(`${base(orgId)}/print`, { method: 'POST', body: JSON.stringify(what) });
+
+export const getIllReports = (orgId: string) => apiFetch<{ items: IllReportAbout[] }>(`${base(orgId)}/reports`);
+
+const reportUrl = (orgId: string, key: string, query: IllReportQuery, more: Record<string, string> = {}) => {
+  const given = Object.entries({ ...query, ...more }).filter(([, v]) => v);
+  return `${base(orgId)}/reports/${key}?${new URLSearchParams(given)}`;
+};
+
+export const getIllReport = (orgId: string, key: string, query: IllReportQuery) =>
+  apiFetch<IllReport>(reportUrl(orgId, key, query));
+
+export const getIllReportFile = (orgId: string, key: string, query: IllReportQuery) =>
+  apiFetch<Blob>(reportUrl(orgId, key, query, { format: 'csv' }));

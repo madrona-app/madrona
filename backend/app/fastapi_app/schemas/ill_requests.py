@@ -293,3 +293,58 @@ class IllRequestOut(IllRequestRow):
     usual_due_on: date | None = None
     # What whoever asked may do.
     may: list[IllActionName]
+
+
+# ---------------------------------------------------------------------------
+# Printing, and reports
+# ---------------------------------------------------------------------------
+
+class IllSheet(BaseModel):
+    key: str
+    name: str
+    per_sheet: int
+
+
+class IllSheetList(BaseModel):
+    items: list[IllSheet]
+
+
+class IllPrint(_In):
+    """Some requests, to print: the list of what to find, straps, or labels."""
+    kind: Literal["list", "straps", "labels"]
+    requests: list[UUID] = Field(min_length=1, max_length=300)
+    paper: Literal["letter", "a4"] = "letter"
+    # For labels: which sheet, and the first label of it to print on.
+    sheet: str | None = Field(default=None, max_length=40)
+    start_at: int = Field(default=1, ge=1, le=100)
+    # For straps: say whose it is, where the library borrowing it prints it.
+    reader: bool = False
+
+
+class IllReportAbout(BaseModel):
+    key: str
+    title: str
+    about: str
+    # Whether it is of a period, rather than as things are now.
+    period: bool
+
+
+class IllReportList(BaseModel):
+    items: list[IllReportAbout]
+
+
+class IllReportColumn(BaseModel):
+    key: str
+    label: str
+    kind: Literal["text", "number", "days", "percent", "date"]
+
+
+class IllReportOut(IllReportAbout):
+    start: date
+    end: date
+    columns: list[IllReportColumn]
+    # The first of them.
+    rows: list[dict[str, Any]]
+    totals: dict[str, Any] | None = None
+    # How many there are.
+    count: int

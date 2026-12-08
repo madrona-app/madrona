@@ -12,10 +12,11 @@ import { Link, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeftRight } from 'lucide-react';
 import { getIllLibrary, illKeys } from '../../../lib/api/ill';
-import { changeIllRequest, getIllRequest, illRequestKeys, type IllRequest } from '../../../lib/api/illRequests';
+import { changeIllRequest, getIllRequest, illRequestKeys, printIll, type IllRequest } from '../../../lib/api/illRequests';
 import { getFriendlyErrorMessage } from '../../../lib/apiClient';
 import { firstField, useFocusWhenLost } from '../../../lib/focusWhenLost';
 import { formatDateTime, formatDayShort } from '@/lib/formatters';
+import { saveFile } from '../../../lib/saveFile';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { MadronaLoader } from '../../../components/ui/MadronaLoader';
 import IllForWhomFields from '../../../components/bridge/IllForWhomFields';
@@ -36,6 +37,32 @@ function Facts({ facts }: { facts: [string, ReactNode][] }) {
         </div>
       ))}
     </dl>
+  );
+}
+
+function Strap({ orgId, request: r }: { orgId: string; request: IllRequest }) {
+  const [state, setState] = useState<'' | 'making' | 'made'>('');
+  const [error, setError] = useState('');
+  const print = async () => {
+    if (state === 'making') return;
+    setState('making');
+    setError('');
+    try {
+      saveFile(await printIll(orgId, { kind: 'straps', requests: [r.request_id] }), `strap-ILL${r.number}.pdf`);
+      setState('made');
+    } catch (err) {
+      setError(getFriendlyErrorMessage(err));
+      setState('');
+    }
+  };
+  return (
+    <div className="mt-3">
+      <button type="button" className={button.secondary} aria-disabled={state === 'making' || undefined} onClick={() => void print()}>
+        {state === 'making' ? 'Making the strap…' : 'Print a strap'}
+      </button>
+      <p role="status" className="sr-only">{state === 'made' ? 'Strap downloaded' : ''}</p>
+      {error && <p role="alert" className="text-sm text-semantic-error">{error}</p>}
+    </div>
   );
 }
 
@@ -198,6 +225,7 @@ export default function IllRequestPage() {
         )}
         {sending && <SendTo orgId={orgId} libraryId={r.borrower.library_id} back={false} />}
         {returning && <SendTo orgId={orgId} libraryId={r.lender!.library_id} back />}
+        {(sending || returning) && <Strap orgId={orgId} request={r} />}
       </Section>
       <Section title="What it is">
         <Facts facts={[
