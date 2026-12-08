@@ -31,15 +31,17 @@ export function firstField(root: HTMLElement | null | undefined): HTMLElement | 
 /**
  * Each time ``stage`` changes after the first render (a button became its form,
  * the form closed, or gave way to what it did), focus what ``target`` returns,
- * if focus was lost by the change.
+ * if focus was lost by the change. A stage that was ``undefined`` was still
+ * loading: what loads first took nothing away.
  */
 export function useFocusWhenLost(stage: unknown, target: () => HTMLElement | null | undefined): void {
   const seen = useRef(stage);
   // After every render, cheaply: only a change of stage does anything.
   useEffect(() => {
     if (Object.is(seen.current, stage)) return;
+    const loading = seen.current === undefined;
     seen.current = stage;
-    focusIfLost(target());
+    if (!loading) focusIfLost(target());
   });
 }
 

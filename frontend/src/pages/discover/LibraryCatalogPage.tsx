@@ -18,6 +18,7 @@ import { RECORD_TYPES, recordTypeLabel, type LibrarySort } from '../../lib/api/l
 import { ApiError } from '../../lib/apiClient';
 import { formatNumber } from '@/lib/formatters';
 import { CollectionSiteShell } from './components/CollectionSiteShell';
+import { CatalogAccountLink } from './libraryPatron/CatalogAccountLink';
 import { FacetGroup } from '../../components/library/FacetGroup';
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
 
@@ -140,11 +141,16 @@ export default function LibraryCatalogPage() {
 
       <section className="bg-forest">
         <div className="max-w-7xl mx-auto px-4 py-12">
-          <h1 className="font-serif text-4xl font-light text-parchment flex items-center gap-3">
-            <BookOpen size={32} aria-hidden="true" />
-            Library catalog
-          </h1>
-          {info?.organization_name && <p className="text-parchment/70 mt-2">{info.organization_name}</p>}
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+            <div>
+              <h1 className="font-serif text-4xl font-light text-parchment flex items-center gap-3">
+                <BookOpen size={32} aria-hidden="true" />
+                Library catalog
+              </h1>
+              {info?.organization_name && <p className="text-parchment/70 mt-2">{info.organization_name}</p>}
+            </div>
+            <CatalogAccountLink orgSlug={orgSlug!} tone="band" />
+          </div>
           <form role="search" onSubmit={submit} className="mt-6 flex flex-wrap gap-2 max-w-2xl">
             <label htmlFor={`${uid}-q`} className="sr-only">Search the library catalog</label>
             <input

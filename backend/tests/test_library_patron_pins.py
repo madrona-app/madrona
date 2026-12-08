@@ -236,7 +236,7 @@ class TestSignIn:
     def test_card_number_whatever_its_case_and_pin(self, lib):
         res = _pin_sign_in(lib, " p-1 ", "2468")
         assert res.status_code == 200, res.json
-        assert res.json["patron"]["display_name"] == "Okafor, Ada" and res.json["patron"]["has_pin"] is True
+        assert res.json["patron"]["display_name"] == "Ada Okafor" and res.json["patron"]["has_pin"] is True
         session = _session(lib)
         assert session["patron"]["card_number"] == "P-1" and session["signed_in_with"] == "pin"
         assert _patron(lib, lib.ada).last_signed_in_at is not None

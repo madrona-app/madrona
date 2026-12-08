@@ -27,6 +27,7 @@ import { ApiError } from '../../lib/apiClient';
 import { CollectionSiteShell } from './components/CollectionSiteShell';
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
 import RequestCopy from './libraryPatron/RequestCopy';
+import { CatalogAccountLink } from './libraryPatron/CatalogAccountLink';
 import HoldTitle from './libraryPatron/HoldTitle';
 import { useLibraryPatronSession } from './libraryPatron/useLibraryPatronSession';
 import { cannotRequest, PATRON_LINK_CLASS, patronPath, rememberReturn } from './libraryPatron/patronText';
@@ -147,12 +148,15 @@ export default function LibraryRecordPublicPage() {
       </Helmet>
       <main id="main-content" tabIndex={-1} className="focus:outline-none">
       <div className="max-w-5xl mx-auto px-4 py-8">
-        <nav aria-label="Breadcrumb" className="text-sm mb-4">
-          <ol className="flex flex-wrap gap-2 text-archive">
-            <li><Link to={catalog} className={linkClass}>Library catalog</Link></li>
-            {record && <li aria-current="page"><span aria-hidden="true">/ </span>{record.title}</li>}
-          </ol>
-        </nav>
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 mb-4">
+          <nav aria-label="Breadcrumb" className="text-sm">
+            <ol className="flex flex-wrap gap-2 text-archive">
+              <li><Link to={catalog} className={linkClass}>Library catalog</Link></li>
+              {record && <li aria-current="page"><span aria-hidden="true">/ </span>{record.title}</li>}
+            </ol>
+          </nav>
+          <CatalogAccountLink orgSlug={orgSlug!} />
+        </div>
 
         {isLoading ? (
           <div className="flex justify-center py-16"><MadronaLoader label="Loading the record…" /></div>
@@ -209,12 +213,7 @@ export default function LibraryRecordPublicPage() {
                 <h2 id={`${uid}-copies`} className="text-lg font-semibold text-forest mb-2">Where to find it</h2>
                 {offer && (
                   <div className="text-sm text-ink mb-3 space-y-2">
-                    {patronSession.patron ? (
-                      <p>
-                        Signed in as {patronSession.patron.display_name}.{' '}
-                        <Link to={patronPath(orgSlug!, 'account')} className={PATRON_LINK_CLASS}>My account</Link>
-                      </p>
-                    ) : (
+                    {!patronSession.patron && (
                       <p>
                         {holdsOffer && requestsOffer
                           ? 'Registered readers can place holds on this title, and request copies to use in the reading room.'

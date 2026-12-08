@@ -8,6 +8,8 @@ import LibraryRecordPublicPage from '../../pages/discover/LibraryRecordPublicPag
 import * as discoverApi from '../../lib/api/discover';
 import * as contentApi from '../../lib/api/content';
 import * as catalogApi from '../../lib/api/discoverLibrary';
+import * as patronApi from '../../lib/api/discoverLibraryPatron';
+import { takeReturn } from '../../pages/discover/libraryPatron/patronText';
 import { ApiError } from '../../lib/apiClient';
 import { checkA11y } from '../a11y';
 import type { PublicLibraryRecord, PublicLibrarySearch } from '../../lib/api/discoverLibrary';
@@ -91,6 +93,47 @@ beforeEach(() => {
   vi.mocked(contentApi.getPublicMenu).mockResolvedValue({ items: [] } as never);
   api.searchPublicLibrary.mockResolvedValue(RESULTS);
   api.getPublicLibraryRecord.mockResolvedValue(RECORD);
+});
+
+describe('the way to a patron account', () => {
+  const session = (patron: object | null) => vi.mocked(patronApi.getLibraryPatronSession).mockResolvedValueOnce({
+    ...patronApi.OFF_SESSION, enabled: true, patron,
+  } as never);
+  const GRACE = { display_name: 'Grace Hopper', card_number: 'R-9', registration_current: true, blocked: false };
+
+  it('is on the search page, and signing in comes back to the search', async () => {
+    session(null);
+    const { container } = renderAt('/c/test-museum/library?q=trees&available=1');
+    const nav = await screen.findByRole('navigation', { name: 'Your library account' });
+    const link = within(nav).getByRole('link', { name: 'Sign in to your account' });
+    expect(link).toHaveAttribute('href', '/c/test-museum/library/patron/sign-in');
+    await screen.findByRole('region', { name: '45 records' });
+    expect((await checkA11y(container)).violations).toEqual([]);
+    fireEvent.click(link);
+    expect(takeReturn('test-museum')).toBe('/c/test-museum/library?q=trees&available=1');
+  });
+
+  it.each(['/c/test-museum/library', '/c/test-museum/library/r1'])('says who is signed in, on %s', async (path) => {
+    session(GRACE);
+    renderAt(path);
+    const nav = await screen.findByRole('navigation', { name: 'Your library account' });
+    expect(nav).toHaveTextContent('Signed in as Grace Hopper');
+    expect(within(nav).getByRole('link', { name: 'My account' })).toHaveAttribute('href', '/c/test-museum/library/patron/account');
+    expect(within(nav).queryByRole('link', { name: /Sign in/ })).not.toBeInTheDocument();
+  });
+
+  it('is on a record the library takes neither holds nor requests for', async () => {
+    session(null);
+    renderAt('/c/test-museum/library/r1');
+    fireEvent.click(await screen.findByRole('link', { name: 'Sign in to your account' }));
+    expect(takeReturn('test-museum')).toBe('/c/test-museum/library/r1');
+  });
+
+  it('is nowhere while the library offers no accounts', async () => {
+    renderAt('/c/test-museum/library');
+    await screen.findByRole('region', { name: '45 records' });
+    expect(screen.queryByRole('navigation', { name: 'Your library account' })).not.toBeInTheDocument();
+  });
 });
 
 const lastQuery = () => api.searchPublicLibrary.mock.calls.at(-1)?.[1];

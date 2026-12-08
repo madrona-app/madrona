@@ -36,7 +36,7 @@ function clearHash() {
 export default function LibraryPatronWelcomePage() {
   const { orgSlug = '' } = useParams<{ orgSlug: string }>();
   return (
-    <PatronPageLayout orgSlug={orgSlug} title="Signing in">
+    <PatronPageLayout orgSlug={orgSlug} title="Sign in">
       {() => <Exchange orgSlug={orgSlug} />}
     </PatronPageLayout>
   );
@@ -96,7 +96,11 @@ function Exchange({ orgSlug }: { orgSlug: string }) {
       <p className="text-ink mb-4">Welcome, {state.patron.display_name}.</p>
       <ul className="flex flex-col gap-2">
         {state.back && (
-          <li><Link to={state.back} className={PATRON_LINK_CLASS}>Back to the item you were looking at</Link></li>
+          <li>
+            <Link to={state.back} className={PATRON_LINK_CLASS}>
+              {state.back.includes('/library?') ? 'Back to your search' : 'Back to the item you were looking at'}
+            </Link>
+          </li>
         )}
         <li><Link to={patronPath(orgSlug, 'account')} className={PATRON_LINK_CLASS}>Go to my account</Link></li>
         <li><Link to={`/c/${orgSlug}/library`} className={PATRON_LINK_CLASS}>Search the library catalog</Link></li>

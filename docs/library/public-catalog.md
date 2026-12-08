@@ -45,6 +45,10 @@ narrow the results with **Available now**, the format, and **Subject**,
 match**, **Title**, **Newest first** or **Oldest first**. Each result says how
 many copies the library has and how many are available.
 
+Where patron accounts are on, the search page and every record's page have
+**Sign in to your account** at the top. Once a patron is signed in, it says
+who is, with a link to **My account**.
+
 ### A record's page
 
 A record's page shows its description, its names and subjects (each a search
@@ -116,6 +120,10 @@ has ended, a block stops them (with the block's message to the patron), or
 they owe too much.
 
 ### Signing in
+
+Patrons select **Sign in to your account** on any page of the catalog.
+Signing in with a PIN or an emailed link, they can go straight back to the
+search or record they were looking at.
 
 The sign-in page offers what the library allows:
 

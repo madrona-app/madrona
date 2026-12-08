@@ -357,8 +357,9 @@ export default function LibrarySelfCheckPage() {
     if (editing) return firstField(area?.querySelector<HTMLElement>(`[data-account="${editing}"]`));
     return area?.querySelector<HTMLElement>(`[data-account="${last}"] [data-change]`) ?? addRef.current;
   });
-  // One removed: its card and buttons are gone.
-  useFocusWhenLost(data, () => addRef.current);
+  // One removed here: its card and buttons are gone.
+  const removed = useRef(false);
+  useFocusWhenLost(data, () => (removed.current ? addRef.current : null));
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: key });
 
@@ -395,6 +396,7 @@ export default function LibrarySelfCheckPage() {
     const account = removing;
     setRemoving(null);
     if (!account) return;
+    removed.current = true;
     setFailure('');
     try {
       await removeLibrarySelfCheckAccount(orgId, account.self_check_account_id);

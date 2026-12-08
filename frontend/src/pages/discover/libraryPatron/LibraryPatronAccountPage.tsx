@@ -215,7 +215,10 @@ function Holds({ orgSlug, features, report }: { orgSlug: string; features: Libra
     queryFn: () => getMyLibraryHolds(orgSlug),
     retry: false,
   });
-  useFocusWhenLost(data, () => headingRef.current);
+  // A hold cancelled here takes its row away. One placed or ready since the
+  // page was last open changes the list too, and moves no one.
+  const cancelled = useRef(false);
+  useFocusWhenLost(data, () => (cancelled.current ? headingRef.current : null));
   if (isLoading) return <div className="flex justify-center py-6"><MadronaLoader label="Loading your holds…" /></div>;
   if (error || !data) {
     return <p role="alert" className="text-semantic-error mb-8">Your holds could not be loaded. Try again in a moment.</p>;
@@ -224,6 +227,7 @@ function Holds({ orgSlug, features, report }: { orgSlug: string; features: Libra
 
   const cancel = async (hold: MyLibraryHold) => {
     setConfirming(null);
+    cancelled.current = true;
     try {
       await cancelMyLibraryHold(orgSlug, hold.hold_id);
       report.said(`Hold cancelled: ${hold.title ?? 'the title'}.`);
