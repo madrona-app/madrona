@@ -278,6 +278,6 @@ describe('a library', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(ill.deleteIllLibrary).toHaveBeenCalledWith('org', 'l1'));
-    expect(screen.getByTestId('where')).toHaveTextContent(/\/ill\/libraries$/);
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent(/\/ill\/libraries$/));
   });
 });
