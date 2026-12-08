@@ -7,7 +7,7 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { useAuth } from '../../hooks/useAuth';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useActiveProduct, getProductLandingPath } from '../../hooks/useActiveProduct';
-import { products, adminItems, buildPath, isPathActive } from '../../lib/navigationConfig';
+import { products, adminItems, buildPath, isNavItemActive, navPages, visibleNavItems } from '../../lib/navigationConfig';
 import { Wordmark } from '../Wordmark';
 import type { Organization } from '../../contexts/AuthContext';
 import { MobileContextIndicator } from '../ActiveContextIndicator';
@@ -110,12 +110,9 @@ export function MobileNavDrawer({ orgId }: MobileNavDrawerProps) {
 
   // Get visible items for the active product
   const visibleItems = activeProduct
-    ? activeProduct.items.filter(item => {
-        if (item.requiresApp && !auth.hasAppAccess(item.requiresApp)) return false;
-        if (!item.requiresPermission) return true;
-        return hasPermission(item.requiresPermission);
-      })
+    ? visibleNavItems(activeProduct.items, { hasPermission, hasAppAccess: auth.hasAppAccess })
     : [];
+  const pages = navPages(visibleItems);
 
   if (!isMobileOpen) return null;
 
@@ -224,24 +221,19 @@ export function MobileNavDrawer({ orgId }: MobileNavDrawerProps) {
                       {/* Group header */}
                       <div className="flex items-center gap-2 px-4 py-2">
                         {(() => {
-                          const GroupIcon = item.icon as React.ComponentType<{ size?: number; className?: string }>;
-                          return <GroupIcon size={14} className="opacity-50" />;
+                          const GroupIcon = item.icon as React.ComponentType<{ size?: number; className?: string; 'aria-hidden'?: 'true' }>;
+                          return <GroupIcon size={14} className="text-parchment/65" aria-hidden="true" />;
                         })()}
-                        <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'rgba(243, 236, 221, 0.4)' }}>
+                        <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'rgba(243, 236, 221, 0.65)' }}>
                           {item.label}
                         </span>
                       </div>
                       {/* Group items */}
                       {item.children
-                        .filter(child => {
-                          if (child.requiresApp && !auth.hasAppAccess(child.requiresApp)) return false;
-                          if (!child.requiresPermission) return true;
-                          return hasPermission(child.requiresPermission);
-                        })
                         .filter(child => child.path)
                         .map(child => {
                           const path = buildPath(child.path!, orgId ?? '');
-                          const isActive = isPathActive(child.path!, location.pathname, orgId ?? '', child.exact);
+                          const isActive = isNavItemActive(child, pages, location.pathname, orgId);
                           const ChildIcon = child.icon as React.ComponentType<{ size?: number; className?: string }>;
 
                           return (
@@ -265,7 +257,7 @@ export function MobileNavDrawer({ orgId }: MobileNavDrawerProps) {
                 if (!item.path) return null;
 
                 const path = buildPath(item.path, orgId ?? '');
-                const isActive = isPathActive(item.path, location.pathname, orgId ?? '', item.exact);
+                const isActive = isNavItemActive(item, pages, location.pathname, orgId);
                 const ItemIcon = item.icon as React.ComponentType<{ size?: number; className?: string }>;
 
                 return (

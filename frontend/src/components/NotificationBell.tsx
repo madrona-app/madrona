@@ -164,7 +164,8 @@ export function NotificationBell() {
         aria-expanded={isOpen}
         aria-controls={isOpen ? panelId : undefined}
       >
-        <Bell size={20} className="text-archive" aria-hidden="true" />
+        {/* The top bar is dark on phones, light from sm up. */}
+        <Bell size={20} className="text-parchment sm:text-archive" aria-hidden="true" />
         {unreadCount > 0 && (
           <span aria-hidden="true" className="absolute -top-0.5 -right-0.5 flex items-center justify-center min-w-[18px] h-[18px] px-1 text-[10px] font-bold text-parchment bg-semantic-error rounded-full">
             {unreadCount > 99 ? '99+' : unreadCount}

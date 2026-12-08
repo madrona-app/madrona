@@ -58,6 +58,8 @@ import {
   MapPin,
   Shapes,
   IdCard,
+  ConciergeBell,
+  LibraryBig,
   Tags,
   FolderHeart,
   Share2,
@@ -105,7 +107,7 @@ export interface NavItem {
   exact?: boolean;
   /** Nested child items (creates expandable section) */
   children?: NavItem[];
-  /** If true, item starts expanded */
+  /** If true, the group starts open, until someone closes it */
   defaultExpanded?: boolean;
   /** Dynamic badge component ID (rendered by ProductNavItem) */
   badgeId?: 'task-count' | 'approval-count' | 'draft-count' | 'plan-count';
@@ -303,7 +305,6 @@ export const products: Product[] = [
         // Guide Studio's output. With Guide off there is nothing here to list,
         // and the plan-count badge polls an endpoint that 503s every minute.
         requiresApp: 'guide',
-        defaultExpanded: true,
         children: [
           {
             id: 'plans',
@@ -409,7 +410,7 @@ export const products: Product[] = [
             label: 'Shipments',
             path: '/organizations/:orgId/collections/shipments',
             icon: Box,
-            requiresPermission: 'shipments.view',
+            requiresPermission: 'collections.view',
           },
         ],
       },
@@ -658,53 +659,118 @@ export const products: Product[] = [
         icon: BookOpen,
         requiresPermission: 'library.view',
       },
-      // Personal data: its own permission, which cataloguing does not give.
+      // The desk: what staff do with patrons all day, so it starts open.
       {
-        id: 'library-patrons',
-        label: 'Patrons',
-        path: '/organizations/:orgId/library/patrons',
-        icon: IdCard,
-        requiresPermission: 'library.patrons.view',
+        id: 'library-desk',
+        label: 'Desk',
+        icon: ConciergeBell,
+        defaultExpanded: true,
+        children: [
+          // Who borrowed which copy: the circulation permission too.
+          {
+            id: 'library-loans',
+            label: 'Loans',
+            path: '/organizations/:orgId/library/loans',
+            icon: ArrowLeftRight,
+            requiresPermission: 'library.circulation.view',
+          },
+          // Who is waiting for which title: the circulation permission too.
+          {
+            id: 'library-holds',
+            label: 'Holds',
+            path: '/organizations/:orgId/library/holds',
+            icon: Bookmark,
+            requiresPermission: 'library.circulation.view',
+          },
+          // Personal data: its own permission, which cataloguing does not give.
+          {
+            id: 'library-patrons',
+            label: 'Patrons',
+            path: '/organizations/:orgId/library/patrons',
+            icon: IdCard,
+            requiresPermission: 'library.patrons.view',
+          },
+          // Who read which copy: its own permission too.
+          {
+            id: 'library-requests',
+            label: 'Reading room',
+            path: '/organizations/:orgId/library/requests',
+            icon: BookOpenCheck,
+            requiresPermission: 'library.circulation.view',
+          },
+          // What patrons owe: fines, charges, payments.
+          {
+            id: 'library-fines',
+            label: 'Fines',
+            path: '/organizations/:orgId/library/fines',
+            icon: Coins,
+            requiresPermission: 'library.circulation.view',
+          },
+          // Emails to patrons about their loans and holds.
+          {
+            id: 'library-notices',
+            label: 'Notices',
+            path: '/organizations/:orgId/library/notices',
+            icon: Mail,
+            requiresPermission: 'library.circulation.view',
+          },
+        ],
       },
-      // Who read which copy: its own permission too.
+      // Describing and looking after what the library has.
       {
-        id: 'library-requests',
-        label: 'Reading room',
-        path: '/organizations/:orgId/library/requests',
-        icon: BookOpenCheck,
-        requiresPermission: 'library.circulation.view',
-      },
-      // Who borrowed which copy: the circulation permission too.
-      {
-        id: 'library-loans',
-        label: 'Loans',
-        path: '/organizations/:orgId/library/loans',
-        icon: ArrowLeftRight,
-        requiresPermission: 'library.circulation.view',
-      },
-      // Who is waiting for which title: the circulation permission too.
-      {
-        id: 'library-holds',
-        label: 'Holds',
-        path: '/organizations/:orgId/library/holds',
-        icon: Bookmark,
-        requiresPermission: 'library.circulation.view',
-      },
-      // What patrons owe: fines, charges, payments.
-      {
-        id: 'library-fines',
-        label: 'Fines',
-        path: '/organizations/:orgId/library/fines',
-        icon: Coins,
-        requiresPermission: 'library.circulation.view',
-      },
-      // Emails to patrons about their loans and holds.
-      {
-        id: 'library-notices',
-        label: 'Notices',
-        path: '/organizations/:orgId/library/notices',
-        icon: Mail,
-        requiresPermission: 'library.circulation.view',
+        id: 'library-cataloging',
+        label: 'Cataloging',
+        icon: LibraryBig,
+        children: [
+          // Brief records added at the loan desk, waiting to be catalogued.
+          {
+            id: 'library-to-catalog',
+            label: 'To catalog',
+            path: '/organizations/:orgId/library/to-catalog',
+            icon: ClipboardList,
+            requiresPermission: 'library.view',
+          },
+          // Changing many copies at once: location, types, status, flags, notes.
+          {
+            id: 'library-batch-edit',
+            label: 'Batch edit',
+            path: '/organizations/:orgId/library/batch-edit',
+            icon: ListChecks,
+            requiresPermission: 'library.edit',
+          },
+          // The library's own authority files: not Collections' people or subjects.
+          {
+            id: 'library-names',
+            label: 'Names',
+            path: '/organizations/:orgId/library/names',
+            icon: Users,
+            requiresPermission: 'library.view',
+          },
+          {
+            id: 'library-subjects',
+            label: 'Subjects',
+            path: '/organizations/:orgId/library/subjects',
+            icon: Tags,
+            requiresPermission: 'library.view',
+          },
+          // Spine and barcode labels for copies, on sheets of labels.
+          {
+            id: 'library-labels',
+            label: 'Labels',
+            path: '/organizations/:orgId/library/labels',
+            icon: Printer,
+            requiresPermission: 'library.view',
+          },
+          // Stocktaking: scanning the shelves of a location for what is missing,
+          // misplaced or out of order.
+          {
+            id: 'library-inventory',
+            label: 'Inventory',
+            path: '/organizations/:orgId/library/inventory',
+            icon: ClipboardCheck,
+            requiresPermission: 'library.view',
+          },
+        ],
       },
       // Ready-made reports: copies and records for anyone in the app, loans
       // and patrons with the circulation permission (each report says).
@@ -715,125 +781,85 @@ export const products: Product[] = [
         icon: FileBarChart,
         requiresPermission: 'library.view',
       },
-      // Stocktaking: scanning the shelves of a location for what is missing,
-      // misplaced or out of order.
+      // How the library works: set up once, changed now and then.
       {
-        id: 'library-inventory',
-        label: 'Inventory',
-        path: '/organizations/:orgId/library/inventory',
-        icon: ClipboardCheck,
-        requiresPermission: 'library.view',
-      },
-      // Spine and barcode labels for copies, on sheets of labels.
-      {
-        id: 'library-labels',
-        label: 'Labels',
-        path: '/organizations/:orgId/library/labels',
-        icon: Printer,
-        requiresPermission: 'library.view',
-      },
-      // Brief records added at the loan desk, waiting to be catalogued.
-      {
-        id: 'library-to-catalog',
-        label: 'To catalog',
-        path: '/organizations/:orgId/library/to-catalog',
-        icon: ClipboardList,
-        requiresPermission: 'library.view',
-      },
-      // Changing many copies at once: location, types, status, flags, notes.
-      {
-        id: 'library-batch-edit',
-        label: 'Batch edit',
-        path: '/organizations/:orgId/library/batch-edit',
-        icon: ListChecks,
-        requiresPermission: 'library.edit',
-      },
-      // The library's own authority files and shelving locations: not
-      // Collections' people, subjects or storage locations.
-      {
-        id: 'library-names',
-        label: 'Names',
-        path: '/organizations/:orgId/library/names',
-        icon: Users,
-        requiresPermission: 'library.view',
-      },
-      {
-        id: 'library-subjects',
-        label: 'Subjects',
-        path: '/organizations/:orgId/library/subjects',
-        icon: Tags,
-        requiresPermission: 'library.view',
-      },
-      {
-        id: 'library-locations',
-        label: 'Shelving locations',
-        path: '/organizations/:orgId/library/locations',
-        icon: MapPin,
-        requiresPermission: 'library.view',
-      },
-      {
-        id: 'library-types',
-        label: 'Material and loan types',
-        path: '/organizations/:orgId/library/types',
-        icon: Shapes,
-        requiresPermission: 'library.view',
-      },
-      // How the library lends: loan policies and the rules that choose them.
-      {
-        id: 'library-circulation-rules',
-        label: 'Circulation rules',
-        path: '/organizations/:orgId/library/circulation-rules',
-        icon: Scale,
-        requiresPermission: 'library.circulation.view',
-      },
-      // The days the library is closed, which move due dates.
-      {
-        id: 'library-calendar',
-        label: 'Calendar',
-        path: '/organizations/:orgId/library/calendar',
-        icon: CalendarDays,
-        requiresPermission: 'library.circulation.view',
-      },
-      // Self-check machines, payment kiosks and proxy servers (SIP2).
-      {
-        id: 'library-self-check',
-        label: 'Self-check',
-        path: '/organizations/:orgId/library/self-check',
-        icon: ScanBarcode,
-        requiresPermission: 'library.circulation.manage',
-      },
-      // Patron data going to other organizations: with consent, and logged.
-      {
-        id: 'library-sharing',
-        label: 'Sharing patron data',
-        path: '/organizations/:orgId/library/sharing',
-        icon: Share2,
-        requiresPermission: 'library.patrons.view',
-      },
-      // Staff shown patrons' details: who saw whose, and what, by the day.
-      {
-        id: 'library-patron-reads',
-        label: "Who saw patrons' details",
-        path: '/organizations/:orgId/library/patron-reads',
-        icon: Eye,
-        requiresPermission: 'library.manage',
-      },
-      // Moving here from another system: records, patrons, copies, open loans.
-      {
-        id: 'library-move',
-        label: 'Move from another system',
-        path: '/organizations/:orgId/library/move',
-        icon: Truck,
-        requiresPermission: 'library.create',
-      },
-      {
-        id: 'library-settings',
-        label: 'Settings',
-        path: '/organizations/:orgId/library/settings',
-        icon: Settings,
-        // The library's settings are library.manage's (organization
-        // administrators hold it too).
-        requiresPermission: 'library.manage',
+        id: 'library-setup',
+        label: 'Setup',
+        icon: Wrench,
+        children: [
+          {
+            id: 'library-settings',
+            label: 'Settings',
+            path: '/organizations/:orgId/library/settings',
+            icon: Settings,
+            // The library's settings are library.manage's (organization
+            // administrators hold it too).
+            requiresPermission: 'library.manage',
+          },
+          // How the library lends: loan policies and the rules that choose them.
+          {
+            id: 'library-circulation-rules',
+            label: 'Circulation rules',
+            path: '/organizations/:orgId/library/circulation-rules',
+            icon: Scale,
+            requiresPermission: 'library.circulation.view',
+          },
+          // The days the library is closed, which move due dates.
+          {
+            id: 'library-calendar',
+            label: 'Calendar',
+            path: '/organizations/:orgId/library/calendar',
+            icon: CalendarDays,
+            requiresPermission: 'library.circulation.view',
+          },
+          // The library's own places: not Collections' storage locations.
+          {
+            id: 'library-locations',
+            label: 'Shelving locations',
+            path: '/organizations/:orgId/library/locations',
+            icon: MapPin,
+            requiresPermission: 'library.view',
+          },
+          {
+            id: 'library-types',
+            label: 'Material and loan types',
+            path: '/organizations/:orgId/library/types',
+            icon: Shapes,
+            requiresPermission: 'library.view',
+          },
+          // Self-check machines, payment kiosks and proxy servers (SIP2).
+          {
+            id: 'library-self-check',
+            label: 'Self-check',
+            path: '/organizations/:orgId/library/self-check',
+            icon: ScanBarcode,
+            requiresPermission: 'library.circulation.manage',
+          },
+          // Patron data going to other organizations: with consent, and logged.
+          {
+            id: 'library-sharing',
+            label: 'Sharing patron data',
+            path: '/organizations/:orgId/library/sharing',
+            icon: Share2,
+            requiresPermission: 'library.patrons.view',
+          },
+          // Staff shown patrons' details: who saw whose, and what, by the day.
+          {
+            id: 'library-patron-reads',
+            label: "Who saw patrons' details",
+            path: '/organizations/:orgId/library/patron-reads',
+            icon: Eye,
+            requiresPermission: 'library.manage',
+          },
+          // Moving here from another system: records, patrons, copies, open loans.
+          {
+            id: 'library-move',
+            label: 'Move from another system',
+            path: '/organizations/:orgId/library/move',
+            icon: Truck,
+            requiresPermission: 'library.create',
+          },
+        ],
       },
     ],
   },
@@ -883,7 +909,6 @@ export const products: Product[] = [
         // Guide Studio's output. With Guide off there is nothing here to list,
         // and the plan-count badge polls an endpoint that 503s every minute.
         requiresApp: 'guide',
-        defaultExpanded: true,
         children: [
           {
             id: 'plans',
@@ -1275,4 +1300,50 @@ export function isPathActive(pathPattern: string, currentPath: string, orgId: st
   }
 
   return false;
+}
+
+/** What the person may use: their permissions, and the organization's apps. */
+export interface NavAccess {
+  hasPermission: (permission: string) => boolean;
+  hasAppAccess: (appKey: string) => boolean;
+}
+
+/**
+ * The items a person may use. A group shows only those of its items that they
+ * may, and a group left with none (and no page of its own) isn't shown.
+ */
+export function visibleNavItems(items: NavItem[], access: NavAccess): NavItem[] {
+  return items.flatMap((item) => {
+    if (item.requiresApp && !access.hasAppAccess(item.requiresApp)) return [];
+    if (item.requiresPermission && !access.hasPermission(item.requiresPermission)) return [];
+    if (!item.children) return [item];
+    const children = visibleNavItems(item.children, access);
+    return children.length || item.path ? [{ ...item, children }] : [];
+  });
+}
+
+/** Every item with a page of its own, in groups or not. */
+export function navPages(items: NavItem[]): NavItem[] {
+  return items.flatMap((item) => [...(item.path ? [item] : []), ...navPages(item.children ?? [])]);
+}
+
+/**
+ * Whether the page being shown is this item's, among all the menu's ``pages``.
+ * The longest address wins: the Library catalog's begins every Library page's,
+ * so it is current only where no other item is. A group's own page is current
+ * only exactly there, not on its items' pages.
+ */
+export function isNavItemActive(
+  item: NavItem, pages: NavItem[], currentPath: string, orgId: string | null | undefined,
+): boolean {
+  const matches = (i: NavItem) => !!i.path && isPathActive(i.path, currentPath, orgId, i.exact || !!i.children?.length);
+  return matches(item) && !pages.some((p) => p.path!.length > item.path!.length && matches(p));
+}
+
+/** Whether the page being shown is in this group. */
+export function holdsActiveItem(
+  item: NavItem, pages: NavItem[], currentPath: string, orgId: string | null | undefined,
+): boolean {
+  return !!item.children?.some((c) =>
+    isNavItemActive(c, pages, currentPath, orgId) || holdsActiveItem(c, pages, currentPath, orgId));
 }
