@@ -6,12 +6,14 @@ import IllSearchPage from '../../pages/bridge/ill/IllSearchPage';
 import IllCatalogsPage from '../../pages/bridge/ill/IllCatalogsPage';
 import IllLibrariesPage from '../../pages/bridge/ill/IllLibrariesPage';
 import IllLibraryPage from '../../pages/bridge/ill/IllLibraryPage';
+import IllSpreadsheetPage from '../../pages/bridge/ill/IllSpreadsheetPage';
 import * as illApi from '../../lib/api/ill';
 import * as requestsApi from '../../lib/api/illRequests';
 import * as usePermissionsHook from '../../hooks/usePermissions';
 import { ApiError } from '../../lib/apiClient';
+import { saveFile } from '../../lib/saveFile';
 import { checkA11y } from '../a11y';
-import type { IllCatalog, IllHolding, IllLibrary, IllResults, IllTitle } from '../../lib/api/ill';
+import type { IllCatalog, IllDirectoryLoad, IllHolding, IllLibrary, IllResults, IllTitle } from '../../lib/api/ill';
 
 vi.mock('../../hooks/usePermissions', () => ({ usePermissions: vi.fn() }));
 vi.mock('../../lib/api/ill', async (importOriginal) => ({
@@ -20,12 +22,15 @@ vi.mock('../../lib/api/ill', async (importOriginal) => ({
   updateIllLibrary: vi.fn(), deleteIllLibrary: vi.fn(), setIllStaff: vi.fn(), addIllClosure: vi.fn(),
   removeIllClosure: vi.fn(), getIllPeople: vi.fn(), getIllConnections: vi.fn(), getIllSystems: vi.fn(),
   lookAtIllTitle: vi.fn(), getIllCatalogs: vi.fn(), copyIllCatalog: vi.fn(), uploadIllCatalog: vi.fn(),
+  exportIllDirectory: vi.fn(), loadIllDirectory: vi.fn(),
 }));
 
 vi.mock('../../lib/api/illRequests', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../lib/api/illRequests')>()),
   getIllPreferences: vi.fn(), setIllPreferences: vi.fn(),
 }));
+
+vi.mock('../../lib/saveFile', () => ({ saveFile: vi.fn() }));
 
 const ill = vi.mocked(illApi);
 const requests = vi.mocked(requestsApi);
@@ -70,6 +75,7 @@ function renderAt(path: string) {
           <Route path={`${base}/search`} element={<IllSearchPage />} />
           <Route path={`${base}/catalogs`} element={<IllCatalogsPage />} />
           <Route path={`${base}/libraries`} element={<IllLibrariesPage />} />
+          <Route path={`${base}/libraries/spreadsheet`} element={<IllSpreadsheetPage />} />
           <Route path={`${base}/libraries/new`} element={<IllLibraryPage />} />
           <Route path={`${base}/libraries/:libraryId`} element={<IllLibraryPage />} />
         </Routes>
@@ -487,5 +493,97 @@ describe('the catalogs', () => {
     renderAt('/catalogs');
     expect(screen.getByText(/takes the permission to run interlibrary loan/)).toBeInTheDocument();
     expect(ill.getIllCatalogs).not.toHaveBeenCalled();
+  });
+});
+
+describe('a spreadsheet of libraries', () => {
+  const LOAD: IllDirectoryLoad = { dry_run: true, add: 1, change: 1, same: 3, problems: [], ignored: [], strangers: [], rows: [
+    { line: 2, code: 'ELM', name: 'Elm Library', what: 'add', changes: [] },
+    { line: 3, code: 'MAPLE', name: 'Maple Library', what: 'change', changes: [{ column: 'City', before: '', after: 'Mapleton' }] },
+  ] };
+  const choose = (name = 'libraries.csv', size?: number) => {
+    const file = new File(['Code'], name);
+    if (size) Object.defineProperty(file, 'size', { value: size });
+    fireEvent.change(screen.getByLabelText('Spreadsheet'), { target: { files: [file] } });
+    return file;
+  };
+  const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+  beforeEach(() => {
+    grant('ill.view', 'ill.manage');
+    ill.loadIllDirectory.mockReset();
+    ill.exportIllDirectory.mockReset();
+  });
+
+  it('is reached from the directory', async () => {
+    ill.getIllLibraries.mockResolvedValue({ items: [LIBRARY], closures: [] });
+    renderAt('/libraries');
+    fireEvent.click(await screen.findByRole('link', { name: 'Use a spreadsheet' }));
+    expect(screen.getByRole('heading', { name: 'Libraries in a spreadsheet', level: 1 })).toBeInTheDocument();
+  });
+
+  it('is downloaded', async () => {
+    const blob = new Blob(['x']);
+    ill.exportIllDirectory.mockRejectedValueOnce(new ApiError('Not just now', 500)).mockResolvedValue({ blob, filename: 'libraries.csv' });
+    const { container } = renderAt('/libraries/spreadsheet');
+    expect((await checkA11y(container)).violations).toEqual([]);
+    press('Download the libraries');
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    press('Download the libraries');
+    await waitFor(() => expect(saveFile).toHaveBeenCalledWith(blob, 'libraries.csv'));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('is checked, then loaded', async () => {
+    ill.loadIllDirectory.mockResolvedValueOnce({ ...LOAD, ignored: ['Cat'], strangers: ['a@example.org', 'b@example.org'] })
+      .mockResolvedValue({ ...LOAD, dry_run: false });
+    const { container } = renderAt('/libraries/spreadsheet');
+    press('Check the file');
+    expect(screen.getByRole('alert')).toHaveTextContent('Choose a file.');
+    choose('big.csv', 3 * 1024 * 1024);
+    press('Check the file');
+    expect(screen.getByRole('alert')).toHaveTextContent('larger than 2 MB');
+    const file = choose();
+    press('Check the file');
+    expect(await screen.findByText('If it’s loaded: 1 library added, 1 changed, 3 the same.')).toBeInTheDocument();
+    expect(ill.loadIllDirectory).toHaveBeenLastCalledWith('org', file, true);
+    expect(screen.getByRole('table', { name: 'What changes' })).toHaveTextContent('Elm LibraryELMAddedMaple LibraryMAPLECity: nothing → Mapleton');
+    expect(screen.getByText(/These people aren’t in the organization.*a@example.org, b@example.org/)).toBeInTheDocument();
+    expect(screen.getByText('This column isn’t read: Cat')).toBeInTheDocument();
+    expect((await checkA11y(container)).violations).toEqual([]);
+    screen.getByRole('button', { name: 'Load it' }).focus();
+    press('Load it');
+    expect(await screen.findByText('Loaded: 1 library added, 1 changed, 3 the same.')).toHaveFocus();
+    expect(ill.loadIllDirectory).toHaveBeenLastCalledWith('org', file, false);
+    expect(screen.queryByRole('button', { name: 'Load it' })).not.toBeInTheDocument();
+    press('Check the file');
+    expect(screen.getByRole('alert')).toHaveTextContent('Choose a file.');
+  });
+
+  it('isn’t loaded if it’s wrong, or has nothing new', async () => {
+    ill.loadIllDirectory.mockResolvedValueOnce({ ...LOAD, problems: [{ line: 3, code: 'MAPLE', message: 'Lends: “maybe” should be Yes or No' }, { line: 4, code: null, message: 'There’s no code' }] });
+    const { container } = renderAt('/libraries/spreadsheet');
+    choose();
+    press('Check the file');
+    expect(await screen.findByRole('alert')).toHaveTextContent('2 things in it are wrong. Put them right');
+    expect(screen.getByRole('table', { name: 'What’s wrong' })).toHaveTextContent('3MAPLELends: “maybe” should be Yes or No4—There’s no code');
+    expect(screen.queryByRole('button', { name: 'Load it' })).not.toBeInTheDocument();
+    expect((await checkA11y(container)).violations).toEqual([]);
+    ill.loadIllDirectory.mockResolvedValueOnce({ ...LOAD, add: 0, change: 0, rows: [] });
+    choose();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    press('Check the file');
+    expect(await screen.findByText('Nothing to load: 3 libraries the same.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Load it' })).not.toBeInTheDocument();
+    ill.loadIllDirectory.mockRejectedValueOnce(new ApiError('The file has no Code column', 422));
+    choose();
+    press('Check the file');
+    expect(await screen.findByRole('alert')).toHaveTextContent('no Code column');
+  });
+
+  it('is for those who run interlibrary loan', () => {
+    grant('ill.view');
+    renderAt('/libraries/spreadsheet');
+    expect(screen.getByText(/takes the permission/)).toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 });

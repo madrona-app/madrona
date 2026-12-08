@@ -33,7 +33,6 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from app.connectors.core import library_system
-from app.connectors.core.ill_system import ISO18626
 from app.database import get_db
 from app.fastapi_app.dependencies.apps import require_app_permission
 from app.fastapi_app.dependencies.auth import AuthContext
@@ -54,7 +53,6 @@ from app.fastapi_app.schemas.ill import (
     IllTryResult,
 )
 from app.models import (
-    ConnectorDefinition,
     ConnectorInstance,
     IllAttempt,
     IllClosure,
@@ -96,29 +94,15 @@ def _library(db: Session, org_id: UUID, library_id: UUID) -> IllLibrary:
 
 
 def _connection(db: Session, org_id: UUID, connection_id: UUID) -> ConnectorInstance:
-    found = (
-        db.query(ConnectorInstance)
-        .join(ConnectorDefinition,
-              ConnectorDefinition.connector_definition_id == ConnectorInstance.connector_definition_id)
-        .filter(ConnectorInstance.organization_id == org_id,
-                ConnectorInstance.connector_instance_id == connection_id,
-                ConnectorDefinition.key == library_system.LIBRARY_SYSTEM_KEY)
-        .first()
-    )
+    found = ill_libraries.connections(db, org_id).filter(
+        ConnectorInstance.connector_instance_id == connection_id).first()
     if found is None:
-        raise HTTPException(status_code=404, detail="That isn't a connection to a library system")
+        raise HTTPException(status_code=404, detail=ill_libraries.NOT_A_CATALOG)
     return found
 
 
 def _connections(db: Session, org_id: UUID) -> dict[uuid.UUID, ConnectorInstance]:
-    return {
-        c.connector_instance_id: c
-        for c in db.query(ConnectorInstance)
-        .join(ConnectorDefinition,
-              ConnectorDefinition.connector_definition_id == ConnectorInstance.connector_definition_id)
-        .filter(ConnectorInstance.organization_id == org_id,
-                ConnectorDefinition.key == library_system.LIBRARY_SYSTEM_KEY)
-    }
+    return {c.connector_instance_id: c for c in ill_libraries.connections(db, org_id)}
 
 
 def _closure_out(closure: IllClosure) -> dict:
@@ -192,32 +176,10 @@ def _check_taken(db: Session, org_id: UUID, fields: dict, own_id: UUID | None = 
 
 
 def _apply(db: Session, org_id: UUID, library: IllLibrary, fields: dict) -> None:
-    if fields.get("connector_instance_id") is not None:
-        _connection(db, org_id, fields["connector_instance_id"])
-    for name, value in fields.items():
-        if name in ("name", "code") and not value:
-            raise HTTPException(status_code=422, detail="Give the library's name and its code")
-        if value is None:
-            # Not a value these can have: left as they are.
-            if name in ("kind", "lends", "borrows", "is_active", "notify", "outside"):
-                continue
-            if name in ("branch_codes", "formats_not_lent"):
-                value = []
-            if name == "hours":
-                value = {}
-        setattr(library, name, value)
-    if library.outside:
-        # Its catalog isn't searched.
-        library.connector_instance_id, library.branch_codes = None, []
-    else:
-        library.system_id = None
-    if library.system_id is not None:
-        system = ill_outside.connections(db, org_id).filter(
-            ConnectorInstance.connector_instance_id == library.system_id).first()
-        if system is None:
-            raise HTTPException(status_code=404, detail="That isn't a connection to an interlibrary loan system")
-        if ill_outside.System.of(system).kind == ISO18626 and not library.symbol:
-            raise HTTPException(status_code=422, detail="Give the symbol the system knows the library by, such as ISIL:US-MB")
+    try:
+        ill_libraries.change(db, org_id, library, fields)
+    except ill_libraries.Refused as refused:
+        raise HTTPException(status_code=refused.status, detail=refused.message) from None
 
 
 @router.get(_BASE + "/me", response_model=IllMe, summary="The libraries you act for")
@@ -330,20 +292,13 @@ def set_staff(
 ):
     library = _library(db, org_id, library_id)
     wanted = {m.user_id: m.is_manager for m in body.staff}
-    current = {m.user_id: m for m in library.staff}
-    added = set(wanted) - set(current)
+    added = set(wanted) - {m.user_id for m in library.staff}
     members = {u for (u,) in db.query(OrganizationMembership.user_id).filter(
         OrganizationMembership.organization_id == org_id, OrganizationMembership.status == "active",
         OrganizationMembership.user_id.in_(added))} if added else set()
     if added - members:
         raise HTTPException(status_code=422, detail="Someone on the list isn't in the organization")
-    for user_id, member in current.items():
-        if user_id not in wanted:
-            library.staff.remove(member)
-        else:
-            member.is_manager = wanted[user_id]
-    for user_id in added:
-        library.staff.append(IllLibraryStaff(organization_id=org_id, user_id=user_id, is_manager=wanted[user_id]))
+    ill_libraries.set_staff(library, wanted)
     db.flush()
     out = _out(db, org_id, library, ill_libraries.access(db, org_id, auth.user_id))
     db.commit()

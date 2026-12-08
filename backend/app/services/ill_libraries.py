@@ -16,9 +16,22 @@ from datetime import date, timedelta
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
-from app.models import IllClosure, IllLibrary, IllLibraryStaff
+from app.connectors.core import library_system
+from app.connectors.core.ill_system import ISO18626
+from app.models import ConnectorDefinition, ConnectorInstance, IllClosure, IllLibrary, IllLibraryStaff
 from app.models.ill import ILL_WEEKDAYS
 from app.permissions import Permission
+from app.services import ill_outside
+
+NOT_A_CATALOG = "That isn't a connection to a library system"
+
+
+class Refused(Exception):
+    """A library's entry can't be so: said to whoever asked."""
+
+    def __init__(self, message: str, status: int = 422):
+        super().__init__(message)
+        self.message, self.status = message, status
 
 
 @dataclass
@@ -44,6 +57,59 @@ def access(db: Session, org_id: uuid.UUID, user_id: uuid.UUID) -> Access:
     rows = db.query(IllLibraryStaff.library_id, IllLibraryStaff.is_manager).filter(
         IllLibraryStaff.organization_id == org_id, IllLibraryStaff.user_id == user_id).all()
     return Access(everything, {r.library_id for r in rows}, {r.library_id for r in rows if r.is_manager})
+
+
+def connections(db: Session, org_id: uuid.UUID):
+    """The query for an organization's connections to library systems."""
+    return db.query(ConnectorInstance).join(
+        ConnectorDefinition, ConnectorDefinition.connector_definition_id == ConnectorInstance.connector_definition_id,
+    ).filter(ConnectorInstance.organization_id == org_id, ConnectorDefinition.key == library_system.LIBRARY_SYSTEM_KEY)
+
+
+def change(db: Session, org_id: uuid.UUID, library: IllLibrary, fields: dict) -> None:
+    """Change a library's entry. Refused if it can't be so."""
+    connection_id = fields.get("connector_instance_id")
+    if connection_id is not None and connections(db, org_id).filter(
+            ConnectorInstance.connector_instance_id == connection_id).first() is None:
+        raise Refused(NOT_A_CATALOG, 404)
+    for name, value in fields.items():
+        if name in ("name", "code") and not value:
+            raise Refused("Give the library's name and its code")
+        if value is None:
+            # Not a value these can have: left as they are.
+            if name in ("kind", "lends", "borrows", "is_active", "notify", "outside"):
+                continue
+            if name in ("branch_codes", "formats_not_lent"):
+                value = []
+            if name == "hours":
+                value = {}
+        setattr(library, name, value)
+    if library.outside:
+        # Its catalog isn't searched.
+        library.connector_instance_id, library.branch_codes = None, []
+    else:
+        library.system_id = None
+    if library.system_id is not None:
+        system = ill_outside.connections(db, org_id).filter(
+            ConnectorInstance.connector_instance_id == library.system_id).first()
+        if system is None:
+            raise Refused("That isn't a connection to an interlibrary loan system", 404)
+        if ill_outside.System.of(system).kind == ISO18626 and not library.symbol:
+            raise Refused("Give the symbol the system knows the library by, such as ISIL:US-MB")
+
+
+def set_staff(library: IllLibrary, wanted: dict[uuid.UUID, bool]) -> None:
+    """Say who works for a library, and whether each manages it."""
+    for member in list(library.staff):
+        if member.user_id not in wanted:
+            library.staff.remove(member)
+    here = {m.user_id: m for m in library.staff}
+    for user_id, is_manager in wanted.items():
+        if user_id in here:
+            here[user_id].is_manager = is_manager
+        else:
+            library.staff.append(IllLibraryStaff(
+                organization_id=library.organization_id, user_id=user_id, is_manager=is_manager))
 
 
 def closures_now(db: Session, org_id: uuid.UUID, today: date, days: int = 0) -> list[IllClosure]:

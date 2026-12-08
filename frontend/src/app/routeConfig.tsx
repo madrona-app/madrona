@@ -80,6 +80,7 @@ import {
   IllCatalogsPage,
   IllLibrariesPage,
   IllLibraryPage,
+  IllSpreadsheetPage,
   IllNewRequestPage,
   IllPrintPage,
   IllReportsPage,
@@ -438,6 +439,7 @@ export function AppRoutes() {
           <Route path="/organizations/:orgId/bridge/ill/catalogs" element={<IllCatalogsPage />} />
           <Route path="/organizations/:orgId/bridge/ill/libraries" element={<IllLibrariesPage />} />
           <Route path="/organizations/:orgId/bridge/ill/libraries/new" element={<IllLibraryPage />} />
+          <Route path="/organizations/:orgId/bridge/ill/libraries/spreadsheet" element={<IllSpreadsheetPage />} />
           <Route path="/organizations/:orgId/bridge/ill/libraries/:libraryId" element={<IllLibraryPage />} />
         </Route>
         {/* Legacy Bridge route redirects */}

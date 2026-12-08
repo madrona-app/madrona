@@ -58,7 +58,6 @@ from app.models import (
     ILL_CLOSED,
     IllAttempt,
     IllEvent,
-    IllLenderPreference,
     IllLibrary,
     IllMessage,
     IllRequest,
@@ -462,14 +461,7 @@ def set_preferences(
         IllLibrary.organization_id == org_id, IllLibrary.library_id.in_(everyone))}
     if everyone - known:
         raise HTTPException(status_code=422, detail="One of those libraries isn't in the directory")
-    db.query(IllLenderPreference).filter(
-        IllLenderPreference.organization_id == org_id, IllLenderPreference.library_id == library_id).delete()
-    db.add_all([
-        *(IllLenderPreference(organization_id=org_id, library_id=library_id, lender_id=x, preference="preferred", rank=i)
-          for i, x in enumerate(preferred)),
-        *(IllLenderPreference(organization_id=org_id, library_id=library_id, lender_id=x, preference="blocked")
-          for x in blocked),
-    ])
+    ill_routing.set_preferences(db, org_id, library_id, preferred, blocked)
     db.flush()
     out = _preferences(db, org_id, library_id, access)
     db.commit()

@@ -49,12 +49,17 @@ export default function IllLibrariesPage() {
   return (
     <div className="max-w-6xl mx-auto">
       <PageHeader icon={Building2} title="Libraries" intro="The libraries that lend to one another."
-        action={manages && <Link to={`/organizations/${orgId}/bridge/ill/libraries/new`} className={button.primary}>Add a library</Link>} />
+        action={manages && (
+          <div className="flex flex-wrap gap-2">
+            <Link to={`/organizations/${orgId}/bridge/ill/libraries/new`} className={button.primary}>Add a library</Link>
+            <Link to={`/organizations/${orgId}/bridge/ill/libraries/spreadsheet`} className={button.tertiary}>Use a spreadsheet</Link>
+          </div>
+        )} />
       {isLoading && <MadronaLoader />}
       {error && <p role="alert" className="text-sm text-semantic-error">{getFriendlyErrorMessage(error)}</p>}
       {data && all.length === 0 && (
         <p className="bg-parchment border border-lichen rounded-lg px-6 py-4 mb-4 text-sm text-ink">
-          There are none yet.{manages && ' Add one, then choose the catalog it is searched through.'}
+          There are none yet.{manages && ' Add one, or many from a spreadsheet, then choose the catalogs they are searched through.'}
         </p>
       )}
       {all.length > 0 && (

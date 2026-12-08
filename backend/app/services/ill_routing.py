@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import random
 import uuid
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, timedelta
 
@@ -148,6 +149,20 @@ def preferences(
     ).order_by(IllLenderPreference.rank).all()
     first = [r.lender_id for r in rows if r.preference == "preferred"]
     return {lender: i for i, lender in enumerate(first)}, {r.lender_id for r in rows if r.preference == "blocked"}
+
+
+def set_preferences(
+    db: Session, org_id: uuid.UUID, library_id: uuid.UUID, preferred: list[uuid.UUID], blocked: Iterable[uuid.UUID],
+) -> None:
+    """Say which libraries one would rather ask, in order, and doesn't ask."""
+    db.query(IllLenderPreference).filter(
+        IllLenderPreference.organization_id == org_id, IllLenderPreference.library_id == library_id).delete()
+    db.add_all([
+        *(IllLenderPreference(organization_id=org_id, library_id=library_id, lender_id=x, preference="preferred", rank=i)
+          for i, x in enumerate(preferred)),
+        *(IllLenderPreference(organization_id=org_id, library_id=library_id, lender_id=x, preference="blocked")
+          for x in blocked),
+    ])
 
 
 def too_busy(db: Session, org_id: uuid.UUID, libraries: list[IllLibrary]) -> set[uuid.UUID]:

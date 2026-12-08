@@ -56,7 +56,7 @@ export const LIBRARY_NUMBERS: Record<NumberKey, { label: string; hint?: string; 
   loan_days: { label: 'Days it lends for', min: 1, max: 365 },
   max_renewals: { label: 'Times a loan can be renewed', hint: '0 for never.', min: 0, max: 20 },
   renewal_days: { label: 'Days a renewal adds', min: 1, max: 365 },
-  lend_at_once: { label: 'Requests at once', hint: 'With this many to answer or send, it’s asked after the others. Left empty, however many it has.', min: 1, max: 500 },
+  lend_at_once: { label: 'Requests at once', hint: 'With this many waiting, others are asked first.', min: 1, max: 500 },
   reader_limit: { label: 'Things each can ask for at once', min: 1, max: 100 },
 };
 const NUMBER_KEYS = Object.keys(LIBRARY_NUMBERS) as NumberKey[];

@@ -293,6 +293,43 @@ class IllPeople(BaseModel):
     items: list[IllPerson]
 
 
+class IllDirectoryChange(BaseModel):
+    column: str
+    before: str
+    after: str
+
+
+class IllDirectoryRow(BaseModel):
+    """A library a file adds or changes."""
+    line: int
+    code: str
+    name: str
+    what: Literal["add", "change"]
+    changes: list[IllDirectoryChange]
+
+
+class IllDirectoryProblem(BaseModel):
+    line: int
+    code: str | None = None
+    message: str
+
+
+class IllDirectoryLoad(BaseModel):
+    """What loading a file of libraries did; or, with dry_run, would do."""
+    dry_run: bool
+    add: int
+    change: int
+    same: int
+    rows: list[IllDirectoryRow]
+    # Any, and nothing is changed.
+    problems: list[IllDirectoryProblem]
+    # Columns that aren't read.
+    ignored: list[str]
+    # Email addresses of people who aren't in the organization, so can't be on
+    # a library's staff.
+    strangers: list[str]
+
+
 # ---------------------------------------------------------------------------
 # Connections
 # ---------------------------------------------------------------------------

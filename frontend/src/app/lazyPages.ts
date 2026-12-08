@@ -31,6 +31,7 @@ export const BorrowRequestPage = React.lazy(() => import('../pages/borrow/Borrow
 export const BorrowSearchPage = React.lazy(() => import('../pages/borrow/BorrowSearchPage'));
 export const IllCatalogsPage = React.lazy(() => import('../pages/bridge/ill/IllCatalogsPage'));
 export const IllLibrariesPage = React.lazy(() => import('../pages/bridge/ill/IllLibrariesPage'));
+export const IllSpreadsheetPage = React.lazy(() => import('../pages/bridge/ill/IllSpreadsheetPage'));
 export const IllLibraryPage = React.lazy(() => import('../pages/bridge/ill/IllLibraryPage'));
 export const IllNewRequestPage = React.lazy(() => import('../pages/bridge/ill/IllNewRequestPage'));
 export const IllPrintPage = React.lazy(() => import('../pages/bridge/ill/IllPrintPage'));

@@ -1,5 +1,5 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
-import { illSearchAt, searchIll, type IllResults } from '../../lib/api/ill';
+import { exportIllDirectory, illSearchAt, loadIllDirectory, searchIll, type IllResults } from '../../lib/api/ill';
 
 const answer = (found: number, done: boolean, titles: { key: string; title: string }[] = [], order: string[] = []) =>
   ({ titles, order, total: found, catalogs: [], searching: done ? 0 : 1, more: false, done });
@@ -64,5 +64,30 @@ describe('searchIll', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ error: { message: 'Give something to look for' } }), { status: 422 })));
     await expect(heard()).rejects.toThrow('Give something to look for');
+  });
+});
+
+describe('a spreadsheet of libraries', () => {
+  it('is given as one a spreadsheet reads as it is', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('﻿Code,Name\r\nOAK,Öak\r\n', { status: 200, headers: { 'Content-Type': 'text/csv; charset=utf-8' } })));
+    const { blob, filename } = await exportIllDirectory('org');
+    const bytes = await new Promise<Uint8Array>((done) => {
+      const reader = new FileReader();
+      reader.onload = () => done(new Uint8Array(reader.result as ArrayBuffer));
+      reader.readAsArrayBuffer(blob);
+    });
+    expect([...bytes.slice(0, 7)]).toEqual([0xef, 0xbb, 0xbf, ...new TextEncoder().encode('Code')]);
+    expect(filename).toBe('libraries.csv');
+  });
+
+  it('is sent to be checked, or loaded', async () => {
+    const fetch = vi.fn().mockImplementation(() => Promise.resolve(new Response('{"add":0}', { status: 200, headers: { 'Content-Type': 'application/json' } })));
+    vi.stubGlobal('fetch', fetch);
+    const file = new File(['Code'], 'libraries.csv');
+    for (const check of [true, false]) {
+      expect(await loadIllDirectory('org', file, check)).toEqual({ add: 0 });
+      const [url, { method, body }] = fetch.mock.lastCall as [string, { method: string; body: FormData }];
+      expect([url, method, body.get('dry_run')]).toEqual([expect.stringMatching(/\/organizations\/org\/ill\/directory\/load$/), 'POST', String(check)]);
+    }
   });
 });

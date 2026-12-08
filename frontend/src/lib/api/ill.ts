@@ -285,6 +285,47 @@ export const uploadIllCatalog = (orgId: string, id: string, file: File, whole: b
   return apiFetch<IllCatalog>(`${base(orgId)}/catalogs/${id}/file`, { method: 'POST', body });
 };
 
+// ── The directory as a spreadsheet ─────────────────────────────────────────
+
+/** A library a file adds or changes. */
+export interface IllDirectoryRow {
+  line: number;
+  code: string;
+  name: string;
+  what: 'add' | 'change';
+  changes: { column: string; before: string; after: string }[];
+}
+
+/** What loading a file of libraries did; or, if it was only checked, would do. */
+export interface IllDirectoryLoad {
+  dry_run: boolean;
+  add: number;
+  change: number;
+  same: number;
+  rows: IllDirectoryRow[];
+  /** Any, and nothing is changed. */
+  problems: { line: number; code: string | null; message: string }[];
+  /** Columns that aren't read. */
+  ignored: string[];
+  /** Email addresses of people who aren't in the organization. */
+  strangers: string[];
+}
+
+export async function exportIllDirectory(orgId: string): Promise<{ blob: Blob; filename: string }> {
+  const result = await apiFetch<Blob | string>(`${base(orgId)}/directory/export`);
+  // Spreadsheets read a CSV file as UTF-8 only with a byte-order mark.
+  const blob = result instanceof Blob ? result : new Blob([`\ufeff${result.replace(/^\ufeff/, '')}`], { type: 'text/csv;charset=utf-8' });
+  return { blob, filename: 'libraries.csv' };
+}
+
+/** Load a file of libraries, or only check it. */
+export const loadIllDirectory = (orgId: string, file: File, check: boolean) => {
+  const body = new FormData();
+  body.append('file', file);
+  body.append('dry_run', String(check));
+  return apiFetch<IllDirectoryLoad>(`${base(orgId)}/directory/load`, { method: 'POST', body });
+};
+
 // ── Other interlibrary loan systems ────────────────────────────────────────
 
 export type IllSystemKind = 'iso18626' | 'illiad' | 'openurl';

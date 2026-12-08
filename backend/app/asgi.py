@@ -168,6 +168,7 @@ def create_app() -> FastAPI:
     from app.fastapi_app.routers.ill_requests import router as ill_requests_router
     from app.fastapi_app.routers.ill_search import router as ill_search_router
     from app.fastapi_app.routers.ill_catalogs import router as ill_catalogs_router
+    from app.fastapi_app.routers.ill_directory import router as ill_directory_router
     from app.fastapi_app.routers.ill_systems import router as ill_systems_router
     from app.fastapi_app.routers.library_sharing import router as library_sharing_router
     from app.fastapi_app.routers.library_reads import router as library_reads_router
@@ -278,6 +279,7 @@ def create_app() -> FastAPI:
     app.include_router(ill_reports_router)
     app.include_router(ill_readers_router)
     app.include_router(ill_catalogs_router)
+    app.include_router(ill_directory_router)
     app.include_router(ill_systems_router)
     app.include_router(runs_router)
     app.include_router(health_router)
