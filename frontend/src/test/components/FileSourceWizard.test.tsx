@@ -166,7 +166,7 @@ describe('FileSourceWizard', () => {
     const select = screen.getByRole('combobox', { name: 'Object number (required)' });
     expect(await screen.findByRole('alert')).toHaveTextContent('Choose the column that holds the object number.');
     expect(select).toHaveAttribute('aria-invalid', 'true');
-    expect(select).toHaveFocus();
+    await waitFor(() => expect(select).toHaveFocus());
     expect(api.createConnectorInstance).not.toHaveBeenCalled();
 
     fireEvent.change(select, { target: { value: 'Accession No.' } });
