@@ -107,14 +107,14 @@ export default function SetupPage() {
   };
 
   return (
-    <div className="flex h-full -mx-4 sm:-mx-6 lg:-mx-8 -my-6">
+    <div className="flex flex-col md:flex-row md:h-full -mx-4 sm:-mx-6 lg:-mx-8 -my-6">
       {/* Secondary navigation sidebar - subtle styling to complement main sidebar */}
-      <div className="w-56 bg-stone/50 border-r border-lichen flex-shrink-0">
+      <div className="w-full md:w-56 bg-stone/50 border-b md:border-b-0 md:border-r border-lichen flex-shrink-0">
         <div className="p-4 pt-6">
           <h2 className="text-base font-semibold text-ink mb-0.5">Bridge Configuration</h2>
           <p className="text-xs text-archive">Manage your Madrona setup</p>
         </div>
-        <nav className="px-2 pb-6">
+        <nav aria-label="Bridge Configuration" className="px-2 pb-6">
           {navSections.map((section, sectionIdx) => (
             <div key={sectionIdx} className={sectionIdx > 0 ? 'mt-6' : ''}>
               {section.section && (
@@ -130,6 +130,8 @@ export default function SetupPage() {
                 return (
                   <button
                     key={item.id}
+                    type="button"
+                    aria-current={active ? 'page' : undefined}
                     onClick={() => navigate(item.path)}
                     className={`w-full flex items-center gap-2.5 px-2 py-1.5 rounded text-sm transition-colors ${
                       active
@@ -155,7 +157,7 @@ export default function SetupPage() {
       </div>
 
       {/* Main content area */}
-      <div className="flex-1 overflow-auto">
+      <div className="flex-1 min-w-0 md:overflow-auto">
         <Outlet />
       </div>
     </div>

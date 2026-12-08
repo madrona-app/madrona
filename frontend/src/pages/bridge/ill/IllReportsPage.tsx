@@ -21,7 +21,7 @@ import { formatDateMonth, formatDayShort, formatNumber } from '@/lib/formatters'
 import { useMyIllLibraries } from '../../../hooks/useMyIllLibraries';
 import { MadronaLoader } from '../../../components/ui/MadronaLoader';
 import { todayHere } from '../../../components/bridge/illForWhom';
-import { Labelled, PageHeader, Section } from '../../../components/bridge/illUi';
+import { Labelled, PageHeader, Section, WideTable } from '../../../components/bridge/illUi';
 import { button, fieldClass } from '../../../components/bridge/illStyles';
 
 function cell(column: IllReportColumn, value: IllReportRow[string] | undefined): string {
@@ -43,9 +43,7 @@ function ReportTable({ report }: { report: IllReport }) {
     ? <th key={c.key} scope="row" className={`py-2 pr-4 min-w-[9rem] text-ink ${heading} ${side(c)}`}>{cell(c, values[c.key])}</th>
     : <td key={c.key} className={`py-2 pr-4 text-ink ${heading} ${side(c)}`}>{cell(c, values[c.key])}</td>));
   return (
-    // A table wider than the page is moved along by the keys too.
-    // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
-    <div className="overflow-x-auto" tabIndex={0} role="group" aria-label={report.title}>
+    <WideTable label={report.title}>
       <table className="w-full text-sm" aria-label={report.title}>
         <thead>
           <tr className="text-archive border-b border-lichen align-bottom">
@@ -57,7 +55,7 @@ function ReportTable({ report }: { report: IllReport }) {
         </tbody>
         {report.totals && <tfoot><tr>{row(report.totals, 'font-semibold')}</tr></tfoot>}
       </table>
-    </div>
+    </WideTable>
   );
 }
 

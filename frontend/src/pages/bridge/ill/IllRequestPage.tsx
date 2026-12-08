@@ -23,7 +23,7 @@ import IllForWhomFields from '../../../components/bridge/IllForWhomFields';
 import IllMessages from '../../../components/bridge/IllMessages';
 import IllOutside from '../../../components/bridge/IllOutside';
 import IllRequestActions from '../../../components/bridge/IllRequestActions';
-import { PageHeader, Section } from '../../../components/bridge/illUi';
+import { PageHeader, Section, WideTable } from '../../../components/bridge/illUi';
 import { button, linkClass } from '../../../components/bridge/illStyles';
 import { forWhomFormOf, forWhomOf } from '../../../components/bridge/illForWhom';
 import { ATTEMPT_LABELS, eventText, STATUS_LABELS, THEIR_REFUSALS, whereItIs } from '../../../components/bridge/illRequestText';
@@ -148,7 +148,7 @@ function Asked({ request: r }: { request: IllRequest }) {
   return (
     <Section title="Libraries asked">
       {r.attempts.length === 0 ? <p className="text-sm text-ink">None.</p> : (
-        <div className="overflow-x-auto">
+        <WideTable label="Libraries asked">
           <table className="w-full text-sm" aria-label="Libraries asked">
             <thead>
               <tr className="text-left text-archive border-b border-lichen">
@@ -174,7 +174,7 @@ function Asked({ request: r }: { request: IllRequest }) {
               ))}
             </tbody>
           </table>
-        </div>
+        </WideTable>
       )}
     </Section>
   );

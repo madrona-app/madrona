@@ -183,6 +183,41 @@ Role: Library administrator.
 3. Library → Sharing patron data. Filter the log by organization. Check: the filters are labelled; the entry count is announced; the log table has column headers.
 4. Library → Who saw patrons' details. Filter by staff member and by what was seen, then download the log. Check: the filters are labelled; the entry count is announced; each row's staff member is read as its row header; the download is announced. On the patron's page, open "Who saw their details". Check: the table has a caption and column headers.
 
+## Interlibrary loan
+
+Start in Bridge › Interlibrary loan, signed in with the role shown, with at
+least three libraries whose catalogs can be searched. On arriving at each page,
+check that the page title read is the page's heading followed by "Interlibrary
+loan · Madrona"; on readers' pages, followed by the group's name.
+
+### 22. Search every library and ask for something
+Role: Interlibrary loan staff, on the staff of a library that borrows.
+1. Search libraries. Search for a title. Check: how many titles were found is announced once the libraries have answered; a catalog that couldn't be searched is named; each "Request" button is described by its title.
+2. Narrow the titles down to those in now. Check: each tick box is read with its group and how many it would leave; the new count is announced.
+3. Select Request. Check: focus moves to the name under "Who it's for".
+4. In "Libraries to ask, in this order", move a library down and take one out. Check: each button names its library; each change is announced.
+5. Place the request. Check: that it has been placed is announced, focus is on the link to it, and opening it reads its heading.
+
+### 23. Lend something and scan it in and out
+Role: Interlibrary loan staff, on the staff of the libraries borrowing and lending.
+1. Requests › Lending. Show those to do. Check: the table has a caption or name and column headers; a table too wide for the window scrolls with the arrow keys.
+2. Open a request to answer, and select "We've sent it". Check: focus moves to the form's first field; after saving, where the loan now is is announced and focus isn't lost.
+3. Scan in and out. Choose "Things we borrowed have arrived" and type loan numbers one after another, one of them wrong. Check: each result is announced, why the wrong one was refused included, and focus stays in the box.
+4. Undo one. Check: the button names its loan, and that it was undone is announced.
+
+### 24. Keep a library's entry and its lender lists
+Role: Interlibrary loan administrator.
+1. Libraries. Open one and change its entry. Check: every field is labelled, with its hint; "Saved" is announced and focus goes back to the button that opened the form.
+2. Under whom it borrows from, add a library to ask first and one never to ask. Check: the lists are read as groups with their names; each change is announced.
+3. Add a day the library is closed, and someone to its staff. Check: as in step 1.
+
+### 25. A reader asks, and follows what they asked for
+Role: reader (signed out).
+1. Open the group's readers' page, choose a library and search. Check: the number of titles is announced; each "Ask for it" is described by its title; a title the reader's own library has in is read as such.
+2. Select "Ask for it" and send the form without a name, then filled in. Check: focus moves to the first field; what is missing is announced and focus goes to its field; that it has been asked for is announced, with focus on "See where it is".
+3. Open the request. Check: its heading is read; the stages are read as a list with the current one marked.
+4. Select "I don't want it any more". Check: the question is read with its buttons; after "Yes, cancel it", "Cancelled" is announced.
+
 ---
 
 ## Results
@@ -210,10 +245,15 @@ Role: Library administrator.
 | 19 Library: public catalog and hold | | | | Pass with difficulty (fixed) | No main landmark on the catalog and record pages (1.3.1); the hold form, a last renewal and cancelling a hold left focus on the page (2.4.3) |
 | 20 Library: inventory | | | | Pass with difficulty (fixed) | After marking copies missing, focus was left on the page: the button it returned to was disabled (2.4.3) |
 | 21 Library: patron consent | | | | Pass with difficulty (fixed) | "Record their agreement" was named "Record consent: …" (2.5.3); the consent and organization forms left focus on the page when they opened and closed (2.4.3) |
+| 22 Interlibrary loan: search and ask | | | | Pass with difficulty (fixed) | Every page was titled "Madrona" (2.4.2); the edges of fields and the focus ring were too faint (1.4.11) |
+| 23 Interlibrary loan: lend and scan | | | | Pass with difficulty (fixed) | The form a button opened was below the other buttons and left focus on its own (2.4.3); tables too wide for the window couldn't be scrolled with the keys (2.1.1) |
+| 24 Interlibrary loan: a library's entry | | | | Pass | Focus goes into each form and back to its button; "Saved" announced |
+| 25 Interlibrary loan: a reader | | | | Pass | The question asked before cancelling wasn't tied to its buttons (1.3.1): fixed, for configurations A to C to check |
 
 Tester: ______  Date: ______  Screen reader versions: ______  Browser versions: ______
 
-Configuration D for workflows 17 to 21 was run on 5 and 6 December 2026 in Chromium, with keys only
+Configuration D for workflows 17 to 21 was run on 5 and 6 December 2026, and for 22 to 25 on 8 December
+2026, in Chromium, with keys only
 (Tab, Shift+Tab, Enter, Space, arrows and letters), checking after each step where focus was, that it
 was visible, and what the status and alert regions said. "(fixed)" means the defect was fixed in the
 same change and the step passed when run again; configurations A to C are still to run.

@@ -15,7 +15,7 @@ import { formatNumber } from '@/lib/formatters';
 import { saveFile } from '../../../lib/saveFile';
 import { useFocusWhenLost } from '../../../lib/focusWhenLost';
 import { usePermissions } from '../../../hooks/usePermissions';
-import { Labelled, PageHeader, Section } from '../../../components/bridge/illUi';
+import { Labelled, PageHeader, Section, WideTable } from '../../../components/bridge/illUi';
 import { button, focusRing, linkClass } from '../../../components/bridge/illStyles';
 
 const MOST_MB = 2;
@@ -32,7 +32,7 @@ function Problems({ load }: { load: IllDirectoryLoad }) {
       <p className="text-sm font-medium text-semantic-error mb-2">
         {load.problems.length === 1 ? 'Something in it is wrong.' : `${formatNumber(load.problems.length)} things in it are wrong.`} Put {load.problems.length === 1 ? 'it' : 'them'} right in the spreadsheet, and choose the file again.
       </p>
-      <div className="overflow-x-auto">
+      <WideTable label="What’s wrong">
         <table className="w-full text-sm" aria-label="What’s wrong">
           <thead>
             <tr className="text-left text-archive border-b border-lichen">
@@ -51,14 +51,14 @@ function Problems({ load }: { load: IllDirectoryLoad }) {
             ))}
           </tbody>
         </table>
-      </div>
+      </WideTable>
     </div>
   );
 }
 
 function Changes({ rows }: { rows: IllDirectoryRow[] }) {
   return (
-    <div className="overflow-x-auto">
+    <WideTable label="What changes">
       <table className="w-full text-sm" aria-label="What changes">
         <thead>
           <tr className="text-left text-archive border-b border-lichen">
@@ -88,7 +88,7 @@ function Changes({ rows }: { rows: IllDirectoryRow[] }) {
           ))}
         </tbody>
       </table>
-    </div>
+    </WideTable>
   );
 }
 
@@ -151,7 +151,7 @@ function Load({ orgId }: { orgId: string }) {
         {(ids) => (
           <input key={round} {...ids} type="file" accept=".csv,text/csv" aria-invalid={(!!error && !file) || undefined}
             onChange={(e) => { setFile(e.target.files?.[0] ?? null); setChecked(null); setLoaded(null); setError(''); }}
-            className={`block text-sm text-ink file:mr-3 file:btn-secondary rounded ${focusRing}`} />
+            className={`block max-w-full text-sm text-ink file:mr-3 file:btn-secondary rounded ${focusRing}`} />
         )}
       </Labelled>
       {error && <p role="alert" className="text-sm text-semantic-error">{error}</p>}

@@ -2,7 +2,7 @@
  * IllRequestActions — what can be done to an interlibrary loan request now, by
  * the library (or both) that whoever is looking acts for.
  */
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { doToIllRequest, type IllActionBody, type IllActionName, type IllRefusal, type IllRequest } from '../../lib/api/illRequests';
 import { getFriendlyErrorMessage } from '../../lib/apiClient';
@@ -35,6 +35,11 @@ function More({ orgId, request, action, saving, onDo, onCancel }: {
   onDo: (body: IllActionBody) => void;
   onCancel: () => void;
 }) {
+  const formRef = useRef<HTMLFormElement>(null);
+  // It is under the other buttons: whoever opened it needn't go past them.
+  useEffect(() => {
+    (firstField(formRef.current) ?? formRef.current?.querySelector('button'))?.focus();
+  }, []);
   const [note, setNote] = useState('');
   const [reason, setReason] = useState<IllRefusal>('not_on_shelf');
   const [due, setDue] = useState(request.usual_due_on ?? '');
@@ -69,7 +74,7 @@ function More({ orgId, request, action, saving, onDo, onCancel }: {
     && !request.attempts.some((a) => a.library.library_id === l.library_id && (a.status === 'asked' || a.status === 'yes')));
   const again = new URLSearchParams({ title: request.title.split(':')[0], request: request.request_id });
   return (
-    <form onSubmit={submit} noValidate aria-label={label} className="border border-lichen rounded-lg p-4 mt-3 space-y-3">
+    <form ref={formRef} onSubmit={submit} noValidate aria-label={label} className="border border-lichen rounded-lg p-4 mt-3 space-y-3">
       {action === 'lenders' && (
         <>
           <IllLenderList label="Libraries still to ask, in this order" chosen={lenders} onChange={setLenders} choices={askable}
@@ -135,9 +140,7 @@ export default function IllRequestActions({ orgId, request, onDone, onStale }: {
   const [error, setError] = useState('');
   const areaRef = useRef<HTMLDivElement>(null);
   // A button that has done its work goes, and so does a form.
-  useFocusWhenLost(`${asking} ${request.status} ${request.updated_at}`, () => (asking
-    ? firstField(areaRef.current?.querySelector('form')) ?? areaRef.current?.querySelector<HTMLElement>('form button')
-    : areaRef.current));
+  useFocusWhenLost(`${asking} ${request.status} ${request.updated_at}`, () => areaRef.current);
   const next = nextAction(request);
 
   const perform = async (action: Doing, body: IllActionBody = {}) => {

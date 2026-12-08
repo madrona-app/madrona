@@ -214,7 +214,7 @@ export default function ConnectorsPage() {
                 {categoryLabels[category] || category.charAt(0).toUpperCase() + category.slice(1)}
                 <span className="text-sm font-normal text-archive">({defs.length})</span>
               </h3>
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-4">
                 {defs.map((def) => (
                   <div key={def.connector_definition_id} className="border border-lichen rounded-lg p-4 hover:border-stone transition-colors">
                     <div className="flex items-start gap-3">
@@ -222,8 +222,8 @@ export default function ConnectorsPage() {
                         <span aria-hidden="true" className="contents"><ConnectorIcon connectorKey={def.key} category={def.category ?? undefined} size={28} className="text-archive" /></span>
                       </div>
                       <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between gap-2 mb-1">
-                          <h3 className="font-semibold text-ink truncate">{def.display_name}</h3>
+                        <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                          <h3 className="font-semibold text-ink break-words min-w-0">{def.display_name}</h3>
                           <span
                             className={`flex-shrink-0 px-2 py-0.5 text-xs font-medium rounded ${
                               def.direction === 'source'
@@ -437,14 +437,14 @@ export default function ConnectorsPage() {
                   key={instance.connector_instance_id}
                   className="relative block cursor-pointer border border-lichen rounded-lg p-4 transition-colors hover:bg-parchment-warm hover:border-archive/60"
                 >
-                  <div className="flex items-start justify-between">
-                    <div className="flex items-start gap-3 flex-1">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-start gap-3 flex-1 min-w-0">
                       <div className="flex-shrink-0 p-2 bg-lichen rounded-lg">
                         <span aria-hidden="true" className="contents"><ConnectorIcon connectorKey={definition?.key} category={definition?.category ?? undefined} size={24} className="text-archive" /></span>
                       </div>
                       <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 mb-1">
-                          <h3 className="font-semibold text-ink">
+                        <div className="flex flex-wrap items-center gap-2 mb-1">
+                          <h3 className="font-semibold text-ink break-words min-w-0">
                             <Link
                               to={`/organizations/${organizationId}/bridge/setup/connectors/${instance.connector_instance_id}`}
                               className="text-ink no-underline after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-bark/30"
@@ -469,7 +469,7 @@ export default function ConnectorsPage() {
                         <p className="text-sm text-archive">
                           {definition?.display_name || instance.connector_definition_id}
                         </p>
-                        <p className="text-xs text-stone mt-1">
+                        <p className="text-xs text-archive mt-1 break-all">
                           ID: {instance.connector_instance_id}
                         </p>
                         {/* Pipeline usage context */}
@@ -488,7 +488,7 @@ export default function ConnectorsPage() {
                             ).length || 0;
 
                             if (pipelineCount === 0) {
-                              return <span className="text-stone">Not used by any pipelines</span>;
+                              return <span>Not used by any pipelines</span>;
                             }
                             return (
                               <span>

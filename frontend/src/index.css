@@ -72,9 +72,19 @@
  * - Credible in 10-20 years
  */
 
+/* The ring round what has the keyboard's focus, in full colour. At the 30% the
+ * classes say it is too faint to see (1.5:1; WCAG 1.4.11 asks for 3:1). */
+:root .focus-visible\:ring-bark\/30:focus-visible,
+:root .focus\:ring-bark\/30:focus,
+:root .focus-ring:focus-visible,
+:root .input:focus-visible,
+:root .product-switcher-trigger:focus-visible {
+  --tw-ring-color: rgb(var(--color-bark));
+}
+
 /* Madrona checkbox overrides — outside @layer to beat @tailwindcss/forms specificity */
 [type='checkbox'].form-checkbox:focus {
-  --tw-ring-color: rgb(var(--color-bark) / 0.3);
+  --tw-ring-color: rgb(var(--color-bark));
   --tw-ring-offset-color: rgb(var(--color-parchment));
   outline: none;
   border-color: rgb(var(--color-bark));
@@ -943,7 +953,7 @@
 
   .sidebar-user-org {
     @apply text-xs truncate w-full text-left;
-    color: rgba(243, 236, 221, 0.5);
+    color: rgba(243, 236, 221, 0.7);
   }
 
   .sidebar-user-chevron {

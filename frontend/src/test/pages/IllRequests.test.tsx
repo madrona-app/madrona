@@ -214,6 +214,7 @@ describe('a request', () => {
     api.doToIllRequest.mockResolvedValue({ ...asked, status: 'shipped', may: ['undo'], due_on: '2027-02-01', updated_at: 'later still' });
     click('We’ve sent it');
     const form = screen.getByRole('form', { name: 'We’ve sent it' });
+    expect(screen.getByLabelText('Due back')).toHaveFocus();
     expect(screen.getByLabelText('Due back')).toHaveValue('2027-01-05');
     type('Due back', '2027-02-01');
     type('Its barcode', ' 3000 ');

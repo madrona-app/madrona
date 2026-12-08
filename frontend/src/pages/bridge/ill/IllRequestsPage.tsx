@@ -20,7 +20,7 @@ import { formatDayShort, formatDateShort, formatNumber } from '@/lib/formatters'
 import { useMyIllLibraries } from '../../../hooks/useMyIllLibraries';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { MadronaLoader } from '../../../components/ui/MadronaLoader';
-import { PageHeader } from '../../../components/bridge/illUi';
+import { PageHeader, WideTable } from '../../../components/bridge/illUi';
 import { button, fieldClass, focusRing, linkClass } from '../../../components/bridge/illStyles';
 import { requestNumber, STATUS_LABELS, statusesOf } from '../../../components/bridge/illRequestText';
 
@@ -219,7 +219,7 @@ export default function IllRequestsPage() {
             </p>
           )}
           {items.length > 0 && (
-            <div className="overflow-x-auto">
+            <WideTable label={side === 'borrowing' ? 'Requests to borrow' : 'Requests to lend'}>
               <table className="w-full text-sm" aria-label={side === 'borrowing' ? 'Requests to borrow' : 'Requests to lend'}>
                 <thead>
                   <tr className="text-left text-archive border-b border-lichen">
@@ -233,7 +233,7 @@ export default function IllRequestsPage() {
                 </thead>
                 <tbody>{items.map((r) => <Row key={r.request_id} orgId={orgId} row={r} side={side} />)}</tbody>
               </table>
-            </div>
+            </WideTable>
           )}
           {pages > 1 && (
             <nav aria-label="Pages" className="flex items-center gap-3 mt-3 text-sm text-ink">

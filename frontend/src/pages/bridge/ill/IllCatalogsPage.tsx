@@ -14,7 +14,7 @@ import { getFriendlyErrorMessage } from '../../../lib/apiClient';
 import { formatDateTime, formatNumber, formatRelativeTime } from '@/lib/formatters';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { MadronaLoader } from '../../../components/ui/MadronaLoader';
-import { Labelled, PageHeader, Tick } from '../../../components/bridge/illUi';
+import { Labelled, PageHeader, Tick, WideTable } from '../../../components/bridge/illUi';
 import { button, fieldClass, focusRing, linkClass } from '../../../components/bridge/illStyles';
 
 const MOST_MB = 30;
@@ -108,7 +108,7 @@ function UploadForm({ catalog, onUpload }: { catalog: IllCatalog; onUpload: (fil
         {(ids) => (
           <input key={round} {...ids} type="file" accept=".mrc,.marc,.dat,.xml,.zip,.gz" aria-invalid={!!error && !file}
             onChange={(e) => { setFile(e.target.files?.[0] ?? null); setError(''); }}
-            className={`block text-sm text-ink file:mr-3 file:btn-secondary rounded ${focusRing}`} />
+            className={`block max-w-full text-sm text-ink file:mr-3 file:btn-secondary rounded ${focusRing}`} />
         )}
       </Labelled>
       <fieldset>
@@ -248,7 +248,7 @@ export default function IllCatalogsPage() {
           <p role="status" className="text-sm text-ink">{status}</p>
           {failed && <p role="alert" className="text-sm text-semantic-error">{failed}</p>}
           {shown.length === 0 ? <p className="text-sm text-ink">None fit.</p> : (
-            <div className="overflow-x-auto">
+            <WideTable label="Catalogs">
               <table className="w-full text-sm" aria-label="Catalogs">
                 <thead>
                   <tr className="text-left text-archive">
@@ -265,7 +265,7 @@ export default function IllCatalogsPage() {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </WideTable>
           )}
         </div>
       )}

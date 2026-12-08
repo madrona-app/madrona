@@ -7,7 +7,7 @@
  * The key is in the link they were emailed; whoever is signed in with the card
  * it was asked for with needs none.
  */
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Helmet } from 'react-helmet-async';
@@ -52,6 +52,7 @@ function Doings({ slug, request: r, requestKey, onDone }: {
   const [error, setError] = useState('');
   const yesRef = useRef<HTMLButtonElement>(null);
   const firstRef = useRef<HTMLButtonElement>(null);
+  const sureId = useId();
   useFocusWhenLost(sure, () => (sure ? yesRef.current : firstRef.current));
   const act = async (action: 'cancel' | 'renew') => {
     if (busy) return;
@@ -69,8 +70,8 @@ function Doings({ slug, request: r, requestKey, onDone }: {
   return (
     <div className="mt-4">
       {sure ? (
-        <div className="space-y-2">
-          <p>Cancel your request for it?</p>
+        <div role="group" aria-labelledby={sureId} className="space-y-2">
+          <p id={sureId}>Cancel your request for it?</p>
           <div className="flex flex-wrap gap-2">
             <button ref={yesRef} type="button" aria-disabled={busy || undefined} className={button.primary} onClick={() => void act('cancel')}>
               {busy ? 'Cancelling…' : 'Yes, cancel it'}

@@ -407,40 +407,44 @@ export function AppRoutes() {
         <Route path="/organizations/:orgId/work/workspaces/:workspaceId" element={<RedirectGlobalWorkWorkspaceDetail />} />
         {/* Bridge routes */}
         <Route element={<AppAccessGuard name="Bridge" appKey="bridge" />}>
-          <Route path="/organizations/:orgId/bridge" element={<BridgeOverview />} />
-          <Route path="/organizations/:orgId/bridge/setup" element={<SetupPage />}>
-            <Route index element={<SetupWizardPage />} />
-            <Route path="datasets" element={<SetupDatasetsPage />} />
-            <Route path="display-fields" element={<ProjectionConfigPage />} />
-            <Route path="connectors" element={<ConnectorsPage />} />
-            <Route path="connectors/new/ill-system" element={<NewIllSystemPage />} />
-            <Route path="connectors/new/library-system" element={<NewLibrarySystemPage />} />
-            <Route path="connectors/:instanceId" element={<SettingsPage />} />
-            <Route path="pipelines" element={<PipelinesPage />} />
-            <Route path="pipelines/:pipelineId" element={<PipelineDetailPage />} />
-            <Route path="runs" element={<SetupRunsPage />} />
-            <Route path="relationships" element={<RelationshipDefinitionsPage />} />
+          <Route element={<DocumentTitleFromHeading suffix="Bridge · Madrona" />}>
+            <Route path="/organizations/:orgId/bridge" element={<BridgeOverview />} />
+            <Route path="/organizations/:orgId/bridge/setup" element={<SetupPage />}>
+              <Route index element={<SetupWizardPage />} />
+              <Route path="datasets" element={<SetupDatasetsPage />} />
+              <Route path="display-fields" element={<ProjectionConfigPage />} />
+              <Route path="connectors" element={<ConnectorsPage />} />
+              <Route path="connectors/new/ill-system" element={<NewIllSystemPage />} />
+              <Route path="connectors/new/library-system" element={<NewLibrarySystemPage />} />
+              <Route path="connectors/:instanceId" element={<SettingsPage />} />
+              <Route path="pipelines" element={<PipelinesPage />} />
+              <Route path="pipelines/:pipelineId" element={<PipelineDetailPage />} />
+              <Route path="runs" element={<SetupRunsPage />} />
+              <Route path="relationships" element={<RelationshipDefinitionsPage />} />
+            </Route>
+            <Route path="/organizations/:orgId/bridge/runs" element={<RunsListPage />} />
+            <Route path="/organizations/:orgId/bridge/runs/:runId" element={<RunDetailPage />} />
+            <Route path="/organizations/:orgId/bridge/reports" element={<ReportsPage />} />
+            <Route path="/organizations/:orgId/bridge/datasets" element={<DatasetsPage />} />
+            <Route path="/organizations/:orgId/bridge/datasets/:datasetId" element={<DatasetDetailPage />} />
+            <Route path="/organizations/:orgId/bridge/search" element={<EntitySearchPage />} />
+            <Route path="/organizations/:orgId/bridge/entities/:entityKey" element={<EntityDetailPage />} />
           </Route>
-          <Route path="/organizations/:orgId/bridge/runs" element={<RunsListPage />} />
-          <Route path="/organizations/:orgId/bridge/runs/:runId" element={<RunDetailPage />} />
-          <Route path="/organizations/:orgId/bridge/reports" element={<ReportsPage />} />
-          <Route path="/organizations/:orgId/bridge/datasets" element={<DatasetsPage />} />
-          <Route path="/organizations/:orgId/bridge/datasets/:datasetId" element={<DatasetDetailPage />} />
-          <Route path="/organizations/:orgId/bridge/search" element={<EntitySearchPage />} />
-          <Route path="/organizations/:orgId/bridge/entities/:entityKey" element={<EntityDetailPage />} />
-          <Route path="/organizations/:orgId/bridge/ill/search" element={<IllSearchPage />} />
-          <Route path="/organizations/:orgId/bridge/ill/requests" element={<IllRequestsPage />} />
-          <Route path="/organizations/:orgId/bridge/ill/requests/new" element={<IllNewRequestPage />} />
-          <Route path="/organizations/:orgId/bridge/ill/requests/:requestId" element={<IllRequestPage />} />
-          <Route path="/organizations/:orgId/bridge/ill/scan" element={<IllScanPage />} />
-          <Route path="/organizations/:orgId/bridge/ill/print" element={<IllPrintPage />} />
-          <Route path="/organizations/:orgId/bridge/ill/reports" element={<IllReportsPage />} />
-          <Route path="/organizations/:orgId/bridge/ill/settings" element={<IllSettingsPage />} />
-          <Route path="/organizations/:orgId/bridge/ill/catalogs" element={<IllCatalogsPage />} />
-          <Route path="/organizations/:orgId/bridge/ill/libraries" element={<IllLibrariesPage />} />
-          <Route path="/organizations/:orgId/bridge/ill/libraries/new" element={<IllLibraryPage />} />
-          <Route path="/organizations/:orgId/bridge/ill/libraries/spreadsheet" element={<IllSpreadsheetPage />} />
-          <Route path="/organizations/:orgId/bridge/ill/libraries/:libraryId" element={<IllLibraryPage />} />
+          <Route element={<DocumentTitleFromHeading suffix="Interlibrary loan · Madrona" />}>
+            <Route path="/organizations/:orgId/bridge/ill/search" element={<IllSearchPage />} />
+            <Route path="/organizations/:orgId/bridge/ill/requests" element={<IllRequestsPage />} />
+            <Route path="/organizations/:orgId/bridge/ill/requests/new" element={<IllNewRequestPage />} />
+            <Route path="/organizations/:orgId/bridge/ill/requests/:requestId" element={<IllRequestPage />} />
+            <Route path="/organizations/:orgId/bridge/ill/scan" element={<IllScanPage />} />
+            <Route path="/organizations/:orgId/bridge/ill/print" element={<IllPrintPage />} />
+            <Route path="/organizations/:orgId/bridge/ill/reports" element={<IllReportsPage />} />
+            <Route path="/organizations/:orgId/bridge/ill/settings" element={<IllSettingsPage />} />
+            <Route path="/organizations/:orgId/bridge/ill/catalogs" element={<IllCatalogsPage />} />
+            <Route path="/organizations/:orgId/bridge/ill/libraries" element={<IllLibrariesPage />} />
+            <Route path="/organizations/:orgId/bridge/ill/libraries/new" element={<IllLibraryPage />} />
+            <Route path="/organizations/:orgId/bridge/ill/libraries/spreadsheet" element={<IllSpreadsheetPage />} />
+            <Route path="/organizations/:orgId/bridge/ill/libraries/:libraryId" element={<IllLibraryPage />} />
+          </Route>
         </Route>
         {/* Legacy Bridge route redirects */}
         <Route path="/organizations/:orgId/setup/*" element={<Navigate to="../bridge/setup" replace />} />

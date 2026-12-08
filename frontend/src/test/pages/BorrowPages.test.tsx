@@ -414,7 +414,7 @@ describe('one request', () => {
     renderAt('/requests/r1#the-key');
     expect(await screen.findByText('You need it by Jan 15, 2027.')).toBeInTheDocument();
     click('I don’t want it any more');
-    expect(screen.getByRole('button', { name: 'Yes, cancel it' })).toHaveFocus();
+    expect(within(screen.getByRole('group', { name: 'Cancel your request for it?' })).getByRole('button', { name: 'Yes, cancel it' })).toHaveFocus();
     click('No, keep it');
     expect(screen.getByRole('button', { name: 'I don’t want it any more' })).toHaveFocus();
     expect(api.doToReaderRequest).not.toHaveBeenCalled();

@@ -16,7 +16,7 @@ import { formatDayShort, formatNumber } from '@/lib/formatters';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { MadronaLoader } from '../../../components/ui/MadronaLoader';
 import IllClosures from '../../../components/bridge/IllClosures';
-import { PageHeader } from '../../../components/bridge/illUi';
+import { PageHeader, WideTable } from '../../../components/bridge/illUi';
 import { button, fieldClass, linkClass } from '../../../components/bridge/illStyles';
 
 const plain = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -81,7 +81,7 @@ export default function IllLibrariesPage() {
           <p role="status" className="text-sm text-archive mb-2">
             {shown.length === all.length ? `${formatNumber(all.length)} in all` : `${formatNumber(shown.length)} of ${formatNumber(all.length)}`}
           </p>
-          <div className="overflow-x-auto">
+          <WideTable label="Libraries">
             <table className="w-full text-sm" aria-label="Libraries">
               <thead>
                 <tr className="text-left text-archive border-b border-lichen">
@@ -119,7 +119,7 @@ export default function IllLibrariesPage() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </WideTable>
         </section>
       )}
       {data && (manages || data.closures.length > 0) && (

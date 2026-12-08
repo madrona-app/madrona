@@ -1,5 +1,5 @@
 /** Pieces the interlibrary loan pages share. */
-import { useId, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { focusRing } from './illStyles';
 
@@ -41,6 +41,24 @@ export function Section({ title, intro, action, children }: {
       {intro && <div className="text-sm text-archive mb-3">{intro}</div>}
       {children}
     </section>
+  );
+}
+
+/** A table too wide for the page, where it is: it scrolls by itself, with the keys too. */
+export function WideTable({ label, children }: { label: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [wide, setWide] = useState(false);
+  useEffect(() => {
+    const area = ref.current;
+    if (!area || typeof ResizeObserver === 'undefined') return undefined;
+    const watch = new ResizeObserver(() => setWide(area.scrollWidth > area.clientWidth));
+    [area, ...area.children].forEach((e) => watch.observe(e));
+    return () => watch.disconnect();
+  }, []);
+  return (
+    <div ref={ref} className={`overflow-x-auto rounded ${focusRing}`} {...(wide && { role: 'group', tabIndex: 0, 'aria-label': label })}>
+      {children}
+    </div>
   );
 }
 
