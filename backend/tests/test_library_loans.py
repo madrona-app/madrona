@@ -96,6 +96,133 @@ def _item_status(db_session, copy) -> str:
     return db_session.get(BibItem, copy.item_id).status
 
 
+class TestWhoIsAtTheDesk:
+    """POST /loans/patron: whose card was scanned, and how they stand."""
+
+    def _scan(self, desk, card, status=200):
+        return _ok(_send(desk.client, "post", f"{desk.loans}/patron", {"card_number": card}), status)
+
+    def test_whose_card_it_is(self, desk):
+        got = self._scan(desk, " p-1 ")
+        assert (got["patron_id"], got["display_name"], got["card_number"]) == (str(desk.ada.patron_id), "Okafor, Ada", "P-1")
+        assert (got["cannot_borrow"], got["on_loan"], got["overdue"], got["owed"], got["holds_ready"], got["holds_waiting"]) == (
+            None, 0, 0, "0.00", [], 0,
+        )
+        assert _ok(desk.client.get(f"{desk.loans}/patron/{desk.ada.patron_id}")) == got
+
+    def test_what_they_have_owe_and_have_waiting(self, desk, db_session):
+        from decimal import Decimal
+
+        from app.models import BibRecord, LibraryCharge, LibraryHold, LibraryLoan, LibraryPatronCategory
+
+        adult = LibraryPatronCategory(organization_id=desk.oid, name="Adult")
+        db_session.add(adult)
+        db_session.flush()
+        desk.ada.category_id = adult.patron_category_id
+        db_session.commit()
+        late = _lend(desk, desk.copies.a)
+        _lend(desk, desk.copies.b)
+        _lend(desk, desk.copies.c, desk.ben)
+        now = datetime.now(timezone.utc)
+        db_session.query(LibraryLoan).filter(LibraryLoan.loan_id == late["loan_id"]).update({
+            "loaned_at": now - timedelta(days=30), "due_at": now - timedelta(days=9),
+        })
+        db_session.add(LibraryCharge(organization_id=desk.oid, patron_id=desk.ada.patron_id, kind="manual",
+                                     amount=Decimal("2.50"), outstanding=Decimal("1.50")))
+        today = now.date()
+        atlas = BibRecord(organization_id=desk.oid, title="Atlas")
+        db_session.add(atlas)
+        db_session.flush()
+        for status, who, record, extra in (
+            ("ready", desk.ada, desk.record, {"item_id": desk.copies.missing.item_id, "ready_at": now, "pickup_by": today}),
+            ("waiting", desk.ada, atlas, {}), ("waiting", desk.ben, atlas, {}),
+        ):
+            db_session.add(LibraryHold(organization_id=desk.oid, patron_id=who.patron_id, status=status,
+                                       bib_record_id=record.bib_record_id, **extra))
+        db_session.commit()
+        got = self._scan(desk, "P-1")
+        assert (got["category_name"], got["on_loan"], got["overdue"], got["owed"]) == ("Adult", 2, 1, "1.50")
+        assert [(h["record"]["title"], h["pickup_by"]) for h in got["holds_ready"]] == [("Field guide", today.isoformat())]
+        assert got["holds_waiting"] == 1
+
+    def test_why_they_cannot_borrow(self, desk, db_session):
+        _expire(db_session, desk.ada)
+        assert "registration ended on" in self._scan(desk, "P-1")["cannot_borrow"]
+        _ok(_send(desk.client, "post", f"{desk.base}/patrons/{desk.ben.patron_id}/blocks", {
+            "reason": "Books not brought back", "message": "Please see Mo",
+        }), 201)
+        ben = self._scan(desk, "P-2")
+        assert ben["blocked"] and "Please see Mo" in ben["cannot_borrow"] and "not brought back" not in ben["cannot_borrow"]
+
+    def test_a_card_no_one_has(self, desk):
+        assert "No patron in this library has that card number" in json.dumps(self._scan(desk, "P-9", 404))
+        self._scan(desk, " ", 422)
+
+    def test_logged_as_seeing_their_record(self, desk, db_session):
+        from app.models import LibraryPatronRead
+
+        self._scan(desk, "P-1")
+        _ok(desk.client.get(f"{desk.loans}/patron/{desk.ada.patron_id}"))
+        rows = db_session.query(LibraryPatronRead).filter(LibraryPatronRead.organization_id == desk.oid).all()
+        assert [(r.patron_id, r.what, r.times) for r in rows] == [(desk.ada.patron_id, "record", 2)]
+
+    def test_only_this_librarys_patrons(self, desk, db_session):
+        import uuid
+
+        from app.models import LibraryPatron, Organization
+
+        other = Organization(name="Elsewhere", slug=f"elsewhere-{uuid.uuid4().hex[:8]}")
+        db_session.add(other)
+        db_session.flush()
+        theirs = LibraryPatron(organization_id=other.organization_id, family_name="Stranger", card_number="X-1")
+        db_session.add(theirs)
+        db_session.commit()
+        self._scan(desk, "X-1", 404)
+        assert desk.client.get(f"{desk.loans}/patron/{theirs.patron_id}").status_code == 404
+
+
+class TestWhenItIsDue:
+    """In the library's own time, whoever asks and from wherever."""
+
+    def test_by_the_day(self, desk):
+        loan = _lend(desk, desk.copies.a)
+        day = datetime.fromisoformat(loan["loaned_at"]).astimezone(ZoneInfo("America/New_York")).date()
+        assert (loan["due_on"], loan["due_time"]) == ((day + timedelta(weeks=3)).isoformat(), None)
+
+    def test_by_the_day_still_when_the_time_zone_changes(self, desk, db_session):
+        from app.models import LibraryLoan, Organization
+
+        db_session.query(Organization).filter(Organization.organization_id == desk.oid).update({"timezone": "UTC"})
+        db_session.commit()
+        loan, hourly, back = _lend(desk, desk.copies.a), _lend(desk, desk.copies.b), _lend(desk, desk.copies.c, desk.ben)
+        at = datetime.now(timezone.utc).replace(microsecond=0) + timedelta(hours=2)
+        at = at.replace(minute=30)
+        db_session.query(LibraryLoan).filter(LibraryLoan.loan_id == hourly["loan_id"]).update({"due_at": at})
+        db_session.commit()
+        _ok(_send(desk.client, "post", f"{desk.loans}/check-in", {"barcode": "L-3"}))
+        _ok(_send(desk.client, "patch", f"/api/organizations/{desk.oid}", {"timezone": "America/New_York"}))
+
+        def due(x):
+            db_session.expire_all()
+            return db_session.get(LibraryLoan, x["loan_id"]).due_at
+
+        now = _ok(desk.client.get(f"{desk.loans}/{loan['loan_id']}"))
+        assert (now["due_on"], now["due_time"]) == (loan["due_on"], None)
+        assert due(loan).astimezone(ZoneInfo("America/New_York")).strftime("%Y-%m-%d %H:%M") == f"{loan['due_on']} 23:59"
+        # The moment, for one due at a time; and what is back is as it was.
+        assert due(hourly) == at
+        assert due(back) == datetime.fromisoformat(back["due_at"])
+
+    def test_by_the_hour(self, desk, db_session):
+        desk.standard.loan_period, desk.standard.loan_period_unit = 2, "hours"
+        db_session.commit()
+        loan = _lend(desk, desk.copies.a)
+        due = datetime.fromisoformat(loan["due_at"]).astimezone(ZoneInfo("America/New_York"))
+        assert loan["due_on"] == due.date().isoformat()
+        # Due at 23:59 by chance, it is due by the close of the day.
+        assert loan["due_time"] == (None if (due.hour, due.minute) == (23, 59) else f"{due:%H:%M}")
+
+
 class TestCheckingOut:
     def test_lent_under_the_rules_policy_due_at_the_close_of_the_last_day(self, desk, db_session):
         loan = _lend(desk, desk.copies.a)
@@ -323,15 +450,19 @@ def test_loans_take_the_circulation_permissions(desk, client, db_session):
     loan = _lend(desk, desk.copies.a)
     looker = AuthenticatedClient(client, _member(db_session, desk.org, ["library.view", "library.circulation.view"]))
     assert looker.get(desk.loans).get_json()["total"] == 1
+    assert looker.get(f"{desk.loans}/patron/{desk.ada.patron_id}").status_code == 200
     for url, body in ((desk.loans, {"card_number": "P-2", "barcode": "L-2"}), (f"{desk.loans}/check-in", {"barcode": "L-1"}),
+                      (f"{desk.loans}/patron", {"card_number": "P-2"}),
                       (f"{desk.loans}/{loan['loan_id']}/renew", None), (f"{desk.loans}/{loan['loan_id']}/check-in", None)):
         assert _send(looker, "post", url, body).status_code == 403, url
     others = AuthenticatedClient(client, _member(db_session, desk.org, ["library.view", "library.edit", "library.patrons.view"]))
     assert others.get(desk.loans).status_code == 403
+    assert others.get(f"{desk.loans}/patron/{desk.ada.patron_id}").status_code == 403
     # A desk that scans a card and a barcode needs no patron permissions.
     desk_staff = AuthenticatedClient(client, _member(db_session, desk.org, [
         "library.view", "library.circulation.view", "library.circulation.edit",
     ]))
+    assert _send(desk_staff, "post", f"{desk.loans}/patron", {"card_number": "P-2"}).status_code == 200
     assert _send(desk_staff, "post", desk.loans, {"card_number": "P-2", "barcode": "L-2"}).status_code == 201
     assert _send(desk_staff, "post", f"{desk.loans}/check-in", {"barcode": "L-1"}).status_code == 200
 

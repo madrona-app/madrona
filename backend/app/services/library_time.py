@@ -27,14 +27,18 @@ def now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def zone_name(db: Session, org_id: UUID) -> str:
-    """The library's IANA time zone, or "UTC" when it has none we know."""
-    name = db.query(Organization.timezone).filter(Organization.organization_id == org_id).scalar() or "UTC"
+def known_zone(name: str | None) -> str:
+    """``name``, or "UTC" when it isn't a time zone we know."""
     try:
-        ZoneInfo(name)
+        ZoneInfo(name or "UTC")
     except (ZoneInfoNotFoundError, ValueError):
         return "UTC"
-    return name
+    return name or "UTC"
+
+
+def zone_name(db: Session, org_id: UUID) -> str:
+    """The library's IANA time zone, or "UTC" when it has none we know."""
+    return known_zone(db.query(Organization.timezone).filter(Organization.organization_id == org_id).scalar())
 
 
 def zone(db: Session, org_id: UUID) -> ZoneInfo:
@@ -44,3 +48,8 @@ def zone(db: Session, org_id: UUID) -> ZoneInfo:
 def today(db: Session, org_id: UUID) -> date:
     """What day it is in the library."""
     return now().astimezone(zone(db, org_id)).date()
+
+
+def day_text(day: date) -> str:
+    """A day as people are told it: "December 21, 2026"."""
+    return f"{day:%B} {day.day}, {day.year}"

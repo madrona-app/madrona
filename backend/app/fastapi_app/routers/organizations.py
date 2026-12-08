@@ -187,6 +187,7 @@ def update_organization(
 ):
     """Update organization."""
     from app.models import Organization
+    from app.services import library_loans
     from app.services.time import is_valid_timezone
 
     org = db.query(Organization).filter_by(organization_id=org_id).first()
@@ -219,6 +220,7 @@ def update_organization(
                 "message": f"Invalid timezone: '{body.timezone}'. Must be a valid IANA timezone identifier.",
                 "field": "timezone",
             })
+        library_loans.keep_due_days(db, org_id, org.timezone, body.timezone)
         org.timezone = body.timezone
 
     db.commit()

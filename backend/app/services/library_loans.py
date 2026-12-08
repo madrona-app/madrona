@@ -41,14 +41,14 @@ from datetime import date, datetime
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import exists
+from sqlalchemy import exists, func
 from sqlalchemy.orm import Session
 
 from app.models import (
     BibHolding, BibItem, LibraryCharge, LibraryLoan, LibraryLoanPolicy, LibraryLoanRenewal, LibraryPatron,
 )
 from app.services import library_circulation_rules as rules
-from app.services import library_fines, library_holds, library_items, library_patrons
+from app.services import library_fines, library_holds, library_items, library_patrons, library_time
 from app.services.library_calendar import Calendar
 
 
@@ -67,10 +67,43 @@ def is_overdue(loan: LibraryLoan, now: datetime) -> bool:
     return loan.returned_at is None and loan.due_at < now
 
 
+def due_in_library(loan: LibraryLoan, zone: ZoneInfo) -> dict:
+    """When ``loan`` is due, in the library's own time: the day, and the time
+    only when it isn't the day's close (loans counted in hours)."""
+    local = loan.due_at.astimezone(zone)
+    at_close = (local.hour, local.minute) == (23, 59)
+    return {"due_on": local.date().isoformat(), "due_time": None if at_close else local.strftime("%H:%M")}
+
+
+def keep_due_days(db: Session, org_id: UUID, before: str | None, after: str | None) -> None:
+    """The library's time zone changes from ``before`` to ``after``: what is
+    out and due by the close of a day stays due by the close of that day, not
+    at the moment it was in the old zone (a library set up in UTC that then
+    says it is in New York would have them due, and fined, from 6:59 in the
+    evening). Not committed."""
+    before, after = library_time.known_zone(before), library_time.known_zone(after)
+    if before == after:
+        return
+    local = func.timezone(before, LibraryLoan.due_at)
+    db.query(LibraryLoan).filter(
+        LibraryLoan.organization_id == org_id,
+        LibraryLoan.returned_at.is_(None),
+        func.to_char(local, "HH24:MI") == "23:59",
+    ).update({LibraryLoan.due_at: func.timezone(after, local)}, synchronize_session=False)
+
+
 def _patron_problem(patron: LibraryPatron, today: date, doing: str, verb: str) -> str | None:
     return (
         library_patrons.registration_problem(patron, today, doing)
         or library_patrons.blocked_problem(patron, today, verb)
+    )
+
+
+def borrowing_problem(db: Session, org_id: UUID, patron: LibraryPatron, today: date) -> str | None:
+    """Why ``patron`` can't borrow anything today, if they can't: said to
+    staff."""
+    return _patron_problem(patron, today, "borrowing", "borrow") or library_fines.owing_problem(
+        db, org_id, patron, "borrow",
     )
 
 
@@ -100,10 +133,11 @@ def check_out(
     ``to_patron``: said to the patron, borrowing at a self-check machine,
     who is told what to do and never another patron's name or a policy's."""
     if to_patron:
-        problem = library_patrons.problem_told_to_patron(patron, today, "borrow")
+        problem = library_patrons.problem_told_to_patron(patron, today, "borrow") or library_fines.owing_problem(
+            db, org_id, patron, "borrow", online=True,
+        )
     else:
-        problem = _patron_problem(patron, today, "borrowing", "borrow")
-    problem = problem or library_fines.owing_problem(db, org_id, patron, "borrow", online=to_patron)
+        problem = borrowing_problem(db, org_id, patron, today)
     if problem:
         raise LoanRefused(problem)
     held = library_holds.ready_hold_on(db, org_id, item.item_id)
@@ -112,7 +146,7 @@ def check_out(
             raise LoanRefused("This item is being kept for someone else. Please take it to the desk.")
         for_whom = library_patrons.display_name(held.patron) if held.patron is not None else "another patron"
         raise LoanRefused(
-            f"This copy is on the hold shelf for {for_whom}, to collect by {held.pickup_by.isoformat()}."
+            f"This copy is on the hold shelf for {for_whom}, to collect by {library_time.day_text(held.pickup_by)}."
         )
     if item.status != "available" and held is None:
         if to_patron:

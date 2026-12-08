@@ -725,7 +725,7 @@ def lift_patron_block(
         raise HTTPException(status_code=409, detail="This block was lifted already")
     if state == "ended":
         raise HTTPException(
-            status_code=409, detail=f"This block ended on {block.ends_on.isoformat()}; there is nothing to lift",
+            status_code=409, detail=f"This block ended on {library_time.day_text(block.ends_on)}; there is nothing to lift",
         )
     now = datetime.now(timezone.utc)
     block.lifted_at = now
