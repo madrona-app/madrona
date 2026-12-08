@@ -13,6 +13,8 @@ from app.models.ill import ILL_WEEKDAYS
 from app.services.ill_search import FORMATS
 
 LibraryKind = Literal["public", "school", "academic", "special", "other"]
+# Whether readers may ask for things themselves (models/ill_requests.py IllSettings).
+ReaderRequests = Literal["off", "review", "direct"]
 
 
 def _strip(value):
@@ -53,6 +55,9 @@ class _LibraryFields(BaseModel):
     loan_days: int | None = Field(default=None, ge=1, le=365)
     formats_not_lent: list[str] | None = None
     notify: Literal["each", "daily", "never"] | None = None
+    # None: as the group does.
+    reader_requests: ReaderRequests | None = None
+    email_readers: bool | None = None
     admin_note: str | None = Field(default=None, max_length=10000)
 
     @field_validator(
@@ -207,6 +212,12 @@ class IllLibraryOut(IllLibrarySummary):
     formats_not_lent: list[str]
     # Whether it is emailed about its requests.
     notify: Literal["each", "daily", "never"]
+    # What its readers may ask for themselves, and whether they are emailed
+    # about it. None: as the group does.
+    reader_requests: ReaderRequests | None = None
+    email_readers: bool | None = None
+    # Whether its library system checks its readers' cards (SIP2).
+    checks_cards: bool
     closures: list[IllClosureOut]
     # For those who run interlibrary loan or manage this library; else empty.
     staff: list[IllStaffMember]
@@ -274,7 +285,14 @@ class IllTryConnection(BaseModel):
     connector_instance_id: UUID | None = None
 
 
+class IllTryCards(BaseModel):
+    ok: bool
+    message: str
+
+
 class IllTryResult(BaseModel):
+    # The same of the server its readers' cards are checked with, if it has one.
+    cards: IllTryCards | None = None
     ok: bool
     message: str
     found: int | None = None

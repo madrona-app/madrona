@@ -93,6 +93,10 @@ class IllLibrary(Base):
     notify: Mapped[str] = mapped_column(String(10), nullable=False, default="each", server_default="each")
     # The last day it was.
     notified_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # Whether its readers may ask for things themselves (IllSettings has what
+    # that means), and are emailed about them. None: as the group does.
+    reader_requests: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    email_readers: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     # For the people who run interlibrary loan; the libraries don't see it.
     admin_note: Mapped[str | None] = mapped_column(Text, nullable=True)
 
@@ -112,6 +116,8 @@ class IllLibrary(Base):
         CheckConstraint("kind IN ('public', 'school', 'academic', 'special', 'other')", name="check_ill_libraries_kind"),
         CheckConstraint("loan_days IS NULL OR loan_days BETWEEN 1 AND 365", name="check_ill_libraries_loan_days"),
         CheckConstraint("notify IN ('each', 'daily', 'never')", name="check_ill_libraries_notify"),
+        CheckConstraint("reader_requests IS NULL OR reader_requests IN ('off', 'review', 'direct')",
+                        name="check_ill_libraries_reader_requests"),
         Index("uq_ill_libraries_org_code", "organization_id", text("lower(code)"), unique=True),
         Index("uq_ill_libraries_org_name", "organization_id", text("lower(name)"), unique=True),
         Index("ix_ill_libraries_connection", "connector_instance_id"),

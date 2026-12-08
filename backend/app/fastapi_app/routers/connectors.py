@@ -1169,12 +1169,13 @@ def _refuse_to_move_a_password(instance: ConnectorInstance, config: dict) -> Non
     saved = instance.config or {}
     if instance.connector_definition is None or instance.connector_definition.key != library_system.LIBRARY_SYSTEM_KEY:
         return
-    moved = any(k in config and config[k] != saved.get(k) for k in ("host", "port"))
-    if moved and saved.get("password") and config.get("password", REDACTED) == REDACTED:
-        raise HTTPException(status_code=422, detail={
-            "code": "validation_error",
-            "message": "The address changed. Give the password again, or clear it.",
-        })
+    for password, server in library_system.PASSWORDS.items():
+        moved = any(k in config and config[k] != saved.get(k) for k in server)
+        if moved and saved.get(password) and config.get(password, REDACTED) == REDACTED:
+            raise HTTPException(status_code=422, detail={
+                "code": "validation_error",
+                "message": "The address changed. Give the password again, or clear it.",
+            })
 
 
 def _validate_file_source_config(definition, config: dict, organization_id: str) -> None:

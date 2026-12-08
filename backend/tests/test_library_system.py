@@ -34,6 +34,7 @@ from app.connectors.core.library_system import CatalogSearch
 from app.z3950 import ber, client, protocol
 from tests.conftest import AuthenticatedClient, enable_app
 from tests.test_api_library import TestPermissions as _Permissions
+from tests.sip2_library import Cards
 from tests.z3950_library import Library, indefinitely, koha, marc, serving
 
 
@@ -281,6 +282,7 @@ class TestSettings:
     def test_good(self):
         ls.check_config(self.OK)
         ls.check_config({**self.OK, "system": "koha", "copies": "koha", "password": "x", "user": None})
+        ls.check_config({**self.OK, "sip_host": "sip.example.org", "sip_port": None, "sip_user": None, "sip_tls": True})
 
     @pytest.mark.parametrize("change, said", [
         ({"host": None}, "address"), ({"host": " "}, "address alone"), ({"host": "http://x.org/z"}, "address alone"),
@@ -288,7 +290,8 @@ class TestSettings:
         ({"database": "  "}, "database name"), ({"seconds": 600}, "time limit"),
         ({"copies": "opac"}, "OPAC format"), ({"copies": "custom"}, "field"),
         ({"copies": "custom", "copy_fields": {"tag": "94"}}, "field"), ({"system": "nope"}, "aren't right"),
-        ({"surprise": 1}, "aren't right"),
+        ({"surprise": 1}, "aren't right"), ({"sip_host": "http://x.org"}, "address alone"), ({"sip_port": 0}, "SIP2 server"),
+        ({"sip_user": "a|b"}, "can't have a |"),
     ])
     def test_bad(self, change, said):
         with pytest.raises(ls.LibrarySystemError, match=said):
@@ -299,12 +302,19 @@ class TestSettings:
         with pytest.raises(ls.LibrarySystemError, match=said):
             ls.check_config({k: v for k, v in self.OK.items() if k != missing})
 
-    def test_migration_matches(self):
-        path = next((pathlib.Path(__file__).parent.parent / "migrations/versions").glob("*a41c7e90b2d5*.py"))
-        spec = importlib.util.spec_from_file_location("migration", path)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        assert module.DEFINITION == ls.DEFINITION
+    def test_migrations_match(self):
+        def migration(revision):
+            path = next((pathlib.Path(__file__).parent.parent / "migrations/versions").glob(f"*{revision}*.py"))
+            spec = importlib.util.spec_from_file_location("migration", path)
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            return module
+
+        made, cards = migration("a41c7e90b2d5").DEFINITION, migration("c94be1d7305f")
+        schema = made["config_schema"]
+        assert ls.DEFINITION == {
+            **made, "version": cards.VERSION, "capabilities": {**made["capabilities"], **cards.CAPABILITIES},
+            "config_schema": {**schema, "properties": {**schema["properties"], **cards.PROPERTIES}}}
 
 
 class TestTrying:
@@ -332,6 +342,19 @@ class TestTrying:
             tried = self._try(_config(library))
         assert tried["ok"] is False and "didn't accept" in tried["message"]
         assert self._try({"host": "x"})["ok"] is False
+
+    def test_and_where_cards_are_checked(self):
+        library, cards = Library([marc("History", fields=[koha("MAIN")])]), Cards(login=("ill", "s3cret"))
+        with serving(library, cards):
+            at = {"sip_host": "127.0.0.1", "sip_port": cards.port, "sip_user": "ill"}
+            tried = self._try(_config(library, **at, sip_password="s3cret"))
+            assert tried["ok"] is True and tried["cards"] == {"ok": True, "message": "Readers' cards can be checked with it."}
+            tried = self._try(_config(library, **at, sip_password="no"))
+            assert tried["ok"] is True and tried["cards"]["ok"] is False and "password" in tried["cards"]["message"]
+            # One may work though the other doesn't.
+            tried = self._try({**_config(library), "port": 1, **at, "sip_password": "s3cret"})
+            assert (tried["ok"], tried["cards"]["ok"]) == (False, True)
+            assert "cards" not in self._try(_config(library))
 
 
 class TestApi:
@@ -399,6 +422,21 @@ class TestApi:
         # Nor is it moved there by saving.
         url = f"/api/connector-instances/{made['connector_instance_id']}"
         for config, status in ((moved, 422), ({"port": elsewhere.port}, 422), ({**moved, "password": None}, 200)):
+            r = self.staff.patch(url, data=json.dumps({"config": config}), content_type="application/json")
+            assert r.status_code == status, r.get_json()
+
+    def test_nor_does_the_one_cards_are_checked_with(self, bridge):
+        theirs, elsewhere = Cards(login=("ill", "s3cret")), Cards(login=("ill", "s3cret"))
+        with serving(library := Library([]), theirs, elsewhere):
+            made = self._create(_config(library, sip_host="127.0.0.1", sip_port=theirs.port, sip_user="ill", sip_password="s3cret"))
+            assert made["config"]["sip_password"] == "***REDACTED***"
+            connection = made["connector_instance_id"]
+            assert self._try(made["config"], connection).get_json()["cards"]["ok"] is True
+            moved = {**made["config"], "sip_port": elsewhere.port}
+            assert self._try(moved, connection).get_json()["cards"]["ok"] is False
+            assert elsewhere.told("93")[0]["CO"] != "s3cret"
+        url = f"/api/connector-instances/{connection}"
+        for config, status in ((moved, 422), ({**moved, "sip_password": "new"}, 200), ({"seconds": 9}, 200)):
             r = self.staff.patch(url, data=json.dumps({"config": config}), content_type="application/json")
             assert r.status_code == status, r.get_json()
 

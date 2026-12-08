@@ -23,6 +23,7 @@ from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
+from app.config import get_settings
 from app.services import ill_mail, ill_requests, ill_routing, library_time
 from tests.test_ill_libraries import (  # noqa: F401 - ill is a fixture
     TODAY,
@@ -381,7 +382,7 @@ class TestTime:
         tell_time(monkeypatch, date(2026, 12, 14))
         assert hourly(four)["expired"] == 0
         tell_time(monkeypatch, date(2026, 12, 15))
-        assert hourly(four) == {"expired": 1, "asked": 0, "forgotten": 0, "emailed": 0, "failed": 0}
+        assert hourly(four) == {"expired": 1, "asked": 0, "forgotten": 0, "emailed": 0, "reminded": 0, "failed": 0}
         now = look(four, "Maple", made)
         assert (lender(now), now["respond_by"], now["attempts"][0]["status"]) == ("ELM", "2026-12-18", "expired")
         assert hourly(four)["expired"] == 0
@@ -449,7 +450,7 @@ class TestTime:
 
         monkeypatch.setattr(ill_requests, "forget_patrons", broken)
         tell_time(monkeypatch, date(2026, 12, 16))
-        assert hourly(four) == {"expired": 1, "asked": 0, "forgotten": 0, "emailed": 0, "failed": 1}
+        assert hourly(four) == {"expired": 1, "asked": 0, "forgotten": 0, "emailed": 0, "reminded": 0, "failed": 1}
 
     def test_the_task_is_on_the_schedule(self):
         from app.celery_app import celery_app
@@ -572,7 +573,8 @@ class TestWhoSees:
 
 class TestEmail:
     def told(self, four):
-        out = [(m.to.split("@")[1].split(".")[0], m.subject.split(" (")[0]) for m in four.mail]
+        # What readers are told is in test_ill_readers.py.
+        out = [(m.to.split("@")[1].split(".")[0], m.subject.split(" (")[0]) for m in four.mail if m.to.startswith("loans@")]
         four.mail.clear()
         return out
 
@@ -663,14 +665,22 @@ class TestEmail:
 
 class TestSettings:
     def test_seen_by_all_and_changed_by_those_who_run_it(self, four):
+        from app.models import Organization
+
         url = f"{four.base}/settings"
+        slug = four.db.query(Organization.slug).filter_by(organization_id=four.org.organization_id).scalar()
         assert call(four.at["Maple"], "get", url) == {
             "respond_days": 3, "loan_days": 28, "renewal_days": 14, "max_renewals": 1, "max_lenders": 10,
-            "spread_requests": True, "forget_patron_days": 30}
+            "spread_requests": True, "forget_patron_days": 30, "reader_pages": False, "reader_requests": "review",
+            "reader_limit": 10, "reader_note": None, "email_readers": True,
+            "reader_address": f"{get_settings().app_base_url}/borrow/{slug}"}
         call(four.at["Maple"], "patch", url, {"loan_days": 5}, 403)
         assert call(four.admin, "patch", url, {"loan_days": 21, "respond_days": None})["loan_days"] == 21
         assert call(four.admin, "get", url)["respond_days"] == 3
-        for bad in ({"respond_days": 0}, {"max_lenders": 51}, {"next_number": 9}):
+        assert call(four.admin, "patch", url, {"reader_note": "Ask us"})["reader_note"] == "Ask us"
+        assert call(four.admin, "patch", url, {"reader_note": None})["reader_note"] is None
+        for bad in ({"respond_days": 0}, {"max_lenders": 51}, {"next_number": 9}, {"reader_requests": "always"},
+                    {"reader_limit": 0}, {"reader_address": "https://example.org"}):
             call(four.admin, "patch", url, bad, 422)
         assert place(four, "Oak")["number"] == 1
 

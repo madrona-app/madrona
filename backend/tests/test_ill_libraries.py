@@ -163,7 +163,7 @@ class TestWhoMayDoWhat:
         nobody, _ = person(ill, ["connectors.view"])
         mine, theirs = (f"{ill.base}/libraries/{x['library_id']}" for x in (maple, oak))
 
-        call(manager, "patch", mine, {"phone": "802 555 0100", "lends": False})
+        call(manager, "patch", mine, {"phone": "555 0100", "lends": False})
         call(manager, "post", f"{mine}/closures", {"starts_on": "2026-12-24"}, 201)
         for who, url in ((manager, theirs), (clerk, mine), (viewer, mine)):
             call(who, "patch", url, {"phone": "1"}, 403)

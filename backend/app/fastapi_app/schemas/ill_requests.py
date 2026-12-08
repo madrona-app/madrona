@@ -9,7 +9,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.fastapi_app.schemas.ill import _strip
+from app.fastapi_app.schemas.ill import ReaderRequests, _strip
 from app.services.ill_search import FORMATS, ONLINE_FORMATS
 
 IllStatus = Literal[
@@ -96,6 +96,13 @@ class IllSettingsOut(BaseModel):
     max_lenders: int
     spread_requests: bool
     forget_patron_days: int
+    reader_pages: bool
+    reader_requests: ReaderRequests
+    reader_limit: int
+    reader_note: str | None = None
+    email_readers: bool
+    # Where the readers' pages are.
+    reader_address: str
 
 
 class IllSettingsUpdate(_In):
@@ -107,6 +114,11 @@ class IllSettingsUpdate(_In):
     max_lenders: int | None = Field(default=None, ge=1, le=50)
     spread_requests: bool | None = None
     forget_patron_days: int | None = Field(default=None, ge=0, le=3650)
+    reader_pages: bool | None = None
+    reader_requests: ReaderRequests | None = None
+    reader_limit: int | None = Field(default=None, ge=1, le=100)
+    reader_note: str | None = Field(default=None, max_length=2000)
+    email_readers: bool | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -130,8 +142,8 @@ class _ForWhom(_In):
         return value
 
 
-class IllRequestCreate(_ForWhom):
-    borrower_id: UUID
+class _Wanted(_In):
+    """What is asked for, and who has it."""
     title: str = Field(max_length=1000)
     author: str | None = Field(default=None, max_length=500)
     format: str = "book"
@@ -141,10 +153,8 @@ class IllRequestCreate(_ForWhom):
     isbns: list[str] = Field(default=[], max_length=20)
     oclc: str | None = Field(default=None, max_length=40)
     lccn: str | None = Field(default=None, max_length=40)
-    # The libraries that have it, to be asked in the best order: or, to
-    # ``keep_order``, in this one.
+    # The libraries that have it, to be asked in the best order.
     lenders: list[IllLenderIn] = Field(default=[], max_length=500)
-    keep_order: bool = False
 
     @field_validator("title")
     @classmethod
@@ -164,6 +174,12 @@ class IllRequestCreate(_ForWhom):
     @classmethod
     def _isbns(cls, value):
         return [v[:20] for v in value]
+
+
+class IllRequestCreate(_ForWhom, _Wanted):
+    borrower_id: UUID
+    # Ask the libraries in the order given.
+    keep_order: bool = False
 
 
 class IllRequestUpdate(_ForWhom):
@@ -204,6 +220,8 @@ class IllRequestRow(BaseModel):
     # Who it is for: told only to those who act for the library borrowing it.
     patron_name: str | None = None
     placed_by: Literal["staff", "patron"]
+    # Its reader placed it, with a card and PIN their library's system knew.
+    reader_checked: bool
     needed_by: date | None = None
     # The last day the library being asked has to answer.
     respond_by: date | None = None

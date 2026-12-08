@@ -1,10 +1,13 @@
-"""Interlibrary loan: the email libraries are sent about their requests.
+"""Interlibrary loan: the email libraries and readers are sent about requests.
 
 To the library's address in the directory, if it wants to be told each time
-(models/ill.py IllLibrary.notify). Nothing here says who a request is for.
-Emails are written while the work is done (``compose``) and sent once it is
-saved (``send``); one that can't be sent is logged, and nothing more: what it
-says is on the library's list of requests.
+(models/ill.py IllLibrary.notify): this never says who a request is for. And
+to the reader it is for, at the address they or their library gave, if their
+library emails its readers (``email_readers``).
+
+Emails are written while the work is done (``compose``, ``to_reader``) and sent
+once it is saved (``send``); one that can't be sent is logged, and nothing
+more: what it says is on the library's list of requests.
 """
 
 from __future__ import annotations
@@ -16,7 +19,8 @@ from dataclasses import dataclass
 from datetime import date
 
 from app.config import get_settings
-from app.models import IllLibrary, IllRequest
+from app.models import IllLibrary, IllRequest, IllSettings
+from app.services import ill_links
 
 logger = logging.getLogger(__name__)
 
@@ -28,14 +32,15 @@ class Mail:
     # What it says, then what is quoted from someone.
     lines: tuple[str, ...]
     quote: str | None
-    link_text: str
-    link: str
+    # What it ends with: each a link's words, and where it goes.
+    links: tuple[tuple[str, str], ...] = ()
     reply_to: str | None = None
 
     @property
     def text(self) -> str:
         quoted = "\n".join(f"> {line}" for line in self.quote.splitlines()) if self.quote else None
-        return "\n\n".join(filter(None, (*self.lines, quoted, f"{self.link_text}:\n{self.link}"))) + "\n"
+        links = (f"{words}:\n{link}" for words, link in self.links)
+        return "\n\n".join(filter(None, (*self.lines, quoted, *links))) + "\n"
 
     @property
     def html(self) -> str:
@@ -45,8 +50,8 @@ class Mail:
             quoted = html.escape(self.quote).replace("\n", "<br>")
             body.append('<blockquote style="margin:0 0 16px 0;padding:0 0 0 12px;border-left:3px solid #d6d3cd;'
                         f'font-size:16px;line-height:1.6;color:#1C1C1A;">{quoted}</blockquote>')
-        body.append(f'{p}<a href="{html.escape(self.link, quote=True)}" style="color:#8A3F2B;">'
-                    f"{html.escape(self.link_text)}</a></p>")
+        body += [f'{p}<a href="{html.escape(link, quote=True)}" style="color:#8A3F2B;">{html.escape(words)}</a></p>'
+                 for words, link in self.links]
         return (
             '<!DOCTYPE html>\n<html lang="en">\n<head><meta charset="UTF-8"><title>'
             f"{html.escape(self.subject)}</title></head>\n"
@@ -70,7 +75,7 @@ def compose(library: IllLibrary | None, what: str, request: IllRequest, *, note:
     """The email that tells ``library`` what happened; None if it isn't told."""
     if library is None or library.notify != "each" or not library.email:
         return None
-    title = request.title if len(request.title) <= 120 else request.title[:117].rstrip() + "..."
+    title = _short(request.title)
     by = f" by {request.author}" if request.author else ""
     borrower = request.borrower.name
     lender = request.lender.name if request.lender_id and request.lender else "The lending library"
@@ -116,13 +121,71 @@ def compose(library: IllLibrary | None, what: str, request: IllRequest, *, note:
     other = request.borrower if library.library_id != request.borrower_id else request.lender if request.lender_id else None
     return Mail(
         to=library.email, subject=_one_line(f"{subject} (interlibrary loan {request.number})"), lines=tuple(lines),
-        quote=note, link_text=link_text, link=_url(request.organization_id, f"/{request.request_id}"),
+        quote=note, links=((link_text, _url(request.organization_id, f"/{request.request_id}")),),
         reply_to=other.email if other is not None else None,
     )
 
 
 def _one_line(text: str) -> str:
     return " ".join(text.split())
+
+
+def _short(title: str) -> str:
+    return title if len(title) <= 120 else title[:117].rstrip() + "..."
+
+
+def to_reader(request: IllRequest, what: str, settings: IllSettings, slug: str) -> Mail | None:
+    """The email that tells a request's reader what happened; None if they
+    aren't told. ``slug`` is the group's, for the link to their request."""
+    library = request.borrower
+    wanted = settings.email_readers if library.email_readers is None else library.email_readers
+    if not wanted or not request.patron_email:
+        return None
+    title, where, due = _short(request.title), library.name, _day(request.due_on)
+    it = f"“{title}”{f' by {request.author}' if request.author else ''}"
+    lines: list[str]
+    if what == "placed":
+        subject = f"You asked for “{title}”"
+        lines = [f"You asked {where} for {it}, from another library."]
+        lines.append("Other libraries are being asked for it." if request.status == "asking"
+                     else f"{where} will look at your request, and ask other libraries for it.")
+        lines.append("You’ll be emailed when it comes. If you didn’t ask for it, please tell the library.")
+    elif what == "arrived":
+        subject, lines = f"Here for you: “{title}”", [f"{it}, which you asked for, has come to {where}."]
+        if due:
+            lines.append(f"It is due back there on {due}.")
+    elif what == "cancelled":
+        subject, lines = f"Your request for “{title}”", [
+            f"{where} has cancelled your request for {it}.",
+            "It may be that no library could lend it. If you still want it, please ask them."]
+    elif what == "renewed":
+        subject, lines = f"You can keep “{title}” for longer", [f"You can keep {it} until {due}."]
+    elif what == "renewal_refused":
+        subject, lines = f"Please bring back “{title}”", [
+            f"The library that lent {it} needs it back, so you can’t keep it for longer.",
+            f"It is due back at {where} on {due}."]
+    elif what == "due":
+        subject, lines = f"Due back soon: “{title}”", [f"{it} is due back at {where} on {due}."]
+    elif what == "overdue":
+        subject, lines = f"Overdue: “{title}”", [
+            f"{it} was due back at {where} on {due}.", "Please bring it back: it is another library’s."]
+    else:
+        raise ValueError(what)
+    return Mail(
+        to=request.patron_email, subject=_one_line(subject), lines=tuple(lines), quote=None,
+        links=(("See your request", ill_links.to_request(slug, request)),) if settings.reader_pages else (),
+        reply_to=library.email,
+    )
+
+
+def with_links(to: str, requests: list[IllRequest], slug: str) -> Mail:
+    """What a reader asked for, with a link to each."""
+    return Mail(
+        to=to, subject="Your interlibrary loan requests",
+        lines=("Here is what you have asked for from other libraries. If you didn’t ask for this email, you can ignore it.",),
+        quote=None,
+        links=tuple((_one_line(f"{_short(r.title)} ({r.borrower.name})"), ill_links.to_request(slug, r)) for r in requests),
+    )
 
 
 def daily(library: IllLibrary, borrowing: int, lending: int) -> Mail:
@@ -138,8 +201,8 @@ def daily(library: IllLibrary, borrowing: int, lending: int) -> Mail:
     return Mail(
         to=library.email,
         subject=f"{total} interlibrary {'loan' if total == 1 else 'loans'} for {library.name} to see to",
-        lines=(f"For {library.name} to see to: {'; and '.join(parts)}.",), quote=None, link_text="See them",
-        link=_url(library.organization_id, f"?library={library.library_id}"),
+        lines=(f"For {library.name} to see to: {'; and '.join(parts)}.",), quote=None,
+        links=(("See them", _url(library.organization_id, f"?library={library.library_id}")),),
     )
 
 

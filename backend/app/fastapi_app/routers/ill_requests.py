@@ -65,7 +65,7 @@ from app.models import (
     User,
 )
 from app.permissions import Permission
-from app.services import ill_libraries, ill_mail, ill_requests, ill_routing, library_time
+from app.services import ill_libraries, ill_links, ill_mail, ill_requests, ill_routing, library_time
 from app.services.ill_libraries import Access
 from app.services.ill_requests import BORROWER, LENDER, PATRON_FIELDS, Problem, Work
 from app.services.ill_search import FORMATS
@@ -137,7 +137,7 @@ def _rows(db: Session, org_id: UUID, requests: list[IllRequest], access: Access)
             "author": r.author, "format": r.format, "format_label": FORMATS.get(r.format, r.format), "year": r.year,
             "borrower": _name(r.borrower), "lender": _name(r.lender),
             "patron_name": r.patron_name if BORROWER in mine else None, "placed_by": r.placed_by,
-            "needed_by": r.needed_by,
+            "reader_checked": r.reader_checked, "needed_by": r.needed_by,
             "respond_by": attempt.respond_by if attempt is not None and attempt.status == "asked" else None,
             "due_on": r.due_on,
             "overdue": r.due_on is not None and r.status in ("shipped", "received") and r.due_on < today,
@@ -478,13 +478,14 @@ def set_preferences(
 # What is the same for every library
 # ---------------------------------------------------------------------------
 
-def _settings_out(settings) -> dict:
-    return {name: getattr(settings, name) for name in IllSettingsOut.model_fields}
+def _settings_out(db: Session, settings) -> dict:
+    return {**{name: getattr(settings, name) for name in IllSettingsOut.model_fields if name != "reader_address"},
+            "reader_address": ill_links.pages(ill_links.slug_of(db, settings.organization_id))}
 
 
 @router.get(_BASE + "/settings", response_model=IllSettingsOut, summary="Interlibrary loan's settings")
 def get_ill_settings(org_id: UUID, auth: AuthContext = Depends(_VIEW), db: Session = Depends(get_db)):
-    out = _settings_out(ill_requests.settings_of(db, org_id))
+    out = _settings_out(db, ill_requests.settings_of(db, org_id))
     db.commit()
     return out
 
@@ -494,11 +495,13 @@ def update_ill_settings(
     org_id: UUID, body: IllSettingsUpdate, auth: AuthContext = Depends(_MANAGE), db: Session = Depends(get_db),
 ):
     settings = ill_requests.settings_of(db, org_id, lock=True)
-    for name, value in body.model_dump(exclude_unset=True, exclude_none=True).items():
-        setattr(settings, name, value)
+    for name, value in body.model_dump(exclude_unset=True).items():
+        # Only what readers are told can be nothing.
+        if value is not None or name == "reader_note":
+            setattr(settings, name, value)
     settings.updated_at, settings.updated_by_id = func.now(), auth.user_id
     db.flush()
     db.refresh(settings)
-    out = _settings_out(settings)
+    out = _settings_out(db, settings)
     db.commit()
     return out

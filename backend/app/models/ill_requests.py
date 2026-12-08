@@ -99,6 +99,10 @@ class IllRequest(Base):
     patron_email: Mapped[str | None] = mapped_column(String(255), nullable=True)
     patron_phone: Mapped[str | None] = mapped_column(String(50), nullable=True)
     placed_by: Mapped[str] = mapped_column(String(10), nullable=False, default="staff", server_default="staff")
+    # Placed by its reader, whose card and PIN their library's system knew.
+    reader_checked: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
+    # When its reader was last reminded to bring it back.
+    reader_reminded_on: Mapped[date | None] = mapped_column(Date, nullable=True)
     needed_by: Mapped[date | None] = mapped_column(Date, nullable=True)
     # To the libraries asked.
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -274,6 +278,19 @@ class IllSettings(Base):
     spread_requests: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=text("true"))
     # How long after a loan is over who it was for is kept.
     forget_patron_days: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=30, server_default=text("30"))
+    # Whether there are pages where readers search, ask for things and see
+    # where they are, without signing in as staff.
+    reader_pages: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
+    # Whether readers may ask for things there: no (off); yes, for their
+    # library's staff to send on (review); or yes, and other libraries are
+    # asked at once, if their own library's system knows their card (direct).
+    reader_requests: Mapped[str] = mapped_column(String(10), nullable=False, default="review", server_default="review")
+    # How many things a reader may be waiting for, or have, at once.
+    reader_limit: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=10, server_default=text("10"))
+    # What they are told there.
+    reader_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Whether they are emailed: that something has come, and when it is due.
+    email_readers: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=text("true"))
     # The next request's number.
     next_number: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default=text("1"))
     updated_at: Mapped[datetime] = timestamp_now()
@@ -286,5 +303,7 @@ class IllSettings(Base):
         CheckConstraint("max_renewals BETWEEN 0 AND 20", name="check_ill_settings_max_renewals"),
         CheckConstraint("max_lenders BETWEEN 1 AND 50", name="check_ill_settings_max_lenders"),
         CheckConstraint("forget_patron_days BETWEEN 0 AND 3650", name="check_ill_settings_forget_patron_days"),
+        CheckConstraint("reader_requests IN ('off', 'review', 'direct')", name="check_ill_settings_reader_requests"),
+        CheckConstraint("reader_limit BETWEEN 1 AND 100", name="check_ill_settings_reader_limit"),
         {"schema": SCHEMA},
     )

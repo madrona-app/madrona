@@ -12,7 +12,9 @@ a while is passed over, and asked when it opens if nobody else could. Who is
 asked, and in what order, is ill_routing.py's.
 
 Who a request is for is the borrowing library's business: nothing here tells
-the lending library.
+the lending library. Readers can ask for things themselves, see where they
+are, and change their minds (ill_readers.py): that is ``Work`` too, done
+``as_reader``.
 """
 
 from __future__ import annotations
@@ -37,7 +39,7 @@ from app.models import (
     IllSettings,
     Organization,
 )
-from app.services import ill_libraries, ill_mail, ill_routing, library_time
+from app.services import ill_libraries, ill_links, ill_mail, ill_routing, library_time
 from app.services.ill_libraries import Access
 from app.services.ill_routing import Choice, Holding
 
@@ -47,6 +49,8 @@ BORROWER, LENDER, EITHER = "borrower", "lender", "either"
 PATRON_FIELDS = ("patron_name", "patron_barcode", "patron_email", "patron_phone")
 # How soon before it is due back a loan needs seeing to.
 DUE_SOON = timedelta(days=2)
+# How soon before that its reader is reminded.
+REMIND_BEFORE = timedelta(days=3)
 # The longest a library can be given to answer, whenever it is open.
 LONGEST_TO_ANSWER = 60
 
@@ -167,8 +171,8 @@ def settings_of(db: Session, org_id: uuid.UUID, *, lock: bool = False) -> IllSet
 class Work:
     """Something being done to requests, all in one transaction."""
 
-    def __init__(self, db: Session, org_id: uuid.UUID, user_id: uuid.UUID | None = None):
-        self.db, self.org_id, self.user_id = db, org_id, user_id
+    def __init__(self, db: Session, org_id: uuid.UUID, user_id: uuid.UUID | None = None, *, as_reader: bool = False):
+        self.db, self.org_id, self.user_id, self.as_reader = db, org_id, user_id, as_reader
         self.today: date = library_time.today(db, org_id)
         self.now: datetime = library_time.now()
         self.settings = settings_of(db, org_id)
@@ -178,11 +182,17 @@ class Work:
     def closures(self) -> list:
         return ill_libraries.closures_now(self.db, self.org_id, self.today, days=366)
 
+    @cached_property
+    def slug(self) -> str:
+        return ill_links.slug_of(self.db, self.org_id)
+
     # -- What happened -----------------------------------------------------
 
     def _log(self, request: IllRequest, what: str, *, to: str | None = None, library_id: uuid.UUID | None = None,
              **detail) -> None:
         was = request.status
+        if self.as_reader:
+            detail["by"] = "reader"
         if to is not None:
             request.status = to
             request.closed_at = self.now if to in ILL_CLOSED else None
@@ -201,6 +211,11 @@ class Work:
 
     def _tell(self, library: IllLibrary | None, what: str, request: IllRequest, **more) -> None:
         mail = ill_mail.compose(library, what, request, **more)
+        if mail is not None:
+            self.mail.append(mail)
+
+    def _tell_reader(self, what: str, request: IllRequest) -> None:
+        mail = ill_mail.to_reader(request, what, self.settings, self.slug)
         if mail is not None:
             self.mail.append(mail)
 
@@ -226,6 +241,8 @@ class Work:
             self._tell(borrower, "review", request)
         else:
             self.ask_next(request)
+        if self.as_reader:
+            self._tell_reader("placed", request)
         return request
 
     def set_lenders(self, request: IllRequest, holdings: list[Holding], *, keep_order: bool = False,
@@ -348,6 +365,8 @@ class Work:
         self._log(request, "cancelled", to="cancelled", library_id=request.borrower_id, note=body.get("note"))
         if lender is not None:
             self._tell(lender, "cancelled", request, note=body.get("note"))
+        if not self.as_reader:
+            self._tell_reader("cancelled", request)
 
     def _do_receive(self, request, access, body):
         self._answer(request, "yes")
@@ -355,6 +374,7 @@ class Work:
         if request.due_on is None:
             request.due_on = self._due(request)
         self._log(request, "received", to="received", library_id=request.borrower_id)
+        self._tell_reader("arrived", request)
 
     def _do_collect(self, request, access, body):
         request.collected_at = self.now
@@ -400,11 +420,15 @@ class Work:
         request.renewal, request.renewals = "yes", request.renewals + 1
         self._log(request, "renewed", library_id=request.lender_id, due_on=request.due_on, note=body.get("note"))
         self._tell(request.borrower, "renewed", request, note=body.get("note"))
+        if request.status == "received":
+            self._tell_reader("renewed", request)
 
     def _do_refuse_renewal(self, request, access, body):
         request.renewal = "no"
         self._log(request, "renewal_refused", library_id=request.lender_id, note=body.get("note"))
         self._tell(request.borrower, "renewal_refused", request, note=body.get("note"))
+        if request.status == "received":
+            self._tell_reader("renewal_refused", request)
 
     def _do_complete(self, request, access, body):
         request.returned_at = request.returned_at or self.now
@@ -535,15 +559,15 @@ DAILY_HOUR = 7
 
 def run_scheduled(db: Session) -> dict:
     """Every group: ask the next library where one hasn't answered, or has
-    opened; email libraries that like to be told once a day; forget who old
-    loans were for. Names each organization in every query: it is run by the
-    database's owner, for all of them."""
-    totals = {"expired": 0, "asked": 0, "forgotten": 0, "emailed": 0, "failed": 0}
+    opened; email libraries that like to be told once a day, and readers with
+    something due; forget who old loans were for. Names each organization in
+    every query: it is run by the database's owner, for all of them."""
+    totals = {"expired": 0, "asked": 0, "forgotten": 0, "emailed": 0, "reminded": 0, "failed": 0}
     for (org_id,) in db.query(IllSettings.organization_id).join(
         Organization, Organization.organization_id == IllSettings.organization_id,
     ).filter(Organization.status == "active").all():
         for name, step in (("expired", expire), ("asked", ask_waiting), ("forgotten", forget_patrons),
-                           ("emailed", email_daily)):
+                           ("emailed", email_daily), ("reminded", remind_readers)):
             try:
                 totals[name] += step(db, org_id)
                 db.commit()
@@ -642,4 +666,28 @@ def email_daily(db: Session, org_id: uuid.UUID) -> int:
         if any(waiting.values()):
             ill_mail.send([ill_mail.daily(library, waiting[BORROWER], waiting[LENDER])])
             sent += 1
+    return sent
+
+
+def remind_readers(db: Session, org_id: uuid.UUID) -> int:
+    """Remind readers, in the morning, of what is due back soon, and of what is
+    overdue: each once, or again if it is renewed."""
+    here = library_time.now().astimezone(library_time.zone(db, org_id))
+    today = here.date()
+    if here.hour < DAILY_HOUR:
+        return 0
+    reminded, due = IllRequest.reader_reminded_on, IllRequest.due_on
+    ids = [r for (r,) in db.query(IllRequest.request_id).filter(
+        IllRequest.organization_id == org_id, IllRequest.status == "received", IllRequest.patron_email.isnot(None),
+        due <= today + REMIND_BEFORE,
+        or_(reminded.is_(None), reminded < due - REMIND_BEFORE.days, and_(due < today, reminded <= due)))]
+    sent = 0
+
+    def act(work: Work, request: IllRequest) -> None:
+        nonlocal sent
+        request.reader_reminded_on = today
+        work._tell_reader("overdue" if request.due_on < today else "due", request)
+        sent += len(work.mail)
+
+    _each(db, org_id, ids, lambda r: r.status == "received" and r.reader_reminded_on != today, act)
     return sent

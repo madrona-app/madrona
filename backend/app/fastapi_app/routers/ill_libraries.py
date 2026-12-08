@@ -161,6 +161,9 @@ def _out(db: Session, org_id: UUID, library: IllLibrary, access: ill_libraries.A
         "postal_code": library.postal_code, "delivery_note": library.delivery_note, "hours": library.hours or {},
         "lending_policy": library.lending_policy, "loan_days": library.loan_days,
         "formats_not_lent": library.formats_not_lent or [], "notify": library.notify,
+        "reader_requests": library.reader_requests, "email_readers": library.email_readers,
+        "checks_cards": connection is not None and connection.status == "active"
+        and library_system.card_target_of(connection.config) is not None,
         "closures": [_closure_out(c) for c in closures], "staff": staff,
         "admin_note": library.admin_note if access.everything else None,
         "may_edit": may_edit, "may_manage": access.everything,
@@ -414,9 +417,10 @@ async def try_connection(
     if body.connector_instance_id is not None:
         saved = await run_in_threadpool(_connection, db, org_id, body.connector_instance_id)
         kept = saved.config or {}
-        if any(config.get(k) != kept.get(k) for k in ("host", "port")):
-            # A password is for the server it was given for: sent to another,
-            # it would be given away.
-            kept = {k: v for k, v in kept.items() if k != "password"}
+        # A password is for the server it was given for: sent to another, it
+        # would be given away.
+        moved = {password for password, server in library_system.PASSWORDS.items()
+                 if any(config.get(k) != kept.get(k) for k in server)}
+        kept = {k: v for k, v in kept.items() if k not in moved}
         config = merge_config_preserving_secrets(config, kept)
     return await library_system.try_connection(config)

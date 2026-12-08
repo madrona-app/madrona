@@ -22,6 +22,9 @@ Where a system says what copies there are (``copies``):
 
 A copy that isn't known to be in or out is ``unknown``: it can be asked for,
 and the library looks.
+
+A system with a SIP2 server (``sip_host`` and the rest) can also be asked
+whether a reader's card and PIN are good (sip2/client.py).
 """
 
 from __future__ import annotations
@@ -37,6 +40,7 @@ from pymarc import Record
 
 from app.connectors.base import BaseSourceConnector
 from app.services import marc_crosswalk
+from app.sip2 import client as sip2
 from app.z3950 import client
 
 LIBRARY_SYSTEM_KEY = "library-system"
@@ -95,6 +99,13 @@ CONFIG_SCHEMA: dict[str, Any] = {
         },
         "seconds": {"type": "integer", "minimum": 2, "maximum": 60},
         "at_once": {"type": "integer", "minimum": 1, "maximum": 20},
+        "sip_host": _TEXT,
+        "sip_port": {"type": ["integer", "null"], "minimum": 1, "maximum": 65535},
+        "sip_tls": {"type": "boolean"},
+        "sip_user": _TEXT,
+        "sip_password": _TEXT,
+        "sip_location": _TEXT,
+        "sip_institution": _TEXT,
     },
     "required": ["host", "port", "database"],
     "additionalProperties": False,
@@ -106,13 +117,18 @@ DEFINITION: dict[str, Any] = {
     "direction": "source",
     "implementation_key": "app.connectors.core.library_system:LibrarySystemConnector",
     "source_type": "library_system",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "category": CATEGORY,
-    "capabilities": {"search": True, "availability": True, "incremental": False, "full_refresh": False},
+    "capabilities": {"search": True, "availability": True, "cards": True, "incremental": False, "full_refresh": False},
     "config_schema": CONFIG_SCHEMA,
     "default_config": {"system": "other", "port": 210, "database": "Default", "record_syntax": "usmarc",
                        "copies": "marc", "search_style": "each_word"},
 }
+
+
+# A saved password is for the server it was given for: what each is kept in,
+# and what says which server that is.
+PASSWORDS = {"password": ("host", "port"), "sip_password": ("sip_host", "sip_port")}
 
 
 class LibrarySystemError(ValueError):
@@ -125,6 +141,7 @@ _FIELD_PROBLEMS = {
     "database": "Give the name of the catalog on the server (its database name)",
     "seconds": "Give a time limit from 2 to 60 seconds",
     "at_once": "Give how many searches at once, from 1 to 20",
+    "sip_port": "Give the port of its SIP2 server, a number from 1 to 65535",
     "copy_fields": "Give the three-character field, and single-character subfields, its copies are in",
 }
 
@@ -137,9 +154,12 @@ def check_config(config: dict[str, Any]) -> None:
             raise LibrarySystemError(_FIELD_PROBLEMS[missing])
         where = str(error.path[0]) if error.path else ""
         raise LibrarySystemError(_FIELD_PROBLEMS.get(where, f"The connection's settings aren't right: {error.message}"))
-    host = config["host"]
-    if re.search(r"[\s/@]|://", host.strip()) or not host.strip():
+    host, sip_host = config["host"], (config.get("sip_host") or "").strip()
+    if not host.strip() or any(re.search(r"[\s/@]|://", h) for h in (host.strip(), sip_host)):
         raise LibrarySystemError("Give the server's address alone, such as catalog.example.org, without http:// or a path")
+    for key in ("sip_user", "sip_password", "sip_location", "sip_institution"):
+        if config.get(key) and not sip2.sendable(config[key]):
+            raise LibrarySystemError("What its SIP2 server is told can't have a | in it")
     if not str(config["database"]).strip():
         raise LibrarySystemError(_FIELD_PROBLEMS["database"])
     if config.get("copies") == "opac" and config.get("record_syntax") != "opac":
@@ -153,6 +173,19 @@ def target_of(config: dict[str, Any]) -> client.Target:
         host=config["host"].strip(), port=config["port"], database=config["database"].strip(),
         syntax=config.get("record_syntax") or "usmarc", user=config.get("user") or None,
         password=config.get("password") or None, group=config.get("group") or None, tls=bool(config.get("tls")),
+    )
+
+
+def card_target_of(config: dict[str, Any] | None) -> sip2.Target | None:
+    """Where a library's cards are checked; None if they can't be."""
+    config = config or {}
+    host = (config.get("sip_host") or "").strip()
+    if not host:
+        return None
+    return sip2.Target(
+        host=host, port=config.get("sip_port") or sip2.DEFAULT_PORT, tls=bool(config.get("sip_tls")),
+        user=config.get("sip_user") or None, password=config.get("sip_password") or None,
+        location=config.get("sip_location") or None, institution=config.get("sip_institution") or None,
     )
 
 
@@ -424,12 +457,30 @@ TRIAL_WORDS = "history"
 
 async def try_connection(config: dict[str, Any]) -> dict[str, Any]:
     """Connect, search and read a few records: whether it worked and, in words
-    for staff, what was found or what went wrong."""
+    for staff, what was found or what went wrong. With ``cards``, the same of
+    the server its cards are checked with, if it has one."""
     try:
         check_config(config)
-        found = await search_catalog(config, CatalogSearch(anywhere=TRIAL_WORDS), count=5)
     except LibrarySystemError as error:
         return {"ok": False, "message": str(error)}
+    cards, catalog = await asyncio.gather(_try_cards(config), _try_catalog(config))
+    return catalog if cards is None else {**catalog, "cards": cards}
+
+
+async def _try_cards(config: dict[str, Any]) -> dict[str, Any] | None:
+    target = card_target_of(config)
+    if target is None:
+        return None
+    try:
+        await sip2.try_out(target)
+    except sip2.SipClientError as error:
+        return {"ok": False, "message": error.message}
+    return {"ok": True, "message": "Readers' cards can be checked with it."}
+
+
+async def _try_catalog(config: dict[str, Any]) -> dict[str, Any]:
+    try:
+        found = await search_catalog(config, CatalogSearch(anywhere=TRIAL_WORDS), count=5)
     except client.Z3950Error as error:
         return {"ok": False, "message": error.message}
     copies = [c for r in found.records for c in r.copies]
