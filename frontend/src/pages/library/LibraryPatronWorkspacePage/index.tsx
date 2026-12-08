@@ -1,8 +1,9 @@
 /**
  * LibraryPatronWorkspacePage — a patron as a workspace, like the library
- * record and the Collections ones: who they are, how to reach them, their
- * research and their registration, saved as they are edited; then their
- * blocks, loans, holds and reading-room requests; and their change history.
+ * record and the Collections ones: how they stand with the library, their
+ * loans, holds, fines and reading-room requests; then who they are, how to
+ * reach them, their research and their registration, saved as they are
+ * edited; and their change history.
  *
  * Routes: /organizations/:orgId/library/patrons/new
  *         /organizations/:orgId/library/patrons/:patronId
@@ -31,6 +32,9 @@ import {
 import { RecordDetailPageWrapper, SectionOrderProvider } from '../../../components/record-detail';
 import ConfirmDialog from '../../../components/ConfirmDialog';
 import { MadronaLoader } from '../../../components/ui/MadronaLoader';
+import PatronStanding from '../../../components/library/desk/PatronStanding';
+import { useDeskPatron } from '../../../components/library/desk/useDeskPatron';
+import { button } from '../../../components/library/libraryStyles';
 import PatronBlocks from '../../../components/library/PatronBlocks';
 import PatronHolds from '../../../components/library/PatronHolds';
 import PatronNotices from '../../../components/library/PatronNotices';
@@ -45,8 +49,8 @@ import { useWorkspacePage } from '../../../hooks/useWorkspacePage';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { formatDayShort } from '@/lib/formatters';
 import { cn } from '../../../lib/utils';
-import { deleteLibraryPatron, getLibraryPatron, getLibraryTypes, renewLibraryPatron } from '../../../lib/api/library';
-import { usePatronForm, usePatronSections, useSectionSummaries } from './hooks';
+import { deleteLibraryPatron, getLibraryPatron, getLibraryTypes, libraryDeskPatronKey, renewLibraryPatron } from '../../../lib/api/library';
+import { circulationSummaries, usePatronForm, usePatronSections, useSectionSummaries } from './hooks';
 import { ALL_SECTION_IDS, SECTION_GROUP_DEFS, type CheckedKey, type Field } from './types';
 
 const focusRing = 'focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
@@ -96,12 +100,16 @@ function LibraryPatronWorkspace() {
   const monthsOf = useCallback((id: string) => categoryOf(id)?.registration_months, [categoryOf]);
   const form = usePatronForm({ orgId, patronId, patron, monthsOf });
   const { formData, updateField, save, register, renewed, errors, saveStatus, lastSaved, errorMessage, hasUnsavedChanges } = form;
-  const sections = usePatronSections({ orgId, patronId, isEditing, setIsEditing, canEdit, hasUnsavedChanges, save });
+  const seesCirculation = !isCreate && hasPermission('library.circulation.view');
+  const { data: desk } = useDeskPatron(orgId, seesCirculation ? patronId : null);
+  const sections = usePatronSections({ orgId, patronId, seesCirculation, isEditing, setIsEditing, canEdit, hasUnsavedChanges, save });
   const { expandedSections, getSectionOrder, toggleSection, handleToggleMode, handleEnterEditMode } = sections;
   const chosen = categoryOf(formData.category_id);
   const formSummaries = useSectionSummaries(formData, chosen?.name ?? patron?.category_name ?? undefined);
   const summaries: Record<string, string | undefined> = {
     ...formSummaries,
+    ...(desk && circulationSummaries(desk)),
+    blocks: patron?.blocked ? 'Blocked' : undefined,
     pin: patron ? (patron.pin_locked_until ? 'Locked after wrong PINs' : patron.pin_set ? 'Set' : 'None') : undefined,
   };
 
@@ -137,7 +145,6 @@ function LibraryPatronWorkspace() {
     return <p role="alert" className="p-6 text-semantic-error">You may not register patrons.</p>;
   }
 
-  const seesCirculation = !isCreate && hasPermission('library.circulation.view');
   const actsOnCirculation = hasPermission('library.circulation.edit');
   const seesReads = !isCreate && hasPermission('library.manage');
   const title = isCreate ? 'Register patron' : (patron?.display_name || 'Patron');
@@ -204,6 +211,7 @@ function LibraryPatronWorkspace() {
       renewed(next);
       queryClient.setQueryData(['library-patron', orgId, patron.patron_id], next);
       void queryClient.invalidateQueries({ queryKey: ['library-patrons', orgId] });
+      void queryClient.invalidateQueries({ queryKey: libraryDeskPatronKey(orgId, patron.patron_id) });
       setAnnouncement(`Renewed until ${formatDayShort(next.expires_on)}.`);
     } catch (err) {
       setFailure((err as Error).message);
@@ -248,7 +256,54 @@ function LibraryPatronWorkspace() {
       )}
       <ReadOnlyBanner visible={!isCreate && !canEdit} />
 
+      {patron && desk && (
+        <section aria-label="At a glance" className="mb-4 bg-parchment border border-lichen rounded-lg px-6 py-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <PatronStanding patron={desk} blockSaid={patron.blocked} className="grow basis-60" />
+            <div className="flex flex-wrap gap-3">
+              {patron.status === 'expired' && canEdit && period ? (
+                <button type="button" onClick={() => void renew()} className={button.secondary}>Renew registration</button>
+              ) : null}
+              {actsOnCirculation && (
+                <Link to={`/organizations/${orgId}/library/loans?patron=${patron.patron_id}`} className={button.primary}>
+                  Check out or renew loans
+                </Link>
+              )}
+            </div>
+          </div>
+        </section>
+      )}
+
       <div className="flex flex-col gap-4">
+        {!isCreate && patron && (
+          <>
+            {useNewLayout && <SectionGroupDivider label="Circulation" icon={ArrowLeftRight} />}
+            {seesCirculation && section('loans', 'On loan', <ArrowLeftRight size={18} />, (
+              <PatronLoans orgId={orgId} patronId={patron.patron_id} />
+            ))}
+            {seesCirculation && section('holds', 'Holds', <Bookmark size={18} />, (
+              <PatronHolds orgId={orgId} patronId={patron.patron_id} canPlace={actsOnCirculation} />
+            ))}
+            {seesCirculation && section('charges', 'Fines and charges', <Coins size={18} />, (
+              <PatronCharges
+                orgId={orgId}
+                patronId={patron.patron_id}
+                canEdit={actsOnCirculation}
+                canManage={hasPermission('library.circulation.manage')}
+              />
+            ))}
+            {section('blocks', 'Blocks', <Ban size={18} />, (
+              <PatronBlocks orgId={orgId} patronId={patron.patron_id} patronName={patron.display_name} canEdit={canEdit} />
+            ))}
+            {seesCirculation && section('requests', 'Reading-room requests', <BookOpenCheck size={18} />, (
+              <PatronRequests orgId={orgId} patronId={patron.patron_id} canPlace={actsOnCirculation} />
+            ))}
+            {seesCirculation && section('notices', 'Notices', <Mail size={18} />, (
+              <PatronNotices orgId={orgId} patronId={patron.patron_id} hasEmail={!!patron.email} />
+            ))}
+          </>
+        )}
+
         {useNewLayout && <SectionGroupDivider label="Patron" icon={IdCard} />}
         {section('identity', 'Who they are', <UserRound size={18} />, (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -321,30 +376,6 @@ function LibraryPatronWorkspace() {
 
         {!isCreate && patron && (
           <>
-            {useNewLayout && <SectionGroupDivider label="Circulation" icon={ArrowLeftRight} />}
-            {section('blocks', 'Blocks', <Ban size={18} />, (
-              <PatronBlocks orgId={orgId} patronId={patron.patron_id} patronName={patron.display_name} canEdit={canEdit} />
-            ))}
-            {seesCirculation && section('loans', 'On loan', <ArrowLeftRight size={18} />, (
-              <PatronLoans orgId={orgId} patronId={patron.patron_id} canLend={actsOnCirculation} />
-            ))}
-            {seesCirculation && section('holds', 'Holds', <Bookmark size={18} />, (
-              <PatronHolds orgId={orgId} patronId={patron.patron_id} canPlace={actsOnCirculation} />
-            ))}
-            {seesCirculation && section('requests', 'Reading-room requests', <BookOpenCheck size={18} />, (
-              <PatronRequests orgId={orgId} patronId={patron.patron_id} canPlace={actsOnCirculation} />
-            ))}
-            {seesCirculation && section('charges', 'Fines and charges', <Coins size={18} />, (
-              <PatronCharges
-                orgId={orgId}
-                patronId={patron.patron_id}
-                canEdit={actsOnCirculation}
-                canManage={hasPermission('library.circulation.manage')}
-              />
-            ))}
-            {seesCirculation && section('notices', 'Notices', <Mail size={18} />, (
-              <PatronNotices orgId={orgId} patronId={patron.patron_id} hasEmail={!!patron.email} />
-            ))}
             {useNewLayout && <SectionGroupDivider label="Admin" icon={History} />}
             {section('sharing', 'Sharing their data', <Share2 size={18} />, (
               <PatronSharing orgId={orgId} patronId={patron.patron_id} patronName={patron.display_name} canEdit={canEdit} />
@@ -405,6 +436,8 @@ function LibraryPatronWorkspace() {
             loans: { exists: true },
             holds: { exists: true },
             requests: { exists: true },
+            charges: { exists: true },
+            notices: { exists: true },
             sharing: { exists: true },
             reads: { exists: true },
             history: { exists: true },

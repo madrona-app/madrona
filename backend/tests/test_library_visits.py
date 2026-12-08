@@ -109,7 +109,7 @@ class TestWhoMaySignIn:
     def test_a_current_registration_and_no_block(self, reg):
         ended = reg.patron("Ended", card_number="E-1", registered_on="2020-01-01", expires_on="2021-01-01")
         r = _send(reg.client, "post", reg.visits, {"card_number": "E-1"})
-        assert r.status_code == 409 and "registration ended on 2021-01-01; renew it before signing in" in _detail(r)
+        assert r.status_code == 409 and "registration ended on January 1, 2021; renew it before signing in" in _detail(r)
         assert ended["status"] == "expired"
 
         blocked = reg.patron("Blocked", card_number="B-1")

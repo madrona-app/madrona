@@ -91,7 +91,7 @@ from app.models import (
 )
 from app.permissions import Permission
 from app.services.api_security import escape_ilike, sanitize_error_message
-from app.services import staff_sso
+from app.services import library_loans, staff_sso
 from app.services.email_service import get_email_service
 from app.services.session_cache import invalidate_session_cache
 
@@ -766,6 +766,7 @@ def update_organization(
 
     if "timezone" in data:
         changes["timezone"] = (org.timezone, data["timezone"])
+        library_loans.keep_due_days(db, org.organization_id, org.timezone, data["timezone"])
         org.timezone = data["timezone"]
 
     if not changes:

@@ -1409,6 +1409,19 @@ class LibraryLoanCheckIn(BaseModel):
         return self
 
 
+class LibraryDeskCard(BaseModel):
+    """The card scanned at the desk."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    card_number: str = Field(min_length=1, max_length=64)
+
+    @field_validator("card_number", mode="before")
+    @classmethod
+    def _strip(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
+
 class LibraryLoanPolicyRef(BaseModel):
     id: str
     name: str
@@ -1427,6 +1440,10 @@ class LibraryLoanOut(BaseModel):
     # The self-check machine it was lent at, when not by staff.
     lent_at_self_check: str | None = None
     due_at: str
+    # The same in the library's own time: the day, and the time ("15:30")
+    # only for a loan counted in hours.
+    due_on: str
+    due_time: str | None = None
     # Open and past its due date.
     overdue: bool = False
     renewals: int = 0
@@ -1508,6 +1525,22 @@ class LibraryLoanFoundOut(BaseModel):
     # Charges for the copy that stand.
     kept: list[LibraryLostChargeOut] = []
     currency: str = "USD"
+
+
+class LibraryDeskPatronOut(LibraryRequestPatronOut):
+    """Who is at the desk: what staff need to know before lending."""
+
+    category_name: str | None = None
+    # Why they can't borrow anything today, if they can't.
+    cannot_borrow: str | None = None
+    on_loan: int = 0
+    overdue: int = 0
+    # What they owe the library.
+    owed: str = "0.00"
+    currency: str = "USD"
+    # On the hold shelf for them, and still to come.
+    holds_ready: list["LibraryHoldOut"] = []
+    holds_waiting: int = 0
 
 
 class LibraryLoanListResponse(BaseModel):
@@ -2061,6 +2094,7 @@ class LibraryHoldPullListResponse(BaseModel):
 
 
 LibraryLoanOut.model_rebuild()
+LibraryDeskPatronOut.model_rebuild()
 
 
 # ============================================================================

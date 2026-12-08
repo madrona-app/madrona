@@ -50,6 +50,8 @@ If search results look out of date, staff with `library.edit` can use
 Once the record exists, each change is saved as you edit. The record's
 sections are:
 
+- **Holdings and items**, which comes first, **Holds**, **About the library’s copies** and
+  **Covers and pages**.
 - **Title and responsibility**: **Record type**, **Title**, **Subtitle**,
   **Statement of responsibility**.
 - **Publication**: **Edition**, **Place of publication**, **Publisher**,
@@ -63,8 +65,6 @@ sections are:
 - **Public catalog**: tick **Hide this record from the public catalog** to
   keep it off the public catalog and out of harvesting.
 - **Names** and **Subjects**: see [Names and subjects](#names-and-subjects).
-- **Holdings and items**, **Holds**, **About the library’s copies** and
-  **Covers and pages**.
 - **Change history**: who changed what, and when.
 
 Without `library.edit`, the record reads as text.
@@ -358,10 +358,10 @@ makes a brief record so the desk can lend it now.
 
 ### At the loan desk
 
-1. On **Library › Loans**, scan the patron's card and the copy's barcode, and
-   select **Check out**.
-2. If no copy has the barcode, and you have `library.create`, a short form
-   opens.
+1. On **Library › Loans**, scan the patron's card and the copy's barcode.
+2. If no copy has the barcode, and you have `library.create`, the desk offers
+   to add it quickly. Check that the barcode was read correctly, then select
+   the button.
 3. Give the **Title** as on the title page or cover. Optionally add the
    **Author**, **Kind**, **Call number**, **Shelving location**, **Material
    type** and **Loan type**.

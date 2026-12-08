@@ -46,6 +46,7 @@ import {
 import { formatDateShort, formatTime } from '@/lib/formatters';
 import { usePermissions } from '../../hooks/usePermissions';
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
+import TimeZoneNotice from '../../components/library/TimeZoneNotice';
 import ConfirmDialog from '../../components/ConfirmDialog';
 import {
   CLOSED_DAY_OPTIONS, hasFallback, lendsFor, policyTerms, ruleLabel, UNIT_OPTIONS,
@@ -724,6 +725,7 @@ export default function LibraryCirculationRulesPage() {
         </p>
       </div>
 
+      <TimeZoneNotice orgId={orgId} />
       <p role="status" aria-live="polite" className="sr-only">{said}</p>
       {failure && <p role="alert" className="bg-semantic-error/10 border border-semantic-error/30 rounded-lg p-4 mb-4 text-semantic-error">{failure}</p>}
 

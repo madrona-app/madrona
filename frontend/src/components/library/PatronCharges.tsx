@@ -19,6 +19,7 @@ import {
   cancelLibraryCharge,
   getLibraryCharges,
   libraryChargesQueryKey,
+  libraryDeskPatronKey,
   payLibraryCharges,
   PAYMENT_METHODS,
   refundLibraryCharges,
@@ -130,6 +131,7 @@ export default function PatronCharges({ orgId, patronId, canEdit, canManage }: {
     setChosen(new Set());
     setSaving(false);
     void queryClient.invalidateQueries({ queryKey: libraryChargesQueryKey(orgId) });
+    void queryClient.invalidateQueries({ queryKey: libraryDeskPatronKey(orgId, patronId) });
   };
   const attempt = async (run: () => Promise<string>) => {
     setError('');

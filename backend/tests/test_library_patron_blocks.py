@@ -10,6 +10,7 @@ from datetime import date, timedelta
 
 import pytest
 
+from app.services import library_time
 from tests.conftest import AuthenticatedClient, enable_app
 from tests.test_library_requests import _detail, _Library, _member, _ok, _send
 
@@ -89,7 +90,7 @@ class TestWhatABlockStops:
         block = lib.block(last_day, ends_on=TODAY.isoformat())
         assert block["state"] == "in_force"
         r = lib.place(last_day, lib.copy("Gazetteer", "B-2"), status=409)
-        assert f"blocked until {TODAY.isoformat()}" in _detail(r)
+        assert f"blocked until {library_time.day_text(TODAY)}" in _detail(r)
 
     def test_of_several_blocks_the_longest_is_given(self, lib):
         patron = lib.patron("Twice")
@@ -135,7 +136,7 @@ class TestLiftingAndChanging:
         assert r.status_code == 200 and r.get_json()["state"] == "lifted"
         ended = lib.block(patron, starts_on=YESTERDAY, ends_on=YESTERDAY)
         r = _send(lib.client, "post", f"{lib.blocks_url(patron)}/{ended['block_id']}/lift")
-        assert r.status_code == 409 and f"ended on {YESTERDAY}" in _detail(r)
+        assert r.status_code == 409 and f"ended on {library_time.day_text(TODAY - timedelta(days=1))}" in _detail(r)
 
     def test_change_the_days_reason_and_message(self, lib):
         patron = lib.patron("Mendes")

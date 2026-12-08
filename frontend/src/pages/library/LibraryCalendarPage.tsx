@@ -31,6 +31,7 @@ import {
 import { formatDayShort, formatNumber } from '@/lib/formatters';
 import { usePermissions } from '../../hooks/usePermissions';
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
+import TimeZoneNotice from '../../components/library/TimeZoneNotice';
 import ConfirmDialog from '../../components/ConfirmDialog';
 import { WEEKDAY_NAMES, daysBetween, formatMonth, monthOf } from '../../lib/libraryDates';
 import { closedWeekdaysText, dayRange, monthWeeks } from '../../components/library/calendarText';
@@ -347,6 +348,7 @@ export default function LibraryCalendarPage() {
         </p>
       </div>
 
+      <TimeZoneNotice orgId={orgId} />
       <p role="status" aria-live="polite" className="sr-only">{said}</p>
       {failure && <p role="alert" className="bg-semantic-error/10 border border-semantic-error/30 rounded-lg p-4 mb-4 text-semantic-error">{failure}</p>}
 

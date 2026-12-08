@@ -199,7 +199,7 @@ class TestWhatMayBeRequested:
         lapsed = lib.patron("Brandt", given_names="Eva", registered_on="2020-01-01", expires_on="2021-01-01")
         copy = lib.copy("Census", "B-10")
         r = _send(lib.client, "post", lib.requests, {"patron_id": lapsed["patron_id"], "item_id": copy.item_id})
-        assert r.status_code == 409 and "Brandt, Eva\\u2019s registration ended on 2021-01-01" in _detail(r)
+        assert r.status_code == 409 and "Brandt, Eva\\u2019s registration ended on January 1, 2021" in _detail(r)
         assert lib.item(copy)["status"] == "available"
 
     def test_a_registration_that_ends_before_the_visit_stops_the_hand_out(self, lib):

@@ -64,11 +64,6 @@ export function patronDoings(features: LibraryPatronFeatures): string {
   return `${doings.slice(0, -1).join(', ')} or ${doings[doings.length - 1]}`;
 }
 
-/** "Due Dec 15, 2026" or "Due Dec 15, 2026 at 15:00", in the library's
- * own time as the server gives it. */
-export function dueText(dueOn: string, dueTime: string | null): string {
-  return `${formatDayShort(dueOn)}${dueTime ? ` at ${dueTime}` : ''}`;
-}
 
 /** "The library is closed on Sundays, and from Dec 24, 2026 to Jan 2, 2027
  * (Winter break)." Null when it is open every day ahead. */

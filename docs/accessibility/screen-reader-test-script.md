@@ -154,7 +154,7 @@ public catalog, followed by "Library catalog".
 
 ### 17. Lend and take back at the desk
 Role: Circulation staff.
-1. Library → Loans. Enter a patron's card number and a copy's barcode and choose "Check out". Check: both fields are labelled; the result (due date, or why the loan was refused) is announced without moving focus away from the barcode field, so the next barcode can be scanned.
+1. Library → Loans. Check: focus starts in the "Patron's card" field. Type a patron's card number and press Enter. Check: the patron's name and how they stand (what is on loan, overdue, owed) are announced; focus stays in the field, which is now "Copy's barcode". Type a copy's barcode and press Enter. Check: the result (due date, or why the loan was refused) is announced without moving focus, and the field is empty, so the next barcode can be scanned.
 2. Check the copy in by its barcode. Check: the result is announced, including a fine charged or a hold the copy is now kept for.
 3. In the loans list, renew a loan. Check: each button names its title ("Renew The River at Night"), and the new due date is announced.
 

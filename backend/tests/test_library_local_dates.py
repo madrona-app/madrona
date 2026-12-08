@@ -110,7 +110,7 @@ def test_requests_visits_and_loans_go_by_the_librarys_day(ny):
     ok = {"card_number": "LD", "barcode": "D-0"}
     _ok(_send(ny.client, "post", f"{ny.base}/requests", ok), 201)
     r = _send(ny.client, "post", f"{ny.base}/requests", {"card_number": "EN", "barcode": "D-1"})
-    assert r.status_code == 409 and "registration ended on 2026-11-29" in json.dumps(r.get_json())
+    assert r.status_code == 409 and "registration ended on November 29, 2026" in json.dumps(r.get_json())
 
     _ok(_send(ny.client, "post", f"{ny.base}/visits", {"card_number": "LD"}), 201)
     assert _send(ny.client, "post", f"{ny.base}/visits", {"card_number": "EN"}).status_code == 409

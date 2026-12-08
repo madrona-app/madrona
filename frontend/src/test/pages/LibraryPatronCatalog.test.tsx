@@ -356,7 +356,7 @@ describe('loans on the account page', () => {
     const rows = within(onLoan).getAllByRole('listitem');
     expect(rows[0]).toHaveTextContent(/Atlas.*Overdue: was due Nov 30, 2026/);
     expect(rows[0]).toHaveTextContent(/If it isn.t back before Dec 30, 2099, it will be counted as lost\./);
-    expect(rows[1]).toHaveTextContent(/Letters home, v\.1.*Due Dec 10, 2026 at 15:00 · renewed 1 time/);
+    expect(rows[1]).toHaveTextContent(/Letters home, v\.1.*Due Dec 10, 2026 at 3:00 PM · renewed 1 time/);
     // Not overdue: nothing said of it yet.
     expect(rows[1]).not.toHaveTextContent('counted as lost');
     expect(rows[2]).toHaveTextContent('Someone else is waiting for this title');

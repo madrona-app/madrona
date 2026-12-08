@@ -28,6 +28,7 @@ import pytest
 
 from app.fastapi_app.routers import discover_library_patron as patron_api
 from app.services import library_patron_sessions as sessions
+from app.services import library_time
 from app.services.auth_utils import (
     generate_access_token,
     generate_library_patron_session,
@@ -401,7 +402,7 @@ class TestRequests:
         db_session.commit()
         res = _place(client, lib, lib.items.free)
         assert res.status_code == 409
-        assert res.json["error"]["message"].startswith(f"Your registration ended on {(TODAY - timedelta(days=1)).isoformat()}")
+        assert res.json["error"]["message"].startswith(f"Your registration ended on {library_time.day_text(TODAY - timedelta(days=1))}")
 
         lib.ada.expires_on = None
         db_session.add(LibraryPatronBlock(organization_id=lib.oid, patron_id=lib.ada.patron_id,

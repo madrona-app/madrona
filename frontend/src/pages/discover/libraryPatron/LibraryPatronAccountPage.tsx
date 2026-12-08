@@ -41,6 +41,7 @@ import {
 } from '../../../lib/api/discoverLibraryPatron';
 import { ApiError } from '../../../lib/apiClient';
 import { formatDayShort } from '@/lib/formatters';
+import { dueText } from '../../../lib/libraryDates';
 import { MadronaLoader } from '../../../components/ui/MadronaLoader';
 import { PatronPageLayout } from './PatronPageLayout';
 import { firstField, useFocusWhenLost } from '../../../lib/focusWhenLost';
@@ -48,7 +49,7 @@ import { MyRequests } from './MyRequests';
 import { myChargesKey, myHoldsKey, myLoansKey, myRequestsKey, patronSessionKey } from './useLibraryPatronSession';
 import { formatMoney, lostOnForPatron } from '../../../components/library/fineText';
 import { pinProblem } from '../../../components/library/pinText';
-import { cannotRequest, dueText, PATRON_LINK_CLASS, patronDoings, patronPath, serviceErrorText } from './patronText';
+import { cannotRequest, PATRON_LINK_CLASS, patronDoings, patronPath, serviceErrorText } from './patronText';
 
 const focusRing = 'focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
 const sectionHeading = 'text-lg font-semibold text-forest mb-2';

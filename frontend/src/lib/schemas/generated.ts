@@ -7502,6 +7502,87 @@ export const LibraryCoversQueuedSchema = z.object({
 
 export type LibraryCoversQueued = z.infer<typeof LibraryCoversQueuedSchema>;
 
+export const LibraryDeskCardSchema = z.object({
+  card_number: z.string(),
+}).passthrough();
+
+export type LibraryDeskCard = z.infer<typeof LibraryDeskCardSchema>;
+
+export const LibraryHoldRecordOutSchema = z.object({
+  bib_record_id: z.string(),
+  title: z.string(),
+  statement_of_responsibility: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryHoldRecordOut = z.infer<typeof LibraryHoldRecordOutSchema>;
+
+export const LibraryRequestItemOutSchema = z.object({
+  item_id: z.string(),
+  holding_id: z.string(),
+  bib_record_id: z.string(),
+  title: z.string(),
+  statement_of_responsibility: z.string().nullable().optional(),
+  barcode: z.string().nullable().optional(),
+  copy_number: z.string().nullable().optional(),
+  enumeration: z.string().nullable().optional(),
+  chronology: z.string().nullable().optional(),
+  call_number: z.string().nullable().optional(),
+  location_id: z.string().nullable().optional(),
+  location_path: z.string().nullable().optional(),
+  status: z.enum(['available', 'in_processing', 'missing', 'lost', 'checked_out', 'in_use', 'paged', 'awaiting_pickup', 'in_transit']),
+  restricted: z.boolean().optional(),
+  not_for_loan: z.boolean().optional(),
+}).passthrough();
+
+export type LibraryRequestItemOut = z.infer<typeof LibraryRequestItemOutSchema>;
+
+export const LibraryHoldOutSchema = z.object({
+  hold_id: z.string(),
+  status: z.enum(['waiting', 'ready', 'fulfilled', 'cancelled', 'expired']),
+  patron: LibraryRequestPatronOutSchema.nullable().optional(),
+  anonymized: z.boolean().optional(),
+  record: LibraryHoldRecordOutSchema.nullable().optional(),
+  item: LibraryRequestItemOutSchema.nullable().optional(),
+  item_level: z.boolean().optional(),
+  queue_position: z.number().nullable().optional(),
+  suspended: z.boolean().optional(),
+  lapsed: z.boolean().optional(),
+  suspended_until: z.string().nullable().optional(),
+  expires_on: z.string().nullable().optional(),
+  notes: z.string().nullable().optional(),
+  cancel_reason: z.string().nullable().optional(),
+  placed_online: z.boolean().optional(),
+  placed_at: z.string(),
+  placed_by: z.string().nullable().optional(),
+  ready_at: z.string().nullable().optional(),
+  pickup_by: z.string().nullable().optional(),
+  past_pickup: z.boolean().optional(),
+  loan_id: z.string().nullable().optional(),
+  closed_at: z.string().nullable().optional(),
+  closed_by: z.string().nullable().optional(),
+}).passthrough();
+
+export type LibraryHoldOut = z.infer<typeof LibraryHoldOutSchema>;
+
+export const LibraryDeskPatronOutSchema = z.object({
+  patron_id: z.string(),
+  display_name: z.string(),
+  card_number: z.string().nullable().optional(),
+  expires_on: z.string().nullable().optional(),
+  status: z.enum(['current', 'expired']).optional(),
+  blocked: z.boolean().optional(),
+  category_name: z.string().nullable().optional(),
+  cannot_borrow: z.string().nullable().optional(),
+  on_loan: z.number().optional(),
+  overdue: z.number().optional(),
+  owed: z.string().optional(),
+  currency: z.string().optional(),
+  holds_ready: z.array(LibraryHoldOutSchema).optional(),
+  holds_waiting: z.number().optional(),
+}).passthrough();
+
+export type LibraryDeskPatronOut = z.infer<typeof LibraryDeskPatronOutSchema>;
+
 export const LibraryDisclosureOutSchema = z.object({
   disclosure_id: z.string(),
   at: z.string(),
@@ -7686,62 +7767,6 @@ export const LibraryHoldCancelSchema = z.object({
 }).passthrough();
 
 export type LibraryHoldCancel = z.infer<typeof LibraryHoldCancelSchema>;
-
-export const LibraryHoldRecordOutSchema = z.object({
-  bib_record_id: z.string(),
-  title: z.string(),
-  statement_of_responsibility: z.string().nullable().optional(),
-}).passthrough();
-
-export type LibraryHoldRecordOut = z.infer<typeof LibraryHoldRecordOutSchema>;
-
-export const LibraryRequestItemOutSchema = z.object({
-  item_id: z.string(),
-  holding_id: z.string(),
-  bib_record_id: z.string(),
-  title: z.string(),
-  statement_of_responsibility: z.string().nullable().optional(),
-  barcode: z.string().nullable().optional(),
-  copy_number: z.string().nullable().optional(),
-  enumeration: z.string().nullable().optional(),
-  chronology: z.string().nullable().optional(),
-  call_number: z.string().nullable().optional(),
-  location_id: z.string().nullable().optional(),
-  location_path: z.string().nullable().optional(),
-  status: z.enum(['available', 'in_processing', 'missing', 'lost', 'checked_out', 'in_use', 'paged', 'awaiting_pickup', 'in_transit']),
-  restricted: z.boolean().optional(),
-  not_for_loan: z.boolean().optional(),
-}).passthrough();
-
-export type LibraryRequestItemOut = z.infer<typeof LibraryRequestItemOutSchema>;
-
-export const LibraryHoldOutSchema = z.object({
-  hold_id: z.string(),
-  status: z.enum(['waiting', 'ready', 'fulfilled', 'cancelled', 'expired']),
-  patron: LibraryRequestPatronOutSchema.nullable().optional(),
-  anonymized: z.boolean().optional(),
-  record: LibraryHoldRecordOutSchema.nullable().optional(),
-  item: LibraryRequestItemOutSchema.nullable().optional(),
-  item_level: z.boolean().optional(),
-  queue_position: z.number().nullable().optional(),
-  suspended: z.boolean().optional(),
-  lapsed: z.boolean().optional(),
-  suspended_until: z.string().nullable().optional(),
-  expires_on: z.string().nullable().optional(),
-  notes: z.string().nullable().optional(),
-  cancel_reason: z.string().nullable().optional(),
-  placed_online: z.boolean().optional(),
-  placed_at: z.string(),
-  placed_by: z.string().nullable().optional(),
-  ready_at: z.string().nullable().optional(),
-  pickup_by: z.string().nullable().optional(),
-  past_pickup: z.boolean().optional(),
-  loan_id: z.string().nullable().optional(),
-  closed_at: z.string().nullable().optional(),
-  closed_by: z.string().nullable().optional(),
-}).passthrough();
-
-export type LibraryHoldOut = z.infer<typeof LibraryHoldOutSchema>;
 
 export const LibraryHoldShelvingOutSchema = z.object({
   item: LibraryRequestItemOutSchema,
@@ -8125,6 +8150,8 @@ export const LibraryLoanOutSchema = z.object({
   loaned_by: z.string().nullable().optional(),
   lent_at_self_check: z.string().nullable().optional(),
   due_at: z.string(),
+  due_on: z.string(),
+  due_time: z.string().nullable().optional(),
   overdue: z.boolean().optional(),
   renewals: z.number().optional(),
   last_renewed_at: z.string().nullable().optional(),

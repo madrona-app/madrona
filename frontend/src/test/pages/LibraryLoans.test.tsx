@@ -7,7 +7,7 @@ import PatronLoans from '../../components/library/PatronLoans';
 import * as libraryApi from '../../lib/api/library';
 import * as usePermissionsHook from '../../hooks/usePermissions';
 import { checkA11y } from '../a11y';
-import type { LibraryLoan, LibraryPatron, LibraryRequestItem } from '../../lib/api/library';
+import type { LibraryDeskPatron, LibraryLoan, LibraryRequestItem } from '../../lib/api/library';
 
 vi.mock('../../hooks/usePermissions', () => ({ usePermissions: vi.fn() }));
 vi.mock('../../lib/api/library', async (importOriginal) => {
@@ -20,7 +20,7 @@ vi.mock('../../lib/api/library', async (importOriginal) => {
     checkInLibraryLoan: vi.fn(),
     renewLibraryLoan: vi.fn(),
     declareLibraryLoanLost: vi.fn(),
-    getLibraryPatron: vi.fn(),
+    getLibraryDeskPatron: vi.fn(),
   };
 });
 
@@ -45,18 +45,17 @@ const loan = (id: string, extra: Partial<LibraryLoan> = {}): LibraryLoan => ({
   loan_id: id,
   patron: { patron_id: 'p1', display_name: 'Okafor, Ada', card_number: 'P-1', expires_on: null, status: 'current', blocked: false },
   item: item('Atlas'), loan_policy: { id: 'pol', name: 'Standard', max_renewals: 2 },
-  loaned_at: '2026-12-01T10:00:00Z', loaned_by: 'Desk', due_at: '2026-12-22T04:59:00Z', overdue: false, renewals: 0,
+  loaned_at: '2026-12-01T10:00:00Z', loaned_by: 'Desk', due_at: '2026-12-22T04:59:00Z', due_on: '2026-12-21',
+  due_time: null, overdue: false, renewals: 0,
   last_renewed_at: null, returned_at: null, returned_by: null, ...extra,
 });
 
-const LATE = loan('l1', { item: item('Herbal', { enumeration: 'v.2' }), overdue: true, due_at: '2026-11-20T04:59:00Z', renewals: 1 });
+const LATE = loan('l1', { item: item('Herbal', { enumeration: 'v.2' }), overdue: true, due_at: '2026-11-20T04:59:00Z', due_on: '2026-11-19', renewals: 1 });
 const OUT = loan('l2', { patron: { patron_id: 'p2', display_name: 'Lund, Ben', card_number: null, expires_on: null, status: 'current', blocked: true } });
 
-const JANE: LibraryPatron = {
-  patron_id: 'p1', card_number: 'P-1', family_name: 'Okafor', given_names: 'Ada', display_name: 'Okafor, Ada',
-  email: null, category_id: null, category_name: null, registered_on: '2026-01-05', expires_on: null, status: 'current',
-  blocked: false, phone: null, address: null, affiliation: null, research_topic: null, identity_checked_on: null,
-  rules_accepted_on: null, notes: null, category_registration_months: null, created_at: null, updated_at: null,
+const ADA: LibraryDeskPatron = {
+  patron_id: 'p1', display_name: 'Okafor, Ada', card_number: 'P-1', expires_on: null, status: 'current', blocked: false,
+  category_name: 'Adult', cannot_borrow: null, on_loan: 1, overdue: 0, owed: '0.00', currency: 'USD', holds_ready: [], holds_waiting: 0,
 };
 
 function renderAt(path: string) {
@@ -66,7 +65,7 @@ function renderAt(path: string) {
       <MemoryRouter initialEntries={[path]}>
         <Routes>
           <Route path="/organizations/:orgId/library/loans" element={<LibraryLoansPage />} />
-          <Route path="/organizations/:orgId/library/patrons/:patronId" element={<PatronLoans orgId="org-1" patronId="p1" canLend />} />
+          <Route path="/organizations/:orgId/library/patrons/:patronId" element={<PatronLoans orgId="org-1" patronId="p1" />} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -80,7 +79,7 @@ beforeEach(() => {
     const items = params?.status === 'overdue' ? [LATE] : params?.status === 'returned' ? [] : [LATE, OUT];
     return { items: params?.limit === 1 ? items.slice(0, 1) : items, total: items.length, limit: params?.limit ?? 25, offset: 0 };
   });
-  lib.getLibraryPatron.mockResolvedValue(JANE);
+  lib.getLibraryDeskPatron.mockResolvedValue(ADA);
 });
 
 describe('LibraryLoansPage', () => {
@@ -107,77 +106,34 @@ describe('LibraryLoansPage', () => {
     })));
   });
 
-  it('checks a copy out by card and barcode, keeping the card for the next copy', async () => {
-    lib.checkOutLibraryLoan.mockRejectedValueOnce(new Error('Okafor, Ada has 2 loans under “Standard” already, the most it allows.'));
-    lib.checkOutLibraryLoan.mockResolvedValueOnce(loan('l3', { item: item('Psalter') }));
-    renderAt('/organizations/org-1/library/loans');
-    const form = await screen.findByRole('form', { name: 'Check out' });
-    fireEvent.click(within(form).getByRole('button', { name: 'Check out' }));
-    expect(await within(form).findByRole('alert')).toHaveTextContent('Enter the patron’s card number.');
-    fireEvent.change(within(form).getByLabelText('Card number'), { target: { value: ' P-1 ' } });
-    fireEvent.click(within(form).getByRole('button', { name: 'Check out' }));
-    expect(await within(form).findByRole('alert')).toHaveTextContent('Enter the copy’s barcode.');
-    fireEvent.change(within(form).getByLabelText('Barcode'), { target: { value: 'B-1' } });
-    fireEvent.click(within(form).getByRole('button', { name: 'Check out' }));
-    expect(await within(form).findByRole('alert')).toHaveTextContent('the most it allows');
-    fireEvent.click(within(form).getByRole('button', { name: 'Check out' }));
-    await waitFor(() => expect(lib.checkOutLibraryLoan).toHaveBeenLastCalledWith('org-1', { card_number: 'P-1', barcode: 'B-1' }));
-    expect(await screen.findByText(/Checked out: Psalter, to Okafor, Ada, due/)).toBeInTheDocument();
-    expect(within(form).getByLabelText('Card number')).toHaveValue(' P-1 ');
-    expect(within(form).getByLabelText('Barcode')).toHaveValue('');
-    expect(within(form).getByLabelText('Barcode')).toHaveFocus();
-    fireEvent.click(within(form).getByRole('button', { name: 'Next patron' }));
-    expect(within(form).getByLabelText('Card number')).toHaveValue('');
-  });
-
-  it('lends to the patron chosen on their page, and lists only theirs', async () => {
-    lib.getLibraryPatron.mockResolvedValue({ ...JANE, blocked: true });
-    lib.checkOutLibraryLoan.mockResolvedValue(loan('l4'));
+  it('lists only the loans of the patron being lent to', async () => {
     renderAt('/organizations/org-1/library/loans?patron=p1');
-    const form = await screen.findByRole('form', { name: 'Check out to Okafor, Ada' });
-    expect(within(form).queryByLabelText('Card number')).not.toBeInTheDocument();
-    expect(form).toHaveTextContent('is blocked, so they can\'t borrow');
-    await waitFor(() => expect(lib.getLibraryLoans).toHaveBeenCalledWith('org-1', expect.objectContaining({ patron_id: 'p1' })));
-    fireEvent.change(within(form).getByLabelText('Barcode'), { target: { value: 'B-9' } });
-    fireEvent.click(within(form).getByRole('button', { name: 'Check out' }));
-    await waitFor(() => expect(lib.checkOutLibraryLoan).toHaveBeenCalledWith('org-1', { patron_id: 'p1', barcode: 'B-9' }));
+    expect(await screen.findByRole('heading', { level: 2, name: 'Okafor, Ada: loans' })).toBeInTheDocument();
+    expect(lib.getLibraryLoans).toHaveBeenCalledWith('org-1', expect.objectContaining({ patron_id: 'p1' }));
+    const table = await screen.findByRole('table');
+    expect(within(table).queryByRole('columnheader', { name: 'Patron' })).not.toBeInTheDocument();
   });
 
-  it('checks a copy in by barcode, and says when it was overdue', async () => {
-    lib.checkInLibraryCopy.mockRejectedValueOnce(new Error('This copy isn\'t on loan'));
-    lib.checkInLibraryCopy.mockResolvedValueOnce({ ...LATE, overdue: false, returned_at: '2026-12-01T12:00:00Z' });
-    renderAt('/organizations/org-1/library/loans');
-    const form = await screen.findByRole('form', { name: 'Check in' });
-    fireEvent.change(within(form).getByLabelText('Barcode'), { target: { value: ' B-Herbal ' } });
-    fireEvent.click(within(form).getByRole('button', { name: 'Check in' }));
-    expect(await within(form).findByRole('alert')).toHaveTextContent('isn\'t on loan');
-    fireEvent.click(within(form).getByRole('button', { name: 'Check in' }));
-    await waitFor(() => expect(lib.checkInLibraryCopy).toHaveBeenLastCalledWith('org-1', { barcode: 'B-Herbal' }));
-    expect(await screen.findByText('Checked in: Herbal, v.2 (it was overdue).')).toBeInTheDocument();
-  });
-
-  it('says what an overdue loan would be fined, and what was fined at check-in and renewal', async () => {
+  it('says what an overdue loan would be fined, and what was fined at renewal', async () => {
     lib.getLibraryLoans.mockResolvedValue({
       items: [{ ...LATE, fine_so_far: { amount: '0.75', units: 3, unit: 'day', currency: 'GBP', charge_id: null } }, OUT],
       total: 2, limit: 25, offset: 0,
     });
-    lib.checkInLibraryCopy.mockResolvedValueOnce({
-      ...LATE, overdue: false, returned_at: '2026-12-01T12:00:00Z',
-      charged: { amount: '1.25', units: 5, unit: 'day', currency: 'GBP', charge_id: 'c1' },
-    });
     lib.renewLibraryLoan.mockResolvedValueOnce({
-      ...LATE, overdue: false, due_at: '2026-12-22T04:59:00Z',
+      ...LATE, overdue: false, due_on: '2026-12-21',
       charged: { amount: '0.50', units: 2, unit: 'day', currency: 'GBP', charge_id: 'c2' },
     });
     renderAt('/organizations/org-1/library/loans');
     const table = await screen.findByRole('table');
     expect(within(table).getByText('£0.75 if back now (3 days)')).toBeInTheDocument();
-    const form = screen.getByRole('form', { name: 'Check in' });
-    fireEvent.change(within(form).getByLabelText('Barcode'), { target: { value: 'B-Herbal' } });
-    fireEvent.click(within(form).getByRole('button', { name: 'Check in' }));
-    expect(await screen.findByText('Fined £1.25 for 5 days overdue.')).toBeInTheDocument();
     fireEvent.click(within(table).getByRole('button', { name: 'Renew Herbal, v.2' }));
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/Renewed: Herbal, v\.2, due .*\. Fined £0\.50 for 2 days overdue\./));
+    expect(await screen.findByText('Renewed: Herbal, v.2, due Dec 21, 2026. Fined £0.50 for 2 days overdue.')).toBeInTheDocument();
+  });
+
+  it('gives the time a loan of hours is due', async () => {
+    lib.getLibraryLoans.mockResolvedValue({ items: [loan('l6', { due_time: '15:00' })], total: 1, limit: 25, offset: 0 });
+    renderAt('/organizations/org-1/library/loans');
+    expect(within(await screen.findByRole('table')).getByText('Dec 21, 2026 at 3:00 PM')).toBeInTheDocument();
   });
 
   it('renews and checks in from the list, and says why a renewal was refused', async () => {
@@ -186,10 +142,11 @@ describe('LibraryLoansPage', () => {
     renderAt('/organizations/org-1/library/loans');
     const table = await screen.findByRole('table');
     fireEvent.click(within(table).getByRole('button', { name: 'Renew Herbal, v.2' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('the most “Standard” allows');
+    expect(await screen.findByText(/the most “Standard” allows/)).toHaveAttribute('role', 'alert');
     fireEvent.click(within(table).getByRole('button', { name: 'Check in Atlas' }));
     await waitFor(() => expect(lib.checkInLibraryLoan).toHaveBeenCalledWith('org-1', 'l2'));
-    expect(await screen.findByText('Checked in: Atlas.')).toBeInTheDocument();
+    expect(await screen.findByText('Atlas: Checked in.')).toHaveAttribute('role', 'status');
+    expect(screen.queryByText(/the most “Standard” allows/)).not.toBeInTheDocument();
   });
 
   it('shows loans, without lending, to someone who may only look', async () => {
@@ -230,9 +187,9 @@ describe('LibraryLoansPage', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Declare lost' }));
     await waitFor(() => expect(lib.declareLibraryLoanLost).toHaveBeenCalledWith('org-1', 'l1'));
     // Shown to the desk, and said to a screen reader.
-    expect(await screen.findAllByText(
+    expect(await screen.findByText(
       'Declared lost: Herbal, v.2, lent to Okafor, Ada. Fined $1.00 for 4 days overdue. Charged $35.00 for the lost copy and $5.00 processing.',
-    )).toHaveLength(2);
+    )).toHaveAttribute('role', 'status');
   });
 
   it('says a lost loan charges nothing when its policy charges nothing', async () => {
@@ -267,25 +224,7 @@ describe('LibraryLoansPage', () => {
     fireEvent.click(within(row).getByRole('button', { name: 'Canal letters came back: check it in' }));
     await waitFor(() => expect(lib.checkInLibraryLoan).toHaveBeenCalledWith('org-1', 'l3'));
     expect(await screen.findByText(
-      'Canal letters had been declared lost. $20.00 is no longer owed. $15.00 they paid is owed back to them: give it back from their charges. The processing fee stands.',
-    )).toBeInTheDocument();
-  });
-
-  it('says when a lost copy came back too late for a refund', async () => {
-    const back = loan('l4', { item: item('Atlas'), returned_at: '2026-10-01T15:00:00Z', lost_at: '2026-10-01T15:00:00Z', found_at: '2026-12-09T15:00:00Z' });
-    lib.checkInLibraryCopy.mockResolvedValue({
-      ...back,
-      found: {
-        in_time: false, no_longer_owed: '0.00', refund_due: '0.00', currency: 'USD',
-        kept: [{ charge_id: 'c1', kind: 'lost', kind_label: 'Lost copy', amount: '20.00', currency: 'USD' }],
-      },
-    });
-    renderAt('/organizations/org-1/library/loans');
-    const form = await screen.findByRole('form', { name: 'Check in' });
-    fireEvent.change(within(form).getByLabelText('Barcode'), { target: { value: 'B-Atlas' } });
-    fireEvent.click(within(form).getByRole('button', { name: 'Check in' }));
-    expect(await screen.findByText(
-      'Atlas had been declared lost, too long ago for a refund: the charges for it stand.',
+      'Canal letters: Found, and checked in. Canal letters had been declared lost. $20.00 is no longer owed. $15.00 they paid is owed back to them: give it back from their charges. The processing fee stands.',
     )).toBeInTheDocument();
   });
 
@@ -359,16 +298,15 @@ describe('LibraryLoansPage', () => {
 });
 
 describe('PatronLoans', () => {
-  it('lists what the patron has out, overdue marked, and links to lend more', async () => {
+  it('lists what the patron has out, overdue marked', async () => {
     // Shown inside the patron workspace's "On loan" section, which gives it its heading.
     const { container } = renderAt('/organizations/org-1/library/patrons/p1');
     expect(screen.queryByRole('heading')).not.toBeInTheDocument();
     const section = container;
     expect(await within(section).findByText('1 overdue')).toBeInTheDocument();
     const items = within(section).getAllByRole('listitem');
-    expect(items[0]).toHaveTextContent(/Herbal, v\.2Overdue: was due/);
-    expect(items[1]).toHaveTextContent(/AtlasDue/);
-    expect(within(section).getByRole('link', { name: 'Check out to this patron' })).toHaveAttribute('href', '/organizations/org-1/library/loans?patron=p1');
+    expect(items[0]).toHaveTextContent('Herbal, v.2Overdue: was due Nov 19, 2026');
+    expect(items[1]).toHaveTextContent('AtlasDue Dec 21, 2026');
     expect(lib.getLibraryLoans).toHaveBeenCalledWith('org-1', { status: 'open', patron_id: 'p1', limit: 20 });
   });
 
