@@ -31,6 +31,8 @@ database first; migrations run on boot and are not reversible.
   was too few. It also has more shared memory, which searching a large catalog
   needs. If you run your own PostgreSQL, set its `max_connections` to match, or
   lower `DB_POOL_SIZE` and `DB_MAX_OVERFLOW`.
+- **Keyboard focus can be seen.** The ring round whatever has focus was too faint
+  to make out, throughout the app.
 - **Large media uploads work in a Docker install.** The bundled nginx refused
   every request body over 1 MB, so any larger upload (most media files, EAD
   imports) failed with a 413 before reaching the backend. The API now
