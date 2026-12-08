@@ -15,7 +15,7 @@ import { ApiError } from '../../lib/apiClient';
 import { saveFile } from '../../lib/saveFile';
 import { checkA11y } from '../a11y';
 import type { IllLibrary, IllTitle } from '../../lib/api/ill';
-import type { IllAttempt, IllRequest, IllRequestRow, IllRouteLender } from '../../lib/api/illRequests';
+import type { IllAttempt, IllOutside, IllRequest, IllRequestRow, IllRouteLender } from '../../lib/api/illRequests';
 
 vi.mock('../../hooks/usePermissions', () => ({ usePermissions: vi.fn() }));
 vi.mock('../../lib/api/ill', async (importOriginal) => ({
@@ -26,7 +26,7 @@ vi.mock('../../lib/api/illRequests', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../lib/api/illRequests')>()),
   getIllRequests: vi.fn(), getIllCounts: vi.fn(), getIllRequest: vi.fn(), placeIllRequest: vi.fn(), changeIllRequest: vi.fn(),
   doToIllRequest: vi.fn(), readIllMessages: vi.fn(), routeIllRequest: vi.fn(), getIllPreferences: vi.fn(),
-  setIllPreferences: vi.fn(), getIllSettings: vi.fn(), changeIllSettings: vi.fn(), printIll: vi.fn(),
+  setIllPreferences: vi.fn(), getIllSettings: vi.fn(), changeIllSettings: vi.fn(), printIll: vi.fn(), tellIllSystem: vi.fn(),
 }));
 vi.mock('../../lib/saveFile', () => ({ saveFile: vi.fn() }));
 
@@ -43,6 +43,7 @@ const entry = (l: typeof MAPLE, extra: Partial<IllLibrary> = {}): IllLibrary => 
   ...l, kind: 'public', city: 'Mapleton', state: null, lends: true, borrows: true, is_active: true, closed_until: null,
   searched: true, contact_name: null, email: null, phone: '555 0100', courier_stop: 'R2', connector_instance_id: null,
   connection_name: null, branch_codes: [], website: null, street: '1 Main St', postal_code: '00000', delivery_note: null,
+  outside: false, system_id: null, system_name: null, symbol: null,
   hours: {}, lending_policy: null, loan_days: null, formats_not_lent: [], notify: 'each', closures: [], staff: [],
   admin_note: null, may_edit: true, may_manage: true, reader_requests: null, email_readers: null, checks_cards: false, created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z',
   ...extra,
@@ -62,7 +63,7 @@ const request = (extra: Partial<IllRequest> = {}): IllRequest => ({
   patron_barcode: '29', patron_email: 'ann@example.org', patron_phone: null, staff_note: null, reader_checked: false,
   attempts: [attempt(OAK, { status: 'asked', asked_at: '2026-12-08T09:00:00Z' }), attempt(PINE)],
   events: [{ at: '2026-12-08T09:00:00Z', what: 'placed', library: null, who: 'Jo', detail: {} }],
-  messages: [], usual_due_on: '2027-01-05', may: ['lenders', 'receive', 'cancel', 'message'], ...extra,
+  messages: [], usual_due_on: '2027-01-05', outside: null, may: ['lenders', 'receive', 'cancel', 'message'], ...extra,
 });
 
 function Where() {
@@ -459,7 +460,7 @@ describe('whom a library borrows from', () => {
 });
 
 describe('settings', () => {
-  const SETTINGS = { respond_days: 3, loan_days: 28, renewal_days: 14, max_renewals: 1, max_lenders: 10, spread_requests: true, forget_patron_days: 30,
+  const SETTINGS = { respond_days: 3, outside_days: 10, loan_days: 28, renewal_days: 14, max_renewals: 1, max_lenders: 10, spread_requests: true, forget_patron_days: 30,
     reader_pages: false, reader_requests: 'review' as const, reader_limit: 10, reader_note: null, email_readers: true };
   const ADDRESS = 'https://example.org/borrow/group';
   beforeEach(() => { api.getIllSettings.mockResolvedValue({ ...SETTINGS, reader_address: ADDRESS }); });
@@ -504,5 +505,185 @@ describe('settings', () => {
     renderAt('/settings');
     expect(await screen.findByLabelText('Days to answer')).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+  });
+});
+
+describe('a library outside the group', () => {
+  const FAR = { library_id: 'l9', name: 'Far University', code: 'FAR' };
+  const outside = (extra: Partial<IllOutside> = {}): IllOutside => ({
+    side: 'lender', library: 'Far University', how: null, system: null, number: null, status: null, link: null, unsent: [], ...extra,
+  });
+  const asking = (o: Partial<IllOutside> = {}, extra: Partial<IllRequest> = {}) =>
+    request({ lender: FAR, may: ['pass_on', 'lenders', 'cancel', 'message', 'will_send', 'cannot', 'ship'], outside: outside(o), ...extra });
+
+  it('is asked by hand, and what it says is said for it', async () => {
+    api.getIllRequest.mockResolvedValue(asking());
+    api.doToIllRequest.mockResolvedValueOnce(asking({ status: 'passed_on', number: 'W-7' }))
+      .mockResolvedValueOnce(asking({}, { status: 'unfilled', lender: null, outside: null, may: ['lenders', 'cancel'] }));
+    const { container } = renderAt('/requests/r1');
+    const panel = await screen.findByRole('region', { name: 'Far University is outside the group' });
+    expect(panel).toHaveTextContent('Ask it in the way you usually would');
+    expect(screen.getByText('When you hear from Far University')).toBeInTheDocument();
+    // It would hear nothing of a message.
+    expect(screen.queryByRole('form', { name: 'New message' })).not.toBeInTheDocument();
+    click('We’ve asked them');
+    type('Its number there (optional)', ' W-7 ');
+    expect((await checkA11y(container)).violations).toEqual([]);
+    click('Save');
+    await waitFor(() => expect(panel).toHaveTextContent('How it is thereAskedIts number thereW-7'));
+    expect(api.doToIllRequest).toHaveBeenLastCalledWith('org', expect.anything(), 'pass_on', { outside_id: 'W-7' });
+    expect(screen.getByRole('button', { name: 'Give its number there' })).toBeInTheDocument();
+    click('They can’t');
+    expect(screen.getByRole('option', { name: 'Doesn’t lend it' })).toBeInTheDocument();
+    type('What they said (optional)', 'Sorry');
+    fireEvent.click(within(screen.getByRole('form', { name: 'They can’t' })).getByRole('button', { name: 'They can’t' }));
+    await waitFor(() => expect(api.doToIllRequest).toHaveBeenLastCalledWith('org', expect.anything(), 'cannot', { note: 'Sorry', reason: 'not_on_shelf' }));
+  });
+
+  it('is asked on its form', async () => {
+    api.getIllRequest.mockResolvedValue(asking({ how: 'openurl', system: 'WorldShare', link: 'https://example.org/?rft.btitle=Emma' }));
+    renderAt('/requests/r1');
+    expect(await screen.findByRole('link', { name: /^Open the form at WorldShare/ }))
+      .toHaveAttribute('href', 'https://example.org/?rft.btitle=Emma');
+    expect(screen.getByText('Ask for it on the form below, then say here that you have.')).toBeInTheDocument();
+  });
+
+  it('hears through its system, or is told again', async () => {
+    const unsent = [{ message_id: 'm1', what: 'asked', failed: true, why: 'It refused it' }, { message_id: 'm2', what: 'message', failed: false, why: 'It couldn’t be reached' }];
+    api.getIllRequest.mockResolvedValue(asking({ how: 'iso18626', system: 'ReShare', unsent }));
+    const { container } = renderAt('/requests/r1');
+    const panel = await screen.findByRole('region', { name: 'Far University is outside the group' });
+    expect(panel).toHaveTextContent('It’s asked through ReShare');
+    expect(panel).toHaveTextContent('Far University couldn’t be told that you’d like it: it refused it.');
+    expect(panel).toHaveTextContent('Far University hasn’t yet been told what you wrote: it couldn’t be reached. It’ll be tried again within the hour.');
+    expect(screen.getByRole('form', { name: 'New message' })).toBeInTheDocument();
+    expect((await checkA11y(container)).violations).toEqual([]);
+
+    api.tellIllSystem.mockRejectedValueOnce(new ApiError('That has been sent', 409))
+      .mockResolvedValueOnce(asking({ how: 'iso18626', system: 'ReShare', unsent }))
+      .mockResolvedValueOnce(asking({ how: 'iso18626', system: 'ReShare', unsent: [unsent[1]] }))
+      .mockResolvedValueOnce(asking({ how: 'iso18626', system: 'ReShare' }));
+    const again = () => fireEvent.click(within(panel).getAllByRole('button', { name: 'Try again now' })[0]);
+    again();
+    expect(await within(panel).findByRole('alert')).toHaveTextContent('That has been sent');
+    again();
+    expect(await screen.findByText('Far University still couldn’t be told')).toBeInTheDocument();
+    again();
+    expect(await screen.findByText('Far University has been told')).toBeInTheDocument();
+    expect(api.tellIllSystem).toHaveBeenLastCalledWith('org', 'r1', 'm1', 'again');
+    fireEvent.click(within(panel).getByRole('button', { name: 'We’ve told them' }));
+    await waitFor(() => expect(within(panel).queryByRole('button')).not.toBeInTheDocument());
+    expect(api.tellIllSystem).toHaveBeenLastCalledWith('org', 'r1', 'm2', 'drop');
+  });
+
+  it('only shows what is unsent to those who can’t do anything about it', async () => {
+    grant('ill.view');
+    api.getIllRequest.mockResolvedValue(asking({ how: 'illiad', system: 'ILLiad', unsent: [{ message_id: 'm1', what: 'asked', failed: true, why: null }] }));
+    renderAt('/requests/r1');
+    const panel = await screen.findByRole('region', { name: 'Far University is outside the group' });
+    expect(panel).toHaveTextContent('Far University couldn’t be told that you’d like it.');
+    expect(within(panel).queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('borrows', async () => {
+    api.getIllRequest.mockResolvedValue(request({
+      status: 'sending', borrower: FAR, lender: MAPLE, sides: ['lender'], outside: outside({ side: 'borrower', how: 'iso18626', system: 'ReShare', number: 'X1' }),
+      may: ['ship', 'cannot', 'message'],
+    }));
+    renderAt('/requests/r1');
+    const panel = await screen.findByRole('region', { name: 'Far University is outside the group' });
+    expect(panel).toHaveTextContent('It’s told what happens through ReShare.');
+    expect(screen.getByRole('heading', { name: 'To send' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'We’ve sent it' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Who it’s for' })).not.toBeInTheDocument();
+  });
+
+  it('is looked after by whoever runs interlibrary loan, without being taken for theirs', async () => {
+    api.getIllRequest.mockResolvedValue(request({
+      status: 'received', borrower: FAR, lender: MAPLE, sides: ['borrower', 'lender'], outside: outside({ side: 'borrower' }),
+      may: ['return', 'ask_renewal'],
+    }));
+    renderAt('/requests/r1');
+    expect(await screen.findByRole('heading', { name: 'On loan' })).toBeInTheDocument();
+    expect(screen.getByText('When you hear from Far University')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'They’ve sent it back' })).toBeInTheDocument();
+    expect(screen.queryByText('Send it back to')).not.toBeInTheDocument();
+  });
+
+  it('has libraries chosen to ask, if it names none', async () => {
+    const review = (attempts: IllAttempt[]) => request({
+      status: 'review', borrower: FAR, lender: null, sides: ['borrower'], outside: outside({ side: 'borrower', how: 'iso18626', system: 'ReShare' }),
+      may: ['approve', 'lenders', 'cancel'], attempts,
+    });
+    api.getIllRequest.mockResolvedValue(review([]));
+    api.doToIllRequest.mockResolvedValueOnce(review([attempt(OAK)])).mockResolvedValueOnce(request());
+    ill.getIllLibraries.mockResolvedValue({ items: [entry(FAR, { outside: true }), entry({ library_id: 'l8', name: 'Other University', code: 'O' }, { outside: true }), entry(OAK)], closures: [] });
+    renderAt('/requests/r1');
+    expect(await screen.findByRole('heading', { name: 'To approve' })).toBeInTheDocument();
+    expect(screen.queryByText(/When you hear from/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Ask other libraries' })).not.toBeInTheDocument();
+    click('Choose libraries to ask');
+    await screen.findByRole('option', { name: 'Oak Library' });
+    expect(screen.queryByRole('option', { name: /Other University/ })).not.toBeInTheDocument();
+    type('Add a library', 'l2');
+    click('Add');
+    click('Save');
+    fireEvent.click(await screen.findByRole('button', { name: 'Ask other libraries' }));
+    await waitFor(() => expect(api.doToIllRequest).toHaveBeenLastCalledWith('org', expect.anything(), 'approve', {}));
+  });
+
+  it('can be added to the libraries to ask', async () => {
+    ill.getIllMe.mockResolvedValue({ everything: true, libraries: [{ ...MAPLE, is_manager: true }] });
+    ill.getIllLibraries.mockResolvedValue({ items: [entry(FAR, { outside: true }), entry(MAPLE), entry(OAK)], closures: [] });
+    api.placeIllRequest.mockResolvedValue(request());
+    renderAt('/requests/new');
+    type('Title', 'Rare thing');
+    await screen.findByLabelText('For which library');
+    const choices = () => within(screen.getByLabelText('Add a library')).getAllByRole('option').map((o) => o.textContent);
+    await waitFor(() => expect(choices()).toEqual(['Choose one', 'Oak Library', 'Far University (outside the group)']));
+    type('Add a library', 'l9');
+    click('Add');
+    click('Place the request');
+    await waitFor(() => expect(api.placeIllRequest).toHaveBeenCalledWith('org', expect.objectContaining({
+      borrower_id: 'l1', keep_order: true, lenders: [expect.objectContaining({ library_id: 'l9' })],
+    })));
+  });
+
+  it('isn’t asked for what another wants', async () => {
+    const other = { library_id: 'l8', name: 'Other University', code: 'OTHER' };
+    ill.getIllMe.mockResolvedValue({ everything: true, libraries: [{ ...MAPLE, is_manager: true }] });
+    ill.getIllLibraries.mockResolvedValue({ items: [entry(FAR, { outside: true }), entry(other, { outside: true }), entry(MAPLE), entry(OAK)], closures: [] });
+    renderAt('/requests/new');
+    await waitFor(() => expect(screen.getByLabelText('For which library')).toBeInTheDocument());
+    type('For which library', 'l9');
+    expect(within(screen.getByLabelText('Add a library')).getAllByRole('option').map((o) => o.textContent))
+      .toEqual(['Choose one', 'Maple Library', 'Oak Library']);
+  });
+
+  it('can be asked as well as those a search found', async () => {
+    ill.getIllLibraries.mockResolvedValue({ items: [entry(MAPLE), entry(OAK), entry(FAR, { outside: true })], closures: [] });
+    ill.searchIll.mockImplementation((_at, _q, hear) => {
+      hear({ titles: [{
+        key: 'k', title: 'Emma', subtitle: null, author: null, format: 'book', format_label: 'Book', year: null, first_year: null,
+        edition: null, publisher: null, language: null, isbns: [], lccn: null, oclc: null, summary: null, subjects: [], libraries: 1,
+        available_at: 1, holdings: [{ library_id: 'l2', library: 'Oak Library', code: 'OAK', connection_id: 'c', record_id: '1',
+          call_number: null, location: null, copies: 1, available: 1, status: 'available', due: null }],
+      }], total: 1, searching: 0, done: true, catalogs: [{ connection_id: 'c', name: 'Oak', state: 'found', found: 1, shown: 1, message: null }] });
+      return Promise.resolve();
+    });
+    api.routeIllRequest.mockResolvedValue({ left_out: [], lenders: [
+      { ...OAK, status: 'available', call_number: null, location: null, preferred: false, closed_until: null, why: null },
+    ] });
+    api.placeIllRequest.mockResolvedValue(request());
+    renderAt('/search?q=emma');
+    fireEvent.click(await screen.findByRole('button', { name: /^Request/ }));
+    const add = await screen.findByLabelText('Add a library outside the group');
+    expect(within(add).getAllByRole('option').map((o) => o.textContent)).toEqual(['Choose one', 'Far University (outside the group)']);
+    fireEvent.change(add, { target: { value: 'l9' } });
+    click('Add');
+    click('Place the request');
+    await waitFor(() => expect(api.placeIllRequest).toHaveBeenCalledWith('org', expect.objectContaining({
+      keep_order: true, lenders: [expect.objectContaining({ library_id: 'l2' }), expect.objectContaining({ library_id: 'l9' })],
+    })));
   });
 });

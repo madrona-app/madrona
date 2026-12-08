@@ -50,7 +50,9 @@ export default function IllMessages({ orgId, request, canWrite, onSent }: {
       setSending(false);
     }
   };
-  const may = canWrite && request.may.includes('message');
+  // A library outside the group hears only through a system that tells it.
+  const heard = !request.outside || request.outside.how === 'iso18626';
+  const may = canWrite && heard && request.may.includes('message');
   if (!may && !request.messages.length) return null;
   const other = request.sides.length === 2
     ? 'both libraries'

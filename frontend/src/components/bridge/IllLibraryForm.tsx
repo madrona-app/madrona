@@ -7,12 +7,13 @@ import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
-  addIllLibrary, getIllConnections, ILL_FORMATS, ILL_KIND_LABELS, ILL_NOTIFY_LABELS, ILL_READER_LABELS, illKeys, updateIllLibrary,
+  addIllLibrary, getIllConnections, getIllSystems, ILL_FORMATS, ILL_KIND_LABELS, ILL_NOTIFY_LABELS, ILL_READER_LABELS, illKeys, updateIllLibrary,
   type IllLibrary, type IllLibraryKind, type IllNotify,
 } from '../../lib/api/ill';
 import { getFriendlyErrorMessage } from '../../lib/apiClient';
 import { Labelled, Tick } from './illUi';
 import { button, fieldClass, linkClass } from './illStyles';
+import { ILL_SYSTEM_KINDS } from './illSystems';
 import { DAYS, libraryFieldsOf, libraryFormOf, libraryProblem, type LibraryForm } from './illEntry';
 
 const legend = 'text-base font-medium text-ink mb-2';
@@ -33,6 +34,11 @@ export default function IllLibraryForm({ orgId, library, everything, onSaved, on
     queryKey: illKeys.connections(orgId),
     queryFn: () => getIllConnections(orgId),
     enabled: everything,
+  });
+  const { data: systems } = useQuery({
+    queryKey: illKeys.systems(orgId),
+    queryFn: () => getIllSystems(orgId),
+    enabled: everything && form.outside,
   });
   const set = (change: Partial<LibraryForm>) => setForm((f) => ({ ...f, ...change }));
   type TextKey = {
@@ -75,6 +81,29 @@ export default function IllLibraryForm({ orgId, library, everything, onSaved, on
                 </select>
               )}
             </Labelled>
+          </div>
+          <div className="my-3">
+            <Tick label="Outside the group" hint="Loans are passed to and from it. It isn’t searched or emailed, and is asked after those in the group."
+              checked={form.outside} onChange={(outside) => set({ outside })} />
+          </div>
+          <div className="grid gap-3 sm:grid-cols-3">
+            {form.outside ? (
+              <Labelled className="sm:col-span-2" label="Reached through" hint={(
+                <>The system loans are passed to. <Link className={linkClass} to={`/organizations/${orgId}/bridge/setup/connectors/new/ill-system`}>Connect an interlibrary loan system</Link></>
+              )}>
+                {(ids) => (
+                  <select {...ids} value={form.system_id} className={fieldClass} onChange={(e) => set({ system_id: e.target.value })}>
+                    <option value="">Nothing: it’s asked by hand</option>
+                    {(systems?.items ?? []).map((s) => (
+                      <option key={s.connector_instance_id} value={s.connector_instance_id}>
+                        {s.name} ({ILL_SYSTEM_KINDS[s.kind].label}{s.is_active ? '' : ', turned off'})
+                      </option>
+                    ))}
+                    {library?.system_id && !systems && <option value={library.system_id}>{library.system_name}</option>}
+                  </select>
+                )}
+              </Labelled>
+            ) : (<>
             <Labelled className="sm:col-span-1" label="Catalog" hint={(
               <>Which connection it is searched through. <Link className={linkClass} to={`/organizations/${orgId}/bridge/setup/connectors/new/library-system`}>Connect a library system</Link></>
             )}>
@@ -97,9 +126,13 @@ export default function IllLibraryForm({ orgId, library, everything, onSaved, on
               hint="If it shares its catalog: the codes the system marks this library’s copies with, with commas between them.">
               {(ids) => <input {...ids} {...text('branch_codes', 2000)} />}
             </Labelled>
+            </>)}
+            <Labelled label="Symbol" hint="What other systems know it by, like ISIL:US-MB.">
+              {(ids) => <input {...ids} {...text('symbol', 100)} />}
+            </Labelled>
           </div>
           <div className="mt-3">
-            <Tick label="In the group" hint="One that isn’t is kept, but neither searched nor asked." checked={form.is_active}
+            <Tick label={form.outside ? 'In use' : 'In the group'} hint={form.outside ? 'One that isn’t is kept, but not asked.' : 'One that isn’t is kept, but neither searched nor asked.'} checked={form.is_active}
               onChange={(is_active) => set({ is_active })} />
           </div>
         </fieldset>
@@ -111,13 +144,15 @@ export default function IllLibraryForm({ orgId, library, everything, onSaved, on
           <Labelled label="Email">{(ids) => <input {...ids} type="email" {...text('email', 255)} />}</Labelled>
           <Labelled label="Phone">{(ids) => <input {...ids} type="tel" {...text('phone', 50)} />}</Labelled>
           <Labelled label="Website">{(ids) => <input {...ids} type="url" {...text('website', 500)} />}</Labelled>
-          <Labelled label="Email it about its requests" hint="At the address above.">
-            {(ids) => (
-              <select {...ids} value={form.notify} className={fieldClass} onChange={(e) => set({ notify: e.target.value as IllNotify })}>
-                {Object.entries(ILL_NOTIFY_LABELS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
-              </select>
-            )}
-          </Labelled>
+          {!form.outside && (
+            <Labelled label="Email it about its requests" hint="At the address above.">
+              {(ids) => (
+                <select {...ids} value={form.notify} className={fieldClass} onChange={(e) => set({ notify: e.target.value as IllNotify })}>
+                  {Object.entries(ILL_NOTIFY_LABELS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+                </select>
+              )}
+            </Labelled>
+          )}
         </div>
       </fieldset>
       <fieldset>
@@ -169,7 +204,7 @@ export default function IllLibraryForm({ orgId, library, everything, onSaved, on
           </div>
         </fieldset>
       </fieldset>
-      <fieldset>
+      {!form.outside && <fieldset>
         <legend className={legend}>Its readers</legend>
         <div className="grid gap-3 sm:grid-cols-2">
           <Labelled label="May they ask for things themselves?" hint={library && !library.checks_cards
@@ -194,7 +229,7 @@ export default function IllLibraryForm({ orgId, library, everything, onSaved, on
             )}
           </Labelled>
         </div>
-      </fieldset>
+      </fieldset>}
       {everything && (
         <Labelled label="Note" hint="Seen only by those who run interlibrary loan.">
           {(ids) => <textarea {...ids} rows={2} {...text('admin_note', 10000)} />}

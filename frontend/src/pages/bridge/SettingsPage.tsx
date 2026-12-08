@@ -15,6 +15,8 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { classifyConnectorField, canEditConnectorSettings, getFieldLockReason } from '../../lib/connectorPermissions';
 import CatalogBrowser from '../../components/CatalogBrowser';
 import DataPreviewModal from '../../components/DataPreviewModal';
+import IllSystemForm from '../../components/bridge/IllSystemForm';
+import { ILL_SYSTEM_KEY } from '../../components/bridge/illSystems';
 import LibrarySystemForm from '../../components/bridge/LibrarySystemForm';
 import { LIBRARY_SYSTEM_KEY } from '../../components/bridge/librarySystems';
 
@@ -312,8 +314,18 @@ export default function SettingsPage() {
         />
       )}
 
+      {definition.key === ILL_SYSTEM_KEY && (
+        <IllSystemForm
+          orgId={instance.organization_id}
+          definitionId={definition.connector_definition_id}
+          instance={instance}
+          canEdit={hasEditPermission}
+          onSaved={(saved) => { setInstance(saved); setSuccessMessage('Settings saved'); }}
+        />
+      )}
+
       {/* Configuration Form */}
-      {definition.key !== LIBRARY_SYSTEM_KEY && (<>
+      {definition.key !== LIBRARY_SYSTEM_KEY && definition.key !== ILL_SYSTEM_KEY && (<>
       <div className="bg-parchment border border-lichen rounded-lg p-6">
         <h2 className="text-lg font-semibold mb-5 text-forest">
           Configuration

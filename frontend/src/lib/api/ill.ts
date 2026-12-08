@@ -1,7 +1,8 @@
 /**
  * Interlibrary loan (Bridge): the directory of libraries, the library systems
- * they are searched through, and searching them all at once.
- * Backend: routers/ill_libraries.py, routers/ill_search.py.
+ * they are searched through, the interlibrary loan systems of those outside the
+ * group, and searching them all at once.
+ * Backend: routers/ill_libraries.py, routers/ill_systems.py, routers/ill_search.py.
  */
 import { ApiError, API_BASE_URL, apiFetch, getRoleOverride } from '../apiClient';
 
@@ -79,6 +80,8 @@ export interface IllLibrarySummary {
   lends: boolean;
   borrows: boolean;
   is_active: boolean;
+  /** Whether it isn't one of the group. */
+  outside: boolean;
   /** The last day it is closed, if it is closed today. */
   closed_until: string | null;
   /** Whether its catalog is searched. */
@@ -100,6 +103,11 @@ export interface IllLibrary extends IllLibrarySummary {
   connector_instance_id: string | null;
   connection_name: string | null;
   branch_codes: string[];
+  /** The interlibrary loan system it is reached through, if it is outside the group. */
+  system_id: string | null;
+  system_name: string | null;
+  /** What other systems know it by, like ISIL:US-MB. */
+  symbol: string | null;
   website: string | null;
   street: string | null;
   postal_code: string | null;
@@ -130,7 +138,7 @@ export type IllLibraryFields = Partial<Pick<
   | 'name' | 'code' | 'kind' | 'connector_instance_id' | 'branch_codes' | 'lends' | 'borrows' | 'is_active'
   | 'contact_name' | 'email' | 'phone' | 'website' | 'street' | 'city' | 'state' | 'postal_code' | 'courier_stop'
   | 'delivery_note' | 'hours' | 'lending_policy' | 'loan_days' | 'formats_not_lent' | 'notify' | 'reader_requests' | 'email_readers'
-  | 'admin_note'
+  | 'admin_note' | 'outside' | 'system_id' | 'symbol'
 >>;
 
 export interface IllMe {
@@ -147,6 +155,7 @@ export const illKeys = {
   libraries: (orgId: string) => ['ill', orgId, 'libraries'] as const,
   library: (orgId: string, id: string) => ['ill', orgId, 'libraries', id] as const,
   connections: (orgId: string) => ['ill', orgId, 'connections'] as const,
+  systems: (orgId: string) => ['ill', orgId, 'systems'] as const,
   people: (orgId: string, q: string) => ['ill', orgId, 'people', q] as const,
 };
 
@@ -213,6 +222,32 @@ export const getIllConnections = (orgId: string) =>
 
 export const tryIllConnection = (orgId: string, config: Record<string, unknown>, instanceId?: string) =>
   apiFetch<IllTryResult>(`${base(orgId)}/connections/try`, {
+    method: 'POST',
+    body: JSON.stringify({ config, connector_instance_id: instanceId ?? null }),
+  });
+
+// ── Other interlibrary loan systems ────────────────────────────────────────
+
+export type IllSystemKind = 'iso18626' | 'illiad' | 'openurl';
+
+export interface IllSystem {
+  connector_instance_id: string;
+  name: string;
+  kind: IllSystemKind;
+  is_active: boolean;
+  /** The libraries reached through it. */
+  libraries: string[];
+  /** Where it sends its messages, for ISO 18626. */
+  address: string | null;
+  /** How many messages to it are waiting to be sent, and couldn't be. */
+  waiting: number;
+  failed: number;
+}
+
+export const getIllSystems = (orgId: string) => apiFetch<{ items: IllSystem[] }>(`${base(orgId)}/systems`);
+
+export const tryIllSystem = (orgId: string, config: Record<string, unknown>, instanceId?: string) =>
+  apiFetch<{ ok: boolean; message: string }>(`${base(orgId)}/systems/try`, {
     method: 'POST',
     body: JSON.stringify({ config, connector_instance_id: instanceId ?? null }),
   });

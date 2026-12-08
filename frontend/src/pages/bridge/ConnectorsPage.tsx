@@ -16,6 +16,7 @@ import ConfirmDialog from '../../components/ConfirmDialog';
 import DatabaseConnectionWizard from '../../components/DatabaseConnectionWizard';
 import ApiConnectionWizard from '../../components/ApiConnectionWizard';
 import FileSourceWizard from '../../components/FileSourceWizard';
+import { ILL_SYSTEM_KEY } from '../../components/bridge/illSystems';
 import { LIBRARY_SYSTEM_KEY } from '../../components/bridge/librarySystems';
 import { ConnectorIcon } from '../../lib/connectorIcons';
 import { Plug } from 'lucide-react';
@@ -268,12 +269,12 @@ export default function ConnectorsPage() {
                           </button>
                         )}
 
-                        {def.key === LIBRARY_SYSTEM_KEY && organizationId && (
+                        {(def.key === LIBRARY_SYSTEM_KEY || def.key === ILL_SYSTEM_KEY) && organizationId && (
                           <Link
-                            to={`/organizations/${organizationId}/bridge/setup/connectors/new/library-system`}
+                            to={`/organizations/${organizationId}/bridge/setup/connectors/new/${def.key}`}
                             className="block text-center w-full mt-2 px-3 py-1.5 bg-bark text-parchment text-sm rounded hover:bg-copper-dark hover:text-parchment transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2"
                           >
-                            Connect a library
+                            {def.key === LIBRARY_SYSTEM_KEY ? 'Connect a library' : 'Connect a system'}
                           </Link>
                         )}
 
@@ -337,7 +338,7 @@ export default function ConnectorsPage() {
                   Connector Definition
                 </span>
                 <div role="group" aria-labelledby="connector-definition-label" className="grid grid-cols-2 md:grid-cols-3 gap-2">
-                  {definitions?.filter((def) => def.key !== LIBRARY_SYSTEM_KEY).map((def) => (
+                  {definitions?.filter((def) => def.category !== 'library').map((def) => (
                     <button
                       key={def.connector_definition_id}
                       type="button"
@@ -473,8 +474,12 @@ export default function ConnectorsPage() {
                         </p>
                         {/* Pipeline usage context */}
                         <p className="text-sm text-archive mt-2">
-                          {definition?.key === LIBRARY_SYSTEM_KEY ? (
-                            <span>{instance.status === 'disabled' ? 'Turned off' : 'Searched for interlibrary loan'}</span>
+                          {definition?.category === 'library' ? (
+                            <span>
+                              {instance.status === 'disabled' ? 'Turned off'
+                                : definition.key === ILL_SYSTEM_KEY ? 'Passes loans to and from libraries outside the group'
+                                  : 'Searched for interlibrary loan'}
+                            </span>
                           ) : (() => {
                             const pipelineCount = pipelines?.filter(
                               (p) =>

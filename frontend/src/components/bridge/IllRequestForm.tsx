@@ -51,6 +51,11 @@ export default function IllRequestForm({ orgId, title, onPlaced, onCancel }: {
     enabled: !!title && !!borrower,
     staleTime: Infinity,
   });
+  // One outside the group isn't asked for what another wants.
+  const outside = directory.some((l) => l.library_id === borrower && l.outside);
+  const askable = directory.filter((l) => l.lends && l.library_id !== borrower && !(outside && l.outside));
+  // No search finds what those outside it have.
+  const beyond = askable.filter((l) => l.outside);
   const lenders = order ?? route.data?.lenders ?? [];
   const leftOut = (route.data?.left_out ?? []).filter((l) => l.why && !lenders.some((x) => x.library_id === l.library_id));
 
@@ -109,7 +114,7 @@ export default function IllRequestForm({ orgId, title, onPlaced, onCancel }: {
         <Labelled label="For which library">
           {(ids) => (
             <select {...ids} value={borrower} className={fieldClass} onChange={(e) => { setBorrower(e.target.value); if (title) setOrder(null); }}>
-              {borrowers.map((l) => <option key={l.library_id} value={l.library_id}>{l.name}</option>)}
+              {borrowers.map((l) => <option key={l.library_id} value={l.library_id}>{l.outside ? `${l.name} (outside the group)` : l.name}</option>)}
             </select>
           )}
         </Labelled>
@@ -138,7 +143,8 @@ export default function IllRequestForm({ orgId, title, onPlaced, onCancel }: {
       {(!title || route.data) && (
         <div>
           <IllLenderList label="Libraries to ask, in this order" chosen={lenders} onChange={setOrder}
-            choices={title ? undefined : directory.filter((l) => l.lends && l.library_id !== borrower)}
+            choices={!title ? askable : beyond.length ? beyond : undefined}
+            addLabel={title ? 'Add a library outside the group' : undefined}
             empty={title ? 'No library that has it can be asked now. You can still place the request, and choose libraries later.' : 'None yet.'} />
           {leftOut.length > 0 && (
             <p className="text-xs text-archive mt-2">

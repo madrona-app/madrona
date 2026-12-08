@@ -55,7 +55,7 @@ function Entry({ orgId, library: l }: { orgId: string; library: IllLibrary }) {
           ['Email', l.email && <a href={`mailto:${l.email}`} className={linkClass}>{l.email}</a>],
           ['Phone', l.phone],
           ['Website', l.website && <a href={l.website} className={linkClass}>{l.website}</a>],
-          ['Emailed', l.may_edit && ILL_NOTIFY_LABELS[l.notify]],
+          ['Emailed', l.may_edit && !l.outside && ILL_NOTIFY_LABELS[l.notify]],
         ]} />
       </Section>
       <Section title="Where books are sent">
@@ -74,12 +74,16 @@ function Entry({ orgId, library: l }: { orgId: string; library: IllLibrary }) {
         <Facts facts={Object.keys(l.hours).length ? DAYS.map(([day, label]) => [label, l.hours[day] || 'Closed']) : []} />
       </Section>
       {l.may_manage && (
-        <Section title="Catalog">
+        <Section title={l.outside ? 'How it’s reached' : 'Catalog'}>
           <Facts facts={[
-            ['Searched through', l.connector_instance_id
+            ['Reached through', l.outside && (l.system_id
+              ? <Link to={`/organizations/${orgId}/bridge/setup/connectors/${l.system_id}`} className={linkClass}>{l.system_name}</Link>
+              : 'Nothing: it’s asked by hand')],
+            ['Searched through', !l.outside && (l.connector_instance_id
               ? <Link to={`/organizations/${orgId}/bridge/setup/connectors/${l.connector_instance_id}`} className={linkClass}>{l.connection_name}</Link>
-              : 'Nothing: choose its connection in Change'],
+              : 'Nothing: choose its connection in Change')],
             ['Codes on its copies', l.branch_codes.join(', ')],
+            ['Symbol', l.symbol],
             ['Note', l.admin_note],
           ]} />
         </Section>
@@ -113,6 +117,7 @@ export default function IllLibraryPage() {
     queryClient.setQueryData(illKeys.library(orgId, saved.library_id), saved);
     void queryClient.invalidateQueries({ queryKey: illKeys.libraries(orgId), exact: true });
     void queryClient.invalidateQueries({ queryKey: illKeys.connections(orgId) });
+    void queryClient.invalidateQueries({ queryKey: illKeys.systems(orgId) });
   };
 
   if (isNew) {
@@ -152,7 +157,8 @@ export default function IllLibraryPage() {
       <p className="mb-2 text-sm"><Link to={list} className={linkClass}>All libraries</Link></p>
       <PageHeader icon={Building2} title={library.name}
         intro={[
-          library.code, ILL_KIND_LABELS[library.kind], !library.is_active && 'Not in the group now',
+          library.code, ILL_KIND_LABELS[library.kind], library.outside && 'Outside the group',
+          !library.is_active && (library.outside ? 'Not in use now' : 'Not in the group now'),
           library.closed_until && `Closed until ${formatDayShort(library.closed_until)}`,
         ].filter(Boolean).join(' · ')}
         action={library.may_edit && !changing && (
@@ -171,10 +177,10 @@ export default function IllLibraryPage() {
       ) : (
         <>
           <Entry orgId={orgId} library={library} />
-          {(library.may_edit || mine) && library.borrows && <IllPreferences orgId={orgId} libraryId={libraryId} />}
+          {(library.may_edit || mine) && library.borrows && !library.outside && <IllPreferences orgId={orgId} libraryId={libraryId} />}
           <IllClosures orgId={orgId} libraryId={libraryId} title="Closed days" closures={library.closures} canEdit={library.may_edit}
             onChanged={() => queryClient.invalidateQueries({ queryKey: illKeys.libraries(orgId) })} />
-          {library.may_edit && <IllStaff orgId={orgId} library={library} onChanged={keep} />}
+          {library.may_edit && !library.outside && <IllStaff orgId={orgId} library={library} onChanged={keep} />}
         </>
       )}
       <ConfirmDialog isOpen={deleting} onClose={() => setDeleting(false)} onConfirm={() => void remove()}

@@ -22,7 +22,7 @@ import { button, fieldClass, linkClass } from '../../../components/bridge/illSty
 const plain = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 const lending = (l: IllLibrarySummary) => {
-  if (!l.is_active) return 'Not in the group now';
+  if (!l.is_active) return l.outside ? 'Not in use now' : 'Not in the group now';
   if (l.lends && l.borrows) return 'Lends and borrows';
   return l.lends ? 'Lends only' : l.borrows ? 'Borrows only' : 'Neither lends nor borrows';
 };
@@ -100,7 +100,8 @@ export default function IllLibrariesPage() {
                     <td className="py-2 pr-4 text-ink">
                       {lending(l)}
                       {l.closed_until && <span className="block text-xs text-archive">Closed until {formatDayShort(l.closed_until)}</span>}
-                      {l.is_active && !l.searched && <span className="block text-xs text-archive">Catalog not searched</span>}
+                      {l.outside && <span className="block text-xs text-archive">Outside the group</span>}
+                      {l.is_active && !l.outside && !l.searched && <span className="block text-xs text-archive">Catalog not searched</span>}
                     </td>
                     <td className="py-2 pr-4 text-ink">
                       {l.contact_name}

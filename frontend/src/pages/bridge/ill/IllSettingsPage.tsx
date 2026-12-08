@@ -23,6 +23,7 @@ const NUMBERS: { group: string; fields: { key: NumberKey; label: string; hint: s
     group: 'Asking',
     fields: [
       { key: 'respond_days', label: 'Days to answer', hint: 'Days the library asked is open. Then the next is asked.', min: 1, max: 30 },
+      { key: 'outside_days', label: 'Days to answer, outside the group', hint: 'The same, for a library that isn’t one of yours.', min: 1, max: 30 },
       { key: 'max_lenders', label: 'Libraries to ask at most', hint: 'For one request. Then its library chooses what to do.', min: 1, max: 50 },
     ],
   },

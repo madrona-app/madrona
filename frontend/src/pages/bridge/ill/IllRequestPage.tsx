@@ -21,11 +21,14 @@ import { usePermissions } from '../../../hooks/usePermissions';
 import { MadronaLoader } from '../../../components/ui/MadronaLoader';
 import IllForWhomFields from '../../../components/bridge/IllForWhomFields';
 import IllMessages from '../../../components/bridge/IllMessages';
+import IllOutside from '../../../components/bridge/IllOutside';
 import IllRequestActions from '../../../components/bridge/IllRequestActions';
 import { PageHeader, Section } from '../../../components/bridge/illUi';
 import { button, linkClass } from '../../../components/bridge/illStyles';
 import { forWhomFormOf, forWhomOf } from '../../../components/bridge/illForWhom';
 import { ATTEMPT_LABELS, eventText, STATUS_LABELS, THEIR_REFUSALS, whereItIs } from '../../../components/bridge/illRequestText';
+
+const SOON = 15_000;
 
 function Facts({ facts }: { facts: [string, ReactNode][] }) {
   return (
@@ -183,7 +186,12 @@ export default function IllRequestPage() {
   const { hasPermission } = usePermissions();
   const [said, setSaid] = useState('');
   const key = illRequestKeys.one(orgId, requestId);
-  const { data: r, error, isLoading } = useQuery({ queryKey: key, queryFn: () => getIllRequest(orgId, requestId) });
+  const { data: r, error, isLoading } = useQuery({
+    queryKey: key,
+    queryFn: () => getIllRequest(orgId, requestId),
+    // Another system is told things, and says them, in its own time.
+    refetchInterval: ({ state }) => (['iso18626', 'illiad'].includes(state.data?.outside?.how ?? '') ? SOON : false),
+  });
   const list = `/organizations/${orgId}/bridge/ill/requests`;
 
   if (isLoading) return <MadronaLoader />;
@@ -196,8 +204,11 @@ export default function IllRequestPage() {
     );
   }
   const canAct = hasPermission('ill.request');
-  const borrowing = r.sides.includes('borrower');
-  const lending = r.sides.includes('lender');
+  // Nobody here works at a library outside the group, though whoever runs
+  // interlibrary loan may act for it.
+  const borrowing = r.sides.includes('borrower') && r.outside?.side !== 'borrower';
+  const lending = r.sides.includes('lender') && r.outside?.side !== 'lender';
+  const choosing = r.sides.includes('borrower');
   const open = !['done', 'cancelled', 'lost'].includes(r.status);
   const keep = (saved: IllRequest, words = '') => {
     queryClient.setQueryData(key, saved);
@@ -207,7 +218,7 @@ export default function IllRequestPage() {
   };
   const sending = lending && ['asking', 'sending'].includes(r.status);
   const returning = borrowing && r.lender && r.status === 'received';
-  const label = STATUS_LABELS[borrowing ? 'borrowing' : 'lending'][r.status];
+  const label = STATUS_LABELS[borrowing || (choosing && ['review', 'unfilled'].includes(r.status)) ? 'borrowing' : 'lending'][r.status];
   return (
     <div className="relative max-w-4xl mx-auto">
       <p className="mb-2 text-sm">
@@ -231,6 +242,7 @@ export default function IllRequestPage() {
         {returning && <SendTo orgId={orgId} libraryId={r.lender!.library_id} back />}
         {(sending || returning) && <Strap orgId={orgId} request={r} />}
       </Section>
+      {r.outside && <IllOutside orgId={orgId} request={r} outside={r.outside} canAct={canAct} onDone={keep} />}
       <Section title="What it is">
         <Facts facts={[
           ['For', r.borrower.name], ['From', r.lender?.name],
@@ -244,7 +256,7 @@ export default function IllRequestPage() {
       </Section>
       {borrowing && <ForWhom orgId={orgId} request={r} canEdit={canAct && open} onSaved={(saved) => keep(saved, 'Saved')} />}
       <IllMessages orgId={orgId} request={r} canWrite={canAct} onSent={(saved) => keep(saved)} />
-      {borrowing && <Asked request={r} />}
+      {choosing && <Asked request={r} />}
       <Section title="What’s been done">
         <ol className="space-y-2 text-sm">
           {[...r.events].reverse().map((e, i) => (

@@ -1,10 +1,10 @@
 /**
  * Interlibrary loan (Bridge): its requests, whom each library would rather
  * ask, the settings every library shares, what is printed, and reports.
- * Backend: routers/ill_requests.py, ill_print.py, ill_reports.py.
+ * Backend: routers/ill_requests.py, ill_systems.py, ill_print.py, ill_reports.py.
  */
 import { apiFetch } from '../apiClient';
-import { illKeys, type IllAvailability, type IllReaderRequests } from './ill';
+import { illKeys, type IllAvailability, type IllReaderRequests, type IllSystemKind } from './ill';
 
 const base = (orgId: string) => `/organizations/${orgId}/ill`;
 
@@ -16,7 +16,7 @@ export type IllRefusal =
   | 'not_on_shelf' | 'in_use' | 'not_lent' | 'not_owned' | 'poor_condition' | 'on_order' | 'closed' | 'other';
 export type IllActionName =
   | 'approve' | 'lenders' | 'cancel' | 'receive' | 'collect' | 'ask_renewal' | 'return' | 'will_send' | 'cannot'
-  | 'ship' | 'renew' | 'refuse_renewal' | 'complete' | 'lost' | 'message' | 'undo';
+  | 'ship' | 'renew' | 'refuse_renewal' | 'complete' | 'lost' | 'message' | 'undo' | 'pass_on';
 
 export interface IllLibraryName { library_id: string; name: string; code: string }
 
@@ -94,6 +94,23 @@ export interface IllMessage {
   body: string;
 }
 
+/** Of a request to or from a library outside the group. */
+export interface IllOutside {
+  /** Which of the request's libraries that is. */
+  side: IllSide;
+  library: string;
+  /** The kind of system it is reached through: none, if it is by hand. */
+  how: IllSystemKind | null;
+  system: string | null;
+  /** What the request is called there, and how it is getting on. */
+  number: string | null;
+  status: string | null;
+  /** Where to ask for it there. */
+  link: string | null;
+  /** What its system hasn't been told. */
+  unsent: { message_id: string; what: string; failed: boolean; why: string | null }[];
+}
+
 export interface IllRequest extends IllRequestRow {
   publisher: string | null;
   edition: string | null;
@@ -116,6 +133,7 @@ export interface IllRequest extends IllRequestRow {
   events: IllEvent[];
   messages: IllMessage[];
   usual_due_on: string | null;
+  outside: IllOutside | null;
   may: IllActionName[];
 }
 
@@ -149,6 +167,8 @@ export interface IllActionBody {
   reason?: IllRefusal;
   due_on?: string | null;
   item_barcode?: string | null;
+  /** What a library outside the group calls it. */
+  outside_id?: string | null;
   side?: IllSide;
   lenders?: IllLenderIn[];
   keep_order?: boolean;
@@ -173,6 +193,8 @@ export interface IllPreferences { preferred: IllLibraryName[]; blocked: IllLibra
 
 export interface IllSettings {
   respond_days: number;
+  /** The same, for a library outside the group. */
+  outside_days: number;
   loan_days: number;
   renewal_days: number;
   max_renewals: number;
@@ -269,6 +291,10 @@ export const doToIllRequest = (
     method: 'POST',
     body: JSON.stringify({ ...body, status: request.status, lender_id: request.lender?.library_id ?? null }),
   });
+
+/** Try again to tell another system something it wasn't told; or leave it, now that someone has. */
+export const tellIllSystem = (orgId: string, id: string, messageId: string, what: 'again' | 'drop') =>
+  apiFetch<IllRequest>(`${base(orgId)}/requests/${id}/unsent/${messageId}/${what}`, { method: 'POST' });
 
 export const readIllMessages = (orgId: string, id: string) =>
   apiFetch(`${base(orgId)}/requests/${id}/read`, { method: 'POST' });

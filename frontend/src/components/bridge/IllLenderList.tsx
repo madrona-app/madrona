@@ -25,7 +25,7 @@ export default function IllLenderList({ label, chosen, onChange, choices, empty,
   chosen: LenderChoice[];
   onChange: (chosen: LenderChoice[]) => void;
   /** The libraries that can be added: none, and there's no adding. */
-  choices?: IllLibraryName[];
+  choices?: (IllLibraryName & { outside?: boolean })[];
   empty: string;
   addLabel?: string;
   /** Whether the order matters. */
@@ -101,7 +101,7 @@ export default function IllLenderList({ label, chosen, onChange, choices, empty,
             <select id={`${id}-add`} ref={selectRef} value={adding} onChange={(e) => setAdding(e.target.value)}
               className={`${fieldClass} flex-1 min-w-[12rem]`}>
               <option value="">Choose one</option>
-              {left.map((c) => <option key={c.library_id} value={c.library_id}>{c.name}</option>)}
+              {left.map((c) => <option key={c.library_id} value={c.library_id}>{c.outside ? `${c.name} (outside the group)` : c.name}</option>)}
             </select>
             <button type="button" className={button.secondary} aria-disabled={!adding || undefined} onClick={add}>Add</button>
           </div>

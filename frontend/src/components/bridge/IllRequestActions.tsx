@@ -12,7 +12,7 @@ import IllLenderList, { type LenderChoice } from './IllLenderList';
 import { Labelled } from './illUi';
 import { button, fieldClass, linkClass } from './illStyles';
 import { todayHere } from './illForWhom';
-import { ACTION_LABELS, ASKS_MORE, nextAction, REFUSALS, SIDE_ACTIONS } from './illRequestText';
+import { actionLabel, ASKS_MORE, isTheirs, mayDo, nextAction, REFUSALS, SIDE_ACTIONS, THEIR_REFUSALS } from './illRequestText';
 
 type Doing = Exclude<IllActionName, 'message'>;
 
@@ -39,6 +39,10 @@ function More({ orgId, request, action, saving, onDo, onCancel }: {
   const [reason, setReason] = useState<IllRefusal>('not_on_shelf');
   const [due, setDue] = useState(request.usual_due_on ?? '');
   const [barcode, setBarcode] = useState(request.item_barcode ?? '');
+  const [number, setNumber] = useState(request.outside?.number ?? '');
+  // Said for a library outside the group, rather than to it.
+  const theirs = isTheirs(action, request.outside);
+  const label = actionLabel(action, request.outside);
   const { directory } = useMyIllLibraries(orgId, action === 'lenders');
   const [lenders, setLenders] = useState<LenderChoice[]>(
     () => request.attempts.filter((a) => a.status === 'queued').map((a) => ({ ...a.library, call_number: a.call_number, location: a.location })),
@@ -49,6 +53,10 @@ function More({ orgId, request, action, saving, onDo, onCancel }: {
       onDo({ keep_order: true, lenders: lenders.map((l) => ({ library_id: l.library_id, call_number: l.call_number, location: l.location })) });
       return;
     }
+    if (action === 'pass_on') {
+      onDo({ outside_id: number.trim() || null });
+      return;
+    }
     onDo({
       note: note.trim() || null,
       ...(action === 'cannot' && { reason }),
@@ -57,10 +65,11 @@ function More({ orgId, request, action, saving, onDo, onCancel }: {
     });
   };
   const askable = directory.filter((l) => l.lends && l.library_id !== request.borrower.library_id
+    && !(l.outside && request.outside?.side === 'borrower')
     && !request.attempts.some((a) => a.library.library_id === l.library_id && (a.status === 'asked' || a.status === 'yes')));
   const again = new URLSearchParams({ title: request.title.split(':')[0], request: request.request_id });
   return (
-    <form onSubmit={submit} noValidate aria-label={ACTION_LABELS[action]} className="border border-lichen rounded-lg p-4 mt-3 space-y-3">
+    <form onSubmit={submit} noValidate aria-label={label} className="border border-lichen rounded-lg p-4 mt-3 space-y-3">
       {action === 'lenders' && (
         <>
           <IllLenderList label="Libraries still to ask, in this order" chosen={lenders} onChange={setLenders} choices={askable}
@@ -70,11 +79,18 @@ function More({ orgId, request, action, saving, onDo, onCancel }: {
           </p>
         </>
       )}
+      {action === 'pass_on' && (
+        <Labelled label="Its number there (optional)" hint="So that you can find it there.">
+          {(ids) => <input {...ids} value={number} maxLength={255} className={fieldClass} autoComplete="off" onChange={(e) => setNumber(e.target.value)} />}
+        </Labelled>
+      )}
       {action === 'cannot' && (
         <Labelled label="Why not">
           {(ids) => (
             <select {...ids} value={reason} className={fieldClass} onChange={(e) => setReason(e.target.value as IllRefusal)}>
-              {Object.entries(REFUSALS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+              {Object.entries(theirs ? THEIR_REFUSALS : REFUSALS).map(([k, why]) => (
+                <option key={k} value={k}>{why.charAt(0).toUpperCase() + why.slice(1)}</option>
+              ))}
             </select>
           )}
         </Labelled>
@@ -92,13 +108,14 @@ function More({ orgId, request, action, saving, onDo, onCancel }: {
         </div>
       )}
       {NOTE_LABELS[action] && (action !== 'cancel' || request.lender) && (
-        <Labelled label={`${NOTE_LABELS[action]} (optional)`}>
+        <Labelled label={`${theirs ? 'What they said' : NOTE_LABELS[action]} (optional)`}>
           {(ids) => <textarea {...ids} rows={2} value={note} maxLength={2000} className={fieldClass} onChange={(e) => setNote(e.target.value)} />}
         </Labelled>
       )}
       <div className="flex flex-wrap gap-2">
         <button type="submit" aria-disabled={saving || undefined} className={button.primary}>
-          {saving ? 'Saving…' : action === 'lenders' ? 'Ask these' : ACTION_LABELS[action]}
+          {saving ? 'Saving…' : action === 'pass_on' || (action === 'lenders' && request.status === 'review') ? 'Save'
+            : action === 'lenders' ? 'Ask these' : label}
         </button>
         <button type="button" onClick={onCancel} className={button.tertiary}>{action === 'cancel' ? 'Keep it' : 'Back'}</button>
       </div>
@@ -143,18 +160,24 @@ export default function IllRequestActions({ orgId, request, onDone, onStale }: {
   };
 
   const both = request.sides.length === 2;
-  const groups = (['borrower', 'lender', 'either'] as const)
-    .map((side) => ({ side, actions: SIDE_ACTIONS[side].filter((a) => request.may.includes(a)) }))
-    .filter((g) => g.actions.length);
-  // One someone was choosing may no longer be there to.
-  const open = asking && request.may.includes(asking) ? asking : null;
   const names = { borrower: request.borrower.name, lender: request.lender?.name ?? '', either: 'Either library' };
+  const groups = (['borrower', 'lender', 'either'] as const).flatMap((side) => {
+    const actions = SIDE_ACTIONS[side].filter((a) => mayDo(request, a));
+    // What one outside the group does, and what is done for it.
+    const theirs = actions.filter((a) => isTheirs(a, request.outside));
+    return [
+      { side, heading: both ? names[side] : '', actions: actions.filter((a) => !theirs.includes(a)) },
+      { side, heading: `When you hear from ${names[side]}`, actions: theirs },
+    ];
+  }).filter((g) => g.actions.length);
+  // One someone was choosing may no longer be there to.
+  const open = asking && mayDo(request, asking) ? asking : null;
   return (
     <div ref={areaRef} tabIndex={-1} aria-label="What you can do" role="group" className="outline-none">
       {error && <p role="alert" className="text-sm text-semantic-error mb-2">{error}</p>}
-      {groups.map(({ side, actions }) => (
-        <div key={side} className="mb-2">
-          {both && <p className="text-xs text-archive mb-1">{names[side]}</p>}
+      {groups.map(({ side, heading, actions }) => (
+        <div key={`${side} ${heading}`} className="mb-2">
+          {heading && <p className="text-xs text-archive mb-1">{heading}</p>}
           <div className="flex flex-wrap gap-2">
             {actions.map((a) => (
               <button key={a} type="button" aria-disabled={!!saving || undefined}
@@ -164,7 +187,7 @@ export default function IllRequestActions({ orgId, request, onDone, onStale }: {
                   if (ASKS_MORE.has(a)) setAsking(open === a ? null : a);
                   else void perform(a);
                 }}>
-                {saving === a ? 'Saving…' : ACTION_LABELS[a]}
+                {saving === a ? 'Saving…' : actionLabel(a, request.outside)}
               </button>
             ))}
           </div>

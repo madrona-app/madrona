@@ -15,6 +15,10 @@ export interface LibraryForm {
   borrows: boolean;
   connector_instance_id: string;
   branch_codes: string;
+  /** It isn't one of the group; and the system it is then reached through. */
+  outside: boolean;
+  system_id: string;
+  symbol: string;
   contact_name: string;
   email: string;
   phone: string;
@@ -51,6 +55,9 @@ export function libraryFormOf(l?: IllLibrary): LibraryForm {
     borrows: l?.borrows ?? true,
     connector_instance_id: l?.connector_instance_id ?? '',
     branch_codes: l?.branch_codes.join(', ') ?? '',
+    outside: l?.outside ?? false,
+    system_id: l?.system_id ?? '',
+    symbol: l?.symbol ?? '',
     ...(Object.fromEntries(TEXT.map((k) => [k, l?.[k] ?? ''])) as Record<(typeof TEXT)[number], string>),
     hours: l?.hours ?? {},
     loan_days: l?.loan_days == null ? '' : String(l.loan_days),
@@ -82,8 +89,12 @@ export function libraryFieldsOf(form: LibraryForm, everything: boolean): IllLibr
     code: form.code.trim(),
     kind: form.kind,
     is_active: form.is_active,
-    connector_instance_id: form.connector_instance_id || null,
-    branch_codes: form.branch_codes.split(',').map((c) => c.trim()).filter(Boolean),
+    // One in the group is searched; one outside it, reached through another system.
+    connector_instance_id: (!form.outside && form.connector_instance_id) || null,
+    branch_codes: form.outside ? [] : form.branch_codes.split(',').map((c) => c.trim()).filter(Boolean),
+    outside: form.outside,
+    system_id: (form.outside && form.system_id) || null,
+    symbol: form.symbol.trim() || null,
     admin_note: form.admin_note.trim() || null,
   };
 }

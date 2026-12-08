@@ -8,6 +8,7 @@ import { useState, useMemo } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { GitBranch, Trash2, Plus } from 'lucide-react';
 import { getPipelines, createPipeline, deletePipeline, getConnectorInstances, getDatasets, getRuns, getPipelineSchedule } from '../../lib/api';
+import { ILL_SYSTEM_KEY } from '../../components/bridge/illSystems';
 import { LIBRARY_SYSTEM_KEY } from '../../components/bridge/librarySystems';
 import { useToast } from '../../contexts/ToastContext';
 import { useOrganization } from '../../contexts/useOrganization';
@@ -130,8 +131,9 @@ export default function PipelinesPage() {
   // Filter instances by direction using the direction field from backend
   const sourceInstances = useMemo(() =>
     instances?.filter((inst: ConnectorInstance) =>
-      // A library system is searched where it is, not copied by a pipeline.
-      (inst.direction === 'source' || inst.direction === 'both') && inst.definition_key !== LIBRARY_SYSTEM_KEY
+      // A library's systems are used where they are, not copied by a pipeline.
+      (inst.direction === 'source' || inst.direction === 'both')
+      && inst.definition_key !== LIBRARY_SYSTEM_KEY && inst.definition_key !== ILL_SYSTEM_KEY
     ) || [],
     [instances]
   );

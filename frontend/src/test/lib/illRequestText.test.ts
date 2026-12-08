@@ -1,14 +1,19 @@
 import { describe, it, expect } from 'vitest';
-import { eventText, nextAction, requestNumber, statusesOf, whereItIs } from '../../components/bridge/illRequestText';
+import {
+  actionLabel, eventText, mayDo, nextAction, outsideStatus, requestNumber, statusesOf, told, whereItIs,
+} from '../../components/bridge/illRequestText';
 import { forWhomFormOf, forWhomOf } from '../../components/bridge/illForWhom';
-import type { IllEvent, IllRequest, IllStatus } from '../../lib/api/illRequests';
+import type { IllEvent, IllOutside, IllRequest, IllStatus } from '../../lib/api/illRequests';
 
 const library = (name: string) => ({ library_id: name, name, code: name });
 const request = (extra: Partial<IllRequest>) => ({
-  borrower: library('Maple'), lender: library('Oak'), respond_by: '2026-12-14', due_on: null, overdue: false, events: [], ...extra,
+  borrower: library('Maple'), lender: library('Oak'), attempts: [], respond_by: '2026-12-14', due_on: null, overdue: false, events: [], ...extra,
 }) as unknown as IllRequest;
 const event = (what: string, detail: Record<string, unknown> = {}, name: string | null = 'Oak'): IllEvent =>
   ({ at: '2026-12-08T09:00:00Z', what, library: name, who: null, detail });
+
+const outside = (side: IllOutside['side'], extra: Partial<IllOutside> = {}): IllOutside =>
+  ({ side, library: 'Far', how: null, system: null, number: null, status: null, link: null, unsent: [], ...extra });
 
 describe('where a request is', () => {
   it.each<[IllStatus, Partial<IllRequest>, string]>([
@@ -23,6 +28,9 @@ describe('where a request is', () => {
     ['returned', {}, 'Maple has sent it back to Oak.'],
     ['done', {}, 'It’s back at Oak.'],
     ['cancelled', {}, 'It isn’t wanted any more.'],
+    ['review', { outside: outside('borrower') }, 'Maple, which is outside the group, would like it. No library has been asked yet.'],
+    ['cancelled', { outside: outside('borrower') }, 'It isn’t wanted any more.'],
+    ['cancelled', { outside: outside('borrower'), events: [event('unfilled')] }, 'No library in the group could lend it.'],
     ['lost', {}, 'It was lost between Oak and Maple.'],
   ])('%s', (status, extra, said) => expect(whereItIs(request({ status, ...extra }))).toBe(said));
 });
@@ -40,6 +48,13 @@ describe('what has been done', () => {
     [event('placed', { by: 'reader' }), 'The reader asked for it'],
     [event('renewal_asked', { by: 'reader' }), 'The reader asked for more time'],
     [event('cancelled', { by: 'reader' }), 'The reader cancelled it'],
+    [event('passed_on'), 'Oak asked for it elsewhere'],
+    [event('passed_on', { number: 'W-7' }), 'Oak asked for it elsewhere, where it’s W-7'],
+    [event('not_told', { told: 'returned', why: 'It couldn\'t be reached' }), 'Oak couldn’t be told that it has been sent back: it couldn\'t be reached'],
+    [event('not_told'), 'Oak couldn’t be told what happened'],
+    [event('late', { status: 'WillSupply' }), 'Oak answered after it had stopped being asked: Going to be sent'],
+    [event('cancel_refused'), 'Oak couldn’t cancel it'],
+    [event('noted'), 'A note from Oak'],
     [event('something_new'), 'something_new'],
   ])('%#', (e, said) => expect(eventText(e)).toBe(said));
 
@@ -69,4 +84,43 @@ describe('a request’s number', () => {
 
 it('who it’s for is trimmed, and left out when it isn’t given', () => {
   expect(forWhomOf({ ...forWhomFormOf(), patron_name: ' Ann ', note: ' ' })).toMatchObject({ patron_name: 'Ann', note: null, needed_by: null });
+});
+
+describe('a library outside the group', () => {
+  it('is spoken of, not for', () => {
+    expect(actionLabel('ship', null)).toBe('We’ve sent it');
+    expect(actionLabel('ship', outside('lender'))).toBe('They’ve sent it');
+    expect(actionLabel('return', outside('lender'))).toBe('We’ve sent it back');
+    expect(actionLabel('return', outside('borrower'))).toBe('They’ve sent it back');
+    expect(actionLabel('undo', outside('borrower'))).toBe('Undo the last step');
+    expect(actionLabel('pass_on', outside('lender'))).toBe('We’ve asked them');
+    expect(actionLabel('pass_on', outside('lender', { status: 'passed_on' }))).toBe('Give its number there');
+  });
+
+  it('is asked by hand, unless its system is told', () => {
+    const asking = (o: IllOutside, may: IllRequest['may'] = ['pass_on', 'will_send']) => request({ status: 'asking', renewal: null, may, outside: o });
+    expect(nextAction(asking(outside('lender')))).toBe('pass_on');
+    expect(nextAction(asking(outside('lender', { status: 'passed_on' })))).toBe('will_send');
+    expect(nextAction(asking(outside('lender', { how: 'openurl' })))).toBe('pass_on');
+    expect(nextAction(asking(outside('lender', { how: 'iso18626' })))).toBe('will_send');
+    expect(mayDo(asking(outside('lender', { how: 'illiad' })), 'pass_on')).toBe(false);
+    expect(mayDo(asking(outside('lender', { how: 'illiad', unsent: [{ message_id: 'm', what: 'asked', failed: true, why: null }] })), 'pass_on')).toBe(true);
+    expect(mayDo(asking(outside('lender'), []), 'pass_on')).toBe(false);
+  });
+
+  it('has libraries chosen for it before any are asked', () => {
+    const review = (attempts: unknown[]) => request({
+      status: 'review', renewal: null, may: ['approve', 'lenders'], outside: outside('borrower'), attempts: attempts as IllRequest['attempts'],
+    });
+    expect(nextAction(review([]))).toBe('lenders');
+    expect(mayDo(review([]), 'approve')).toBe(false);
+    expect(nextAction(review([{ status: 'queued' }]))).toBe('approve');
+  });
+
+  it('has its system’s word for how it is', () => {
+    expect(outsideStatus('Loaned')).toBe('Sent');
+    expect(outsideStatus('Awaiting Copyright Clearance')).toBe('Awaiting Copyright Clearance');
+    expect(told('shipped')).toBe('that it has been sent');
+    expect(told('nonsense')).toBe('what happened');
+  });
 });

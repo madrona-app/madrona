@@ -87,6 +87,7 @@ import {
   IllSearchPage,
   IllScanPage,
   IllSettingsPage,
+  NewIllSystemPage,
   NewLibrarySystemPage,
   DatasetDetailPage,
   DatasetsPage,
@@ -410,6 +411,7 @@ export function AppRoutes() {
             <Route path="datasets" element={<SetupDatasetsPage />} />
             <Route path="display-fields" element={<ProjectionConfigPage />} />
             <Route path="connectors" element={<ConnectorsPage />} />
+            <Route path="connectors/new/ill-system" element={<NewIllSystemPage />} />
             <Route path="connectors/new/library-system" element={<NewLibrarySystemPage />} />
             <Route path="connectors/:instanceId" element={<SettingsPage />} />
             <Route path="pipelines" element={<PipelinesPage />} />

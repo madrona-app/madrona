@@ -1,6 +1,6 @@
 /** What interlibrary loan calls things. */
 import type {
-  IllActionName, IllAttempt, IllEvent, IllListSide, IllRefusal, IllRequest, IllRouteLender, IllStatus,
+  IllActionName, IllAttempt, IllEvent, IllListSide, IllOutside, IllRefusal, IllRequest, IllRouteLender, IllStatus,
 } from '../../lib/api/illRequests';
 import { formatDayShort } from '@/lib/formatters';
 
@@ -78,27 +78,63 @@ export const ACTION_LABELS: Record<Exclude<IllActionName, 'message'>, string> = 
   complete: 'It’s back',
   lost: 'It’s lost',
   undo: 'Undo the last step',
+  pass_on: 'We’ve asked them',
 };
+
+/** The same, of what a library outside the group has done. */
+const THEIR_ACTIONS: Partial<Record<IllActionName, string>> = {
+  will_send: 'They’ll send it',
+  cannot: 'They can’t',
+  ship: 'They’ve sent it',
+  renew: 'They’ve given more time',
+  refuse_renewal: 'They can’t give more time',
+  complete: 'They have it back',
+  receive: 'They have it',
+  ask_renewal: 'They’d like more time',
+  return: 'They’ve sent it back',
+};
+
+/** Whether doing something is saying what a library outside the group has done. */
+export const isTheirs = (action: IllActionName, outside: IllOutside | null): boolean =>
+  !!outside && action in THEIR_ACTIONS && (SIDE_ACTIONS[outside.side] as IllActionName[]).includes(action);
+
+/** What to call doing something to a request. */
+export function actionLabel(action: Exclude<IllActionName, 'message'>, outside: IllOutside | null): string {
+  if (action === 'pass_on' && (outside?.number || outside?.status)) return 'Give its number there';
+  return (isTheirs(action, outside) && THEIR_ACTIONS[action]) || ACTION_LABELS[action];
+}
+
+/** Whether someone here asks a library outside the group, rather than its system being told. */
+const byHand = (outside: IllOutside) => outside.how === null || outside.how === 'openurl' || outside.unsent.length > 0;
 
 /** What each side does, the likeliest first. */
 export const SIDE_ACTIONS: Record<'borrower' | 'lender' | 'either', Exclude<IllActionName, 'message'>[]> = {
-  borrower: ['approve', 'collect', 'return', 'ask_renewal', 'lenders', 'receive', 'cancel'],
+  borrower: ['approve', 'pass_on', 'collect', 'return', 'ask_renewal', 'lenders', 'receive', 'cancel'],
   lender: ['will_send', 'ship', 'cannot', 'renew', 'refuse_renewal', 'complete'],
   either: ['undo', 'lost'],
 };
 
 /** Those that ask for more before they are done. */
-export const ASKS_MORE = new Set<IllActionName>(['lenders', 'cancel', 'ask_renewal', 'cannot', 'ship', 'renew', 'refuse_renewal', 'lost']);
+export const ASKS_MORE = new Set<IllActionName>(['pass_on', 'lenders', 'cancel', 'ask_renewal', 'cannot', 'ship', 'renew', 'refuse_renewal', 'lost']);
+
+/** Whether something can be done to a request, and is worth offering. */
+export function mayDo(r: Pick<IllRequest, 'may' | 'outside' | 'attempts'>, action: IllActionName): boolean {
+  if (!r.may.includes(action)) return false;
+  if (action === 'pass_on') return !!r.outside && byHand(r.outside);
+  // With nobody to ask, there's only choosing whom.
+  return action !== 'approve' || r.attempts.some((a) => a.status === 'queued');
+}
 
 /** The step expected next. */
-export function nextAction(r: Pick<IllRequest, 'status' | 'renewal' | 'may'>): IllActionName | null {
+export function nextAction(r: Pick<IllRequest, 'status' | 'renewal' | 'may' | 'outside' | 'attempts'>): IllActionName | null {
+  if (r.status === 'asking' && r.outside?.side === 'lender' && !r.outside.status && mayDo(r, 'pass_on')) return 'pass_on';
   const likely: IllActionName[] = r.renewal === 'asked'
     ? ['renew']
     : ({
-      review: ['approve'], asking: ['will_send'], unfilled: ['lenders'], sending: ['ship'], shipped: ['receive'],
+      review: ['approve', 'lenders'], asking: ['will_send'], unfilled: ['lenders'], sending: ['ship'], shipped: ['receive'],
       received: ['return'], returned: ['complete'],
     } as Partial<Record<IllStatus, IllActionName[]>>)[r.status] ?? [];
-  return likely.find((a) => r.may.includes(a)) ?? null;
+  return likely.find((a) => mayDo(r, a)) ?? null;
 }
 
 const day = (value: unknown) => (typeof value === 'string' ? formatDayShort(value) : '');
@@ -109,7 +145,10 @@ export function whereItIs(r: IllRequest): string {
   const lender = r.lender?.name ?? 'the lending library';
   const due = r.due_on ? ` It ${r.overdue ? 'was' : 'is'} due back on ${day(r.due_on)}.` : '';
   switch (r.status) {
-    case 'review': return 'A reader asked for it. No library has been asked yet.';
+    case 'review':
+      return r.outside?.side === 'borrower'
+        ? `${borrower}, which is outside the group, would like it. No library has been asked yet.`
+        : 'A reader asked for it. No library has been asked yet.';
     case 'asking':
       return r.lender
         ? `${borrower} would like it from ${lender}, which has until ${day(r.respond_by)} to answer.`
@@ -123,7 +162,9 @@ export function whereItIs(r: IllRequest): string {
     case 'received': return `${borrower} has it.${due}`;
     case 'returned': return `${borrower} has sent it back to ${lender}.`;
     case 'done': return `It’s back at ${lender}.`;
-    case 'cancelled': return 'It isn’t wanted any more.';
+    case 'cancelled':
+      return r.outside?.side === 'borrower' && r.events.some((e) => e.what === 'unfilled')
+        ? 'No library in the group could lend it.' : 'It isn’t wanted any more.';
     case 'lost': return `It was lost between ${lender} and ${borrower}.`;
   }
 }
@@ -156,6 +197,11 @@ export function eventText(e: IllEvent): string {
     case 'cancelled': return reader ? 'The reader cancelled it' : 'Cancelled';
     case 'undone': return `Undone: ${UNDONE[d.undid as string] ?? 'the last step'}`;
     case 'changed': return 'Details changed';
+    case 'passed_on': return d.number ? `${library} asked for it elsewhere, where it’s ${String(d.number)}` : `${library} asked for it elsewhere`;
+    case 'not_told': return `${library} couldn’t be told ${told(d.told)}${d.why ? `: ${inSentence(String(d.why))}` : ''}`;
+    case 'late': return `${library} answered after it had stopped being asked: ${outsideStatus(String(d.status ?? ''))}`;
+    case 'cancel_refused': return `${library} couldn’t cancel it`;
+    case 'noted': return `A note from ${library}`;
     default: return e.what;
   }
 }
@@ -168,4 +214,54 @@ const UNDONE: Record<string, string> = {
 export function requestNumber(text: string): number | null {
   const found = /^\s*(?:ill)?[\s#-]*(\d{1,9})\s*$/i.exec(text);
   return found ? Number(found[1]) : null;
+}
+
+/** How a request is getting on in a system outside the group: as it says, in
+ *  ISO 18626's words for it or its own. */
+export function outsideStatus(status: string): string {
+  return OUTSIDE_STATUSES[status] ?? status;
+}
+
+const OUTSIDE_STATUSES: Record<string, string> = {
+  passed_on: 'Asked',
+  RequestReceived: 'Received',
+  ExpectToSupply: 'Expected to be sent',
+  WillSupply: 'Going to be sent',
+  Loaned: 'Sent',
+  Overdue: 'Overdue',
+  Recalled: 'Wanted back',
+  RetryPossible: 'Not now, though it could be later',
+  Unfilled: 'They can’t lend it',
+  HoldReturn: 'To be kept until they ask for it back',
+  LoanCompleted: 'Back with them',
+  CompletedWithoutReturn: 'Finished, without being sent back',
+  Cancelled: 'Cancelled',
+};
+
+/** What a system wasn't told, to follow "told". */
+export function told(what: unknown): string {
+  return TOLD[String(what)] ?? 'what happened';
+}
+
+const TOLD: Record<string, string> = {
+  asked: 'that you’d like it',
+  cancelled: 'that it isn’t wanted any more',
+  received: 'that it has arrived',
+  returned: 'that it has been sent back',
+  renewal_asked: 'that you’d like more time',
+  message: 'what you wrote',
+  lost: 'that it’s lost',
+  will_send: 'that it will be sent',
+  shipped: 'that it has been sent',
+  unfilled: 'that it can’t be lent',
+  done: 'that it’s back',
+  renewed: 'that they have more time',
+  renewal_refused: 'that they can’t have more time',
+  cancel_refused: 'that it’s too late to cancel',
+  status: 'how it’s getting on',
+};
+
+/** "It couldn't be reached", to follow a colon. */
+export function inSentence(why: string): string {
+  return why.charAt(0).toLowerCase() + why.slice(1);
 }

@@ -17,7 +17,7 @@ vi.mock('../../lib/api/ill', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../lib/api/ill')>()),
   searchIll: vi.fn(), getIllMe: vi.fn(), getIllLibraries: vi.fn(), getIllLibrary: vi.fn(), addIllLibrary: vi.fn(),
   updateIllLibrary: vi.fn(), deleteIllLibrary: vi.fn(), setIllStaff: vi.fn(), addIllClosure: vi.fn(),
-  removeIllClosure: vi.fn(), getIllPeople: vi.fn(), getIllConnections: vi.fn(),
+  removeIllClosure: vi.fn(), getIllPeople: vi.fn(), getIllConnections: vi.fn(), getIllSystems: vi.fn(),
 }));
 
 vi.mock('../../lib/api/illRequests', async (importOriginal) => ({
@@ -49,7 +49,7 @@ const LIBRARY: IllLibrary = {
   phone: null, courier_stop: 'R2', connector_instance_id: 'c1', connection_name: 'Maple Koha', branch_codes: ['MAPLE'],
   website: null, street: '1 Main St', postal_code: '00000', delivery_note: null, hours: { mon: '9–5' }, lending_policy: null,
   loan_days: 28, formats_not_lent: ['dvd'], notify: 'each', closures: [], staff: [], admin_note: null, may_edit: true, may_manage: true,
-  reader_requests: null, email_readers: null, checks_cards: false,
+  reader_requests: null, email_readers: null, checks_cards: false, outside: false, system_id: null, system_name: null, symbol: null,
   created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z',
 };
 
@@ -296,5 +296,69 @@ describe('a library', () => {
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(ill.deleteIllLibrary).toHaveBeenCalledWith('org', 'l1'));
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent(/\/ill\/libraries$/));
+  });
+});
+
+describe('a library outside the group', () => {
+  const FAR: IllLibrary = { ...LIBRARY, library_id: 'l9', name: 'Far University', code: 'FAR', kind: 'academic', outside: true,
+    searched: false, connector_instance_id: null, connection_name: null, branch_codes: [], system_id: 's1', system_name: 'WorldShare', symbol: 'OCLC:FAR' };
+  beforeEach(() => {
+    ill.getIllSystems.mockResolvedValue({ items: [
+      { connector_instance_id: 's1', name: 'WorldShare', kind: 'openurl', is_active: true, libraries: ['Far University'], address: null, waiting: 0, failed: 0 },
+      { connector_instance_id: 's2', name: 'ReShare', kind: 'iso18626', is_active: false, libraries: [], address: 'https://x', waiting: 0, failed: 0 },
+    ] });
+  });
+
+  it('is marked in the directory', async () => {
+    ill.getIllLibraries.mockResolvedValue({ items: [LIBRARY, FAR, { ...FAR, library_id: 'l8', name: 'Old', is_active: false }], closures: [] });
+    renderAt('/libraries');
+    const [, maple, far, old] = within(await screen.findByRole('table', { name: 'Libraries' })).getAllByRole('row');
+    expect(maple).not.toHaveTextContent('Outside the group');
+    expect(far).toHaveTextContent('Lends and borrowsOutside the group');
+    expect(far).not.toHaveTextContent('Catalog not searched');
+    expect(old).toHaveTextContent('Not in use now');
+  });
+
+  it('is added, with what it is reached through', async () => {
+    ill.addIllLibrary.mockResolvedValue(FAR);
+    ill.getIllLibrary.mockResolvedValue(FAR);
+    const { container } = renderAt('/libraries/new');
+    fireEvent.change(screen.getAllByLabelText('Name')[0], { target: { value: 'Far University' } });
+    fireEvent.change(screen.getByLabelText('Code'), { target: { value: 'FAR' } });
+    expect(ill.getIllSystems).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByLabelText('Outside the group'));
+    expect(screen.queryByLabelText('Catalog')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Email it about its requests')).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Its readers' })).not.toBeInTheDocument();
+    await screen.findByRole('option', { name: 'ReShare (ISO 18626, turned off)' });
+    expect((await checkA11y(container)).violations).toEqual([]);
+    fireEvent.change(screen.getByLabelText('Reached through'), { target: { value: 's1' } });
+    fireEvent.change(screen.getByLabelText('Symbol'), { target: { value: ' OCLC:FAR ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(ill.addIllLibrary).toHaveBeenCalledWith('org', expect.objectContaining({
+      outside: true, system_id: 's1', symbol: 'OCLC:FAR', connector_instance_id: null, branch_codes: [],
+    })));
+    // It has nobody here, and asks for nothing here.
+    const reached = await screen.findByRole('region', { name: 'How it’s reached' });
+    expect(within(reached).getByRole('link', { name: 'WorldShare' })).toHaveAttribute('href', '/organizations/org/bridge/setup/connectors/s1');
+    expect(reached).toHaveTextContent('SymbolOCLC:FAR');
+    expect(screen.queryByRole('region', { name: 'Staff' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Whom it borrows from' })).not.toBeInTheDocument();
+  });
+
+  it('joins the group', async () => {
+    ill.getIllLibrary.mockResolvedValue(FAR);
+    ill.updateIllLibrary.mockResolvedValue({ ...FAR, outside: false, system_id: null });
+    renderAt('/libraries/l9');
+    fireEvent.click(await screen.findByRole('button', { name: 'Change' }));
+    fireEvent.click(screen.getByLabelText('Outside the group'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(ill.updateIllLibrary).toHaveBeenCalledWith('org', 'l9', expect.objectContaining({ outside: false, system_id: null })));
+  });
+
+  it('may be asked by hand', async () => {
+    ill.getIllLibrary.mockResolvedValue({ ...FAR, system_id: null, system_name: null });
+    renderAt('/libraries/l9');
+    expect(await screen.findByRole('region', { name: 'How it’s reached' })).toHaveTextContent('Nothing: it’s asked by hand');
   });
 });
