@@ -1075,7 +1075,8 @@ export default function OrganizationsPage() {
                           Populates the new org with ~75 Met Museum collection
                           objects (CC0), Smithsonian + Rijksmuseum objects (when
                           API keys are configured), 5 departments, 20 storage
-                          locations, and 15 contacts. Marks the organization as
+                          locations, and 15 contacts; with Library enabled, a
+                          small library with patrons, loans and holds. Marks the organization as
                           a demo. Provisioning runs in the background and can
                           take 5–15 minutes; you'll be redirected to a live
                           progress page.

@@ -67,6 +67,8 @@ PROVISIONING_STEPS = [
     "seed_procedures_exhibitions",
     "seed_procedures_conservation",
     "seed_procedures_condition_reports",
+    # The Library app's own demo library, when the organization has Library.
+    "seed_library",
     # Build the OpenSearch indexes from the rows just seeded. Collections and
     # media list/search views read exclusively from OpenSearch, so without
     # this a freshly provisioned org shows empty lists ("no objects yet")
@@ -424,6 +426,7 @@ class ProvisioningService:
             "seed_procedures_exhibitions": self._step_seed_procedures_exhibitions,
             "seed_procedures_conservation": self._step_seed_procedures_conservation,
             "seed_procedures_condition_reports": self._step_seed_procedures_condition_reports,
+            "seed_library": self._step_seed_library,
             "index_search": self._step_index_search,
             "activate_organization": self._step_activate_organization,
         }
@@ -454,7 +457,11 @@ class ProvisioningService:
                 self.session.commit()
                 return job
 
-            step_info = job.steps.get(step_key, {})
+            # A job begun before a step was added to the saga has no record of
+            # it; resuming it after an upgrade starts that step from pending.
+            step_info = job.steps.setdefault(step_key, {
+                "status": "pending", "started_at": None, "completed_at": None, "result": None, "error": None,
+            })
             if step_info.get("status") == "completed":
                 continue
 
@@ -1099,6 +1106,19 @@ class ProvisioningService:
             job.organization_id, result,
         )
         return {"skipped": False, **result}
+
+    def _step_seed_library(self, job: OrgProvisioningJob) -> dict:
+        if not job.request_payload.get("with_demo_data"):
+            return self._sandbox_skip()
+
+        from app.services.sandbox_seeder import seed_library
+
+        # Skips, saying why, when the organization doesn't have Library.
+        return seed_library(
+            self.session,
+            org_id=job.organization_id,
+            admin_user_id=job.admin_user_id,
+        )
 
     def _step_index_search(self, job: OrgProvisioningJob) -> dict:
         """Build the OpenSearch collections + media indexes from seeded rows.
