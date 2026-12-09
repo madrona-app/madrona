@@ -2,18 +2,19 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent, within, act } from '@testing-library/react';
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import IllSearchPage from '../../pages/bridge/ill/IllSearchPage';
-import IllCatalogsPage from '../../pages/bridge/ill/IllCatalogsPage';
-import IllLibrariesPage from '../../pages/bridge/ill/IllLibrariesPage';
-import IllLibraryPage from '../../pages/bridge/ill/IllLibraryPage';
-import IllSpreadsheetPage from '../../pages/bridge/ill/IllSpreadsheetPage';
+import IllSearchPage from '../../pages/library/ill/IllSearchPage';
+import IllConnectionPage from '../../pages/library/ill/IllConnectionPage';
+import IllConnectionsPage from '../../pages/library/ill/IllConnectionsPage';
+import IllLibrariesPage from '../../pages/library/ill/IllLibrariesPage';
+import IllLibraryPage from '../../pages/library/ill/IllLibraryPage';
+import IllSpreadsheetPage from '../../pages/library/ill/IllSpreadsheetPage';
 import * as illApi from '../../lib/api/ill';
 import * as requestsApi from '../../lib/api/illRequests';
 import * as usePermissionsHook from '../../hooks/usePermissions';
 import { ApiError } from '../../lib/apiClient';
 import { saveFile } from '../../lib/saveFile';
 import { checkA11y } from '../a11y';
-import type { IllCatalog, IllDirectoryLoad, IllHolding, IllLibrary, IllResults, IllTitle } from '../../lib/api/ill';
+import type { IllCatalog, IllDirectoryLoad, IllHolding, IllLibrary, IllResults, IllSavedConnection, IllTitle } from '../../lib/api/ill';
 
 vi.mock('../../hooks/usePermissions', () => ({ usePermissions: vi.fn() }));
 vi.mock('../../lib/api/ill', async (importOriginal) => ({
@@ -21,6 +22,7 @@ vi.mock('../../lib/api/ill', async (importOriginal) => ({
   searchIll: vi.fn(), getIllMe: vi.fn(), getIllLibraries: vi.fn(), getIllLibrary: vi.fn(), addIllLibrary: vi.fn(),
   updateIllLibrary: vi.fn(), deleteIllLibrary: vi.fn(), setIllStaff: vi.fn(), addIllClosure: vi.fn(),
   removeIllClosure: vi.fn(), getIllPeople: vi.fn(), getIllConnections: vi.fn(), getIllSystems: vi.fn(),
+  getIllConnection: vi.fn(), createIllConnection: vi.fn(), updateIllConnection: vi.fn(), removeIllConnection: vi.fn(),
   lookAtIllTitle: vi.fn(), getIllCatalogs: vi.fn(), copyIllCatalog: vi.fn(), uploadIllCatalog: vi.fn(),
   exportIllDirectory: vi.fn(), loadIllDirectory: vi.fn(),
 }));
@@ -67,13 +69,16 @@ function Where() {
 
 function renderAt(path: string) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const base = '/organizations/:orgId/bridge/ill';
+  const base = '/organizations/:orgId/library/ill';
   return render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter initialEntries={[`/organizations/org/bridge/ill${path}`]}>
+      <MemoryRouter initialEntries={[`/organizations/org/library/ill${path}`]}>
         <Routes>
           <Route path={`${base}/search`} element={<IllSearchPage />} />
-          <Route path={`${base}/catalogs`} element={<IllCatalogsPage />} />
+          <Route path={`${base}/connections`} element={<IllConnectionsPage />} />
+          <Route path={`${base}/connections/new/library`} element={<IllConnectionPage type="library-system" />} />
+          <Route path={`${base}/connections/new/system`} element={<IllConnectionPage type="ill-system" />} />
+          <Route path={`${base}/connections/:connectionId`} element={<IllConnectionPage />} />
           <Route path={`${base}/libraries`} element={<IllLibrariesPage />} />
           <Route path={`${base}/libraries/spreadsheet`} element={<IllSpreadsheetPage />} />
           <Route path={`${base}/libraries/new`} element={<IllLibraryPage />} />
@@ -88,10 +93,11 @@ function renderAt(path: string) {
 beforeEach(() => {
   vi.clearAllMocks();
   grant('ill.view', 'ill.manage');
-  ill.getIllMe.mockResolvedValue({ everything: true, libraries: [] });
+  ill.getIllMe.mockResolvedValue({ everything: true, libraries: [], in_use: true });
   ill.getIllLibraries.mockResolvedValue({ items: [LIBRARY], closures: [] });
   ill.getIllLibrary.mockResolvedValue(LIBRARY);
   requests.getIllPreferences.mockResolvedValue({ preferred: [], blocked: [], may_edit: true });
+  ill.getIllSystems.mockResolvedValue({ items: [] });
   ill.getIllConnections.mockResolvedValue({ items: [
     { connector_instance_id: 'c1', name: 'Maple Koha', system: 'koha', system_label: 'Koha', is_active: true, libraries: [] },
   ] });
@@ -377,7 +383,7 @@ describe('a library outside the group', () => {
     })));
     // It has nobody here, and asks for nothing here.
     const reached = await screen.findByRole('region', { name: 'How it’s reached' });
-    expect(within(reached).getByRole('link', { name: 'WorldShare' })).toHaveAttribute('href', '/organizations/org/bridge/setup/connectors/s1');
+    expect(within(reached).getByRole('link', { name: 'WorldShare' })).toHaveAttribute('href', '/organizations/org/library/ill/connections/s1');
     expect(reached).toHaveTextContent('SymbolOCLC:FAR');
     expect(screen.queryByRole('region', { name: 'Staff' })).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Whom it borrows from' })).not.toBeInTheDocument();
@@ -422,7 +428,7 @@ describe('the catalogs', () => {
       { name: 'Fir', harvest: 'upload', status: 'off', shared: false },
       { name: 'Yew', status: 'waiting', next_at: '2020-01-01T00:00:00Z' },
     );
-    const { container } = renderAt('/catalogs');
+    const { container } = renderAt('/connections');
     await screen.findByRole('table', { name: 'Catalogs' });
     expect(screen.getByText(/^3 of 7 catalogs are copied into the shared catalog, with 36,000 titles\. 2 have a problem\.$/)).toBeInTheDocument();
     expect(row('Maple Koha')).toHaveTextContent('WorksTried Dec 1, 2026');
@@ -446,7 +452,7 @@ describe('the catalogs', () => {
 
   it('can be copied now', async () => {
     catalogs({});
-    renderAt('/catalogs');
+    renderAt('/connections');
     const copy = await screen.findByRole('button', { name: 'Copy now' });
     expect(copy).toHaveAccessibleDescription('Maple Koha');
     ill.copyIllCatalog.mockRejectedValueOnce(new ApiError('This connection is off. Turn it on first', 409));
@@ -463,7 +469,7 @@ describe('the catalogs', () => {
 
   it('can be uploaded', async () => {
     catalogs({ harvest: 'upload', status: 'off', shared: false });
-    const { container } = renderAt('/catalogs');
+    const { container } = renderAt('/connections');
     fireEvent.click(await screen.findByRole('button', { name: 'Upload' }));
     const form = within(screen.getByRole('form', { name: 'Upload Maple Koha' }));
     expect((await checkA11y(container)).violations).toEqual([]);
@@ -490,9 +496,131 @@ describe('the catalogs', () => {
 
   it('are for those who run interlibrary loan', () => {
     grant('ill.view');
-    renderAt('/catalogs');
+    renderAt('/connections');
     expect(screen.getByText(/takes the permission to run interlibrary loan/)).toBeInTheDocument();
     expect(ill.getIllCatalogs).not.toHaveBeenCalled();
+  });
+});
+
+describe('the other loan systems', () => {
+  const SYSTEM = { connector_instance_id: 's1', name: 'WorldShare', kind: 'iso18626', is_active: true, libraries: ['Far College'], address: null, waiting: 0, failed: 0 } as const;
+  beforeEach(() => ill.getIllCatalogs.mockResolvedValue({ items: [] }));
+
+  it('say what each is for, and what hasn’t reached it', async () => {
+    ill.getIllSystems.mockResolvedValue({ items: [
+      { ...SYSTEM }, { ...SYSTEM, connector_instance_id: 's2', name: 'Stuck', failed: 1, waiting: 2, libraries: [] },
+      { ...SYSTEM, connector_instance_id: 's3', name: 'Off', is_active: false, failed: 3 },
+    ] as never });
+    const { container } = renderAt('/connections');
+    await screen.findByRole('table', { name: 'Other loan systems' });
+    const row = (name: string) => screen.getByRole('link', { name }).closest('tr')!;
+    expect(screen.getByRole('link', { name: 'WorldShare' })).toHaveAttribute('href', '/organizations/org/library/ill/connections/s1');
+    expect(row('WorldShare')).toHaveTextContent('Far CollegeNothing waiting');
+    expect(row('Stuck')).toHaveTextContent('No library uses it1 message couldn’t be sent2 messages waiting to be sent');
+    expect(row('Off')).toHaveTextContent('Turned off');
+    expect(screen.getByText('No library system is connected yet.')).toBeInTheDocument();
+    expect((await checkA11y(container)).violations).toEqual([]);
+  });
+
+  it('can be connected, as can libraries', async () => {
+    ill.getIllSystems.mockResolvedValue({ items: [] });
+    renderAt('/connections');
+    expect(await screen.findByText('None is connected.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Connect a library' })).toHaveAttribute('href', '/organizations/org/library/ill/connections/new/library');
+    fireEvent.click(screen.getByRole('link', { name: 'Connect a loan system' }));
+    expect(await screen.findByRole('heading', { name: 'Connect a loan system', level: 1 })).toBeInTheDocument();
+  });
+});
+
+describe('a connection', () => {
+  const at = '/organizations/org/library/ill/connections';
+  const KOHA: IllSavedConnection = {
+    connector_instance_id: 'c1', type: 'library-system', name: 'Maple Koha', is_active: true,
+    config: { system: 'koha', host: 'maple.example.org', port: 210, database: 'biblios', copies: 'koha' },
+  };
+  const OTHER: IllSavedConnection = {
+    connector_instance_id: 's1', type: 'ill-system', name: 'WorldShare', is_active: true,
+    config: { kind: 'iso18626', url: 'https://far.example.org/iso18626', symbol: 'ISIL:US-GRP' },
+  };
+  const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+  const name = async (value: string) => fireEvent.change(await screen.findByLabelText('Name'), { target: { value } });
+  beforeEach(() => {
+    ill.getIllCatalogs.mockResolvedValue({ items: [] });
+    ill.getIllSystems.mockResolvedValue({ items: [] });
+  });
+
+  it('is made, for a library', async () => {
+    ill.createIllConnection.mockResolvedValue(KOHA);
+    const { container } = renderAt('/connections/new/library');
+    expect(await screen.findByRole('heading', { name: 'Connect a library', level: 1 })).toBeInTheDocument();
+    expect((await checkA11y(container)).violations).toEqual([]);
+    await name('Maple Koha');
+    press('Save');
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent(new RegExp(`^${at}$`)));
+    expect(ill.createIllConnection).toHaveBeenCalledWith('org', expect.objectContaining({ type: 'library-system', name: 'Maple Koha' }));
+  });
+
+  it('is made, for a loan system, and goes on to the address to give out', async () => {
+    ill.createIllConnection.mockResolvedValue(OTHER);
+    ill.getIllConnection.mockResolvedValue(OTHER);
+    renderAt('/connections/new/system');
+    await name('WorldShare');
+    press('Save');
+    expect(await screen.findByRole('heading', { name: 'WorldShare', level: 1 })).toBeInTheDocument();
+    expect(screen.getByTestId('where')).toHaveTextContent(`${at}/s1`);
+  });
+
+  it('isn’t made, if it’s not wanted', async () => {
+    renderAt('/connections/new/system');
+    await screen.findByLabelText('Name');
+    press('Cancel');
+    expect(await screen.findByRole('heading', { name: 'Connections', level: 1 })).toBeInTheDocument();
+    expect(ill.createIllConnection).not.toHaveBeenCalled();
+  });
+
+  it('is changed', async () => {
+    ill.getIllConnection.mockResolvedValue(KOHA);
+    ill.updateIllConnection.mockResolvedValue({ ...KOHA, name: 'Maple' });
+    const { container } = renderAt('/connections/c1');
+    await screen.findByRole('heading', { name: 'Maple Koha', level: 1 });
+    expect((await checkA11y(container)).violations).toEqual([]);
+    await name('Maple');
+    press('Save');
+    expect(await screen.findByText('Saved')).toHaveAttribute('role', 'status');
+    expect(screen.getByRole('heading', { name: 'Maple', level: 1 })).toBeInTheDocument();
+    expect(ill.updateIllConnection).toHaveBeenCalledWith('org', 'c1', expect.objectContaining({ name: 'Maple', is_active: true }));
+  });
+
+  it('is removed, once that’s confirmed', async () => {
+    ill.getIllConnection.mockResolvedValue(OTHER);
+    ill.removeIllConnection.mockRejectedValueOnce(new ApiError('Loans have been passed to it. Turn it off instead', 409)).mockResolvedValue(undefined as never);
+    renderAt('/connections/s1');
+    await screen.findByRole('heading', { name: 'WorldShare', level: 1 });
+    const remove = () => {
+      press('Remove');
+      const dialog = screen.getByRole('dialog', { name: 'Remove WorldShare?' });
+      expect(dialog).toHaveTextContent('asked by hand');
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
+    };
+    remove();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Turn it off instead');
+    remove();
+    expect(await screen.findByRole('heading', { name: 'Connections', level: 1 })).toBeInTheDocument();
+    expect(ill.removeIllConnection).toHaveBeenLastCalledWith('org', 's1');
+  });
+
+  it('may not be there', async () => {
+    ill.getIllConnection.mockRejectedValue(new ApiError('Connection not found', 404));
+    renderAt('/connections/c9');
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'All connections' })).toHaveAttribute('href', at);
+  });
+
+  it('is for those who run interlibrary loan', () => {
+    grant('ill.view');
+    renderAt('/connections/c1');
+    expect(screen.getByText(/takes the permission to run interlibrary loan/)).toBeInTheDocument();
+    expect(ill.getIllConnection).not.toHaveBeenCalled();
   });
 });
 

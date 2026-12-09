@@ -1,8 +1,8 @@
 """Interlibrary loan: the shared catalog
 
-- flow.ill_records: the records of the catalogs that are copied here.
-- flow.ill_harvests: how the copying of each is getting on.
-- flow.ill_harvest_files: files of records, until they have been read.
+- library.ill_records: the records of the catalogs that are copied here.
+- library.ill_harvests: how the copying of each is getting on.
+- library.ill_harvest_files: files of records, until they have been read.
 - The ``library-system`` connector definition: how its catalog is copied.
 
 Revision ID: e26f9b71d4c8
@@ -77,12 +77,12 @@ TABLES = {
     """,
 }
 INDEXES = (
-    "INDEX IF NOT EXISTS ix_ill_harvests_org ON flow.ill_harvests (organization_id)",
-    "INDEX IF NOT EXISTS ix_ill_harvest_files_connection ON flow.ill_harvest_files (connector_instance_id, created_at)",
-    "INDEX IF NOT EXISTS ix_ill_harvest_files_org ON flow.ill_harvest_files (organization_id)",
-    "INDEX IF NOT EXISTS ix_ill_records_org_key ON flow.ill_records (organization_id, key)",
-    "INDEX IF NOT EXISTS ix_ill_records_org_title ON flow.ill_records (organization_id, plain_title)",
-    "INDEX IF NOT EXISTS ix_ill_records_words ON flow.ill_records USING gin (words)",
+    "INDEX IF NOT EXISTS ix_ill_harvests_org ON library.ill_harvests (organization_id)",
+    "INDEX IF NOT EXISTS ix_ill_harvest_files_connection ON library.ill_harvest_files (connector_instance_id, created_at)",
+    "INDEX IF NOT EXISTS ix_ill_harvest_files_org ON library.ill_harvest_files (organization_id)",
+    "INDEX IF NOT EXISTS ix_ill_records_org_key ON library.ill_records (organization_id, key)",
+    "INDEX IF NOT EXISTS ix_ill_records_org_title ON library.ill_records (organization_id, plain_title)",
+    "INDEX IF NOT EXISTS ix_ill_records_words ON library.ill_records USING gin (words)",
 )
 
 # What is added to the connector definition, as connectors/core/library_system.py
@@ -103,7 +103,7 @@ def upgrade() -> None:
     # On a fresh database the consolidated migration builds every table from
     # the current models, so these may already be there.
     for table, columns in TABLES.items():
-        op.execute(f"CREATE TABLE IF NOT EXISTS flow.{table} ({columns})")
+        op.execute(f"CREATE TABLE IF NOT EXISTS library.{table} ({columns})")
     for index in INDEXES:
         op.execute(f"CREATE {index}")
     op.get_bind().execute(sa.text("""
@@ -128,4 +128,4 @@ def downgrade() -> None:
         WHERE key = 'library-system'
     """), {"version": OLD_VERSION, "capabilities": list(CAPABILITIES), "properties": list(PROPERTIES)})
     for table in reversed(TABLES):
-        op.execute(f"DROP TABLE IF EXISTS flow.{table}")
+        op.execute(f"DROP TABLE IF EXISTS library.{table}")

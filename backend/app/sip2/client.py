@@ -1,8 +1,8 @@
 """A SIP2 client: ask a library's own system who a reader is.
 
-The other side of app/sip2/server.py, for the library systems Bridge connects
-to (connectors/core/library_system.py). Interlibrary loan asks one thing of
-them (services/ill_readers.py): is this card good, is this its PIN, and whose
+The other side of app/sip2/server.py, for the library systems that
+interlibrary loan connects to (connectors/core/library_system.py). It asks one
+thing of them (services/ill_readers.py): is this card good, is this its PIN, and whose
 is it? One connection each time: sign in if the system wants that (93), say
 hello (99), ask (63), hang up.
 

@@ -1,7 +1,7 @@
 # Borrowing and lending
 
 For library staff: how to borrow things from the other libraries, and lend
-them yours. Everything here is under **Bridge › Interlibrary loan**.
+them yours. Everything here is under **Library › Interlibrary loan**.
 
 - [Find something](#find-something)
 - [Ask for it](#ask-for-it)
@@ -231,7 +231,7 @@ its catalog is searched are for whoever runs interlibrary loan.
 
 ## Reports
 
-On **Loan reports**, choose a report, a library and a period. Each can be
+On **Interlibrary reports**, choose a report, a library and a period. Each can be
 downloaded as a spreadsheet.
 
 | Report | What it says |

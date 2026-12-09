@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
   actionLabel, eventText, mayDo, nextAction, outsideStatus, requestNumber, statusesOf, told, whereItIs,
-} from '../../components/bridge/illRequestText';
-import { forWhomFormOf, forWhomOf } from '../../components/bridge/illForWhom';
+} from '../../components/ill/illRequestText';
+import { forWhomFormOf, forWhomOf } from '../../components/ill/illForWhom';
 import type { IllEvent, IllOutside, IllRequest, IllStatus } from '../../lib/api/illRequests';
 
 const library = (name: string) => ({ library_id: name, name, code: name });

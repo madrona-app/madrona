@@ -102,9 +102,7 @@ def connect(four, kind="iso18626", name="State network", **config):
         four.db.add(definition)
         four.db.commit()
     config = {"kind": kind, "url": URL, **({"symbol": "ISIL:US-GROUP"} if kind == "iso18626" else {}), **config}
-    return call(four.admin, "post", "/api/connector-instances", {
-        "organization_id": str(four.org.organization_id), "name": name, "config": config,
-        "connector_definition_id": str(definition.connector_definition_id)}, 201)
+    return call(four.admin, "post", f"{four.base}/connections", {"type": "ill-system", "name": name, "config": config}, 201)
 
 
 @pytest.fixture
@@ -238,18 +236,24 @@ class TestConnection:
             ill_system.check_config(config)
 
     def test_refused_when_saved(self, net):
-        body = {"organization_id": str(net.org.organization_id), "config": {"kind": "illiad", "url": URL}}
-        url = f"/api/connector-instances/{net.system['connector_instance_id']}"
-        assert "API key" in said(call(net.admin, "patch", url, body, 422))
+        url = f"{net.base}/connections/{net.system['connector_instance_id']}"
+        assert "API key" in said(call(net.admin, "patch", url, {"config": {"kind": "illiad", "url": URL}}, 422))
+
+    def test_removed_unless_loans_have_been_passed_to_it(self, net):
+        made = connect(net, "openurl", "Link")
+        call(net.admin, "delete", f"{net.base}/connections/{made['connector_instance_id']}")
+        place(net, "Faraway")
+        url = f"{net.base}/connections/{net.system['connector_instance_id']}"
+        assert "Turn it off instead" in said(call(net.admin, "delete", url, status=409))
+        call(net.admin, "get", url)
 
     def test_its_password_is_for_its_server(self, net):
         made = connect(net, "illiad", "ILLiad", user="ill", api_key="sekrit")
         assert "sekrit" not in said(made)
-        url = f"/api/connector-instances/{made['connector_instance_id']}"
-        org = str(net.org.organization_id)
+        url = f"{net.base}/connections/{made['connector_instance_id']}"
         config = {**made["config"], "url": "https://elsewhere.example.org"}
-        assert "Give the password again" in said(call(net.admin, "patch", url, {"organization_id": org, "config": config}, 422))
-        call(net.admin, "patch", url, {"organization_id": org, "config": {**made["config"], "user": "ill2"}})
+        assert "Give the password again" in said(call(net.admin, "patch", url, {"config": config}, 422))
+        call(net.admin, "patch", url, {"config": {**made["config"], "user": "ill2"}})
         saved = net.db.query(ConnectorInstance).filter_by(connector_instance_id=uuid.UUID(made["connector_instance_id"])).one()
         assert (saved.config["api_key"], saved.config["user"]) == ("sekrit", "ill2")
         # Nor is it sent elsewhere to try it.
@@ -272,10 +276,6 @@ class TestConnection:
         net.other.answers = [answer]
         out = call(net.admin, "post", f"{net.base}/systems/try", {"config": {"kind": "iso18626", "url": URL, "symbol": "ISIL:X"}})
         assert out["ok"] is ok and words in out["message"]
-        net.other.answers = [answer]
-        r = call(net.admin, "post", f"/api/connector-instances/{net.system['connector_instance_id']}/test"
-                 f"?organization_id={net.org.organization_id}")
-        assert r["ok"] is ok
 
     def test_not_on_this_network_unless_it_is_said_to_be(self, net, monkeypatch):
         monkeypatch.setattr(ill_outside, "validate_public_url", url_guard.validate_public_url)
@@ -723,10 +723,10 @@ class TestSending:
 
     def test_not_while_it_is_off(self, net):
         made = place(net, "Faraway")
-        url = f"/api/connector-instances/{net.system['connector_instance_id']}"
+        url = f"{net.base}/connections/{net.system['connector_instance_id']}"
         net.other.answers = [requests.ConnectionError()]
         act(net, "Maple", made, "message", note="Hello")
-        call(net.admin, "patch", url, {"organization_id": str(net.org.organization_id), "status": "disabled"})
+        call(net.admin, "patch", url, {"is_active": False})
         later(net)
         assert hourly(net)["told"] == 0
         act(net, "Maple", made, "message", note="Hello again")
@@ -806,10 +806,10 @@ class TestTheAddress:
         for connection_id in (made, net.connection.connector_instance_id):
             send(net, asks(net), 404, urlsplit(ill_outside.address_of(connection_id)).path)
 
-    def test_not_when_bridge_is_off(self, net):
+    def test_not_when_library_is_off(self, net):
         from tests.conftest import enable_app
 
-        enable_app(net.db, net.org.organization_id, "bridge", enabled=False)
+        enable_app(net.db, net.org.organization_id, "library", enabled=False)
         net.db.commit()
         send(net, asks(net), 404)
 
@@ -828,7 +828,7 @@ class TestTheAddress:
         org = Organization(name="Other", slug="other-ill-outside", status="active")
         net.db.add(org)
         net.db.flush()
-        enable_app(net.db, org.organization_id, "bridge")
+        enable_app(net.db, org.organization_id, "library")
         definition = net.db.query(ConnectorDefinition).filter_by(key=ill_system.ILL_SYSTEM_KEY).one()
         connection = ConnectorInstance(
             organization_id=org.organization_id, connector_definition_id=definition.connector_definition_id, name="Theirs",
@@ -863,7 +863,7 @@ def test_with_the_roles_production_has(rls_client, rls_db_session, monkeypatch):
         **ill_system.DEFINITION)
     db.add_all([org, definition])
     db.flush()
-    enable_app(db, org.organization_id, "bridge")
+    enable_app(db, org.organization_id, "library")
     system = ConnectorInstance(
         organization_id=org.organization_id, connector_definition_id=definition.connector_definition_id, name="Net",
         config={"kind": "iso18626", "url": URL, "symbol": "ISIL:US-GROUP"})

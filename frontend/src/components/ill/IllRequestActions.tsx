@@ -80,7 +80,7 @@ function More({ orgId, request, action, saving, onDo, onCancel }: {
           <IllLenderList label="Libraries still to ask, in this order" chosen={lenders} onChange={setLenders} choices={askable}
             empty="None." />
           <p className="text-sm text-ink">
-            Or <Link to={`/organizations/${orgId}/bridge/ill/search?${again}`} className={linkClass}>search for who has it</Link>.
+            Or <Link to={`/organizations/${orgId}/library/ill/search?${again}`} className={linkClass}>search for who has it</Link>.
           </p>
         </>
       )}

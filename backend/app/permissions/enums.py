@@ -206,7 +206,7 @@ class Permission(str, Enum):
     LIBRARY_MANAGE = "library.manage"
     """Change the library's settings: its MARC code, catalog accounts, notices, fines and privacy"""
 
-    # ==================== Interlibrary loan (Bridge) ====================
+    # ==================== Interlibrary loan (Library) ====================
     # Libraries that search each other's catalogs and borrow from each other
 
     ILL_VIEW = "ill.view"

@@ -16,9 +16,9 @@ import { doToReaderRequest, getReaderRequest, readerKeys, readerMessage, type Re
 import { useFocusWhenLost } from '../../lib/focusWhenLost';
 import { formatDayShort } from '@/lib/formatters';
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
-import { IllStages } from '../../components/bridge/IllStages';
-import { Section } from '../../components/bridge/illUi';
-import { button, linkClass } from '../../components/bridge/illStyles';
+import { IllStages } from '../../components/ill/IllStages';
+import { Section } from '../../components/ill/illUi';
+import { button, linkClass } from '../../components/ill/illStyles';
 import { isOver, readerSentence, readerStatus, STAGES, stageOf } from './readerText';
 
 function Doings({ slug, request: r, requestKey, onDone }: {

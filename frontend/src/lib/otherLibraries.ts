@@ -1,5 +1,5 @@
 /**
- * From a library's catalog to interlibrary loan's (in Bridge): what the
+ * From a library's catalog to interlibrary loan's: what the
  * library doesn't have, or hasn't got in, is looked for in other libraries.
  */
 
@@ -18,9 +18,9 @@ const at = (path: string, params: Record<string, string | undefined>) => {
 /** Where readers look, and ask for what they find (pages/borrow). */
 export const borrowPath = (orgSlug: string, look: LookFor = {}) => at(`/borrow/${orgSlug}`, { ...look });
 
-/** Where staff do (pages/bridge/ill); for one of the library's patrons, if ``patron`` is said. */
+/** Where staff do (pages/library/ill); for one of the library's patrons, if ``patron`` is said. */
 export const illSearchPath = (orgId: string, look: LookFor = {}, patron?: string) =>
-  at(`/organizations/${orgId}/bridge/ill/search`, { ...look, patron });
+  at(`/organizations/${orgId}/library/ill/search`, { ...look, patron });
 
 /**
  * What finds a record in other libraries' catalogs. Any edition will do, so

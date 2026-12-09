@@ -1,7 +1,7 @@
 """A Z39.50 client: search another library's catalog and read its records.
 
-The other side of app/z3950/server.py, for the library systems Bridge
-connects to (connectors/core/library_system.py). One connection per search:
+The other side of app/z3950/server.py, for the library systems that
+interlibrary loan connects to (connectors/core/library_system.py). One connection per search:
 Init, Search, as many Presents as it takes, Close. It is asyncio, so many
 libraries can be asked at once and one that doesn't answer holds up nothing
 but itself.
@@ -180,7 +180,7 @@ def init_request(target: Target) -> bytes:
         ber.ctx_int(6, MESSAGE_SIZE),
         sign_in,
         ber.ctx_text(110, "madrona"),
-        ber.ctx_text(111, "Madrona Bridge Z39.50 client"),
+        ber.ctx_text(111, "Madrona Z39.50 client"),
         ber.ctx_text(112, "1"),
     )
 

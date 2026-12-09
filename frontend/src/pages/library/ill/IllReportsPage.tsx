@@ -2,7 +2,7 @@
  * IllReportsPage — interlibrary loan's reports: how much libraries borrow and
  * lend, how quickly, and how often they can.
  *
- * Route: /organizations/:orgId/bridge/ill/reports   (?report, start, end, library)
+ * Route: /organizations/:orgId/library/ill/reports   (?report, start, end, library)
  *
  * Whoever runs interlibrary loan sees every library's; others, their own.
  * Backend: routers/ill_reports.py, services/ill_reports.py.
@@ -20,9 +20,9 @@ import { saveFile } from '../../../lib/saveFile';
 import { formatDateMonth, formatDayShort, formatNumber } from '@/lib/formatters';
 import { useMyIllLibraries } from '../../../hooks/useMyIllLibraries';
 import { MadronaLoader } from '../../../components/ui/MadronaLoader';
-import { todayHere } from '../../../components/bridge/illForWhom';
-import { Labelled, PageHeader, Section, WideTable } from '../../../components/bridge/illUi';
-import { button, fieldClass } from '../../../components/bridge/illStyles';
+import { todayHere } from '../../../components/ill/illForWhom';
+import { Labelled, PageHeader, Section, WideTable } from '../../../components/ill/illUi';
+import { button, fieldClass } from '../../../components/ill/illStyles';
 
 function cell(column: IllReportColumn, value: IllReportRow[string] | undefined): string {
   if (value === null || value === undefined || value === '') return '—';
@@ -108,7 +108,7 @@ export default function IllReportsPage() {
 
   return (
     <div className="max-w-6xl mx-auto">
-      <PageHeader icon={BarChart3} title="Loan reports" intro="How much libraries borrow from each other and lend, how quickly, and how often they can." />
+      <PageHeader icon={BarChart3} title="Interlibrary loan reports" intro="How much libraries borrow from each other and lend, how quickly, and how often they can." />
       <form onSubmit={show} noValidate aria-label="Choose a report" className="bg-parchment border border-lichen rounded-lg px-6 py-4 mb-4">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Labelled label="Report">

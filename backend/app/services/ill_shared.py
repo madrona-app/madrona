@@ -112,7 +112,7 @@ def _vector(name: str, weight: str, *, stems: bool = True) -> str:
 
 
 _KEEP = text(f"""
-    INSERT INTO flow.ill_records
+    INSERT INTO library.ill_records
         (organization_id, connector_instance_id, source_id, generation, key, plain_title, about, copies, words)
     VALUES (:organization_id, :connector_instance_id, :source_id, :generation, :key, :plain_title,
             CAST(:about AS jsonb), CAST(:copies AS jsonb),
@@ -176,10 +176,10 @@ def find(db: Session, org_id: uuid.UUID, catalogs: list[Catalog], search: Catalo
     ranked = db.execute(text(f"""
         WITH q AS MATERIALIZED (SELECT {sql} AS q),
         found AS (
-            (SELECT r.key, r.connector_instance_id AS c, r.plain_title, r.words FROM flow.ill_records r, q
+            (SELECT r.key, r.connector_instance_id AS c, r.plain_title, r.words FROM library.ill_records r, q
              WHERE {_MINE} AND r.plain_title = :asked AND r.words @@ q.q LIMIT :ranked)
             UNION ALL
-            (SELECT r.key, r.connector_instance_id, r.plain_title, r.words FROM flow.ill_records r, q
+            (SELECT r.key, r.connector_instance_id, r.plain_title, r.words FROM library.ill_records r, q
              WHERE {_MINE} AND r.words @@ q.q LIMIT :ranked)
         )
         SELECT f.key FROM found f, q GROUP BY f.key
@@ -205,7 +205,7 @@ def _hits(db: Session, org_id: uuid.UUID, catalogs: list[Catalog], keys: list[st
     place = {key: i for i, key in enumerate(keys)}
     out = []
     for key, connection_id, about, copies in db.execute(text(f"""
-        SELECT r.key, r.connector_instance_id, r.about, r.copies FROM flow.ill_records r
+        SELECT r.key, r.connector_instance_id, r.about, r.copies FROM library.ill_records r
         WHERE {_MINE} AND r.key = ANY(:keys) ORDER BY r.connector_instance_id, r.source_id
     """).bindparams(_IDS), {"org": org_id, "ids": [uuid.UUID(i) for i in by_id], "keys": keys}):
         about = dict(about)

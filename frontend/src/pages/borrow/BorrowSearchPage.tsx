@@ -11,11 +11,11 @@ import { illQueryIsEmpty, type IllTitle } from '../../lib/api/ill';
 import { readerSearchAt, type Reader, type ReaderLibrary, type ReaderPlaced } from '../../lib/api/illReaders';
 import { firstField, useFocusWhenLost } from '../../lib/focusWhenLost';
 import { formatDayShort, formatNumber } from '@/lib/formatters';
-import IllSearchForm from '../../components/bridge/IllSearchForm';
-import IllSearchResults from '../../components/bridge/IllSearchResults';
-import { Labelled, Section } from '../../components/bridge/illUi';
-import { button, fieldClass, linkClass } from '../../components/bridge/illStyles';
-import { paramsOf, queryOf } from '../../components/bridge/illResults';
+import IllSearchForm from '../../components/ill/IllSearchForm';
+import IllSearchResults from '../../components/ill/IllSearchResults';
+import { Labelled, Section } from '../../components/ill/illUi';
+import { button, fieldClass, linkClass } from '../../components/ill/illStyles';
+import { paramsOf, queryOf } from '../../components/ill/illResults';
 import ReaderRequestForm from './ReaderRequestForm';
 import { useMyLibrary, useReader, useReaderPages } from './useReaders';
 

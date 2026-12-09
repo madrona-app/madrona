@@ -55,7 +55,7 @@ export default function LibraryRecordsPage() {
   const { orgId } = useParams<{ orgId: string }>();
   const location = useLocation();
   const { hasPermission } = usePermissions();
-  const { maySearch } = useInterlibraryLoan();
+  const { maySearch } = useInterlibraryLoan(orgId ?? '');
   const uid = useId();
   const [search, setSearch] = useState('');
   const [debounced, setDebounced] = useState('');

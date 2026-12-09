@@ -1,4 +1,4 @@
-"""Interlibrary loan (Bridge): request and response models for its requests."""
+"""Interlibrary loan (Library): request and response models for its requests."""
 
 from __future__ import annotations
 

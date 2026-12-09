@@ -1,21 +1,26 @@
 /**
- * IllCatalogsPage — each library system's catalog: whether its connection
- * works, and how it is copied into the shared catalog that searches look in.
+ * IllConnectionsPage — the systems interlibrary loan is connected to: each
+ * library system's catalog, whether its connection works, and how it is copied
+ * into the shared catalog that searches look in; and the interlibrary loan
+ * systems that loans are passed to, for libraries outside the group.
  *
- * Route: /organizations/:orgId/bridge/ill/catalogs     It takes ill.manage.
- * Backend: routers/ill_catalogs.py.
+ * Route: /organizations/:orgId/library/ill/connections     It takes ill.manage.
+ * Backend: routers/ill_catalogs.py, routers/ill_systems.py.
  */
 import { useId, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Library } from 'lucide-react';
-import { copyIllCatalog, getIllCatalogs, illKeys, uploadIllCatalog, type IllCatalog } from '../../../lib/api/ill';
+import { Plug } from 'lucide-react';
+import {
+  copyIllCatalog, getIllCatalogs, getIllSystems, illKeys, uploadIllCatalog, type IllCatalog, type IllSystem,
+} from '../../../lib/api/ill';
 import { getFriendlyErrorMessage } from '../../../lib/apiClient';
 import { formatDateTime, formatNumber, formatRelativeTime } from '@/lib/formatters';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { MadronaLoader } from '../../../components/ui/MadronaLoader';
-import { Labelled, PageHeader, Tick, WideTable } from '../../../components/bridge/illUi';
-import { button, fieldClass, focusRing, linkClass } from '../../../components/bridge/illStyles';
+import { ILL_SYSTEM_KINDS } from '../../../components/ill/illSystems';
+import { Labelled, PageHeader, Section, Tick, WideTable } from '../../../components/ill/illUi';
+import { button, fieldClass, focusRing, linkClass } from '../../../components/ill/illStyles';
 
 const MOST_MB = 30;
 const LOOK_AGAIN = 5000;
@@ -28,6 +33,9 @@ const isSoon = (c: IllCatalog) => c.status === 'waiting' && (!c.next_at || new D
 const isBusy = (c: IllCatalog) => c.is_active && (c.status === 'running' || (isSoon(c) && (c.harvest !== 'upload' || c.files.length > 0)));
 const hasProblem = (c: IllCatalog) =>
   c.is_active && (c.works === false || c.status === 'failed' || (c.divided && c.without_copies > 0));
+
+const usedBy = (libraries: string[]) => (libraries.length === 0 ? 'No library uses it'
+  : libraries.length > 3 ? `${formatNumber(libraries.length)} libraries` : libraries.join(', '));
 
 const note = 'block text-xs text-archive';
 const problem = 'font-medium text-semantic-error';
@@ -135,7 +143,7 @@ function UploadForm({ catalog, onUpload }: { catalog: IllCatalog; onUpload: (fil
 
 function Row({ catalog: c, to, onCopy, onUpload }: {
   catalog: IllCatalog;
-  to: string | null;
+  to: string;
   onCopy: () => void;
   onUpload: (file: File, whole: boolean) => Promise<void>;
 }) {
@@ -146,10 +154,9 @@ function Row({ catalog: c, to, onCopy, onUpload }: {
     <>
       <tr className="border-t border-lichen align-top">
         <th scope="row" className="py-3 pr-4 text-left font-normal text-ink">
-          <span id={`${id}-name`}>{to ? <Link to={to} className={linkClass}>{c.name}</Link> : c.name}</span>
+          <span id={`${id}-name`}><Link to={to} className={linkClass}>{c.name}</Link></span>
           <span className={note}>
-            {c.system_label} · {c.libraries.length === 0 ? 'No library uses it'
-              : c.libraries.length > 3 ? `${formatNumber(c.libraries.length)} libraries` : c.libraries.join(', ')}
+            {c.system_label} · {usedBy(c.libraries)}
           </span>
         </th>
         <td className="py-3 pr-4 text-ink"><Connection catalog={c} /></td>
@@ -178,7 +185,55 @@ function Row({ catalog: c, to, onCopy, onUpload }: {
   );
 }
 
-export default function IllCatalogsPage() {
+/** Where it stands with messages to another interlibrary loan system. */
+function Telling({ system: s }: { system: IllSystem }) {
+  if (!s.is_active) return <>Turned off</>;
+  if (!s.failed && !s.waiting) return <>Nothing waiting</>;
+  return (
+    <>
+      {s.failed > 0 && <span className={`block ${problem}`}>{count(s.failed, 'message', 'messages')} couldn’t be sent</span>}
+      {s.waiting > 0 && <span className="block">{count(s.waiting, 'message', 'messages')} waiting to be sent</span>}
+    </>
+  );
+}
+
+/** The interlibrary loan systems that loans are passed to. */
+function Systems({ orgId, base }: { orgId: string; base: string }) {
+  const { data, error } = useQuery({ queryKey: illKeys.systems(orgId), queryFn: () => getIllSystems(orgId), refetchOnMount: 'always' });
+  const systems = data?.items ?? [];
+  return (
+    <Section title="Other loan systems" intro="What loans are passed to, for libraries outside your group."
+      action={<Link to={`${base}/new/system`} className={button.secondary}>Connect a loan system</Link>}>
+      {error && <p role="alert" className="text-sm text-semantic-error">{getFriendlyErrorMessage(error)}</p>}
+      {data && systems.length === 0 && <p className="text-sm text-ink">None is connected.</p>}
+      {systems.length > 0 && (
+        <WideTable label="Other loan systems">
+          <table className="w-full text-sm" aria-label="Other loan systems">
+            <thead>
+              <tr className="text-left text-archive">
+                <th scope="col" className="py-2 pr-4 font-medium">System</th>
+                <th scope="col" className="py-2 font-medium">Messages to it</th>
+              </tr>
+            </thead>
+            <tbody>
+              {systems.map((s) => (
+                <tr key={s.connector_instance_id} className="border-t border-lichen align-top">
+                  <th scope="row" className="py-3 pr-4 text-left font-normal text-ink">
+                    <Link to={`${base}/${s.connector_instance_id}`} className={linkClass}>{s.name}</Link>
+                    <span className={note}>{ILL_SYSTEM_KINDS[s.kind].label} · {usedBy(s.libraries)}</span>
+                  </th>
+                  <td className="py-3 text-ink"><Telling system={s} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </WideTable>
+      )}
+    </Section>
+  );
+}
+
+export default function IllConnectionsPage() {
   const { orgId = '' } = useParams<{ orgId: string }>();
   const queryClient = useQueryClient();
   const { hasPermission } = usePermissions();
@@ -222,18 +277,16 @@ export default function IllCatalogsPage() {
     const has = [c.name, c.system_label, ...c.libraries].join(' ').toLowerCase();
     return words.every((w) => has.includes(w));
   });
-  const connections = `/organizations/${orgId}/bridge/setup/connectors`;
+  const connections = `/organizations/${orgId}/library/ill/connections`;
   return (
     <div className="max-w-6xl mx-auto">
-      <PageHeader icon={Library} title="Catalogs" intro="What searches look in, and whether each library’s system is working."
-        action={hasPermission('connectors.edit') && <Link to={`${connections}/new/library-system`} className={button.primary}>Connect a library</Link>} />
-      {isLoading && <MadronaLoader />}
-      {error && <p role="alert" className="text-sm text-semantic-error">{getFriendlyErrorMessage(error)}</p>}
-      {data && all.length === 0 && (
-        <p className="bg-parchment border border-lichen rounded-lg px-6 py-4 text-sm text-ink">No library system is connected yet.</p>
-      )}
-      {all.length > 0 && (
-        <div className="bg-parchment border border-lichen rounded-lg px-6 py-4">
+      <PageHeader icon={Plug} title="Connections" intro="The catalogs that are searched, and the systems loans are passed to."
+        action={<Link to={`${connections}/new/library`} className={button.primary}>Connect a library</Link>} />
+      <Section title="Catalogs" intro="What searches look in, and whether each library’s system is working.">
+        {isLoading && <MadronaLoader />}
+        {error && <p role="alert" className="text-sm text-semantic-error">{getFriendlyErrorMessage(error)}</p>}
+        {data && all.length === 0 && <p className="text-sm text-ink">No library system is connected yet.</p>}
+        {all.length > 0 && (<>
           <p className="text-sm text-ink mb-3">
             {formatNumber(shared.length)} of {count(all.length, 'catalog is', 'catalogs are')} copied into the shared catalog
             {shared.length > 0 && `, with ${titles(shared.reduce((n, c) => n + c.records, 0))}`}.{' '}
@@ -261,14 +314,15 @@ export default function IllCatalogsPage() {
                 <tbody>
                   {shown.map((c) => (
                     <Row key={c.connector_instance_id} catalog={c} onCopy={() => void copy(c)} onUpload={upload(c)}
-                      to={hasPermission('connectors.view') ? `${connections}/${c.connector_instance_id}` : null} />
+                      to={`${connections}/${c.connector_instance_id}`} />
                   ))}
                 </tbody>
               </table>
             </WideTable>
           )}
-        </div>
-      )}
+        </>)}
+      </Section>
+      <Systems orgId={orgId} base={connections} />
     </div>
   );
 }

@@ -1,4 +1,4 @@
-"""Interlibrary loan, in Bridge: one library's request to borrow from another,
+"""Interlibrary loan: one library's request to borrow from another,
 and what became of it.
 
 ``IllRequest`` is what is wanted, which library wants it (and for whom), and
@@ -82,10 +82,10 @@ class IllRequest(Base):
     # The library that wants it. A library with requests isn't deleted (but
     # deleting the organization deletes them all: so not ON DELETE RESTRICT).
     borrower_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("flow.ill_libraries.library_id"), nullable=False)
+        UUID(as_uuid=True), ForeignKey("library.ill_libraries.library_id"), nullable=False)
     # The library being asked, or that is lending it.
     lender_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("flow.ill_libraries.library_id"), nullable=True)
+        UUID(as_uuid=True), ForeignKey("library.ill_libraries.library_id"), nullable=True)
     status: Mapped[str] = mapped_column(String(20), nullable=False)
 
     title: Mapped[str] = mapped_column(String(1000), nullable=False)
@@ -170,9 +170,9 @@ class IllAttempt(Base):
 
     attempt_id: Mapped[uuid.UUID] = uuid_pk()
     organization_id: Mapped[uuid.UUID] = _org_fk()
-    request_id: Mapped[uuid.UUID] = uuid_fk("flow.ill_requests.request_id")
+    request_id: Mapped[uuid.UUID] = uuid_fk("library.ill_requests.request_id")
     library_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("flow.ill_libraries.library_id"), nullable=False)
+        UUID(as_uuid=True), ForeignKey("library.ill_libraries.library_id"), nullable=False)
     position: Mapped[int] = mapped_column(SmallInteger, nullable=False)
     status: Mapped[str] = mapped_column(String(10), nullable=False, default="queued", server_default="queued")
     call_number: Mapped[str | None] = mapped_column(String(200), nullable=True)
@@ -204,13 +204,13 @@ class IllEvent(Base):
 
     event_id: Mapped[uuid.UUID] = uuid_pk()
     organization_id: Mapped[uuid.UUID] = _org_fk()
-    request_id: Mapped[uuid.UUID] = uuid_fk("flow.ill_requests.request_id")
+    request_id: Mapped[uuid.UUID] = uuid_fk("library.ill_requests.request_id")
     at: Mapped[datetime] = timestamp_now()
     # None: the system did it.
     user_id: Mapped[uuid.UUID | None] = _user_fk("user_id")
     # The library it was done for, or that was asked.
     library_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("flow.ill_libraries.library_id", ondelete="SET NULL"), nullable=True)
+        UUID(as_uuid=True), ForeignKey("library.ill_libraries.library_id", ondelete="SET NULL"), nullable=True)
     what: Mapped[str] = mapped_column(String(30), nullable=False)
     from_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
     to_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
@@ -230,13 +230,13 @@ class IllMessage(Base):
 
     message_id: Mapped[uuid.UUID] = uuid_pk()
     organization_id: Mapped[uuid.UUID] = _org_fk()
-    request_id: Mapped[uuid.UUID] = uuid_fk("flow.ill_requests.request_id")
+    request_id: Mapped[uuid.UUID] = uuid_fk("library.ill_requests.request_id")
     # Who wrote it: None, those who run interlibrary loan.
     library_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("flow.ill_libraries.library_id", ondelete="SET NULL"), nullable=True)
+        UUID(as_uuid=True), ForeignKey("library.ill_libraries.library_id", ondelete="SET NULL"), nullable=True)
     # The library it was to borrow from, then: another, asked later, doesn't see it.
     lender_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("flow.ill_libraries.library_id", ondelete="SET NULL"), nullable=True)
+        UUID(as_uuid=True), ForeignKey("library.ill_libraries.library_id", ondelete="SET NULL"), nullable=True)
     user_id: Mapped[uuid.UUID | None] = _user_fk("user_id")
     at: Mapped[datetime] = timestamp_now()
     body: Mapped[str] = mapped_column(Text, nullable=False)
@@ -257,7 +257,7 @@ class IllSystemMessage(Base):
 
     message_id: Mapped[uuid.UUID] = uuid_pk()
     organization_id: Mapped[uuid.UUID] = _org_fk()
-    request_id: Mapped[uuid.UUID] = uuid_fk("flow.ill_requests.request_id")
+    request_id: Mapped[uuid.UUID] = uuid_fk("library.ill_requests.request_id")
     connector_instance_id: Mapped[uuid.UUID] = uuid_fk("flow.connector_instances.connector_instance_id")
     library_id: Mapped[uuid.UUID] = _library_fk()
     what: Mapped[str] = mapped_column(String(30), nullable=False)

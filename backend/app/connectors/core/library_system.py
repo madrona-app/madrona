@@ -1,4 +1,4 @@
-"""Bridge's Library system type: a connection to another library's catalog.
+"""The Library system type of connection: a connection to another library's catalog.
 
 Interlibrary loan (services/ill_search.py) asks these connections what each
 library has and whether it is in. A connection is the library system's
@@ -559,7 +559,7 @@ async def _try_catalog(config: dict[str, Any]) -> dict[str, Any]:
 
 
 class LibrarySystemConnector(BaseSourceConnector):
-    """The type, for Bridge. Its catalog is searched where it is; pipelines
+    """The type. Its catalog is searched where it is; pipelines
     don't copy it."""
 
     direction = "source"

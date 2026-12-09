@@ -1,7 +1,7 @@
 /**
  * IllSettingsPage — what is the same for every library in interlibrary loan.
  *
- * Route: /organizations/:orgId/bridge/ill/settings     Changing it takes ill.manage.
+ * Route: /organizations/:orgId/library/ill/settings     Changing it takes ill.manage.
  * Backend: routers/ill_requests.py.
  */
 import { useState, type FormEvent } from 'react';
@@ -13,8 +13,8 @@ import { changeIllSettings, getIllSettings, illRequestKeys, type IllSettings } f
 import { getFriendlyErrorMessage } from '../../../lib/apiClient';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { MadronaLoader } from '../../../components/ui/MadronaLoader';
-import { Labelled, PageHeader, Tick } from '../../../components/bridge/illUi';
-import { button, fieldClass, linkClass } from '../../../components/bridge/illStyles';
+import { Labelled, PageHeader, Tick } from '../../../components/ill/illUi';
+import { button, fieldClass, linkClass } from '../../../components/ill/illStyles';
 
 type NumberKey = { [K in keyof IllSettings]: IllSettings[K] extends number ? K : never }[keyof IllSettings];
 

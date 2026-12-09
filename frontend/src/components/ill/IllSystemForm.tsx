@@ -1,20 +1,20 @@
 /**
- * IllSystemForm — connect another interlibrary loan system to Bridge, or change
+ * IllSystemForm — connect to another interlibrary loan system, or change
  * its connection: what kind it is, where it is, and how to sign in to it. It
  * can be tried out before it is saved.
  *
  * Saved passwords aren't sent back; one is kept unless another is typed or it
  * is removed, and isn't sent to a server it wasn't given for.
- * Backend: routers/connectors.py, routers/ill_systems.py (try),
+ * Backend: routers/ill_connections.py, routers/ill_systems.py (try),
  * connectors/core/ill_system.py.
  */
 import { useId, useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { CheckCircle, XCircle } from 'lucide-react';
-import { createConnectorInstance, updateConnectorInstance } from '../../lib/api';
-import { getIllSystems, illKeys, tryIllSystem, type IllSystemKind } from '../../lib/api/ill';
+import {
+  createIllConnection, getIllSystems, illKeys, tryIllSystem, updateIllConnection, type IllSavedConnection, type IllSystemKind,
+} from '../../lib/api/ill';
 import { getFriendlyErrorMessage } from '../../lib/apiClient';
-import type { ConnectorInstance } from '../../lib/schemas';
 import { Labelled, Tick } from './illUi';
 import { button, fieldClass } from './illStyles';
 import { ILL_SYSTEM_KINDS, NEW_SYSTEM, systemConfigOf, systemFormOf, type IllSystemConfig } from './illSystems';
@@ -22,8 +22,7 @@ import { ILL_SYSTEM_KINDS, NEW_SYSTEM, systemConfigOf, systemFormOf, type IllSys
 /** Where an ISO 18626 system is to send its messages. */
 function Address({ orgId, instanceId }: { orgId: string; instanceId: string }) {
   const [status, setStatus] = useState('');
-  // Those who may change connections needn't run interlibrary loan.
-  const { data } = useQuery({ queryKey: illKeys.systems(orgId), queryFn: () => getIllSystems(orgId), retry: false });
+  const { data } = useQuery({ queryKey: illKeys.systems(orgId), queryFn: () => getIllSystems(orgId) });
   const address = data?.items.find((s) => s.connector_instance_id === instanceId)?.address;
   if (!address) return null;
   const copy = async () => {
@@ -50,13 +49,11 @@ function Address({ orgId, instanceId }: { orgId: string; instanceId: string }) {
   );
 }
 
-export default function IllSystemForm({ orgId, definitionId, instance, canEdit = true, onSaved, onCancel }: {
+export default function IllSystemForm({ orgId, instance, onSaved, onCancel }: {
   orgId: string;
-  definitionId: string;
   /** The connection being changed; none, a new one. */
-  instance?: ConnectorInstance;
-  canEdit?: boolean;
-  onSaved: (saved: ConnectorInstance) => void;
+  instance?: IllSavedConnection;
+  onSaved: (saved: IllSavedConnection) => void;
   onCancel?: () => void;
 }) {
   const id = useId();
@@ -64,7 +61,7 @@ export default function IllSystemForm({ orgId, definitionId, instance, canEdit =
   const has = { password: !!saved.password, api_key: !!saved.api_key };
   const [name, setName] = useState(instance?.name ?? '');
   const [form, setForm] = useState<IllSystemConfig>(() => (instance ? systemFormOf(saved) : NEW_SYSTEM));
-  const [on, setOn] = useState(instance ? instance.status !== 'disabled' : true);
+  const [on, setOn] = useState(instance?.is_active ?? true);
   const [drop, setDrop] = useState(false);
   const [busy, setBusy] = useState<'' | 'try' | 'save'>('');
   const [error, setError] = useState('');
@@ -109,12 +106,8 @@ export default function IllSystemForm({ orgId, definitionId, instance, canEdit =
     setError('');
     try {
       const done = instance
-        ? await updateConnectorInstance(instance.connector_instance_id, {
-          name: name.trim(), config: config(), status: on ? 'active' : 'disabled',
-        })
-        : await createConnectorInstance({
-          organization_id: orgId, connector_definition_id: definitionId, name: name.trim(), config: config(),
-        });
+        ? await updateIllConnection(orgId, instance.connector_instance_id, { name: name.trim(), config: config(), is_active: on })
+        : await createIllConnection(orgId, { type: 'ill-system', name: name.trim(), config: config() });
       set({ password: '', api_key: '' });
       setDrop(false);
       setBusy('');
@@ -129,7 +122,7 @@ export default function IllSystemForm({ orgId, definitionId, instance, canEdit =
   const Icon = tried?.ok ? CheckCircle : XCircle;
   return (
     <form onSubmit={(e) => void save(e)} noValidate aria-label="Interlibrary loan system" className="bg-parchment border border-lichen rounded-lg p-6">
-      <fieldset disabled={!canEdit} className="space-y-4 min-w-0">
+      <div className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
           <Labelled label="Name" hint="Such as the other group’s, or its system’s.">
             {(ids) => <input {...ids} value={name} maxLength={200} onChange={(e) => setName(e.target.value)} className={fieldClass} />}
@@ -188,19 +181,16 @@ export default function IllSystemForm({ orgId, definitionId, instance, canEdit =
             </p>
           )}
         </div>
-        {canEdit && (
-          <div className="flex flex-wrap gap-2">
-            <button type="submit" aria-disabled={busy !== '' || undefined} className={button.primary}>
-              {busy === 'save' ? 'Saving…' : 'Save'}
-            </button>
-            <button type="button" onClick={() => void tryIt()} aria-disabled={busy !== '' || undefined} className={button.secondary}>
-              Try it
-            </button>
-            {onCancel && <button type="button" onClick={onCancel} className={button.tertiary}>Cancel</button>}
-          </div>
-        )}
-      </fieldset>
-      {!canEdit && <p className="mt-4 text-sm text-archive">Changing it takes the permission to edit connectors.</p>}
+        <div className="flex flex-wrap gap-2">
+          <button type="submit" aria-disabled={busy !== '' || undefined} className={button.primary}>
+            {busy === 'save' ? 'Saving…' : 'Save'}
+          </button>
+          <button type="button" onClick={() => void tryIt()} aria-disabled={busy !== '' || undefined} className={button.secondary}>
+            Try it
+          </button>
+          {onCancel && <button type="button" onClick={onCancel} className={button.tertiary}>Cancel</button>}
+        </div>
+      </div>
     </form>
   );
 }

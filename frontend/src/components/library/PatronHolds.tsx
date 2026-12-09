@@ -21,7 +21,7 @@ export default function PatronHolds({ orgId, patronId, canPlace }: { orgId: stri
     queryKey: [...libraryHoldsQueryKey(orgId), 'patron', patronId],
     queryFn: () => getLibraryHolds(orgId, { status: 'open', patron_id: patronId, limit: SHOWN }),
   });
-  const { mayRequest } = useInterlibraryLoan();
+  const { mayRequest } = useInterlibraryLoan(orgId);
   const base = `/organizations/${orgId}/library`;
   const holds = data?.items ?? [];
   const ready = holds.filter((h) => h.status === 'ready').length;

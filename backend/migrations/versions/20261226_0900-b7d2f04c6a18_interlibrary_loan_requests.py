@@ -1,12 +1,12 @@
 """Interlibrary loan: requests
 
-- flow.ill_requests: one library's request to borrow from another.
-- flow.ill_attempts: the libraries to ask for it, in order, and what each said.
-- flow.ill_events: what was done to it. flow.ill_messages: what the two
+- library.ill_requests: one library's request to borrow from another.
+- library.ill_attempts: the libraries to ask for it, in order, and what each said.
+- library.ill_events: what was done to it. library.ill_messages: what the two
   libraries wrote each other.
-- flow.ill_lender_preferences: whom a library would rather ask, or not.
-- flow.ill_settings: what is the same for every library.
-- flow.ill_libraries: whether a library is emailed about its requests.
+- library.ill_lender_preferences: whom a library would rather ask, or not.
+- library.ill_settings: what is the same for every library.
+- library.ill_libraries: whether a library is emailed about its requests.
 
 Revision ID: b7d2f04c6a18
 Revises: a41c7e90b2d5
@@ -24,8 +24,8 @@ branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 _ORG = "organization_id uuid NOT NULL REFERENCES organizations (organization_id) ON DELETE CASCADE"
-_REQUEST = "request_id uuid NOT NULL REFERENCES flow.ill_requests (request_id) ON DELETE CASCADE"
-_LIBRARY = "REFERENCES flow.ill_libraries (library_id)"
+_REQUEST = "request_id uuid NOT NULL REFERENCES library.ill_requests (request_id) ON DELETE CASCADE"
+_LIBRARY = "REFERENCES library.ill_libraries (library_id)"
 _USER = "uuid REFERENCES users (user_id) ON DELETE SET NULL"
 
 # In the order they are made.
@@ -153,16 +153,16 @@ TABLES = {
 }
 
 INDEXES = (
-    "INDEX IF NOT EXISTS ix_ill_requests_org_status ON flow.ill_requests (organization_id, status)",
-    "INDEX IF NOT EXISTS ix_ill_requests_borrower ON flow.ill_requests (borrower_id, status)",
-    "INDEX IF NOT EXISTS ix_ill_requests_lender ON flow.ill_requests (lender_id, status)",
-    "INDEX IF NOT EXISTS ix_ill_requests_org_created ON flow.ill_requests (organization_id, created_at)",
-    "UNIQUE INDEX IF NOT EXISTS uq_ill_attempts_asked ON flow.ill_attempts (request_id) WHERE status = 'asked'",
-    "INDEX IF NOT EXISTS ix_ill_attempts_library ON flow.ill_attempts (library_id, asked_at)",
-    "INDEX IF NOT EXISTS ix_ill_attempts_due ON flow.ill_attempts (respond_by) WHERE status = 'asked'",
-    "INDEX IF NOT EXISTS ix_ill_events_request ON flow.ill_events (request_id, at)",
-    "INDEX IF NOT EXISTS ix_ill_events_org_at ON flow.ill_events (organization_id, at)",
-    "INDEX IF NOT EXISTS ix_ill_messages_request ON flow.ill_messages (request_id, at)",
+    "INDEX IF NOT EXISTS ix_ill_requests_org_status ON library.ill_requests (organization_id, status)",
+    "INDEX IF NOT EXISTS ix_ill_requests_borrower ON library.ill_requests (borrower_id, status)",
+    "INDEX IF NOT EXISTS ix_ill_requests_lender ON library.ill_requests (lender_id, status)",
+    "INDEX IF NOT EXISTS ix_ill_requests_org_created ON library.ill_requests (organization_id, created_at)",
+    "UNIQUE INDEX IF NOT EXISTS uq_ill_attempts_asked ON library.ill_attempts (request_id) WHERE status = 'asked'",
+    "INDEX IF NOT EXISTS ix_ill_attempts_library ON library.ill_attempts (library_id, asked_at)",
+    "INDEX IF NOT EXISTS ix_ill_attempts_due ON library.ill_attempts (respond_by) WHERE status = 'asked'",
+    "INDEX IF NOT EXISTS ix_ill_events_request ON library.ill_events (request_id, at)",
+    "INDEX IF NOT EXISTS ix_ill_events_org_at ON library.ill_events (organization_id, at)",
+    "INDEX IF NOT EXISTS ix_ill_messages_request ON library.ill_messages (request_id, at)",
 )
 
 
@@ -174,18 +174,18 @@ def _exists(what: str, value: str) -> bool:
 
 def upgrade() -> None:
     for table, columns in TABLES.items():
-        if not _exists("to_regclass(:v)", f"flow.{table}"):
-            op.execute(f"CREATE TABLE flow.{table} ({columns})")
+        if not _exists("to_regclass(:v)", f"library.{table}"):
+            op.execute(f"CREATE TABLE library.{table} ({columns})")
     for index in INDEXES:
         op.execute(f"CREATE {index}")
-    op.execute("ALTER TABLE flow.ill_libraries ADD COLUMN IF NOT EXISTS notify varchar(10) DEFAULT 'each' NOT NULL")
-    op.execute("ALTER TABLE flow.ill_libraries ADD COLUMN IF NOT EXISTS notified_on date")
+    op.execute("ALTER TABLE library.ill_libraries ADD COLUMN IF NOT EXISTS notify varchar(10) DEFAULT 'each' NOT NULL")
+    op.execute("ALTER TABLE library.ill_libraries ADD COLUMN IF NOT EXISTS notified_on date")
     if not _exists("(SELECT 1 FROM pg_constraint WHERE conname = :v)", "check_ill_libraries_notify"):
-        op.execute("ALTER TABLE flow.ill_libraries ADD CONSTRAINT check_ill_libraries_notify "
+        op.execute("ALTER TABLE library.ill_libraries ADD CONSTRAINT check_ill_libraries_notify "
                    "CHECK (notify IN ('each', 'daily', 'never'))")
 
 
 def downgrade() -> None:
-    op.execute("ALTER TABLE flow.ill_libraries DROP COLUMN IF EXISTS notify, DROP COLUMN IF EXISTS notified_on")
+    op.execute("ALTER TABLE library.ill_libraries DROP COLUMN IF EXISTS notify, DROP COLUMN IF EXISTS notified_on")
     for table in reversed(TABLES):
-        op.execute(f"DROP TABLE IF EXISTS flow.{table}")
+        op.execute(f"DROP TABLE IF EXISTS library.{table}")

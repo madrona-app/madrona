@@ -7,7 +7,8 @@ something in, and ask for it. Madrona asks one library after another until
 one says yes, and everyone involved can see where it is until it is back on
 its own shelf.
 
-It is part of the Bridge app: each library's system is a Bridge connection.
+It is part of the [Library app](../library/README.md). A library whose own
+catalog isn't in Madrona can take part all the same.
 
 ## The guides
 
@@ -43,8 +44,8 @@ The lending library is never told who the reader is.
 
 ## Roles
 
-A person's interlibrary loan role is their role in Bridge. Give it on
-**Admin › Role Management**, in the **Bridge** tab, or from the person's
+A person's interlibrary loan role is their role in the Library app. Give it on
+**Admin › Role Management**, in the **Library** tab, or from the person's
 **App Roles** on **Admin › Users**.
 
 | Role | For | Permissions |
@@ -52,7 +53,11 @@ A person's interlibrary loan role is their role in Bridge. Give it on
 | **Interlibrary loan administrator** | Running it for every library | `ill.view`, `ill.request`, `ill.manage` |
 | **Interlibrary loan staff** | Asking for and lending things, for their own libraries | `ill.view`, `ill.request` |
 
-Organization Administrator and Registrar have all three permissions.
+Those two are for people who do only this: they don't open the rest of the
+Library app. Of the [Library's own roles](../library/README.md#roles), **Library
+administrator** has all three permissions, and **Circulation staff** has
+`ill.view` and `ill.request`. Organization Administrator and Registrar have all
+three.
 
 A role isn't enough for staff: they also have to be **on the staff of a
 library** (see [People](running-it.md#people)). They see and do only what is
@@ -63,15 +68,11 @@ in the directory.
 | --- | --- |
 | `ill.view` | Search the libraries and see the directory; see your libraries' requests and reports, and print them |
 | `ill.request` | Ask for things, answer requests and scan things in and out, for your libraries |
-| `ill.manage` | Everything, for every library: the directory, its staff, the catalogs and the settings |
-| `connectors.edit` | Connect a library's system. Organization Administrator and Registrar have it |
+| `ill.manage` | Everything, for every library: the directory, its staff, the connections and the settings |
 
 ## The menu
 
-For those whose libraries lend to one another, Bridge opens on **Requests**.
-**Library › Interlibrary loan** goes there too.
-
-Under **Bridge › Interlibrary loan**:
+Under **Library › Interlibrary loan**:
 
 | Menu entry | Shown with |
 | --- | --- |
@@ -79,7 +80,10 @@ Under **Bridge › Interlibrary loan**:
 | **Search libraries** | `ill.view` |
 | **Scan in and out** | `ill.request` |
 | **Print** | `ill.view` |
-| **Loan reports** | `ill.view` |
+| **Interlibrary reports** | `ill.view` |
 | **Libraries** | `ill.view` |
-| **Catalogs** | `ill.manage` |
-| **Loan settings** | `ill.manage` |
+| **Connections** | `ill.manage` |
+| **Interlibrary settings** | `ill.manage` |
+
+For those with an interlibrary loan role alone, the Library app opens on
+**Requests**.

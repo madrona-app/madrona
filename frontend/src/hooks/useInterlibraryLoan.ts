@@ -1,14 +1,15 @@
 /**
- * Whether someone can use interlibrary loan, from another app: it is in
- * Bridge, so Bridge is on, and their role lets them.
+ * Whether someone can look in other libraries for what theirs hasn't got: there
+ * are libraries to borrow from, and their role lets them.
  */
-import { useContext } from 'react';
-import { AuthContext } from '../contexts/AuthContext';
+import { useQuery } from '@tanstack/react-query';
+import { getIllMe, illKeys } from '../lib/api/ill';
 import { usePermissions } from './usePermissions';
 
-export function useInterlibraryLoan() {
-  // useContext, not useAuth, which throws where nobody can be signed in.
-  const bridge = useContext(AuthContext)?.hasAppAccess('bridge') ?? false;
+export function useInterlibraryLoan(orgId: string) {
   const { hasPermission } = usePermissions();
-  return { maySearch: bridge && hasPermission('ill.view'), mayRequest: bridge && hasPermission('ill.request') };
+  const mayView = hasPermission('ill.view');
+  const { data } = useQuery({ queryKey: illKeys.me(orgId), queryFn: () => getIllMe(orgId), enabled: mayView && !!orgId });
+  const maySearch = mayView && !!data?.in_use;
+  return { maySearch, mayRequest: maySearch && hasPermission('ill.request') };
 }

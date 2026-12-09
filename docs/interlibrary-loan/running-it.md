@@ -1,8 +1,7 @@
 # Running interlibrary loan
 
-For whoever runs interlibrary loan for the group. Most of it takes
-`ill.manage`; connecting a library's system takes `connectors.edit`. For what
-library staff do, see [Borrowing and lending](borrowing-and-lending.md).
+For whoever runs interlibrary loan for the group. It takes `ill.manage`. For
+what library staff do, see [Borrowing and lending](borrowing-and-lending.md).
 
 - [Set it up](#set-it-up)
 - [Connect a library's system](#connect-a-librarys-system)
@@ -38,8 +37,8 @@ A system is searched over Z39.50, which nearly every library system has. Ask
 whoever runs the library's system for its Z39.50 address, port and database,
 and to let Madrona's server in.
 
-1. Open **Bridge › Configuration › Connectors**. Under **Library systems**,
-   select **Connect a library**.
+1. Open **Library › Interlibrary loan › Connections**, and select **Connect a
+   library**.
 2. Give it a **Name**: the library's, or that of the group that shares it.
 3. Choose the **Library system**. Madrona fills in what is usual for it: Koha,
    Ex Libris Alma, Biblionix Apollo, Follett Destiny, Evergreen, LibraryWorld,
@@ -120,7 +119,7 @@ any others are listed, and left out. **Catalog** takes a connection's name.
 ## People
 
 1. Invite each person to the organization on **Admin › Users**, and give them
-   the **Interlibrary loan staff** role in Bridge. See
+   the **Interlibrary loan staff** role in the Library app. See
    [Roles](README.md#roles).
 2. Open the library in **Libraries**. Under **Staff**, change it, find them by
    name or email, and add them. Tick **Manager** for whoever keeps its entry.
@@ -140,10 +139,10 @@ Choose **How it's copied** on a library's connection:
 | **It isn't** | Its system is searched each time |
 | **From its OAI-PMH server** | Copies what has changed every night, and all of it once a month; or all of it every night, if the server doesn't say what has been deleted |
 | **From a file at a web address** | Copies the file every night: all its records, as MARC or MARCXML |
-| **From files uploaded here** | Copies a file you upload on **Catalogs**, all of the catalog or part of it |
+| **From files uploaded here** | Copies a file you upload on **Connections**, all of the catalog or part of it |
 
 Nightly copies run between one and five in the morning, by the organization's
-clock. **Catalogs** shows each library's: whether its system works (tried once
+clock. **Connections** shows each library's: whether its system works (tried once
 a day), how many titles are in the shared catalog, when they were copied, and
 what went wrong. Copy one now with the button beside it; tick **Only those
 with a problem** to see what needs you.
@@ -153,7 +152,7 @@ be broken, and keeps what it has.
 
 ## Settings
 
-**Loan settings** are the same for every library. A library's entry can say
+**Interlibrary settings** are the same for every library. A library's entry can say
 otherwise about those marked with an asterisk.
 
 | Setting | To begin with |
@@ -175,10 +174,10 @@ otherwise about those marked with an asterisk.
 ## Readers' pages
 
 Pages where anyone can search every library, ask for things and see where they
-are, with no account in Madrona. Turn on **Pages for readers** in **Loan
-settings**: the address is shown there, to link to from libraries' websites.
-If the organization has a [public catalog](../library/public-catalog.md) in
-the Library app, the two link to each other.
+are, with no account in Madrona. Turn on **Pages for readers** in
+**Interlibrary settings**: the address is shown there, to link to from libraries' websites.
+If the organization has a [public catalog](../library/public-catalog.md), the
+two link to each other.
 
 **May readers ask for things themselves?** has three answers:
 
@@ -203,9 +202,10 @@ A loan can be passed to a library that doesn't use Madrona, or come from one,
 and be followed like any other. Tick **Outside the group** in its entry. It
 isn't searched, and is asked after those in the group.
 
-If it uses another interlibrary loan system, connect that: under **Library
-systems** on **Connectors**, select **Connect a system**. Then choose it as
-**Reached through** in the library's entry.
+If it uses another interlibrary loan system, connect that: on **Connections**,
+select **Connect a loan system**. Then choose it as **Reached through** in the
+library's entry. Once loans have been passed to a system it can't be removed,
+only turned off.
 
 | How it is reached | What happens |
 | --- | --- |
@@ -263,8 +263,8 @@ For whoever runs Madrona:
 | What you see | What to look at |
 | --- | --- |
 | A library is never in the results | Its entry: is it **In the group**, with a **Catalog**? If it shares one, do its **Codes on its copies** match those the connection finds? Try the connection again |
-| **Doesn't work**, on **Catalogs** | The reason is beside it. Usually the library's system is down, or no longer lets Madrona's server in |
-| Titles "can't be found", on **Catalogs** | The records don't say which library has them: check **Where it says which copies are in** |
+| **Doesn't work**, on **Connections** | The reason is beside it. Usually the library's system is down, or no longer lets Madrona's server in |
+| Titles "can't be found", on **Connections** | The records don't say which library has them: check **Where it says which copies are in** |
 | Everything **May be in** | The system isn't saying whether copies are in: the same setting |
 | Someone sees no requests | They aren't on a library's staff: see [People](#people) |
 | Requests stay with a library that hasn't answered | `celery-beat` or `celery-worker` isn't running |

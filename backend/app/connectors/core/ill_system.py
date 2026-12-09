@@ -1,5 +1,5 @@
-"""Bridge's Interlibrary loan system type: another system that loans are
-passed to, or come from, for libraries outside the group.
+"""The Interlibrary loan system type of connection: another system that loans
+are passed to, or come from, for libraries outside the group.
 
 A library outside the group (models/ill.py IllLibrary.outside) is reached
 through one of these; ``kind`` is how:
@@ -128,7 +128,7 @@ def open_url(config: dict[str, Any], wanted: dict[str, Any]) -> str:
 
 
 class IllSystemConnector(BaseSourceConnector):
-    """The type, for Bridge. Loans are passed to it one at a time, as they are
+    """The type. Loans are passed to it one at a time, as they are
     made; pipelines have nothing to do with it."""
 
     direction = "source"

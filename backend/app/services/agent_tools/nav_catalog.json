@@ -204,206 +204,10 @@
       "appKey": "bridge"
     },
     {
-      "id": "bridge:ill-catalogs",
-      "product": "bridge",
-      "label": "Catalogs",
-      "pathPattern": "/organizations/:orgId/bridge/ill/catalogs",
-      "breadcrumb": [
-        "Interlibrary loan",
-        "Catalogs"
-      ],
-      "keywords": [
-        "bridge",
-        "catalogs",
-        "interlibrary",
-        "interlibrary loan",
-        "loan"
-      ],
-      "permission": "ill.manage",
-      "appKey": "bridge"
-    },
-    {
-      "id": "bridge:ill-libraries",
-      "product": "bridge",
-      "label": "Libraries",
-      "pathPattern": "/organizations/:orgId/bridge/ill/libraries",
-      "breadcrumb": [
-        "Interlibrary loan",
-        "Libraries"
-      ],
-      "keywords": [
-        "bridge",
-        "consortium",
-        "courier",
-        "ill",
-        "interlibrary",
-        "interlibrary loan",
-        "lending policies",
-        "libraries",
-        "library directory",
-        "loan"
-      ],
-      "permission": "ill.view",
-      "appKey": "bridge"
-    },
-    {
-      "id": "bridge:ill-print",
-      "product": "bridge",
-      "label": "Print",
-      "pathPattern": "/organizations/:orgId/bridge/ill/print",
-      "breadcrumb": [
-        "Interlibrary loan",
-        "Print"
-      ],
-      "keywords": [
-        "book straps",
-        "bridge",
-        "ill",
-        "interlibrary",
-        "interlibrary loan",
-        "loan",
-        "mailing labels",
-        "pick list",
-        "print",
-        "pull list",
-        "shipping labels"
-      ],
-      "permission": "ill.view",
-      "appKey": "bridge"
-    },
-    {
-      "id": "bridge:ill-reports",
-      "product": "bridge",
-      "label": "Loan reports",
-      "pathPattern": "/organizations/:orgId/bridge/ill/reports",
-      "breadcrumb": [
-        "Interlibrary loan",
-        "Loan reports"
-      ],
-      "keywords": [
-        "bridge",
-        "fill rate",
-        "ill",
-        "interlibrary",
-        "interlibrary loan",
-        "loan",
-        "loan reports",
-        "net lender",
-        "overdue",
-        "reports",
-        "statistics",
-        "turnaround"
-      ],
-      "permission": "ill.view",
-      "appKey": "bridge"
-    },
-    {
-      "id": "bridge:ill-requests",
-      "product": "bridge",
-      "label": "Requests",
-      "pathPattern": "/organizations/:orgId/bridge/ill/requests",
-      "breadcrumb": [
-        "Interlibrary loan",
-        "Requests"
-      ],
-      "keywords": [
-        "borrow",
-        "bridge",
-        "ill",
-        "interlibrary",
-        "interlibrary loan",
-        "lend",
-        "loan",
-        "pull list",
-        "requests",
-        "requests from other libraries"
-      ],
-      "permission": "ill.view",
-      "appKey": "bridge"
-    },
-    {
-      "id": "bridge:ill-scan",
-      "product": "bridge",
-      "label": "Scan in and out",
-      "pathPattern": "/organizations/:orgId/bridge/ill/scan",
-      "breadcrumb": [
-        "Interlibrary loan",
-        "Scan in and out"
-      ],
-      "keywords": [
-        "and",
-        "arrived",
-        "barcode",
-        "bridge",
-        "ill",
-        "in",
-        "interlibrary",
-        "interlibrary loan",
-        "loan",
-        "out",
-        "receive",
-        "scan",
-        "scan in and out",
-        "send back"
-      ],
-      "permission": "ill.request",
-      "appKey": "bridge"
-    },
-    {
-      "id": "bridge:ill-search",
-      "product": "bridge",
-      "label": "Search libraries",
-      "pathPattern": "/organizations/:orgId/bridge/ill/search",
-      "breadcrumb": [
-        "Interlibrary loan",
-        "Search libraries"
-      ],
-      "keywords": [
-        "borrow from another library",
-        "bridge",
-        "ill",
-        "interlibrary",
-        "interlibrary loan",
-        "libraries",
-        "loan",
-        "other libraries",
-        "search",
-        "search libraries",
-        "shared catalog",
-        "union catalog"
-      ],
-      "permission": "ill.view",
-      "appKey": "bridge"
-    },
-    {
-      "id": "bridge:ill-settings",
-      "product": "bridge",
-      "label": "Loan settings",
-      "pathPattern": "/organizations/:orgId/bridge/ill/settings",
-      "breadcrumb": [
-        "Interlibrary loan",
-        "Loan settings"
-      ],
-      "keywords": [
-        "bridge",
-        "days to answer",
-        "ill",
-        "interlibrary",
-        "interlibrary loan",
-        "loan",
-        "loan period",
-        "loan settings",
-        "renewals",
-        "settings"
-      ],
-      "permission": "ill.manage",
-      "appKey": "bridge"
-    },
-    {
       "id": "bridge:pipeline",
       "product": "bridge",
       "label": "Pipeline",
-      "pathPattern": "/organizations/:orgId/bridge/pipeline",
+      "pathPattern": "/organizations/:orgId/bridge",
       "breadcrumb": [
         "Pipeline"
       ],
@@ -413,21 +217,18 @@
         "etl",
         "pipeline"
       ],
-      "permission": "pipelines.view",
       "appKey": "bridge"
     },
     {
       "id": "bridge:reports",
       "product": "bridge",
-      "label": "Pipeline Reports",
+      "label": "Reports",
       "pathPattern": "/organizations/:orgId/bridge/reports",
       "breadcrumb": [
-        "Pipeline Reports"
+        "Reports"
       ],
       "keywords": [
         "bridge",
-        "pipeline",
-        "pipeline reports",
         "reports"
       ],
       "appKey": "bridge"
@@ -1391,6 +1192,208 @@
       ],
       "permission": "org.manage_settings",
       "appKey": "guide"
+    },
+    {
+      "id": "library:ill-connections",
+      "product": "library",
+      "label": "Connections",
+      "pathPattern": "/organizations/:orgId/library/ill/connections",
+      "breadcrumb": [
+        "Interlibrary loan",
+        "Connections"
+      ],
+      "keywords": [
+        "connections",
+        "ill",
+        "illiad",
+        "interlibrary",
+        "interlibrary loan",
+        "iso 18626",
+        "library",
+        "library systems",
+        "loan",
+        "shared catalog",
+        "z39.50"
+      ],
+      "permission": "ill.manage",
+      "appKey": "library"
+    },
+    {
+      "id": "library:ill-libraries",
+      "product": "library",
+      "label": "Libraries",
+      "pathPattern": "/organizations/:orgId/library/ill/libraries",
+      "breadcrumb": [
+        "Interlibrary loan",
+        "Libraries"
+      ],
+      "keywords": [
+        "consortium",
+        "courier",
+        "ill",
+        "interlibrary",
+        "interlibrary loan",
+        "lending policies",
+        "libraries",
+        "library",
+        "library directory",
+        "loan"
+      ],
+      "permission": "ill.view",
+      "appKey": "library"
+    },
+    {
+      "id": "library:ill-print",
+      "product": "library",
+      "label": "Print",
+      "pathPattern": "/organizations/:orgId/library/ill/print",
+      "breadcrumb": [
+        "Interlibrary loan",
+        "Print"
+      ],
+      "keywords": [
+        "book straps",
+        "ill",
+        "interlibrary",
+        "interlibrary loan",
+        "library",
+        "loan",
+        "mailing labels",
+        "pick list",
+        "print",
+        "pull list",
+        "shipping labels"
+      ],
+      "permission": "ill.view",
+      "appKey": "library"
+    },
+    {
+      "id": "library:ill-reports",
+      "product": "library",
+      "label": "Interlibrary reports",
+      "pathPattern": "/organizations/:orgId/library/ill/reports",
+      "breadcrumb": [
+        "Interlibrary loan",
+        "Interlibrary reports"
+      ],
+      "keywords": [
+        "fill rate",
+        "ill",
+        "interlibrary",
+        "interlibrary loan",
+        "interlibrary reports",
+        "library",
+        "loan",
+        "net lender",
+        "overdue",
+        "reports",
+        "statistics",
+        "turnaround"
+      ],
+      "permission": "ill.view",
+      "appKey": "library"
+    },
+    {
+      "id": "library:ill-requests",
+      "product": "library",
+      "label": "Requests",
+      "pathPattern": "/organizations/:orgId/library/ill/requests",
+      "breadcrumb": [
+        "Interlibrary loan",
+        "Requests"
+      ],
+      "keywords": [
+        "borrow",
+        "ill",
+        "interlibrary",
+        "interlibrary loan",
+        "lend",
+        "library",
+        "loan",
+        "pull list",
+        "requests",
+        "requests from other libraries"
+      ],
+      "permission": "ill.view",
+      "appKey": "library"
+    },
+    {
+      "id": "library:ill-scan",
+      "product": "library",
+      "label": "Scan in and out",
+      "pathPattern": "/organizations/:orgId/library/ill/scan",
+      "breadcrumb": [
+        "Interlibrary loan",
+        "Scan in and out"
+      ],
+      "keywords": [
+        "and",
+        "arrived",
+        "barcode",
+        "ill",
+        "in",
+        "interlibrary",
+        "interlibrary loan",
+        "library",
+        "loan",
+        "out",
+        "receive",
+        "scan",
+        "scan in and out",
+        "send back"
+      ],
+      "permission": "ill.request",
+      "appKey": "library"
+    },
+    {
+      "id": "library:ill-search",
+      "product": "library",
+      "label": "Search libraries",
+      "pathPattern": "/organizations/:orgId/library/ill/search",
+      "breadcrumb": [
+        "Interlibrary loan",
+        "Search libraries"
+      ],
+      "keywords": [
+        "borrow from another library",
+        "ill",
+        "interlibrary",
+        "interlibrary loan",
+        "libraries",
+        "library",
+        "loan",
+        "other libraries",
+        "search",
+        "search libraries",
+        "shared catalog",
+        "union catalog"
+      ],
+      "permission": "ill.view",
+      "appKey": "library"
+    },
+    {
+      "id": "library:ill-settings",
+      "product": "library",
+      "label": "Interlibrary settings",
+      "pathPattern": "/organizations/:orgId/library/ill/settings",
+      "breadcrumb": [
+        "Interlibrary loan",
+        "Interlibrary settings"
+      ],
+      "keywords": [
+        "days to answer",
+        "ill",
+        "interlibrary",
+        "interlibrary loan",
+        "interlibrary settings",
+        "library",
+        "loan",
+        "loan period",
+        "renewals",
+        "settings"
+      ],
+      "permission": "ill.manage",
+      "appKey": "library"
     },
     {
       "id": "library:library-batch-edit",

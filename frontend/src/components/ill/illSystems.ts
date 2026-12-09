@@ -1,11 +1,9 @@
 /**
- * The interlibrary loan systems Bridge passes loans to, for libraries outside
+ * The interlibrary loan systems that loans are passed to, for libraries outside
  * the group. Backend: connectors/core/ill_system.py.
  */
 import type { IllSystemKind } from '../../lib/api/ill';
 import { REDACTED, type PasswordChange } from './librarySystems';
-
-export const ILL_SYSTEM_KEY = 'ill-system';
 
 export const ILL_SYSTEM_KINDS: Record<IllSystemKind, { label: string; hint: string; url: string; urlHint: string }> = {
   iso18626: {

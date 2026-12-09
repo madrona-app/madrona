@@ -1,4 +1,4 @@
-"""Interlibrary loan (Bridge, FastAPI): searching every library at once.
+"""Interlibrary loan (Library, FastAPI): searching every library at once.
 
   GET /api/organizations/{org_id}/ill/search          everything found   ill.view
   GET /api/organizations/{org_id}/ill/search/stream   as it is found     ill.view
@@ -35,7 +35,7 @@ from app.services import ill_search, ill_shared
 router = APIRouter(tags=["interlibrary loan"])
 
 _BASE = "/api/organizations/{org_id}/ill"
-_VIEW = require_app_permission("bridge", Permission.ILL_VIEW)
+_VIEW = require_app_permission("library", Permission.ILL_VIEW)
 
 
 class _Asked:

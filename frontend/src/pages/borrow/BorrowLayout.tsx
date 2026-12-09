@@ -12,7 +12,7 @@ import DocumentTitleFromHeading from '../../components/DocumentTitleFromHeading'
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
 import { ApiError } from '../../lib/apiClient';
 import { readerKeys, readerMessage, readerSignOut } from '../../lib/api/illReaders';
-import { button, focusRing } from '../../components/bridge/illStyles';
+import { button, focusRing } from '../../components/ill/illStyles';
 import { useReader, useReaderPages } from './useReaders';
 
 const navClass = ({ isActive }: { isActive: boolean }) =>

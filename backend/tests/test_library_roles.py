@@ -3,14 +3,15 @@
 dependencies/apps.py, services/rbac_service.py with_app_roles, GET /api/me).
 
 Invariants under test:
-  * three system roles for library staff hold only the Library permissions
+  * the system roles for library staff hold only the Library permissions
     their work needs, and inherit nothing: Library administrator (all, its
     settings included), Cataloger (records, holdings, copies; no patrons),
-    Circulation staff (patrons and circulation; not records);
+    Circulation staff (patrons, circulation and interlibrary loan; not records),
+    and two for interlibrary loan alone;
   * library.manage changes the library's settings; the organization's
     admin and registrar roles have it, as they have every Library permission;
-  * a person's role in the Library app decides their library.* permissions
-    in Library routes, whichever way it goes, and GET /api/me says the same;
+  * a person's role in the Library app decides their library.* and ill.*
+    permissions in Library routes, whichever way it goes, and GET /api/me says the same;
     their other permissions still come from their organization role; it
     counts only while their membership is active;
   * without one, the organization role decides, as before.
@@ -26,18 +27,22 @@ import pytest
 from app.permissions import Permission
 from tests.conftest import AuthenticatedClient, _create_permission, _create_role_permission, enable_app
 
-LIBRARY_PERMISSIONS = {p.value for p in Permission if p.value.startswith("library.")}
+LIBRARY_PERMISSIONS = {p.value for p in Permission if p.value.startswith(("library.", "ill."))}
 
 
 class TestTheRoles:
     def test_each_holds_only_the_library_permissions_its_work_needs(self):
         from app.permissions import ROLE_LABELS, get_role_inheritance_chain
+        from app.permissions.roles import APP_OF_APP_ONLY_ROLE
         from seeds.seed_roles_and_permissions import ROLE_PERMISSIONS, ROLES
 
         roles = {r[1]: r for r in ROLES}
         for key, label in (("library_admin", "Library administrator"), ("library_cataloger", "Cataloger"),
-                           ("library_circulation", "Circulation staff")):
-            assert roles[key][2] == label and roles[key][4] is True and roles[key][3].startswith("Library only:")
+                           ("library_circulation", "Circulation staff"),
+                           ("ill_admin", "Interlibrary loan administrator"), ("ill_staff", "Interlibrary loan staff")):
+            assert roles[key][2] == label and roles[key][4] is True
+            assert roles[key][3].startswith("Interlibrary loan only:" if key.startswith("ill_") else "Library only:")
+            assert APP_OF_APP_ONLY_ROLE[key] == "library"
             assert ROLE_LABELS[key] == label
             assert get_role_inheritance_chain(key) == [key]
             assert set(ROLE_PERMISSIONS[key]) <= LIBRARY_PERMISSIONS
@@ -46,7 +51,9 @@ class TestTheRoles:
             "library.view", "library.create", "library.edit", "library.delete"}
         assert set(ROLE_PERMISSIONS["library_circulation"]) == {
             "library.view", "library.patrons.view", "library.patrons.edit",
-            "library.circulation.view", "library.circulation.edit"}
+            "library.circulation.view", "library.circulation.edit", "ill.view", "ill.request"}
+        assert set(ROLE_PERMISSIONS["ill_admin"]) == {"ill.view", "ill.request", "ill.manage"}
+        assert set(ROLE_PERMISSIONS["ill_staff"]) == {"ill.view", "ill.request"}
 
     def test_the_organizations_admin_and_registrar_may_change_library_settings(self):
         from seeds.seed_roles_and_permissions import ROLE_PERMISSIONS
@@ -61,7 +68,7 @@ def org(auth_setup, db_session):
     enable_app(db_session, org.organization_id, "library")
     db_session.commit()
     record = admin.post(f"/api/organizations/{org.organization_id}/library/records",
-                        data=json.dumps({"title": "Birds of Vermont"}), content_type="application/json")
+                        data=json.dumps({"title": "Birds of the Lakes"}), content_type="application/json")
     assert record.status_code == 201, record.get_json()
     org.record_id = record.get_json()["bib_record_id"]
     return org

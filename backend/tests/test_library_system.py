@@ -1,4 +1,4 @@
-"""Bridge's Library system type (connectors/core/library_system.py) and the
+"""The Library system type of connection (connectors/core/library_system.py) and the
 Z39.50 client it searches with (z3950/client.py).
 
 Invariants under test:
@@ -359,93 +359,37 @@ class TestTrying:
 
 
 class TestApi:
+    """routers/ill_connections.py, and trying one out (routers/ill_libraries.py)."""
+
     @pytest.fixture
-    def bridge(self, auth_setup, client, db_session):
+    def library_app(self, auth_setup, client, db_session):
         from app.models import ConnectorDefinition
 
         staff, org, _ = auth_setup
-        enable_app(db_session, org.organization_id, "bridge")
-        definition = db_session.query(ConnectorDefinition).filter_by(key=ls.LIBRARY_SYSTEM_KEY).first()
-        if definition is None:
-            definition = ConnectorDefinition(**ls.DEFINITION)
-            db_session.add(definition)
+        enable_app(db_session, org.organization_id, "library")
+        if db_session.query(ConnectorDefinition).filter_by(key=ls.LIBRARY_SYSTEM_KEY).first() is None:
+            db_session.add(ConnectorDefinition(**ls.DEFINITION))
         db_session.commit()
-        self.client, self.db, self.staff, self.org, self.definition = client, db_session, staff, org, definition
+        self.client, self.db, self.staff, self.org = client, db_session, staff, org
+        self.url = f"/api/organizations/{org.organization_id}/ill/connections"
         return self
 
-    def _create(self, config, status=201):
-        r = self.staff.post("/api/connector-instances", data=json.dumps({
-            "organization_id": str(self.org.organization_id), "name": "Main Library",
-            "connector_definition_id": str(self.definition.connector_definition_id), "config": config,
-        }), content_type="application/json")
+    def _call(self, method, url, body=None, status=200, who=None):
+        sent = {} if body is None else {"data": json.dumps(body), "content_type": "application/json"}
+        r = getattr(who or self.staff, method)(url, **sent)
         assert r.status_code == status, r.get_json()
         return r.get_json()
 
-    def _try(self, config, connection=None, who=None):
-        return (who or self.staff).post(
-            f"/api/organizations/{self.org.organization_id}/ill/connections/try",
-            data=json.dumps({"config": config, "connector_instance_id": connection}), content_type="application/json")
+    def _create(self, config, status=201, **more):
+        return self._call("post", self.url, {"type": "library-system", "name": "Main Library", "config": config, **more}, status)
 
-    def test_settings_are_checked(self, bridge):
-        assert "Give the port" in json.dumps(self._create({"host": "x.example.org", "database": "y"}, 422))
-        made = self._create(TestSettings.OK)
-        url = f"/api/connector-instances/{made['connector_instance_id']}"
-        r = self.staff.patch(url, data=json.dumps({"config": {"port": 0}}), content_type="application/json")
-        assert r.status_code == 422 and "Give the port" in json.dumps(r.get_json())
+    def _change(self, made, body, status=200):
+        return self._call("patch", f"{self.url}/{made['connector_instance_id']}", body, status)
 
-    def test_turned_off_and_on(self, bridge):
-        url = f"/api/connector-instances/{self._create(TestSettings.OK)['connector_instance_id']}"
-        for status in ("disabled", "active"):
-            r = self.staff.patch(url, data=json.dumps({"status": status}), content_type="application/json")
-            assert r.get_json()["status"] == status
-        r = self.staff.patch(url, data=json.dumps({"status": "broken"}), content_type="application/json")
-        assert r.status_code == 422
+    def _try(self, config, connection=None, who=None, status=200):
+        return self._call("post", f"{self.url}/try", {"config": config, "connector_instance_id": connection}, status, who)
 
-    def test_tried_before_and_after_it_is_saved(self, bridge):
-        library = Library([marc("History", fields=[koha("MAIN")])], password="s3cret")
-        with serving(library):
-            config = _config(library, user="madrona", password="s3cret")
-            assert self._try(config).get_json()["ok"] is True
-            made = self._create(config)
-            assert made["config"]["password"] == "***REDACTED***"
-            # The saved password is used when the form sends none.
-            r = self._try(made["config"], made["connector_instance_id"])
-            assert r.get_json()["ok"] is True, r.get_json()
-            r = self.staff.post(f"/api/connector-instances/{made['connector_instance_id']}/test")
-            assert r.get_json()["ok"] is True and r.get_json()["message"] == "It works, and says which copies are in."
-
-    def test_a_password_goes_only_to_the_server_it_was_given_for(self, bridge):
-        theirs, elsewhere = Library([], password="s3cret"), Library([], password="s3cret")
-        with serving(theirs, elsewhere):
-            made = self._create(_config(theirs, user="madrona", password="s3cret"))
-            moved = {**made["config"], "port": elsewhere.port}
-            assert self._try(moved, made["connector_instance_id"]).get_json()["ok"] is False
-        # Nor is it moved there by saving.
-        url = f"/api/connector-instances/{made['connector_instance_id']}"
-        for config, status in ((moved, 422), ({"port": elsewhere.port}, 422), ({**moved, "password": None}, 200)):
-            r = self.staff.patch(url, data=json.dumps({"config": config}), content_type="application/json")
-            assert r.status_code == status, r.get_json()
-
-    def test_nor_does_the_one_cards_are_checked_with(self, bridge):
-        theirs, elsewhere = Cards(login=("ill", "s3cret")), Cards(login=("ill", "s3cret"))
-        with serving(library := Library([]), theirs, elsewhere):
-            made = self._create(_config(library, sip_host="127.0.0.1", sip_port=theirs.port, sip_user="ill", sip_password="s3cret"))
-            assert made["config"]["sip_password"] == "***REDACTED***"
-            connection = made["connector_instance_id"]
-            assert self._try(made["config"], connection).get_json()["cards"]["ok"] is True
-            moved = {**made["config"], "sip_port": elsewhere.port}
-            assert self._try(moved, connection).get_json()["cards"]["ok"] is False
-            assert elsewhere.told("93")[0]["CO"] != "s3cret"
-        url = f"/api/connector-instances/{connection}"
-        for config, status in ((moved, 422), ({**moved, "sip_password": "new"}, 200), ({"seconds": 9}, 200)):
-            r = self.staff.patch(url, data=json.dumps({"config": config}), content_type="application/json")
-            assert r.status_code == status, r.get_json()
-
-    def test_who_may_try(self, bridge):
-        token, _ = _Permissions()._member(self.db, self.org, ["connectors.view", "ill.view", "ill.manage"])
-        assert self._try(TestSettings.OK, who=AuthenticatedClient(self.client, token)).status_code == 403
-
-    def test_only_library_systems(self, bridge):
+    def _bridges_connector(self):
         from app.models import ConnectorDefinition, ConnectorInstance
 
         other = ConnectorDefinition(key="x-test", display_name="X", direction="source", implementation_key="x:Y",
@@ -456,7 +400,112 @@ class TestApi:
                                      connector_definition_id=other.connector_definition_id)
         self.db.add(instance)
         self.db.commit()
-        assert self._try(TestSettings.OK, str(instance.connector_instance_id)).status_code == 404
+        return str(instance.connector_instance_id)
+
+    def test_settings_are_checked(self, library_app):
+        assert "Give the port" in json.dumps(self._create({"host": "x.example.org", "database": "y"}, 422))
+        self._create(TestSettings.OK, 422, name="  ")
+        self._create(TestSettings.OK, 422, type="db-postgres")
+        made = self._create(TestSettings.OK)
+        assert "Give the port" in json.dumps(self._change(made, {"config": {"port": 0}}, 422))
+        self._change(made, {"name": ""}, 422)
+
+    def test_read_renamed_and_turned_off_and_on(self, library_app):
+        made = self._create(TestSettings.OK)
+        assert (made["type"], made["name"], made["is_active"]) == ("library-system", "Main Library", True)
+        assert self._call("get", f"{self.url}/{made['connector_instance_id']}") == made
+        for on in (False, True):
+            assert self._change(made, {"is_active": on}) == {**made, "is_active": on}
+        assert self._change(made, {"name": " Maple "})["name"] == "Maple"
+
+    def test_removed(self, library_app):
+        from app.models import IllLibrary
+
+        made = self._create(TestSettings.OK)
+        self.db.add(IllLibrary(organization_id=self.org.organization_id, name="Maple", code="MAPLE",
+                               connector_instance_id=made["connector_instance_id"]))
+        self.db.commit()
+        url = f"{self.url}/{made['connector_instance_id']}"
+        self._call("delete", url)
+        self._call("get", url, status=404)
+        # The library stays, and isn't searched.
+        self.db.expire_all()
+        assert self.db.query(IllLibrary).one().connector_instance_id is None
+
+    def test_tried_before_and_after_it_is_saved(self, library_app):
+        library = Library([marc("History", fields=[koha("MAIN")])], password="s3cret")
+        with serving(library):
+            config = _config(library, user="madrona", password="s3cret")
+            assert self._try(config)["ok"] is True
+            made = self._create(config)
+            assert made["config"]["password"] == "***REDACTED***"
+            # The saved password is used when the form sends none.
+            tried = self._try(made["config"], made["connector_instance_id"])
+            assert tried["ok"] is True and tried["message"] == "It works, and says which copies are in."
+
+    def test_a_password_goes_only_to_the_server_it_was_given_for(self, library_app):
+        theirs, elsewhere = Library([], password="s3cret"), Library([], password="s3cret")
+        with serving(theirs, elsewhere):
+            made = self._create(_config(theirs, user="madrona", password="s3cret"))
+            moved = {**made["config"], "port": elsewhere.port}
+            assert self._try(moved, made["connector_instance_id"])["ok"] is False
+        # Nor is it moved there by saving.
+        for config, status in ((moved, 422), ({"port": elsewhere.port}, 422), ({**moved, "password": None}, 200)):
+            self._change(made, {"config": config}, status)
+
+    def test_nor_does_the_one_cards_are_checked_with(self, library_app):
+        theirs, elsewhere = Cards(login=("ill", "s3cret")), Cards(login=("ill", "s3cret"))
+        with serving(library := Library([]), theirs, elsewhere):
+            made = self._create(_config(library, sip_host="127.0.0.1", sip_port=theirs.port, sip_user="ill", sip_password="s3cret"))
+            assert made["config"]["sip_password"] == "***REDACTED***"
+            connection = made["connector_instance_id"]
+            assert self._try(made["config"], connection)["cards"]["ok"] is True
+            moved = {**made["config"], "sip_port": elsewhere.port}
+            assert self._try(moved, connection)["cards"]["ok"] is False
+            assert elsewhere.told("93")[0]["CO"] != "s3cret"
+        for config, status in ((moved, 422), ({**moved, "sip_password": "new"}, 200), ({"seconds": 9}, 200)):
+            self._change(made, {"config": config}, status)
+
+    def test_only_those_who_run_interlibrary_loan(self, library_app):
+        made = self._create(TestSettings.OK)
+        url = f"{self.url}/{made['connector_instance_id']}"
+
+        def asks(keys):
+            token, _ = _Permissions()._member(self.db, self.org, keys)
+            return AuthenticatedClient(self.client, token)
+
+        who = asks(["ill.view", "ill.request", "library.manage", "connectors.edit"])
+        body = {"type": "library-system", "name": "X", "config": TestSettings.OK}
+        self._try(TestSettings.OK, who=who, status=403)
+        for method, at, sent in (("post", self.url, body), ("get", url, None), ("patch", url, {"name": "X"}), ("delete", url, None)):
+            self._call(method, at, sent, 403, who)
+        assert self._call("get", url, who=asks(["ill.view", "ill.manage"])) == made
+        enable_app(self.db, self.org.organization_id, "library", enabled=False)
+        self.db.commit()
+        self._call("get", url, status=403)
+
+    def test_bridges_connectors_are_not_among_them(self, library_app):
+        bridges = self._bridges_connector()
+        self._try(TestSettings.OK, bridges, status=404)
+        for method, body in (("get", None), ("patch", {"name": "X"}), ("delete", None)):
+            self._call(method, f"{self.url}/{bridges}", body, 404)
+
+    def test_nor_are_they_among_bridges(self, library_app):
+        from app.models import ConnectorDefinition
+
+        made, bridges = self._create(TestSettings.OK)["connector_instance_id"], self._bridges_connector()
+        at = f"?organization_id={self.org.organization_id}"
+        assert [c["connector_instance_id"] for c in self._call("get", "/api/connector-instances" + at)] == [bridges]
+        keys = {d["key"] for d in self._call("get", "/api/connector-definitions")}
+        assert "x-test" in keys and not keys & {"library-system", "ill-system"}
+        url = f"/api/connector-instances/{made}"
+        for method, body in (("get", None), ("patch", {"name": "X"}), ("delete", None)):
+            self._call(method, url + at, body, 404)
+        self._call("post", f"{url}/test{at}", status=404)
+        definition = self.db.query(ConnectorDefinition).filter_by(key=ls.LIBRARY_SYSTEM_KEY).one()
+        self._call("post", "/api/connector-instances", {
+            "organization_id": str(self.org.organization_id), "name": "X", "config": TestSettings.OK,
+            "connector_definition_id": str(definition.connector_definition_id)}, 404)
 
 
 def test_slow_reading_does_not_block_others():

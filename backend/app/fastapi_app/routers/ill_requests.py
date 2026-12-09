@@ -1,4 +1,4 @@
-"""Interlibrary loan (Bridge, FastAPI): its requests.
+"""Interlibrary loan (Library, FastAPI): its requests.
 
 Under /api/organizations/{org_id}/ill:
 
@@ -73,9 +73,9 @@ from app.services.public_cache import invalidate_org_cache_by_id
 router = APIRouter(tags=["interlibrary loan"])
 
 _BASE = "/api/organizations/{org_id}/ill"
-_VIEW = require_app_permission("bridge", Permission.ILL_VIEW)
-_REQUEST = require_app_permission("bridge", Permission.ILL_REQUEST)
-_MANAGE = require_app_permission("bridge", Permission.ILL_MANAGE)
+_VIEW = require_app_permission("library", Permission.ILL_VIEW)
+_REQUEST = require_app_permission("library", Permission.ILL_REQUEST)
+_MANAGE = require_app_permission("library", Permission.ILL_MANAGE)
 
 # What the library lending something is told of what was done: by itself, or by both.
 _LENDERS_OWN = ("asked", "will_send", "cannot", "changed")

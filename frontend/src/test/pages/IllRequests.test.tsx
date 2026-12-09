@@ -2,12 +2,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent, within, act } from '@testing-library/react';
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import IllLibraryPage from '../../pages/bridge/ill/IllLibraryPage';
-import IllNewRequestPage from '../../pages/bridge/ill/IllNewRequestPage';
-import IllRequestPage from '../../pages/bridge/ill/IllRequestPage';
-import IllRequestsPage from '../../pages/bridge/ill/IllRequestsPage';
-import IllSearchPage from '../../pages/bridge/ill/IllSearchPage';
-import IllSettingsPage from '../../pages/bridge/ill/IllSettingsPage';
+import IllLibraryPage from '../../pages/library/ill/IllLibraryPage';
+import IllNewRequestPage from '../../pages/library/ill/IllNewRequestPage';
+import IllRequestPage from '../../pages/library/ill/IllRequestPage';
+import IllRequestsPage from '../../pages/library/ill/IllRequestsPage';
+import IllSearchPage from '../../pages/library/ill/IllSearchPage';
+import IllSettingsPage from '../../pages/library/ill/IllSettingsPage';
 import * as illApi from '../../lib/api/ill';
 import * as requestsApi from '../../lib/api/illRequests';
 import * as usePermissionsHook from '../../hooks/usePermissions';
@@ -74,10 +74,10 @@ const where = () => screen.getByTestId('where').textContent;
 
 function renderAt(path: string) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const base = '/organizations/:orgId/bridge/ill';
+  const base = '/organizations/:orgId/library/ill';
   return render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter initialEntries={[`/organizations/org/bridge/ill${path}`]}>
+      <MemoryRouter initialEntries={[`/organizations/org/library/ill${path}`]}>
         <Routes>
           <Route path={`${base}/search`} element={<IllSearchPage />} />
           <Route path={`${base}/libraries/:libraryId`} element={<IllLibraryPage />} />
@@ -166,7 +166,7 @@ describe('requests', () => {
     expect(where()).not.toContain('q=');
     type('Number, title, author or reader', 'ILL12');
     click('Find');
-    await waitFor(() => expect(where()).toBe('/organizations/org/bridge/ill/requests/r1'));
+    await waitFor(() => expect(where()).toBe('/organizations/org/library/ill/requests/r1'));
   });
 
   it('says so to someone no library has on its staff', async () => {
@@ -255,7 +255,7 @@ describe('a request', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Choose libraries to ask' }));
     const list = screen.getByRole('group', { name: 'Libraries still to ask, in this order' });
     expect(list).toHaveTextContent('Pine Library');
-    expect(screen.getByRole('link', { name: 'search for who has it' })).toHaveAttribute('href', '/organizations/org/bridge/ill/search?title=Emma&request=r1');
+    expect(screen.getByRole('link', { name: 'search for who has it' })).toHaveAttribute('href', '/organizations/org/library/ill/search?title=Emma&request=r1');
     // The one being asked isn't among those that could be.
     expect(within(list).queryByRole('option', { name: 'Oak Library' })).not.toBeInTheDocument();
     click('Take out Pine Library');
@@ -357,7 +357,7 @@ describe('asking for something', () => {
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     click('Place the request');
     const link = await screen.findByRole('link', { name: 'See request 12' });
-    expect(link).toHaveAttribute('href', '/organizations/org/bridge/ill/requests/r1');
+    expect(link).toHaveAttribute('href', '/organizations/org/library/ill/requests/r1');
     expect(api.placeIllRequest).toHaveBeenLastCalledWith('org', expect.objectContaining({
       borrower_id: 'l1', title: 'Emma: a novel', keep_order: true,
       lenders: [expect.objectContaining({ library_id: 'l3' }), expect.objectContaining({ library_id: 'l2' })],
@@ -386,7 +386,7 @@ describe('asking for something', () => {
     click('Ask these libraries');
     expect(await screen.findByRole('alert')).toHaveTextContent('It has changed');
     click('Ask these libraries');
-    await waitFor(() => expect(where()).toBe('/organizations/org/bridge/ill/requests/r1'));
+    await waitFor(() => expect(where()).toBe('/organizations/org/library/ill/requests/r1'));
     expect(api.doToIllRequest).toHaveBeenLastCalledWith('org', expect.anything(), 'lenders',
       { lenders: [expect.objectContaining({ library_id: 'l2' }), expect.objectContaining({ library_id: 'l3' })] });
   });
@@ -409,7 +409,7 @@ describe('asking for something', () => {
     click('Add');
     type('Needed by', '2027-03-01');
     click('Place the request');
-    await waitFor(() => expect(where()).toBe('/organizations/org/bridge/ill/requests/r1'));
+    await waitFor(() => expect(where()).toBe('/organizations/org/library/ill/requests/r1'));
     expect(api.placeIllRequest).toHaveBeenCalledWith('org', expect.objectContaining({
       borrower_id: 'l2', title: 'Emma', year: 1999, author: null, isbns: [], needed_by: '2027-03-01', keep_order: true,
       lenders: [expect.objectContaining({ library_id: 'l3' })],
@@ -421,7 +421,7 @@ describe('asking for something', () => {
     renderAt('/requests/new');
     expect(await screen.findByText(/You aren’t on the staff of a library that borrows/)).toBeInTheDocument();
     click('Close');
-    await waitFor(() => expect(where()).toBe('/organizations/org/bridge/ill/requests'));
+    await waitFor(() => expect(where()).toBe('/organizations/org/library/ill/requests'));
   });
 
   it('isn’t for someone who only looks', () => {

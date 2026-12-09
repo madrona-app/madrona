@@ -35,7 +35,7 @@ export default function RecordHolds({ orgId, recordId, title, names, holdings }:
   holdings: BibHolding[];
 }) {
   const { hasPermission } = usePermissions();
-  const { maySearch } = useInterlibraryLoan();
+  const { maySearch } = useInterlibraryLoan(orgId);
   const queryClient = useQueryClient();
   const canAct = hasPermission('library.circulation.edit');
   const canSeePatrons = hasPermission('library.patrons.view');

@@ -1,7 +1,7 @@
 /**
  * IllLibrariesPage — the directory of libraries that lend to one another.
  *
- * Route: /organizations/:orgId/bridge/ill/libraries
+ * Route: /organizations/:orgId/library/ill/libraries
  *
  * Seeing it takes ill.view; adding a library, and closing every library,
  * ill.manage. Backend: routers/ill_libraries.py.
@@ -15,9 +15,9 @@ import { getFriendlyErrorMessage } from '../../../lib/apiClient';
 import { formatDayShort, formatNumber } from '@/lib/formatters';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { MadronaLoader } from '../../../components/ui/MadronaLoader';
-import IllClosures from '../../../components/bridge/IllClosures';
-import { PageHeader, WideTable } from '../../../components/bridge/illUi';
-import { button, fieldClass, linkClass } from '../../../components/bridge/illStyles';
+import IllClosures from '../../../components/ill/IllClosures';
+import { PageHeader, WideTable } from '../../../components/ill/illUi';
+import { button, fieldClass, linkClass } from '../../../components/ill/illStyles';
 
 const plain = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
@@ -44,15 +44,15 @@ export default function IllLibrariesPage() {
     const has = plain([l.name, l.code, l.city, l.state, l.contact_name, l.courier_stop].filter(Boolean).join(' '));
     return (!kind || l.kind === kind) && words.every((w) => has.includes(w));
   });
-  const at = (l: IllLibrarySummary) => `/organizations/${orgId}/bridge/ill/libraries/${l.library_id}`;
+  const at = (l: IllLibrarySummary) => `/organizations/${orgId}/library/ill/libraries/${l.library_id}`;
 
   return (
     <div className="max-w-6xl mx-auto">
       <PageHeader icon={Building2} title="Libraries" intro="The libraries that lend to one another."
         action={manages && (
           <>
-            <Link to={`/organizations/${orgId}/bridge/ill/libraries/new`} className={button.primary}>Add a library</Link>
-            <Link to={`/organizations/${orgId}/bridge/ill/libraries/spreadsheet`} className={button.tertiary}>Use a spreadsheet</Link>
+            <Link to={`/organizations/${orgId}/library/ill/libraries/new`} className={button.primary}>Add a library</Link>
+            <Link to={`/organizations/${orgId}/library/ill/libraries/spreadsheet`} className={button.tertiary}>Use a spreadsheet</Link>
           </>
         )} />
       {isLoading && <MadronaLoader />}

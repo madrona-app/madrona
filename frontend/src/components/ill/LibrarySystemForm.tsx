@@ -1,5 +1,5 @@
 /**
- * LibrarySystemForm — connect a library's catalog to Bridge, or change its
+ * LibrarySystemForm — connect to a library's catalog, or change its
  * connection: which library system it is, where its Z39.50 server is, how its
  * records say who has a copy, where its readers' cards can be checked, and
  * where it is copied into the shared catalog from. It can be tried out before
@@ -7,15 +7,15 @@
  *
  * Saved passwords aren't sent back; one is kept unless another is typed or it
  * is removed, and isn't sent to a server it wasn't given for.
- * Backend: routers/connectors.py, routers/ill_libraries.py (try),
+ * Backend: routers/ill_connections.py, routers/ill_libraries.py (try),
  * connectors/core/library_system.py.
  */
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import { CheckCircle, XCircle } from 'lucide-react';
-import { createConnectorInstance, updateConnectorInstance } from '../../lib/api';
-import { tryIllConnection, type IllHarvest, type IllTryResult } from '../../lib/api/ill';
+import {
+  createIllConnection, tryIllConnection, updateIllConnection, type IllHarvest, type IllSavedConnection, type IllTryResult,
+} from '../../lib/api/ill';
 import { getFriendlyErrorMessage } from '../../lib/apiClient';
-import type { ConnectorInstance } from '../../lib/schemas';
 import { formatNumber } from '@/lib/formatters';
 import { Labelled, Tick } from './illUi';
 import { button, fieldClass, focusRing } from './illStyles';
@@ -52,13 +52,11 @@ function Tried({ result }: { result: IllTryResult }) {
   );
 }
 
-export default function LibrarySystemForm({ orgId, definitionId, instance, canEdit = true, onSaved, onCancel }: {
+export default function LibrarySystemForm({ orgId, instance, onSaved, onCancel }: {
   orgId: string;
-  definitionId: string;
   /** The connection being changed; none, a new one. */
-  instance?: ConnectorInstance;
-  canEdit?: boolean;
-  onSaved: (saved: ConnectorInstance) => void;
+  instance?: IllSavedConnection;
+  onSaved: (saved: IllSavedConnection) => void;
   onCancel?: () => void;
 }) {
   const id = useId();
@@ -68,7 +66,7 @@ export default function LibrarySystemForm({ orgId, definitionId, instance, canEd
   const hasHarvestPassword = !!savedConfig.harvest_password;
   const [name, setName] = useState(instance?.name ?? '');
   const [form, setForm] = useState<LibrarySystemConfig>(() => (instance ? formOf(savedConfig) : NEW_CONFIG));
-  const [on, setOn] = useState(instance ? instance.status !== 'disabled' : true);
+  const [on, setOn] = useState(instance?.is_active ?? true);
   const [dropPassword, setDropPassword] = useState(false);
   const [dropSipPassword, setDropSipPassword] = useState(false);
   const [dropHarvestPassword, setDropHarvestPassword] = useState(false);
@@ -119,12 +117,8 @@ export default function LibrarySystemForm({ orgId, definitionId, instance, canEd
     setError('');
     try {
       const saved = instance
-        ? await updateConnectorInstance(instance.connector_instance_id, {
-          name: name.trim(), config: config(), status: on ? 'active' : 'disabled',
-        })
-        : await createConnectorInstance({
-          organization_id: orgId, connector_definition_id: definitionId, name: name.trim(), config: config(),
-        });
+        ? await updateIllConnection(orgId, instance.connector_instance_id, { name: name.trim(), config: config(), is_active: on })
+        : await createIllConnection(orgId, { type: 'library-system', name: name.trim(), config: config() });
       set('password', '');
       set('sip_password', '');
       set('harvest_password', '');
@@ -142,7 +136,7 @@ export default function LibrarySystemForm({ orgId, definitionId, instance, canEd
   const advanced = 'grid gap-4 sm:grid-cols-2';
   return (
     <form onSubmit={(e) => void save(e)} noValidate aria-label="Library system" className="bg-parchment border border-lichen rounded-lg p-6">
-      <fieldset disabled={!canEdit} className="space-y-4 min-w-0">
+      <div className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
           <Labelled label="Name" hint="Such as the library’s, or the group’s that shares it.">
             {(ids) => <input {...ids} value={name} maxLength={200} onChange={(e) => setName(e.target.value)} className={fieldClass} />}
@@ -342,19 +336,16 @@ export default function LibrarySystemForm({ orgId, definitionId, instance, canEd
           {busy === 'try' && <p className="text-sm text-archive">Trying it…</p>}
           {tried && <Tried result={tried} />}
         </div>
-        {canEdit && (
-          <div className="flex flex-wrap gap-2">
-            <button type="submit" aria-disabled={busy !== '' || undefined} className={button.primary}>
-              {busy === 'save' ? 'Saving…' : 'Save'}
-            </button>
-            <button type="button" onClick={() => void tryIt()} aria-disabled={busy !== '' || undefined} className={button.secondary}>
-              Try it
-            </button>
-            {onCancel && <button type="button" onClick={onCancel} className={button.tertiary}>Cancel</button>}
-          </div>
-        )}
-      </fieldset>
-      {!canEdit && <p className="mt-4 text-sm text-archive">Changing it takes the permission to edit connectors.</p>}
+        <div className="flex flex-wrap gap-2">
+          <button type="submit" aria-disabled={busy !== '' || undefined} className={button.primary}>
+            {busy === 'save' ? 'Saving…' : 'Save'}
+          </button>
+          <button type="button" onClick={() => void tryIt()} aria-disabled={busy !== '' || undefined} className={button.secondary}>
+            Try it
+          </button>
+          {onCancel && <button type="button" onClick={onCancel} className={button.tertiary}>Cancel</button>}
+        </div>
+      </div>
     </form>
   );
 }

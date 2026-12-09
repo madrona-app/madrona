@@ -1,4 +1,4 @@
-"""Interlibrary loan (Bridge, FastAPI): readers' pages.
+"""Interlibrary loan (Library, FastAPI): readers' pages.
 
 Under /api/borrow/{org_slug}, for anyone:
 
@@ -20,7 +20,7 @@ Access control
 Anonymous and on ``get_admin_db`` (BYPASSRLS) like the rest of what the public
 sees, so the gates are in the code, and every query names the organization:
 
-  1. The slug is an active organization's that has Bridge on, and whose
+  1. The slug is an active organization's that has the Library app on, and whose
      interlibrary loan has readers' pages on (IllSettings.reader_pages).
      Otherwise 404, as for one that doesn't exist.
   2. A request is shown to whoever has its key (services/ill_links.py, sent as

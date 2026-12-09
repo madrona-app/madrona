@@ -1,26 +1,21 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
-import LibrarySystemForm from '../../components/bridge/LibrarySystemForm';
-import * as api from '../../lib/api';
+import LibrarySystemForm from '../../components/ill/LibrarySystemForm';
 import * as illApi from '../../lib/api/ill';
+import type { IllSavedConnection } from '../../lib/api/ill';
 import { ApiError } from '../../lib/apiClient';
-import type { ConnectorInstance } from '../../lib/schemas';
 import { checkA11y } from '../a11y';
 
-vi.mock('../../lib/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../lib/api')>()),
-  createConnectorInstance: vi.fn(), updateConnectorInstance: vi.fn(),
-}));
 vi.mock('../../lib/api/ill', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../lib/api/ill')>()),
-  tryIllConnection: vi.fn(),
+  tryIllConnection: vi.fn(), createIllConnection: vi.fn(), updateIllConnection: vi.fn(),
 }));
 
 const tryIt = vi.mocked(illApi.tryIllConnection);
-const SAVED = {
-  connector_instance_id: 'c1', organization_id: 'org', connector_definition_id: 'd1', name: 'Maple', status: 'active',
-  created_at: '', config: { system: 'koha', host: 'maple.example.org', port: 210, database: 'biblios', copies: 'koha', password: '***REDACTED***' },
-} as ConnectorInstance;
+const SAVED: IllSavedConnection = {
+  connector_instance_id: 'c1', type: 'library-system', name: 'Maple', is_active: true,
+  config: { system: 'koha', host: 'maple.example.org', port: 210, database: 'biblios', copies: 'koha', password: '***REDACTED***' },
+};
 const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 
@@ -29,8 +24,8 @@ beforeEach(() => vi.clearAllMocks());
 describe('LibrarySystemForm', () => {
   it('connects a library, tried out first', async () => {
     const onSaved = vi.fn();
-    vi.mocked(api.createConnectorInstance).mockRejectedValueOnce(new ApiError('Give the port, a number from 1 to 65535', 422)).mockResolvedValue(SAVED);
-    const { container } = render(<LibrarySystemForm orgId="org" definitionId="d1" onSaved={onSaved} />);
+    vi.mocked(illApi.createIllConnection).mockRejectedValueOnce(new ApiError('Give the port, a number from 1 to 65535', 422)).mockResolvedValue(SAVED);
+    const { container } = render(<LibrarySystemForm orgId="org" onSaved={onSaved} />);
     expect((await checkA11y(container)).violations).toEqual([]);
     press('Save');
     expect(screen.getByRole('alert')).toHaveTextContent('Give the connection a name');
@@ -49,13 +44,14 @@ describe('LibrarySystemForm', () => {
     type('Port', '9999');
     press('Save');
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith(SAVED));
+    expect(illApi.createIllConnection).toHaveBeenLastCalledWith('org', { type: 'library-system', name: 'Maple', config: expect.objectContaining({ port: 9999 }) });
   });
 
   it('keeps a saved password, changes it or removes it', async () => {
-    const update = vi.mocked(api.updateConnectorInstance).mockResolvedValue(SAVED);
+    const update = vi.mocked(illApi.updateIllConnection).mockResolvedValue(SAVED);
     const onSaved = vi.fn();
-    render(<LibrarySystemForm orgId="org" definitionId="d1" instance={SAVED} onSaved={onSaved} />);
-    const password = () => (update.mock.lastCall![1].config as Record<string, unknown>).password;
+    render(<LibrarySystemForm orgId="org" instance={SAVED} onSaved={onSaved} />);
+    const password = () => (update.mock.lastCall![2].config as Record<string, unknown>).password;
     press('Save');
     await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
     expect(password()).toBe('***REDACTED***');
@@ -68,13 +64,13 @@ describe('LibrarySystemForm', () => {
     press('Save');
     await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(3));
     expect(password()).toBe('another');
-    expect(update.mock.lastCall![1].status).toBe('disabled');
+    expect(update.mock.lastCall![2].is_active).toBe(false);
   });
 
   it('says what went wrong when it is tried', async () => {
     tryIt.mockResolvedValueOnce({ ok: false, message: 'Nothing answered', found: null, read: null, copies: null, knows_availability: null, library_codes: [], sample: [] })
       .mockRejectedValueOnce(new Error('No network'));
-    render(<LibrarySystemForm orgId="org" definitionId="d1" instance={SAVED} onSaved={vi.fn()} />);
+    render(<LibrarySystemForm orgId="org" instance={SAVED} onSaved={vi.fn()} />);
     press('Try it');
     expect(await screen.findByText('Nothing answered')).toBeInTheDocument();
     expect(tryIt.mock.lastCall![2]).toBe('c1');
@@ -83,11 +79,11 @@ describe('LibrarySystemForm', () => {
   });
 
   it('can check readers’ cards', async () => {
-    const update = vi.mocked(api.updateConnectorInstance).mockResolvedValue(SAVED);
+    const update = vi.mocked(illApi.updateIllConnection).mockResolvedValue(SAVED);
     const onSaved = vi.fn();
     const saved = { ...SAVED, config: { ...SAVED.config, sip_host: 'sip.example.org', sip_port: 6001, sip_password: '***REDACTED***' } };
-    render(<LibrarySystemForm orgId="org" definitionId="d1" instance={saved} onSaved={onSaved} />);
-    const config = () => update.mock.lastCall![1].config as Record<string, unknown>;
+    render(<LibrarySystemForm orgId="org" instance={saved} onSaved={onSaved} />);
+    const config = () => update.mock.lastCall![2].config as Record<string, unknown>;
     tryIt.mockResolvedValue({
       ok: true, message: 'It works.', found: 1, read: 1, copies: 0, knows_availability: false, library_codes: [], sample: [],
       cards: { ok: false, message: 'It refused the user name and password' },
@@ -114,11 +110,11 @@ describe('LibrarySystemForm', () => {
   });
 
   it('can be copied into the shared catalog', async () => {
-    const update = vi.mocked(api.updateConnectorInstance).mockResolvedValue(SAVED);
+    const update = vi.mocked(illApi.updateIllConnection).mockResolvedValue(SAVED);
     const onSaved = vi.fn();
     const saved = { ...SAVED, config: { ...SAVED.config, harvest: 'oai', harvest_url: 'https://maple.example.org/oai', harvest_password: '***REDACTED***' } };
-    const { container } = render(<LibrarySystemForm orgId="org" definitionId="d1" instance={saved} onSaved={onSaved} />);
-    const config = () => update.mock.lastCall![1].config as Record<string, unknown>;
+    const { container } = render(<LibrarySystemForm orgId="org" instance={saved} onSaved={onSaved} />);
+    const config = () => update.mock.lastCall![2].config as Record<string, unknown>;
     expect(screen.getByLabelText('OAI-PMH address')).toHaveAccessibleDescription('Like https://catalog.example.org/cgi-bin/koha/oai.pl');
     expect((await checkA11y(container)).violations).toEqual([]);
     tryIt.mockResolvedValue({
@@ -149,16 +145,10 @@ describe('LibrarySystemForm', () => {
   });
 
   it('names the field copies are in, for a system of its own kind', () => {
-    render(<LibrarySystemForm orgId="org" definitionId="d1" instance={SAVED} onSaved={vi.fn()} />);
+    render(<LibrarySystemForm orgId="org" instance={SAVED} onSaved={vi.fn()} />);
     expect(screen.queryByLabelText('MARC field')).not.toBeInTheDocument();
     type('Where it says which copies are in', 'custom');
     expect(screen.getByLabelText('MARC field')).toBeInTheDocument();
     expect(screen.getByLabelText('Due date subfield')).toBeInTheDocument();
-  });
-
-  it('is only read by those who can’t edit connectors', () => {
-    render(<LibrarySystemForm orgId="org" definitionId="d1" instance={SAVED} canEdit={false} onSaved={vi.fn()} />);
-    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
-    expect(screen.getByLabelText('Name')).toBeDisabled();
   });
 });

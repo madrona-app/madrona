@@ -7,7 +7,7 @@ import {
   SiMysql,
   SiMongodb,
 } from 'react-icons/si';
-import { FaBook, FaDatabase, FaPlug, FaCloud } from 'react-icons/fa';
+import { FaDatabase, FaPlug, FaCloud } from 'react-icons/fa';
 import { MdApi } from 'react-icons/md';
 import { DiMsqlServer } from 'react-icons/di';
 
@@ -47,7 +47,6 @@ export function getConnectorIcon(key?: string, category?: string): IconComponent
   if (category === 'database' || key?.startsWith('db-')) return FaDatabase;
   if (category === 'api') return MdApi;
   if (category === 'cloud') return FaCloud;
-  if (category === 'library') return FaBook;
 
   // Default fallback
   return FaPlug;

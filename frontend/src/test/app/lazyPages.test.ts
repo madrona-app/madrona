@@ -15,7 +15,6 @@ describe('lazyPages exports', () => {
     'ResetPasswordPage',
     'SignInPage',
     // Bridge
-    'BridgeHomePage',
     'BridgeOverview',
     'PipelinesPage',
     'DatasetsPage',

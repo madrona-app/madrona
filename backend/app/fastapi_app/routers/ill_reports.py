@@ -1,4 +1,4 @@
-"""Interlibrary loan (Bridge, FastAPI): its reports.
+"""Interlibrary loan (Library, FastAPI): its reports.
 
 Under /api/organizations/{org_id}/ill:
 
@@ -30,7 +30,7 @@ from app.services.ill_reports import REPORTS, Report, Scope
 router = APIRouter(tags=["interlibrary loan"])
 
 _BASE = "/api/organizations/{org_id}/ill"
-_VIEW = require_app_permission("bridge", Permission.ILL_VIEW)
+_VIEW = require_app_permission("library", Permission.ILL_VIEW)
 LONGEST_YEARS = 11
 
 

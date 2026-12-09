@@ -15,8 +15,8 @@ import {
 } from '../../lib/api/illReaders';
 import { formatDayShort } from '@/lib/formatters';
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
-import { Labelled, Section } from '../../components/bridge/illUi';
-import { button, fieldClass, linkClass } from '../../components/bridge/illStyles';
+import { Labelled, Section } from '../../components/ill/illUi';
+import { button, fieldClass, linkClass } from '../../components/ill/illStyles';
 import { isOver, readerSentence, readerStatus } from './readerText';
 import { useMyLibrary, useReader, useReaderPages } from './useReaders';
 

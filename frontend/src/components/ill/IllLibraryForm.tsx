@@ -95,7 +95,7 @@ export default function IllLibraryForm({ orgId, library, everything, onSaved, on
           <div className="grid gap-3 sm:grid-cols-3">
             {form.outside ? (
               <Labelled className="sm:col-span-2" label="Reached through" hint={(
-                <>The system loans are passed to. <Link className={linkClass} to={`/organizations/${orgId}/bridge/setup/connectors/new/ill-system`}>Connect an interlibrary loan system</Link></>
+                <>The system loans are passed to. <Link className={linkClass} to={`/organizations/${orgId}/library/ill/connections/new/system`}>Connect an interlibrary loan system</Link></>
               )}>
                 {(ids) => (
                   <select {...ids} value={form.system_id} className={fieldClass} onChange={(e) => set({ system_id: e.target.value })}>
@@ -111,7 +111,7 @@ export default function IllLibraryForm({ orgId, library, everything, onSaved, on
               </Labelled>
             ) : (<>
             <Labelled className="sm:col-span-1" label="Catalog" hint={(
-              <>Which connection it is searched through. <Link className={linkClass} to={`/organizations/${orgId}/bridge/setup/connectors/new/library-system`}>Connect a library system</Link></>
+              <>Which connection it is searched through. <Link className={linkClass} to={`/organizations/${orgId}/library/ill/connections/new/library`}>Connect a library system</Link></>
             )}>
               {(ids) => (
                 <select {...ids} value={form.connector_instance_id} className={fieldClass}

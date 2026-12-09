@@ -336,7 +336,7 @@ def get_user_role_id_for_app(
 # AppRoleAssignment) rather than only their organization role
 # (dependencies/apps.py require_app_permission), and the permissions that are
 # that app's own.
-APP_ROLE_ENFORCED = {"bridge": "ill.", "library": "library."}
+APP_ROLE_ENFORCED = {"library": ("library.", "ill.")}
 
 
 def app_role_override_id(user_id: UUID | str, organization_id: UUID | str, app_key: str, session=None) -> UUID | None:
@@ -364,12 +364,12 @@ def with_app_roles(permissions: set[str], user_id: UUID | str, organization_id: 
     permissions as the person's role in that app gives them, where they have
     one: what the app's routes will allow."""
     out = set(permissions)
-    for app_key, prefix in APP_ROLE_ENFORCED.items():
+    for app_key, prefixes in APP_ROLE_ENFORCED.items():
         role_id = app_role_override_id(user_id, organization_id, app_key, session=session)
         if role_id is None:
             continue
-        own = {p for p in resolve_permissions_for_role(role_id, session=session) if p.startswith(prefix)}
-        out = {p for p in out if not p.startswith(prefix)} | own
+        own = {p for p in resolve_permissions_for_role(role_id, session=session) if p.startswith(prefixes)}
+        out = {p for p in out if not p.startswith(prefixes)} | own
     return out
 
 

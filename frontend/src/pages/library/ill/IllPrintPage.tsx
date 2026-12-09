@@ -2,7 +2,7 @@
  * IllPrintPage — print interlibrary loans: the list of what to find on the
  * shelves, straps to go round what is sent, and address labels.
  *
- * Route: /organizations/:orgId/bridge/ill/print   (?library)
+ * Route: /organizations/:orgId/library/ill/print   (?library)
  * Backend: routers/ill_print.py.
  */
 import { useId, useState, type FormEvent } from 'react';
@@ -17,9 +17,9 @@ import { saveFile } from '../../../lib/saveFile';
 import { formatNumber } from '@/lib/formatters';
 import { useMyIllLibraries } from '../../../hooks/useMyIllLibraries';
 import { MadronaLoader } from '../../../components/ui/MadronaLoader';
-import { todayHere } from '../../../components/bridge/illForWhom';
-import { Labelled, PageHeader, Tick } from '../../../components/bridge/illUi';
-import { button, fieldClass, focusRing, linkClass } from '../../../components/bridge/illStyles';
+import { todayHere } from '../../../components/ill/illForWhom';
+import { Labelled, PageHeader, Tick } from '../../../components/ill/illUi';
+import { button, fieldClass, focusRing, linkClass } from '../../../components/ill/illStyles';
 
 const KINDS: Record<IllPrintKind, string> = {
   list: 'The list of what to find', straps: 'Straps, to go round each thing', labels: 'Address labels',
@@ -186,7 +186,7 @@ export default function IllPrintPage() {
                     {[`Request ${r.number}`, which === 'out' ? `for ${r.borrower.name}` : `from ${r.lender?.name}`, r.location, r.call_number].filter(Boolean).join(' · ')}
                   </span>
                 </label>
-                <Link to={`/organizations/${orgId}/bridge/ill/requests/${r.request_id}`} className={linkClass} aria-label={`See request ${r.number}`}>See it</Link>
+                <Link to={`/organizations/${orgId}/library/ill/requests/${r.request_id}`} className={linkClass} aria-label={`See request ${r.number}`}>See it</Link>
               </li>
             ))}
           </ul>

@@ -3,7 +3,7 @@ services/ill_readers.py, ill_links.py; their email, ill_mail.py).
 
 Invariants under test:
   * the pages are there only where they are turned on, for an active
-    organization with Bridge on; they say nothing of what is for staff;
+    organization with the Library app on; they say nothing of what is for staff;
   * a reader asks their own library, if it lets them; whoever its system
     doesn't vouch for waits for its staff to look, and so does everyone unless
     the library says otherwise; only so much at once, and nothing twice;
@@ -124,10 +124,10 @@ class TestThePages:
         gone()
         settings(pages, reader_pages=True)
         ask(pages, "get")
-        enable_app(db_session, pages.org.organization_id, "bridge", enabled=False)
+        enable_app(db_session, pages.org.organization_id, "library", enabled=False)
         db_session.commit()
         gone()
-        enable_app(db_session, pages.org.organization_id, "bridge")
+        enable_app(db_session, pages.org.organization_id, "library")
         db_session.query(Organization).filter_by(organization_id=pages.org.organization_id).update({"status": "suspended"})
         db_session.commit()
         gone()
@@ -165,7 +165,7 @@ class TestThePages:
         config.library_catalog_enabled = True
         db_session.commit()
         assert site() is True and ask(pages, "get")["library_catalog"] is True
-        enable_app(db_session, org, "bridge", enabled=False)
+        enable_app(db_session, org, "library", enabled=False)
         db_session.commit()
         assert site() is False
 
@@ -372,7 +372,7 @@ class TestFollowing:
         pages.db.add(other)
         pages.db.flush()
         pages.db.add(IllSettings(organization_id=other.organization_id, reader_pages=True))
-        enable_app(pages.db, other.organization_id, "bridge")
+        enable_app(pages.db, other.organization_id, "library")
         pages.db.commit()
         pages.pages = "/api/borrow/other-ill-readers"
         assert ask(pages, "get")["libraries"] == []
@@ -639,7 +639,7 @@ def test_with_the_roles_production_has(rls_client, rls_db_session, monkeypatch):
     org = Organization(name="Roles", slug=f"roles-{uuid.uuid4().hex[:8]}", status="active")
     rls_db_session.add(org)
     rls_db_session.flush()
-    enable_app(rls_db_session, org.organization_id, "bridge")
+    enable_app(rls_db_session, org.organization_id, "library")
     maple = IllLibrary(organization_id=org.organization_id, name="Maple", code="MAPLE")
     rls_db_session.add_all([maple, IllSettings(organization_id=org.organization_id, reader_pages=True)])
     rls_db_session.commit()

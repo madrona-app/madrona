@@ -1,6 +1,6 @@
 /**
  * Which roles may be given where. Some roles are given only as a person's
- * role in one app (the Library's and interlibrary loan's staff roles), never as their role in the
+ * role in one app (the Library's staff roles), never as their role in the
  * organization nor in another app; platform admin is never given here.
  * The server refuses the same (backend app/permissions/roles.py).
  */
@@ -8,8 +8,8 @@ export const APP_OF_APP_ONLY_ROLE: Record<string, string> = {
   library_admin: 'library',
   library_cataloger: 'library',
   library_circulation: 'library',
-  ill_admin: 'bridge',
-  ill_staff: 'bridge',
+  ill_admin: 'library',
+  ill_staff: 'library',
 };
 
 /** The app-only roles of one app. */

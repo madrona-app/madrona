@@ -1,4 +1,4 @@
-"""Interlibrary loan (Bridge, FastAPI): the shared catalog.
+"""Interlibrary loan (Library, FastAPI): the shared catalog.
 
 Under /api/organizations/{org_id}/ill:
 
@@ -33,7 +33,7 @@ from app.services.catalog_source import SourceError
 
 router = APIRouter(prefix="/api/organizations/{org_id}/ill/catalogs", tags=["interlibrary loan"])
 
-_MANAGE = require_app_permission("bridge", Permission.ILL_MANAGE)
+_MANAGE = require_app_permission("library", Permission.ILL_MANAGE)
 # As much as the web server in front of this one lets through (nginx.conf).
 MOST_BYTES = 30 * 1024 * 1024
 

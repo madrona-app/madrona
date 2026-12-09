@@ -2,7 +2,7 @@
  * IllRequestsPage — what someone's libraries are borrowing from the others,
  * and lending them.
  *
- * Route: /organizations/:orgId/bridge/ill/requests   (?side, library, show, q, page)
+ * Route: /organizations/:orgId/library/ill/requests   (?side, library, show, q, page)
  *
  * Someone who runs interlibrary loan sees every library's. Scanning or typing
  * a request's number opens it. Backend: routers/ill_requests.py.
@@ -20,9 +20,9 @@ import { formatDayShort, formatDateShort, formatNumber } from '@/lib/formatters'
 import { useMyIllLibraries } from '../../../hooks/useMyIllLibraries';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { MadronaLoader } from '../../../components/ui/MadronaLoader';
-import { PageHeader, WideTable } from '../../../components/bridge/illUi';
-import { button, fieldClass, focusRing, linkClass } from '../../../components/bridge/illStyles';
-import { requestNumber, STATUS_LABELS, statusesOf } from '../../../components/bridge/illRequestText';
+import { PageHeader, WideTable } from '../../../components/ill/illUi';
+import { button, fieldClass, focusRing, linkClass } from '../../../components/ill/illStyles';
+import { requestNumber, STATUS_LABELS, statusesOf } from '../../../components/ill/illRequestText';
 
 const PAGE = 50;
 const SHOWS = ['todo', 'open', 'closed', 'all'] as const;
@@ -42,7 +42,7 @@ function Row({ orgId, row: r, side }: { orgId: string; row: IllRequestRow; side:
   return (
     <tr className="border-b border-lichen align-top">
       <th scope="row" className={`py-2 pl-2 pr-4 text-left font-normal border-l-4 ${toDo ? 'border-l-bark' : 'border-l-transparent'}`}>
-        <Link to={`/organizations/${orgId}/bridge/ill/requests/${r.request_id}`} className={linkClass}>{r.title}</Link>
+        <Link to={`/organizations/${orgId}/library/ill/requests/${r.request_id}`} className={linkClass}>{r.title}</Link>
         <span className="block text-xs text-archive">{[r.author, r.format_label, r.year].filter(Boolean).join(' · ')}</span>
         <span className="block text-xs text-archive sm:hidden">
           {[`Request ${r.number}`, other && `${side === 'borrowing' ? 'from' : 'for'} ${other.name}`, whose].filter(Boolean).join(' · ')}
@@ -130,7 +130,7 @@ export default function IllRequestsPage() {
       const found = await getIllRequests(orgId, { side: which, show: 'all', q: String(number), limit: 50 }).catch(() => null);
       const exact = found?.items.find((r) => r.number === number);
       if (exact) {
-        navigate(`/organizations/${orgId}/bridge/ill/requests/${exact.request_id}`);
+        navigate(`/organizations/${orgId}/library/ill/requests/${exact.request_id}`);
         return;
       }
     }
@@ -161,7 +161,7 @@ export default function IllRequestsPage() {
     <div className="max-w-6xl mx-auto">
       <PageHeader icon={ArrowLeftRight} title="Requests" intro="What your library is borrowing from the others, and lending them."
         action={hasPermission('ill.request') && (
-          <Link to={`/organizations/${orgId}/bridge/ill/search`} className={button.primary}>Find something to borrow</Link>
+          <Link to={`/organizations/${orgId}/library/ill/search`} className={button.primary}>Find something to borrow</Link>
         )} />
       {none ? (
         <p className="bg-parchment border border-lichen rounded-lg px-6 py-4 text-sm text-ink">
@@ -206,7 +206,7 @@ export default function IllRequestsPage() {
           </div>
           {side === 'lending' && (here?.by_status.asking || here?.by_status.sending) ? (
             <p className="text-sm mb-3">
-              <Link to={`/organizations/${orgId}/bridge/ill/print${library ? `?library=${library}` : ''}`} className={linkClass}>
+              <Link to={`/organizations/${orgId}/library/ill/print${library ? `?library=${library}` : ''}`} className={linkClass}>
                 Print the list of what to find, and straps
               </Link>
             </p>
@@ -251,7 +251,7 @@ export default function IllRequestsPage() {
           {hasPermission('ill.request') && (
             <p className="text-sm text-ink mt-4">
               Not in any library’s catalog?{' '}
-              <Link to={`/organizations/${orgId}/bridge/ill/requests/new`} className={linkClass}>Type the request in</Link>.
+              <Link to={`/organizations/${orgId}/library/ill/requests/new`} className={linkClass}>Type the request in</Link>.
             </p>
           )}
         </section>

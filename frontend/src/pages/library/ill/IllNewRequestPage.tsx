@@ -2,7 +2,7 @@
  * IllNewRequestPage — ask for something no catalog searched has, choosing the
  * libraries to ask.
  *
- * Route: /organizations/:orgId/bridge/ill/requests/new   (?patron)   Takes ill.request.
+ * Route: /organizations/:orgId/library/ill/requests/new   (?patron)   Takes ill.request.
  */
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
@@ -10,10 +10,10 @@ import { ArrowLeftRight } from 'lucide-react';
 import { illRequestKeys } from '../../../lib/api/illRequests';
 import { useIllPatron } from '../../../hooks/useIllPatron';
 import { usePermissions } from '../../../hooks/usePermissions';
-import IllPatronNote from '../../../components/bridge/IllPatronNote';
-import IllRequestForm from '../../../components/bridge/IllRequestForm';
-import { PageHeader } from '../../../components/bridge/illUi';
-import { linkClass } from '../../../components/bridge/illStyles';
+import IllPatronNote from '../../../components/ill/IllPatronNote';
+import IllRequestForm from '../../../components/ill/IllRequestForm';
+import { PageHeader } from '../../../components/ill/illUi';
+import { linkClass } from '../../../components/ill/illStyles';
 import { MadronaLoader } from '../../../components/ui/MadronaLoader';
 import { illSearchPath } from '../../../lib/otherLibraries';
 
@@ -23,7 +23,7 @@ export default function IllNewRequestPage() {
   const queryClient = useQueryClient();
   const { hasPermission } = usePermissions();
   const { patron, isLoading, failed } = useIllPatron(orgId);
-  const list = `/organizations/${orgId}/bridge/ill/requests`;
+  const list = `/organizations/${orgId}/library/ill/requests`;
   return (
     <div className="max-w-6xl mx-auto">
       <PageHeader icon={ArrowLeftRight} title="New request" back={{ to: list, label: 'All requests' }}

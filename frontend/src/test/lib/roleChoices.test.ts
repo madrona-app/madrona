@@ -12,14 +12,10 @@ describe('roleChoices', () => {
 
   it('offers the Library’s staff roles in the Library app only', () => {
     expect(keys(appRoleChoices(roles, 'library'))).toEqual(
-      ['admin', 'viewer', 'library_admin', 'library_cataloger', 'library_circulation', 'custom']);
+      ['admin', 'viewer', 'library_admin', 'library_cataloger', 'library_circulation', 'ill_admin', 'ill_staff', 'custom']);
     expect(keys(appRoleChoices(roles, 'collections'))).toEqual(['admin', 'viewer', 'custom']);
-    expect(appOnlyRoleKeys('library')).toEqual(['library_admin', 'library_cataloger', 'library_circulation']);
+    expect(keys(appRoleChoices(roles, 'bridge'))).toEqual(['admin', 'viewer', 'custom']);
+    expect(appOnlyRoleKeys('library')).toEqual(['library_admin', 'library_cataloger', 'library_circulation', 'ill_admin', 'ill_staff']);
     expect(appOnlyRoleKeys('media')).toEqual([]);
-  });
-
-  it('offers interlibrary loan’s staff roles in Bridge only', () => {
-    expect(keys(appRoleChoices(roles, 'bridge'))).toEqual(['admin', 'viewer', 'ill_admin', 'ill_staff', 'custom']);
-    expect(appOnlyRoleKeys('bridge')).toEqual(['ill_admin', 'ill_staff']);
   });
 });

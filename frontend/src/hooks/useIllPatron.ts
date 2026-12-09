@@ -1,11 +1,9 @@
 /**
  * The library's patron that something is being asked for on interlibrary loan,
- * having come from their page in the Library app (``?patron``).
+ * having come from their page (``?patron``).
  */
-import { useContext } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { AuthContext } from '../contexts/AuthContext';
 import { getLibraryPatron } from '../lib/api/library';
 import type { IllForWhom } from '../lib/api/illRequests';
 import { usePermissions } from './usePermissions';
@@ -16,8 +14,7 @@ export function useIllPatron(orgId: string): { patron: IllPatron | null; isLoadi
   const [params] = useSearchParams();
   const id = params.get('patron') ?? '';
   const { hasPermission } = usePermissions();
-  const library = useContext(AuthContext)?.hasAppAccess('library') ?? false;
-  const enabled = !!id && library && hasPermission('library.patrons.view');
+  const enabled = !!id && hasPermission('library.patrons.view');
   const { data, isLoading, isError } = useQuery({
     queryKey: ['library-patron', orgId, id],
     queryFn: () => getLibraryPatron(orgId, id),

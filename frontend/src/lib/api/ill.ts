@@ -1,5 +1,5 @@
 /**
- * Interlibrary loan (Bridge): the directory of libraries, the library systems
+ * Interlibrary loan: the directory of libraries, the library systems
  * they are searched through, the interlibrary loan systems of those outside the
  * group, searching them all at once, and the shared catalog.
  * Backend: routers/ill_libraries.py, routers/ill_systems.py, routers/ill_search.py, routers/ill_catalogs.py.
@@ -152,6 +152,8 @@ export interface IllMe {
   /** Runs interlibrary loan: may act for every library. */
   everything: boolean;
   libraries: { library_id: string; name: string; code: string; is_manager: boolean }[];
+  /** There are libraries to borrow from: interlibrary loan has been set up. */
+  in_use: boolean;
 }
 
 export interface IllPerson { user_id: string; name: string; email: string }
@@ -162,6 +164,7 @@ export const illKeys = {
   libraries: (orgId: string) => ['ill', orgId, 'libraries'] as const,
   library: (orgId: string, id: string) => ['ill', orgId, 'libraries', id] as const,
   connections: (orgId: string) => ['ill', orgId, 'connections'] as const,
+  connection: (orgId: string, id: string) => ['ill', orgId, 'connections', id] as const,
   systems: (orgId: string) => ['ill', orgId, 'systems'] as const,
   catalogs: (orgId: string) => ['ill', orgId, 'catalogs'] as const,
   people: (orgId: string, q: string) => ['ill', orgId, 'people', q] as const,
@@ -200,6 +203,34 @@ export const removeIllClosure = (orgId: string, closureId: string) =>
 
 export const getIllPeople = (orgId: string, q: string) =>
   apiFetch<{ items: IllPerson[] }>(`${base(orgId)}/people?${new URLSearchParams({ q })}`);
+
+// ── Connections ────────────────────────────────────────────────────────────
+
+/** A library's own system, or another interlibrary loan system. */
+export type IllConnectionType = 'library-system' | 'ill-system';
+
+/** A connection as saved. Its passwords aren't sent back: only whether there are any. */
+export interface IllSavedConnection {
+  connector_instance_id: string;
+  type: IllConnectionType;
+  name: string;
+  is_active: boolean;
+  config: Record<string, unknown>;
+}
+
+export const getIllConnection = (orgId: string, id: string) =>
+  apiFetch<IllSavedConnection>(`${base(orgId)}/connections/${id}`);
+
+export const createIllConnection = (
+  orgId: string, connection: Pick<IllSavedConnection, 'type' | 'name' | 'config'>,
+) => apiFetch<IllSavedConnection>(`${base(orgId)}/connections`, { method: 'POST', body: JSON.stringify(connection) });
+
+export const updateIllConnection = (
+  orgId: string, id: string, changes: Partial<Pick<IllSavedConnection, 'name' | 'is_active' | 'config'>>,
+) => apiFetch<IllSavedConnection>(`${base(orgId)}/connections/${id}`, { method: 'PATCH', body: JSON.stringify(changes) });
+
+export const removeIllConnection = (orgId: string, id: string) =>
+  apiFetch(`${base(orgId)}/connections/${id}`, { method: 'DELETE' });
 
 // ── Library systems ────────────────────────────────────────────────────────
 

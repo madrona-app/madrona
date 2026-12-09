@@ -1,4 +1,4 @@
-"""Interlibrary loan (Bridge, FastAPI): what it prints.
+"""Interlibrary loan (Library, FastAPI): what it prints.
 
 Under /api/organizations/{org_id}/ill:
 
@@ -33,7 +33,7 @@ from app.services.ill_search import FORMATS
 router = APIRouter(tags=["interlibrary loan"])
 
 _BASE = "/api/organizations/{org_id}/ill"
-_VIEW = require_app_permission("bridge", Permission.ILL_VIEW)
+_VIEW = require_app_permission("library", Permission.ILL_VIEW)
 
 
 @router.get(_BASE + "/print/sheets", response_model=IllSheetList, summary="Sheets of address labels")

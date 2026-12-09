@@ -9,9 +9,9 @@ import { ILL_FORMATS, type IllTitle } from '../../lib/api/ill';
 import {
   placeReaderRequest, readerKeys, readerMessage, type Reader, type ReaderLibrary, type ReaderPlaced,
 } from '../../lib/api/illReaders';
-import { Labelled } from '../../components/bridge/illUi';
-import { button, fieldClass } from '../../components/bridge/illStyles';
-import { todayHere } from '../../components/bridge/illForWhom';
+import { Labelled } from '../../components/ill/illUi';
+import { button, fieldClass } from '../../components/ill/illStyles';
+import { todayHere } from '../../components/ill/illForWhom';
 
 const ONLINE = new Set(['ebook', 'eaudio', 'evideo', 'online']);
 

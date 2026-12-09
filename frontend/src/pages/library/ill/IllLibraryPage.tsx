@@ -2,8 +2,8 @@
  * IllLibraryPage — one library in the interlibrary loan directory: who to ask
  * for, where books are sent, when it is open, what it lends, and its staff.
  *
- * Routes: /organizations/:orgId/bridge/ill/libraries/:libraryId
- *         /organizations/:orgId/bridge/ill/libraries/new
+ * Routes: /organizations/:orgId/library/ill/libraries/:libraryId
+ *         /organizations/:orgId/library/ill/libraries/new
  *
  * Anyone with ill.view sees an entry; its library's managers and those with
  * ill.manage change it. Backend: routers/ill_libraries.py.
@@ -21,13 +21,13 @@ import { formatDayShort, formatNumber } from '@/lib/formatters';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { MadronaLoader } from '../../../components/ui/MadronaLoader';
 import ConfirmDialog from '../../../components/ConfirmDialog';
-import IllClosures from '../../../components/bridge/IllClosures';
-import IllLibraryForm from '../../../components/bridge/IllLibraryForm';
-import IllPreferences from '../../../components/bridge/IllPreferences';
-import IllStaff from '../../../components/bridge/IllStaff';
-import { PageHeader, Section } from '../../../components/bridge/illUi';
-import { button, linkClass } from '../../../components/bridge/illStyles';
-import { DAYS } from '../../../components/bridge/illEntry';
+import IllClosures from '../../../components/ill/IllClosures';
+import IllLibraryForm from '../../../components/ill/IllLibraryForm';
+import IllPreferences from '../../../components/ill/IllPreferences';
+import IllStaff from '../../../components/ill/IllStaff';
+import { PageHeader, Section } from '../../../components/ill/illUi';
+import { button, linkClass } from '../../../components/ill/illStyles';
+import { DAYS } from '../../../components/ill/illEntry';
 
 function Facts({ facts }: { facts: [string, ReactNode][] }) {
   const given = facts.filter(([, v]) => v);
@@ -82,10 +82,10 @@ function Entry({ orgId, library: l }: { orgId: string; library: IllLibrary }) {
         <Section title={l.outside ? 'How it’s reached' : 'Catalog'}>
           <Facts facts={[
             ['Reached through', l.outside && (l.system_id
-              ? <Link to={`/organizations/${orgId}/bridge/setup/connectors/${l.system_id}`} className={linkClass}>{l.system_name}</Link>
+              ? <Link to={`/organizations/${orgId}/library/ill/connections/${l.system_id}`} className={linkClass}>{l.system_name}</Link>
               : 'Nothing: it’s asked by hand')],
             ['Searched through', !l.outside && (l.connector_instance_id
-              ? <Link to={`/organizations/${orgId}/bridge/setup/connectors/${l.connector_instance_id}`} className={linkClass}>{l.connection_name}</Link>
+              ? <Link to={`/organizations/${orgId}/library/ill/connections/${l.connector_instance_id}`} className={linkClass}>{l.connection_name}</Link>
               : 'Nothing: choose its connection in Change')],
             ['Codes on its copies', l.branch_codes.join(', ')],
             ['Symbol', l.symbol],
@@ -110,7 +110,7 @@ export default function IllLibraryPage() {
   const changeRef = useRef<HTMLButtonElement>(null);
   const formRef = useRef<HTMLDivElement>(null);
   useFocusWhenLost(changing, () => (changing ? firstField(formRef.current) : changeRef.current));
-  const list = `/organizations/${orgId}/bridge/ill/libraries`;
+  const list = `/organizations/${orgId}/library/ill/libraries`;
   const { data: library, error, isLoading } = useQuery({
     queryKey: illKeys.library(orgId, libraryId),
     queryFn: () => getIllLibrary(orgId, libraryId),

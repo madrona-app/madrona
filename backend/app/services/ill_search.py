@@ -1,6 +1,6 @@
 """Interlibrary loan: search every library's catalog at once.
 
-Each Bridge connection to a library system (connectors/core/library_system.py)
+Each connection to a library system (connectors/core/library_system.py)
 that a library in the directory uses is asked the same thing at the same
 time. Answers are merged as they come (``run``): titles the libraries agree
 on are one title, with who holds it, and whether it is in.

@@ -145,6 +145,12 @@ def merge_config_preserving_secrets(
     return result
 
 
+# Definitions that are another app's, not Bridge's: the connections
+# interlibrary loan makes (routers/ill_connections.py). To the routes here they
+# don't exist.
+_BRIDGES_OWN = ConnectorDefinition.category.is_distinct_from("library")
+
+
 # Database source types that support connectivity testing
 DB_SOURCE_TYPES = {"postgres", "mysql", "sqlserver", "oracle", "mongodb"}
 
@@ -190,7 +196,7 @@ def _get_instance_for_org(
     return db.query(ConnectorInstance).filter_by(
         connector_instance_id=connector_instance_id,
         organization_id=organization_id,
-    ).first()
+    ).filter(ConnectorInstance.connector_definition.has(_BRIDGES_OWN)).first()
 
 
 def _unsupported_error(feature: str, definition_key: str, source_type: str | None, extra: dict | None = None):
@@ -217,7 +223,7 @@ def list_connector_definitions(
     db: Session = Depends(get_db),
 ):
     """List connector definitions."""
-    definitions = db.query(ConnectorDefinition).order_by(ConnectorDefinition.display_name).all()
+    definitions = db.query(ConnectorDefinition).filter(_BRIDGES_OWN).order_by(ConnectorDefinition.display_name).all()
 
     return [
         {
@@ -334,6 +340,7 @@ def list_connector_instances(
     instances = (
         db.query(ConnectorInstance)
         .filter_by(organization_id=org_id)
+        .filter(ConnectorInstance.connector_definition.has(_BRIDGES_OWN))
         .order_by(ConnectorInstance.created_at.desc())
         .all()
     )
@@ -354,7 +361,7 @@ def create_connector_instance(
     """Create connector instance."""
     definition = db.query(ConnectorDefinition).filter_by(
         connector_definition_id=body.connector_definition_id,
-    ).first()
+    ).filter(_BRIDGES_OWN).first()
     if not definition:
         raise HTTPException(status_code=404, detail={
             "code": "not_found",
@@ -362,7 +369,6 @@ def create_connector_instance(
         })
 
     _validate_file_source_config(definition, body.config or {}, str(body.organization_id))
-    _validate_library_config(definition, body.config or {})
 
     instance = ConnectorInstance(
         organization_id=body.organization_id,
@@ -440,18 +446,9 @@ def update_connector_instance(
 
     if body.name is not None:
         instance.name = body.name
-    if body.status is not None:
-        if body.status not in ("active", "disabled"):
-            raise HTTPException(status_code=422, detail={
-                "code": "validation_error",
-                "message": "A connector is active or disabled",
-            })
-        instance.status = body.status
     if body.config is not None:
-        _refuse_to_move_a_password(instance, body.config)
         instance.config = merge_config_preserving_secrets(body.config, instance.config)
         _validate_file_source_config(instance.connector_definition, instance.config, org_id)
-        _validate_library_config(instance.connector_definition, instance.config)
 
     db.commit()
     db.refresh(instance)
@@ -639,28 +636,6 @@ def test_connector_instance(
             "code": "not_found",
             "message": "Connector definition not found",
         })
-
-    if definition.source_type in ("library_system", "ill_system"):
-        import asyncio
-        import time
-
-        from app.connectors.core import library_system
-        from app.services import ill_outside
-
-        started = time.monotonic()
-        if definition.source_type == "ill_system":
-            tried = ill_outside.try_connection(instance.config or {})
-        else:
-            # A sync route, so this runs in a worker thread with no loop of its own.
-            tried = asyncio.run(library_system.try_connection(instance.config or {}))
-        return {
-            "ok": tried["ok"], "latencyMs": round((time.monotonic() - started) * 1000, 2),
-            "server": {"vendor": definition.source_type}, "capabilities": {},
-            "message": tried["message"],
-            "error": None if tried["ok"] else {
-                "code": DbErrorCode.UNKNOWN.value, "message": tried["message"], "vendorCode": None, "retryable": True,
-            },
-        }
 
     source_type = _resolve_source_type(definition)
     if source_type is None:
@@ -1151,41 +1126,6 @@ async def preview_source_data(
 # =============================================================================
 # Bridge file source: upload + preview
 # =============================================================================
-
-
-def _library_type(definition: ConnectorDefinition | None):
-    """The module of a type of connection that libraries have, if it is one."""
-    from app.connectors.core import ill_system, library_system
-
-    return {library_system.LIBRARY_SYSTEM_KEY: library_system, ill_system.ILL_SYSTEM_KEY: ill_system}.get(
-        definition.key if definition is not None else None)
-
-
-def _validate_library_config(definition: ConnectorDefinition | None, config: dict) -> None:
-    """A library's connection must be one that can be made."""
-    from app.connectors.core import library_system
-
-    kind = _library_type(definition)
-    if kind is None:
-        return
-    try:
-        kind.check_config(config)
-    except library_system.LibrarySystemError as e:
-        raise HTTPException(status_code=422, detail={"code": "validation_error", "message": str(e)}) from None
-
-
-def _refuse_to_move_a_password(instance: ConnectorInstance, config: dict) -> None:
-    """A library's saved password is for the server it was given for: sent to
-    another, it would be given away."""
-    saved = instance.config or {}
-    kind = _library_type(instance.connector_definition)
-    for password, server in (kind.PASSWORDS if kind is not None else {}).items():
-        moved = any(k in config and config[k] != saved.get(k) for k in server)
-        if moved and saved.get(password) and config.get(password, REDACTED) == REDACTED:
-            raise HTTPException(status_code=422, detail={
-                "code": "validation_error",
-                "message": "The address changed. Give the password again, or clear it.",
-            })
 
 
 def _validate_file_source_config(definition, config: dict, organization_id: str) -> None:

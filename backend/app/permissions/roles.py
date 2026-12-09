@@ -69,9 +69,10 @@ class InternalRole(str, Enum):
     """Cataloger - Records, holdings and copies; no patrons"""
 
     LIBRARY_CIRCULATION = "library_circulation"
-    """Circulation staff - Patrons, loans, holds, requests and fines at the desk"""
+    """Circulation staff - Patrons, loans, holds, requests and fines at the desk, and interlibrary loans"""
 
-    # Interlibrary loan, in Bridge: given as a person's role in Bridge.
+    # Interlibrary loan alone, for those who do nothing else in the Library app.
+    # Library administrators and circulation staff do it too.
     ILL_ADMIN = "ill_admin"
     """Interlibrary loan administrator - Every library's entry, staff and loans, and the shared settings"""
 
@@ -85,8 +86,8 @@ APP_OF_APP_ONLY_ROLE: dict[str, str] = {
     InternalRole.LIBRARY_ADMIN.value: "library",
     InternalRole.LIBRARY_CATALOGER.value: "library",
     InternalRole.LIBRARY_CIRCULATION.value: "library",
-    InternalRole.ILL_ADMIN.value: "bridge",
-    InternalRole.ILL_STAFF.value: "bridge",
+    InternalRole.ILL_ADMIN.value: "library",
+    InternalRole.ILL_STAFF.value: "library",
 }
 APP_ONLY_ROLES = frozenset(APP_OF_APP_ONLY_ROLE)
 

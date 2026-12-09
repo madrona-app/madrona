@@ -2,7 +2,7 @@
  * IllSearchPage — search every library's catalog at once, for interlibrary
  * loan.
  *
- * Route: /organizations/:orgId/bridge/ill/search   (?q, title, author, subject, isbn; request, patron)
+ * Route: /organizations/:orgId/library/ill/search   (?q, title, author, subject, isbn; request, patron)
  *
  * What is looked for is in the address, so a search can be gone back to or
  * passed on. What is found can be requested; or, looking for who else has
@@ -20,13 +20,13 @@ import { illQueryIsEmpty, illSearchAt, type IllQuery, type IllTitle } from '../.
 import { doToIllRequest, getIllRequest, illRequestKeys, type IllForWhom, type IllRequest } from '../../../lib/api/illRequests';
 import { getFriendlyErrorMessage } from '../../../lib/apiClient';
 import { firstField, useFocusWhenLost } from '../../../lib/focusWhenLost';
-import IllPatronNote from '../../../components/bridge/IllPatronNote';
-import IllRequestForm from '../../../components/bridge/IllRequestForm';
-import IllSearchForm from '../../../components/bridge/IllSearchForm';
-import IllSearchResults from '../../../components/bridge/IllSearchResults';
-import { PageHeader } from '../../../components/bridge/illUi';
-import { button, linkClass } from '../../../components/bridge/illStyles';
-import { paramsOf, queryOf } from '../../../components/bridge/illResults';
+import IllPatronNote from '../../../components/ill/IllPatronNote';
+import IllRequestForm from '../../../components/ill/IllRequestForm';
+import IllSearchForm from '../../../components/ill/IllSearchForm';
+import IllSearchResults from '../../../components/ill/IllSearchResults';
+import { PageHeader } from '../../../components/ill/illUi';
+import { button, linkClass } from '../../../components/ill/illStyles';
+import { paramsOf, queryOf } from '../../../components/ill/illResults';
 
 /** Request a title: or have these libraries asked for ``request``. */
 function Request({ orgId, title: t, titleId, request, forWhom }: {
@@ -43,7 +43,7 @@ function Request({ orgId, title: t, titleId, request, forWhom }: {
   useFocusWhenLost(`${open} ${placed?.request_id}`, () => (open
     ? firstField(areaRef.current)
     : placed ? areaRef.current?.querySelector<HTMLElement>('a') : buttonRef.current));
-  const at = (r: IllRequest) => `/organizations/${orgId}/bridge/ill/requests/${r.request_id}`;
+  const at = (r: IllRequest) => `/organizations/${orgId}/library/ill/requests/${r.request_id}`;
 
   const ask = async () => {
     if (asking || !request) return;
@@ -114,7 +114,7 @@ export default function IllSearchPage() {
       {request && (
         <p className="bg-parchment border border-lichen rounded-lg px-6 py-3 mb-4 text-sm text-ink">
           Looking for libraries to ask for{' '}
-          <Link to={`/organizations/${orgId}/bridge/ill/requests/${request.request_id}`} className={linkClass}>
+          <Link to={`/organizations/${orgId}/library/ill/requests/${request.request_id}`} className={linkClass}>
             request {request.number}, {request.title}
           </Link>.{' '}
           <Link to={without} className={linkClass}>Just search</Link>
@@ -125,7 +125,7 @@ export default function IllSearchPage() {
       {!illQueryIsEmpty(query) && !patronLoading && (
         <IllSearchResults key={key} at={illSearchAt(orgId)} query={query} nowhere={hasPermission('ill.manage') && (
           <>Connect one, and choose it for its library in{' '}
-            <Link to={`/organizations/${orgId}/bridge/ill/libraries`} className={linkClass}>the directory</Link>.</>
+            <Link to={`/organizations/${orgId}/library/ill/libraries`} className={linkClass}>the directory</Link>.</>
         )}>
           {hasPermission('ill.request')
             ? (t, titleId) => <Request orgId={orgId} title={t} titleId={titleId} request={request} forWhom={patron?.forWhom} />
@@ -135,7 +135,7 @@ export default function IllSearchPage() {
       {!request && hasPermission('ill.request') && (
         <p className="text-sm text-ink mt-6">
           Not in any library’s catalog?{' '}
-          <Link to={`/organizations/${orgId}/bridge/ill/requests/new${patronId && `?${new URLSearchParams({ patron: patronId })}`}`} className={linkClass}>
+          <Link to={`/organizations/${orgId}/library/ill/requests/new${patronId && `?${new URLSearchParams({ patron: patronId })}`}`} className={linkClass}>
             Type the request in
           </Link>.
         </p>

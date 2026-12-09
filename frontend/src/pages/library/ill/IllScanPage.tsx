@@ -2,7 +2,7 @@
  * IllScanPage — note one thing after another arriving, going and coming back,
  * by scanning the straps on them.
  *
- * Route: /organizations/:orgId/bridge/ill/scan     Takes ill.request.
+ * Route: /organizations/:orgId/library/ill/scan     Takes ill.request.
  * Backend: routers/ill_requests.py.
  */
 import { useId, useRef, useState, type FormEvent } from 'react';
@@ -15,9 +15,9 @@ import {
 import { getFriendlyErrorMessage } from '../../../lib/apiClient';
 import { formatDayShort } from '@/lib/formatters';
 import { usePermissions } from '../../../hooks/usePermissions';
-import { Labelled, PageHeader } from '../../../components/bridge/illUi';
-import { button, fieldClass, linkClass } from '../../../components/bridge/illStyles';
-import { requestNumber } from '../../../components/bridge/illRequestText';
+import { Labelled, PageHeader } from '../../../components/ill/illUi';
+import { button, fieldClass, linkClass } from '../../../components/ill/illStyles';
+import { requestNumber } from '../../../components/ill/illRequestText';
 
 type Doing = 'receive' | 'return' | 'ship' | 'complete';
 
@@ -140,7 +140,7 @@ export default function IllScanPage() {
                     <li key={s.id} className="flex flex-wrap items-start justify-between gap-3 py-2 text-sm">
                       <div className="min-w-0">
                         {s.request
-                          ? <Link to={`/organizations/${orgId}/bridge/ill/requests/${s.request.request_id}`} className={linkClass}>{s.request.title}</Link>
+                          ? <Link to={`/organizations/${orgId}/library/ill/requests/${s.request.request_id}`} className={linkClass}>{s.request.title}</Link>
                           : <span className="text-ink">{s.text}</span>}
                         {s.request && <span className="text-archive"> · {s.request.number}</span>}
                         <p className={s.state === 'failed' ? 'text-semantic-error' : 'text-ink'}>{s.state === 'working' ? 'Looking…' : s.said}</p>

@@ -1,10 +1,10 @@
-"""Interlibrary loan (Bridge, FastAPI): other systems that loans are passed to,
+"""Interlibrary loan (Library, FastAPI): other systems that loans are passed to,
 or come from, for libraries outside the group.
 
 Under /api/organizations/{org_id}/ill:
 
   GET   /systems                                    those connected    ill.manage
-  POST  /systems/try                                whether one answers  connectors.edit
+  POST  /systems/try                                whether one answers  ill.manage
   POST  /requests/{id}/unsent/{message_id}/again    try again to tell one  ill.request
   POST  /requests/{id}/unsent/{message_id}/drop     no need to             ill.request
 
@@ -17,7 +17,7 @@ connection's address, which has its key in it (services/ill_outside.py
 key_of), is the system it is for. It is told nothing but whether its message
 was understood, and can do only what a library reached through that connection
 could (services/ill_outside_in.py). To anyone else, or with the connection or
-Bridge off, the address doesn't exist.
+the Library app off, the address doesn't exist.
 """
 
 from __future__ import annotations
@@ -31,13 +31,11 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.database import get_admin_db, get_db
-from app.fastapi_app.dependencies.apps import require_app_permission
 from app.fastapi_app.dependencies.auth import AuthContext
 from app.fastapi_app.routers.ill_requests import _MANAGE, _REQUEST, _find, _out
 from app.fastapi_app.schemas.ill import IllSystemList, IllSystemTried, IllTryConnection
 from app.fastapi_app.schemas.ill_requests import IllRequestOut
 from app.models import ConnectorInstance, IllLibrary, IllSystemMessage
-from app.permissions import Permission
 from app.services import ill_libraries, ill_mail, ill_outside, ill_outside_in, iso18626, library_time
 from app.services.ill_outside import System
 from app.services.rate_limiter import RateLimiter
@@ -45,7 +43,6 @@ from app.services.rate_limiter import RateLimiter
 router = APIRouter(tags=["interlibrary loan"])
 
 _BASE = "/api/organizations/{org_id}/ill"
-_CONNECT = require_app_permission("bridge", Permission.CONNECTORS_EDIT)
 # By connection: a system passing on a whole state's loans is well within it.
 _limit = RateLimiter(max_requests=1000, window_seconds=300)
 
@@ -74,7 +71,7 @@ def systems(org_id: UUID, auth: AuthContext = Depends(_MANAGE), db: Session = De
 
 @router.post(_BASE + "/systems/try", response_model=IllSystemTried, summary="Try a connection to an interlibrary loan system")
 def try_system(
-    org_id: UUID, body: IllTryConnection, auth: AuthContext = Depends(_CONNECT), db: Session = Depends(get_db),
+    org_id: UUID, body: IllTryConnection, auth: AuthContext = Depends(_MANAGE), db: Session = Depends(get_db),
 ):
     from app.connectors.core import ill_system
     from app.fastapi_app.routers.connectors import merge_config_preserving_secrets
@@ -156,7 +153,7 @@ def _receive(db: Session, connection_id: UUID, data: bytes, background: Backgrou
 
     connection = db.query(ConnectorInstance).filter(
         ConnectorInstance.connector_instance_id == connection_id, ConnectorInstance.status == "active").first()
-    if connection is None or not public_app_on(db, connection.organization_id, "bridge") or ill_outside.connections(
+    if connection is None or not public_app_on(db, connection.organization_id, "library") or ill_outside.connections(
             db, connection.organization_id).filter(
             ConnectorInstance.connector_instance_id == connection_id).first() is None or (
             System.of(connection).kind != ill_outside.ISO18626):

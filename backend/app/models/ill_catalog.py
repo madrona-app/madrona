@@ -1,4 +1,4 @@
-"""Interlibrary loan, in Bridge: the shared catalog.
+"""Interlibrary loan: the shared catalog.
 
 A library system's catalog may be copied here, so that a search needn't wait
 for it and still finds what it has when it can't be reached

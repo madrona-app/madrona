@@ -1,13 +1,13 @@
-"""Bridge: library systems, and the directory of libraries that lend to each other
+"""Interlibrary loan: library systems, and the directory of libraries that lend to each other
 
 - The ``library-system`` connector definition: a connection to another
   library's catalog (connectors/core/library_system.py). The values below are
   a frozen copy of its DEFINITION; tests/test_library_system.py checks they
   agree.
-- flow.ill_libraries: the libraries that lend to each other, each with the
+- library.ill_libraries: the libraries that lend to each other, each with the
   connection its catalog is searched by.
-- flow.ill_closures: when one of them, or all, are closed.
-- flow.ill_library_staff: who works for which.
+- library.ill_closures: when one of them, or all, are closed.
+- library.ill_library_staff: who works for which.
 
 Revision ID: a41c7e90b2d5
 Revises: fea4a326d63f
@@ -79,7 +79,7 @@ DEFINITION = {
 def _exists(table: str) -> bool:
     # On a fresh database the consolidated migration builds every table from
     # the current models, so these may already be there.
-    return op.get_bind().execute(sa.text("SELECT to_regclass(:t)"), {"t": f"flow.{table}"}).scalar() is not None
+    return op.get_bind().execute(sa.text("SELECT to_regclass(:t)"), {"t": f"library.{table}"}).scalar() is not None
 
 
 def upgrade() -> None:
@@ -102,7 +102,7 @@ def upgrade() -> None:
     if not _exists("ill_libraries"):
         op.execute(
             """
-            CREATE TABLE flow.ill_libraries (
+            CREATE TABLE library.ill_libraries (
                 library_id uuid DEFAULT gen_random_uuid() NOT NULL PRIMARY KEY,
                 organization_id uuid NOT NULL REFERENCES organizations (organization_id) ON DELETE CASCADE,
                 name varchar(200) NOT NULL,
@@ -142,19 +142,19 @@ def upgrade() -> None:
             """
         )
     for statement in (
-        "CREATE UNIQUE INDEX IF NOT EXISTS uq_ill_libraries_org_code ON flow.ill_libraries (organization_id, lower(code))",
-        "CREATE UNIQUE INDEX IF NOT EXISTS uq_ill_libraries_org_name ON flow.ill_libraries (organization_id, lower(name))",
-        "CREATE INDEX IF NOT EXISTS ix_ill_libraries_connection ON flow.ill_libraries (connector_instance_id)",
+        "CREATE UNIQUE INDEX IF NOT EXISTS uq_ill_libraries_org_code ON library.ill_libraries (organization_id, lower(code))",
+        "CREATE UNIQUE INDEX IF NOT EXISTS uq_ill_libraries_org_name ON library.ill_libraries (organization_id, lower(name))",
+        "CREATE INDEX IF NOT EXISTS ix_ill_libraries_connection ON library.ill_libraries (connector_instance_id)",
     ):
         op.execute(statement)
 
     if not _exists("ill_closures"):
         op.execute(
             """
-            CREATE TABLE flow.ill_closures (
+            CREATE TABLE library.ill_closures (
                 closure_id uuid DEFAULT gen_random_uuid() NOT NULL PRIMARY KEY,
                 organization_id uuid NOT NULL REFERENCES organizations (organization_id) ON DELETE CASCADE,
-                library_id uuid REFERENCES flow.ill_libraries (library_id) ON DELETE CASCADE,
+                library_id uuid REFERENCES library.ill_libraries (library_id) ON DELETE CASCADE,
                 starts_on date NOT NULL,
                 ends_on date NOT NULL,
                 reason varchar(200),
@@ -164,16 +164,16 @@ def upgrade() -> None:
             )
             """
         )
-    op.execute("CREATE INDEX IF NOT EXISTS ix_ill_closures_org_ends ON flow.ill_closures (organization_id, ends_on)")
-    op.execute("CREATE INDEX IF NOT EXISTS ix_ill_closures_library ON flow.ill_closures (library_id)")
+    op.execute("CREATE INDEX IF NOT EXISTS ix_ill_closures_org_ends ON library.ill_closures (organization_id, ends_on)")
+    op.execute("CREATE INDEX IF NOT EXISTS ix_ill_closures_library ON library.ill_closures (library_id)")
 
     if not _exists("ill_library_staff"):
         op.execute(
             """
-            CREATE TABLE flow.ill_library_staff (
+            CREATE TABLE library.ill_library_staff (
                 staff_id uuid DEFAULT gen_random_uuid() NOT NULL PRIMARY KEY,
                 organization_id uuid NOT NULL REFERENCES organizations (organization_id) ON DELETE CASCADE,
-                library_id uuid NOT NULL REFERENCES flow.ill_libraries (library_id) ON DELETE CASCADE,
+                library_id uuid NOT NULL REFERENCES library.ill_libraries (library_id) ON DELETE CASCADE,
                 user_id uuid NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
                 is_manager boolean DEFAULT false NOT NULL,
                 created_at timestamptz DEFAULT now() NOT NULL,
@@ -182,12 +182,12 @@ def upgrade() -> None:
             """
         )
     op.execute("CREATE INDEX IF NOT EXISTS ix_ill_library_staff_org_user "
-               "ON flow.ill_library_staff (organization_id, user_id)")
+               "ON library.ill_library_staff (organization_id, user_id)")
 
 
 def downgrade() -> None:
     for table in ("ill_library_staff", "ill_closures", "ill_libraries"):
-        op.execute(f"DROP TABLE IF EXISTS flow.{table}")
+        op.execute(f"DROP TABLE IF EXISTS library.{table}")
     # A connection (and its history) keeps its definition rather than being
     # deleted by a schema downgrade.
     op.execute("""

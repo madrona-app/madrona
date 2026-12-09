@@ -4,11 +4,11 @@
   that loans are passed to or come from (connectors/core/ill_system.py). The
   values below are a frozen copy of its DEFINITION; tests/test_ill_outside.py
   checks they agree.
-- flow.ill_libraries: whether a library is outside the group, the system it is
+- library.ill_libraries: whether a library is outside the group, the system it is
   reached through, and the symbol other systems know it by.
-- flow.ill_requests: what is known of a request in the other system.
-- flow.ill_system_messages: what other systems are told.
-- flow.ill_settings: how long a library outside the group has to answer.
+- library.ill_requests: what is known of a request in the other system.
+- library.ill_system_messages: what other systems are told.
+- library.ill_settings: how long a library outside the group has to answer.
 
 Revision ID: d15e8a60c3b7
 Revises: c94be1d7305f
@@ -72,9 +72,9 @@ COLUMNS = {
 MESSAGES = f"""
     message_id uuid DEFAULT gen_random_uuid() NOT NULL PRIMARY KEY,
     organization_id uuid NOT NULL REFERENCES organizations (organization_id) ON DELETE CASCADE,
-    request_id uuid NOT NULL REFERENCES flow.ill_requests (request_id) ON DELETE CASCADE,
+    request_id uuid NOT NULL REFERENCES library.ill_requests (request_id) ON DELETE CASCADE,
     connector_instance_id {_SYSTEM} ON DELETE CASCADE NOT NULL,
-    library_id uuid NOT NULL REFERENCES flow.ill_libraries (library_id) ON DELETE CASCADE,
+    library_id uuid NOT NULL REFERENCES library.ill_libraries (library_id) ON DELETE CASCADE,
     what varchar(30) NOT NULL,
     body text NOT NULL,
     status varchar(10) DEFAULT 'waiting' NOT NULL,
@@ -86,12 +86,12 @@ MESSAGES = f"""
     CONSTRAINT check_ill_system_messages_status CHECK (status IN ('waiting', 'sent', 'failed', 'dropped'))
 """
 INDEXES = (
-    "UNIQUE INDEX IF NOT EXISTS uq_ill_libraries_org_symbol ON flow.ill_libraries (organization_id, lower(symbol))",
-    "INDEX IF NOT EXISTS ix_ill_libraries_system ON flow.ill_libraries (system_id)",
-    "INDEX IF NOT EXISTS ix_ill_requests_outside ON flow.ill_requests (borrower_id, outside_id) "
+    "UNIQUE INDEX IF NOT EXISTS uq_ill_libraries_org_symbol ON library.ill_libraries (organization_id, lower(symbol))",
+    "INDEX IF NOT EXISTS ix_ill_libraries_system ON library.ill_libraries (system_id)",
+    "INDEX IF NOT EXISTS ix_ill_requests_outside ON library.ill_requests (borrower_id, outside_id) "
     "WHERE outside_id IS NOT NULL",
-    "INDEX IF NOT EXISTS ix_ill_system_messages_request ON flow.ill_system_messages (request_id, created_at)",
-    "INDEX IF NOT EXISTS ix_ill_system_messages_waiting ON flow.ill_system_messages (organization_id, next_try_at) "
+    "INDEX IF NOT EXISTS ix_ill_system_messages_request ON library.ill_system_messages (request_id, created_at)",
+    "INDEX IF NOT EXISTS ix_ill_system_messages_waiting ON library.ill_system_messages (organization_id, next_try_at) "
     "WHERE status = 'waiting'",
 )
 
@@ -117,21 +117,21 @@ def upgrade() -> None:
     # the current models, so these may already be there.
     for table, columns in COLUMNS.items():
         for name, kind in columns.items():
-            op.execute(f"ALTER TABLE flow.{table} ADD COLUMN IF NOT EXISTS {name} {kind}")
-    op.execute(f"CREATE TABLE IF NOT EXISTS flow.ill_system_messages ({MESSAGES})")
+            op.execute(f"ALTER TABLE library.{table} ADD COLUMN IF NOT EXISTS {name} {kind}")
+    op.execute(f"CREATE TABLE IF NOT EXISTS library.ill_system_messages ({MESSAGES})")
     for index in INDEXES:
         op.execute(f"CREATE {index}")
     if bind.execute(sa.text(
         "SELECT 1 FROM pg_constraint WHERE conname = 'check_ill_settings_outside_days'")).scalar() is None:
-        op.execute("ALTER TABLE flow.ill_settings ADD CONSTRAINT check_ill_settings_outside_days "
+        op.execute("ALTER TABLE library.ill_settings ADD CONSTRAINT check_ill_settings_outside_days "
                    "CHECK (outside_days BETWEEN 1 AND 30)")
 
 
 def downgrade() -> None:
-    op.execute("DROP TABLE IF EXISTS flow.ill_system_messages")
+    op.execute("DROP TABLE IF EXISTS library.ill_system_messages")
     for table, columns in COLUMNS.items():
         for name in columns:
-            op.execute(f"ALTER TABLE flow.{table} DROP COLUMN IF EXISTS {name}")
+            op.execute(f"ALTER TABLE library.{table} DROP COLUMN IF EXISTS {name}")
     # A connection keeps its definition rather than being deleted by a schema
     # downgrade.
     op.execute("""

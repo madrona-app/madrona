@@ -2,7 +2,7 @@
 
 A reader isn't one of the organization's people, and has no account here:
 their library knows who they are. Where its system can be asked (SIP2, set up
-on its Bridge connection), it is: is this card good, and is this its PIN
+on its connection), it is: is this card good, and is this its PIN
 (``check``)? Those it vouches for can sign in, to see what they have asked
 for; and, if their library lets them, ask other libraries without its staff
 looking first. Anyone else's request waits for the staff to look at it.
@@ -101,7 +101,7 @@ def pages_of(db: Session, slug: str) -> tuple[Organization, IllSettings] | None:
     settings; None if it has none, or has them turned off."""
     from app.services.discovery_service import get_public_org
 
-    org = get_public_org(db, slug, "bridge")
+    org = get_public_org(db, slug, "library")
     settings = None if org is None else db.query(IllSettings).filter(
         IllSettings.organization_id == org.organization_id, IllSettings.reader_pages).first()
     return None if settings is None else (org, settings)

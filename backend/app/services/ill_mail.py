@@ -63,7 +63,7 @@ class Mail:
 
 
 def _url(org_id: uuid.UUID, rest: str = "") -> str:
-    return f"{get_settings().app_base_url.rstrip('/')}/organizations/{org_id}/bridge/ill/requests{rest}"
+    return f"{get_settings().app_base_url.rstrip('/')}/organizations/{org_id}/library/ill/requests{rest}"
 
 
 def _day(day: date | None) -> str:

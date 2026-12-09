@@ -653,7 +653,7 @@ class TestEmail:
         assert "Maple Library would like to borrow “Trees & <b>shrubs</b>” (Powers, Richard). " \
                "It is needed by Friday, January 15, 2027." in m.text
         assert "by Monday, December 14, 2026" in m.text and "> Any\n> edition <i>" in m.text
-        assert f"/organizations/{four.org.organization_id}/bridge/ill/requests/{made['request_id']}" in m.text
+        assert f"/organizations/{four.org.organization_id}/library/ill/requests/{made['request_id']}" in m.text
         assert "<b>shrubs" not in m.html and "Any<br>edition &lt;i&gt;" in m.html
 
     def test_only_those_that_want_it(self, four, monkeypatch):
@@ -721,10 +721,10 @@ class TestSettings:
         assert place(four, "Oak")["number"] == 1
 
 
-def test_off_with_bridge(four, db_session):
+def test_off_with_library(four, db_session):
     from tests.conftest import enable_app
 
     made = place(four, "Oak")
-    enable_app(db_session, four.org.organization_id, "bridge", enabled=False)
+    enable_app(db_session, four.org.organization_id, "library", enabled=False)
     db_session.commit()
     assert four.at["Maple"].get(f"{four.base}/requests/{made['request_id']}").status_code == 403

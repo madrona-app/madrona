@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
-import { WideTable } from '../../components/bridge/illUi';
+import { WideTable } from '../../components/ill/illUi';
 
 describe('a wide table', () => {
   afterEach(() => vi.unstubAllGlobals());

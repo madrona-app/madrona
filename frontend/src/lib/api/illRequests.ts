@@ -1,5 +1,5 @@
 /**
- * Interlibrary loan (Bridge): its requests, whom each library would rather
+ * Interlibrary loan: its requests, whom each library would rather
  * ask, the settings every library shares, what is printed, and reports.
  * Backend: routers/ill_requests.py, ill_systems.py, ill_print.py, ill_reports.py.
  */

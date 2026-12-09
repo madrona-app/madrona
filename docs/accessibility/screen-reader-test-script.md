@@ -185,7 +185,7 @@ Role: Library administrator.
 
 ## Interlibrary loan
 
-Start in Bridge › Interlibrary loan, signed in with the role shown, with at
+Start in Library › Interlibrary loan, signed in with the role shown, with at
 least three libraries whose catalogs can be searched. On arriving at each page,
 check that the page title read is the page's heading followed by "Interlibrary
 loan · Madrona"; on readers' pages, followed by the group's name.

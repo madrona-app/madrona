@@ -1,4 +1,4 @@
-"""Interlibrary loan (Bridge, FastAPI): the directory of libraries.
+"""Interlibrary loan (Library, FastAPI): the directory of libraries.
 
 Under /api/organizations/{org_id}/ill:
 
@@ -14,7 +14,7 @@ Under /api/organizations/{org_id}/ill:
   DELETE  /closures/{id}               ill.manage, or its library's manager
   GET     /people                      who may be put on a staff   ill.manage
   GET     /connections                 library systems connected   ill.manage
-  POST    /connections/try             try one out                 connectors.edit
+  POST    /connections/try             try one out                 ill.manage
 
 What and why: models/ill.py, services/ill_libraries.py,
 connectors/core/library_system.py.
@@ -67,11 +67,10 @@ from app.services import ill_libraries, ill_outside, library_time
 
 router = APIRouter(tags=["interlibrary loan"])
 
-_APP = "bridge"
+_APP = "library"
 _BASE = "/api/organizations/{org_id}/ill"
 _VIEW = require_app_permission(_APP, Permission.ILL_VIEW)
 _MANAGE = require_app_permission(_APP, Permission.ILL_MANAGE)
-_CONNECT = require_app_permission(_APP, Permission.CONNECTORS_EDIT)
 _TAKEN = "Another library has that name or code"
 _SYMBOL_TAKEN = "Another library has that symbol"
 _HAS_LOANS = "It has requests, which would be lost. Take it out of the group instead"
@@ -192,6 +191,7 @@ def me(org_id: UUID, auth: AuthContext = Depends(_VIEW), db: Session = Depends(g
         "everything": access.everything,
         "libraries": [{"library_id": str(lib.library_id), "name": lib.name, "code": lib.code,
                        "is_manager": lib.library_id in access.manages} for lib in mine],
+        "in_use": db.query(exists().where(IllLibrary.organization_id == org_id, IllLibrary.is_active)).scalar(),
     }
 
 
@@ -386,7 +386,7 @@ def connections(org_id: UUID, auth: AuthContext = Depends(_MANAGE), db: Session 
 
 @router.post(_BASE + "/connections/try", response_model=IllTryResult, summary="Try a connection to a library system")
 async def try_connection(
-    org_id: UUID, body: IllTryConnection, auth: AuthContext = Depends(_CONNECT), db: Session = Depends(get_db),
+    org_id: UUID, body: IllTryConnection, auth: AuthContext = Depends(_MANAGE), db: Session = Depends(get_db),
 ):
     from app.fastapi_app.routers.connectors import merge_config_preserving_secrets
 

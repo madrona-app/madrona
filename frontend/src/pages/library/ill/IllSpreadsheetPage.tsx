@@ -2,7 +2,7 @@
  * IllSpreadsheetPage — the directory of libraries as a spreadsheet: every
  * library in a file, and libraries added and changed from one.
  *
- * Route: /organizations/:orgId/bridge/ill/libraries/spreadsheet     It takes ill.manage.
+ * Route: /organizations/:orgId/library/ill/libraries/spreadsheet     It takes ill.manage.
  * Backend: routers/ill_directory.py.
  */
 import { useRef, useState, type FormEvent } from 'react';
@@ -15,8 +15,8 @@ import { formatNumber } from '@/lib/formatters';
 import { saveFile } from '../../../lib/saveFile';
 import { useFocusWhenLost } from '../../../lib/focusWhenLost';
 import { usePermissions } from '../../../hooks/usePermissions';
-import { Labelled, PageHeader, Section, WideTable } from '../../../components/bridge/illUi';
-import { button, focusRing } from '../../../components/bridge/illStyles';
+import { Labelled, PageHeader, Section, WideTable } from '../../../components/ill/illUi';
+import { button, focusRing } from '../../../components/ill/illStyles';
 
 const MOST_MB = 2;
 const libraries = (n: number) => `${formatNumber(n)} ${n === 1 ? 'library' : 'libraries'}`;
@@ -196,7 +196,7 @@ export default function IllSpreadsheetPage() {
   };
   return (
     <div className="max-w-6xl mx-auto">
-      <PageHeader icon={FileSpreadsheet} title="Libraries in a spreadsheet" back={{ to: `/organizations/${orgId}/bridge/ill/libraries`, label: 'All libraries' }}
+      <PageHeader icon={FileSpreadsheet} title="Libraries in a spreadsheet" back={{ to: `/organizations/${orgId}/library/ill/libraries`, label: 'All libraries' }}
         intro="Add or change many libraries at once." />
       {!hasPermission('ill.manage')
         ? <p className="text-sm text-ink">It takes the permission to run interlibrary loan.</p>

@@ -1,4 +1,4 @@
-"""Interlibrary loan (Bridge): request and response models."""
+"""Interlibrary loan (Library): request and response models."""
 
 from __future__ import annotations
 
@@ -281,6 +281,8 @@ class IllMe(BaseModel):
     everything: bool
     # Those whoever asked works for.
     libraries: list[IllMyLibrary]
+    # There are libraries to borrow from: interlibrary loan has been set up.
+    in_use: bool
 
 
 class IllPerson(BaseModel):
@@ -345,6 +347,37 @@ class IllConnection(BaseModel):
 
 class IllConnectionList(BaseModel):
     items: list[IllConnection]
+
+
+ConnectionType = Literal["library-system", "ill-system"]
+
+
+class IllConnectionCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    # A library's own system, or another interlibrary loan system.
+    type: ConnectionType
+    name: str = Field(min_length=1, max_length=200)
+    config: dict[str, Any]
+
+
+class IllConnectionUpdate(BaseModel):
+    """Only the fields sent are changed. A password that isn't sent, or is sent
+    as it was read, is kept."""
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    is_active: bool | None = None
+    config: dict[str, Any] | None = None
+
+
+class IllConnectionOut(BaseModel):
+    connector_instance_id: str
+    type: ConnectionType
+    name: str
+    is_active: bool
+    # Without its passwords: only whether there are any.
+    config: dict[str, Any]
 
 
 class IllCatalog(BaseModel):

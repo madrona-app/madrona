@@ -12,9 +12,9 @@ Invariants under test:
   * closures, one library's or every library's: closed until the end of
     closures that run on from each other; hours and weekends;
   * only people in the organization may be put on a library's staff;
-  * the role someone has in Bridge decides what they may do here;
-  * one organization sees nothing of another's; all of it stops when Bridge
-    is off.
+  * the role someone has in the Library app decides what they may do here;
+  * one organization sees nothing of another's; all of it stops when the
+    Library app is off.
 """
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ def ill(auth_setup, client, db_session, monkeypatch):
     from app.models import ConnectorDefinition, ConnectorInstance
 
     admin, org, user = auth_setup
-    enable_app(db_session, org.organization_id, "bridge")
+    enable_app(db_session, org.organization_id, "library")
     monkeypatch.setattr(library_time, "today", lambda db, org_id: TODAY)
     definition = db_session.query(ConnectorDefinition).filter_by(key=library_system.LIBRARY_SYSTEM_KEY).first()
     if definition is None:
@@ -195,12 +195,13 @@ class TestWhoMayDoWhat:
         assert seen(clerk) == (None, 0, False, False)
 
     def test_me(self, ill):
+        assert call(ill.admin, "get", f"{ill.base}/me") == {"everything": True, "libraries": [], "in_use": False}
         maple, oak = add_library(ill), add_library(ill, "Oak Library", "OAK")
         manager = staff_of(ill, maple, manager=True)
         me = call(manager, "get", f"{ill.base}/me")
         assert me == {"everything": False, "libraries": [
-            {"library_id": maple["library_id"], "name": "Maple Public Library", "code": "MAPLE", "is_manager": True}]}
-        assert call(ill.admin, "get", f"{ill.base}/me") == {"everything": True, "libraries": []}
+            {"library_id": maple["library_id"], "name": "Maple Public Library", "code": "MAPLE", "is_manager": True}], "in_use": True}
+        assert call(ill.admin, "get", f"{ill.base}/me") == {"everything": True, "libraries": [], "in_use": True}
         call(ill.admin, "patch", f"{ill.base}/libraries/{maple['library_id']}", {"is_active": False})
         assert call(manager, "get", f"{ill.base}/me")["libraries"] == []
 
@@ -237,7 +238,7 @@ class TestWhoMayDoWhat:
         for q in ("ann", "100%", "%_"):
             assert [p["user_id"] for p in call(ill.admin, "get", f"{ill.base}/people?q={q.replace('%', '%25')}")["items"]] == [str(ann)]
 
-    def test_their_role_in_bridge_decides(self, ill):
+    def test_their_role_in_library_decides(self, ill):
         from app.models import AppRoleAssignment, Role
 
         who, user_id = person(ill, ["ill.view", "ill.manage"])
@@ -246,7 +247,7 @@ class TestWhoMayDoWhat:
         ill.db.add(role)
         ill.db.flush()
         _create_role_permission(ill.db, role, _create_permission(ill.db, "ill.view"))
-        ill.db.add(AppRoleAssignment(user_id=user_id, organization_id=ill.org.organization_id, app_key="bridge",
+        ill.db.add(AppRoleAssignment(user_id=user_id, organization_id=ill.org.organization_id, app_key="library",
                                      role_id=role.role_id))
         ill.db.commit()
         call(who, "get", f"{ill.base}/libraries")
@@ -298,8 +299,8 @@ class TestClosures:
 
 
 class TestWhose:
-    def test_off_with_bridge(self, ill):
-        enable_app(ill.db, ill.org.organization_id, "bridge", enabled=False)
+    def test_off_with_library(self, ill):
+        enable_app(ill.db, ill.org.organization_id, "library", enabled=False)
         ill.db.commit()
         call(ill.admin, "get", f"{ill.base}/libraries", status=403)
 

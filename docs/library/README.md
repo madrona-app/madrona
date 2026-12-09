@@ -56,14 +56,14 @@ A Library role is given to a person as their role in the Library app: on
 **Admin › Role Management**, in the **Library** tab, or from the person's
 **App Roles** on **Admin › Users**. It gives only Library permissions, and
 leaves the rest of the organization as the person's main role says. A Library
-role can't be someone's main role, nor their role in another app. There are
-three:
+role can't be someone's main role, nor their role in another app. These are the
+Library's; [interlibrary loan has two more](../interlibrary-loan/README.md#roles):
 
 | Role | For | Permissions |
 | --- | --- | --- |
-| **Library administrator** | Everything in the Library app, its settings included | All the `library.*` permissions below |
+| **Library administrator** | Everything in the Library app, its settings included | All the `library.*` permissions below, and `ill.view`, `ill.request`, `ill.manage` |
 | **Cataloger** | Records, holdings and copies; no patrons | `library.view`, `library.create`, `library.edit`, `library.delete` |
-| **Circulation staff** | Patrons, loans, holds, requests and fines at the desk | `library.view`, `library.patrons.view`, `library.patrons.edit`, `library.circulation.view`, `library.circulation.edit` |
+| **Circulation staff** | Patrons, loans, holds, requests and fines at the desk | `library.view`, `library.patrons.view`, `library.patrons.edit`, `library.circulation.view`, `library.circulation.edit`, `ill.view`, `ill.request` |
 
 Organization roles carry Library permissions too. Organization Administrator
 and Registrar have all of them. Curator and Publisher can see, add and change
@@ -93,8 +93,8 @@ patrons.
 
 ## The Library menu
 
-The menu groups the pages of the desk, of cataloging, and of setting the
-library up. Select a group's name to open or close it; the group of the page
+The menu groups the pages of the desk, of interlibrary loan, of cataloging, and
+of setting the library up. Select a group's name to open or close it; the group of the page
 you are on opens by itself. These guides leave the group out: **Library ›
 Settings** is **Settings**, under **Setup**.
 
@@ -107,7 +107,7 @@ Settings** is **Settings**, under **Setup**.
 | **Desk** | **Reading room** | `library.circulation.view` |
 | **Desk** | **Fines** | `library.circulation.view` |
 | **Desk** | **Notices** | `library.circulation.view` |
-| **Desk** | **Interlibrary loan** | `ill.view`, with the Bridge app on |
+| **Interlibrary loan** | [Its own pages](../interlibrary-loan/README.md#the-menu) | `ill.view` |
 | **Cataloging** | **To catalog** | `library.view` |
 | **Cataloging** | **Batch edit** | `library.edit` |
 | **Cataloging** | **Names** | `library.view` |

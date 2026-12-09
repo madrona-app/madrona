@@ -5,15 +5,14 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { HelmetProvider } from 'react-helmet-async';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { AuthContext } from '../../contexts/AuthContext';
 import PatronHolds from '../../components/library/PatronHolds';
 import RecordHolds from '../../components/library/RecordHolds';
 import BorrowLayout from '../../pages/borrow/BorrowLayout';
-import BridgeHomePage from '../../pages/bridge/BridgeHomePage';
-import IllNewRequestPage from '../../pages/bridge/ill/IllNewRequestPage';
-import IllSearchPage from '../../pages/bridge/ill/IllSearchPage';
+import IllNewRequestPage from '../../pages/library/ill/IllNewRequestPage';
+import IllSearchPage from '../../pages/library/ill/IllSearchPage';
 import LibraryCatalogPage from '../../pages/discover/LibraryCatalogPage';
 import LibraryRecordPublicPage from '../../pages/discover/LibraryRecordPublicPage';
+import LibraryHomePage from '../../pages/library/LibraryHomePage';
 import LibraryRecordsPage from '../../pages/library/LibraryRecordsPage';
 import * as contentApi from '../../lib/api/content';
 import * as discoverApi from '../../lib/api/discover';
@@ -58,22 +57,20 @@ function Where() {
 }
 const where = () => screen.getByTestId('where').textContent;
 
-function renderAt(path: string, routes: Record<string, ReactNode>, apps = ['bridge', 'library']) {
+function renderAt(path: string, routes: Record<string, ReactNode>) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
-    <AuthContext.Provider value={{ hasAppAccess: (key: string) => apps.includes(key) } as never}>
-      <HelmetProvider>
-        <QueryClientProvider client={qc}>
-          <MemoryRouter initialEntries={[path]}>
-            <Routes>
-              {Object.entries(routes).map(([at, element]) => <Route key={at} path={at} element={element} />)}
-              <Route path="*" element={null} />
-            </Routes>
-            <Where />
-          </MemoryRouter>
-        </QueryClientProvider>
-      </HelmetProvider>
-    </AuthContext.Provider>,
+    <HelmetProvider>
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={[path]}>
+          <Routes>
+            {Object.entries(routes).map(([at, element]) => <Route key={at} path={at} element={element} />)}
+            <Route path="*" element={null} />
+          </Routes>
+          <Where />
+        </MemoryRouter>
+      </QueryClientProvider>
+    </HelmetProvider>,
   );
 }
 
@@ -82,60 +79,50 @@ const MAPLE = { library_id: 'l1', name: 'Maple Library', code: 'MAPLE', borrows:
 beforeEach(() => {
   vi.clearAllMocks();
   grant(...STAFF);
-  ill.getIllMe.mockResolvedValue({ everything: true, libraries: [] });
+  ill.getIllMe.mockResolvedValue({ everything: true, libraries: [], in_use: true });
   ill.getIllLibraries.mockResolvedValue({ items: [MAPLE], closures: [] } as never);
   vi.mocked(discoverApi.getDiscoverInfo).mockResolvedValue({ organization_name: 'Maple', borrow_pages: true } as never);
   vi.mocked(contentApi.getPublicMenu).mockResolvedValue({ items: [] } as never);
 });
 
-describe('where Bridge opens', () => {
-  const open = async (page: string) => {
-    const { unmount } = renderAt('/organizations/org/bridge', { '/organizations/:orgId/bridge': <BridgeHomePage /> });
-    await waitFor(() => expect(where()).toBe(`/organizations/org/bridge/${page}`));
-    unmount();
-  };
-
-  it('is interlibrary loan, for those who work on it', async () => {
-    grant('ill.view', 'runs.view');
-    await open('ill/requests');
-    expect(ill.getIllMe).not.toHaveBeenCalled();
-    grant('ill.view', 'pipelines.view');
-    await open('ill/requests');
+describe('where the Library opens', () => {
+  const open = () => renderAt('/organizations/org/library', { '/organizations/:orgId/library': <LibraryHomePage /> });
+  beforeEach(() => {
+    library.getBibRecords.mockResolvedValue({ items: [], total: 0, limit: 25, offset: 0, facets: null } as never);
   });
 
-  it('is the pipeline, if the organization has no libraries lending, or they can’t be read', async () => {
-    grant('ill.view', 'pipelines.view');
-    ill.getIllLibraries.mockResolvedValue({ items: [], closures: [] });
-    await open('pipeline');
-    ill.getIllMe.mockRejectedValue(new Error('No'));
-    await open('pipeline');
-    grant('pipelines.view');
-    await open('pipeline');
-    grant('runs.view');
-    await open('runs');
+  it('is its catalog', async () => {
+    open();
+    expect(await screen.findByRole('heading', { name: 'Catalog', level: 1 })).toBeInTheDocument();
+  });
+
+  it('is interlibrary loan, for those who only do that', async () => {
+    grant('ill.view', 'ill.request');
+    open();
+    await waitFor(() => expect(where()).toBe('/organizations/org/library/ill/requests'));
   });
 });
 
-describe('the menus', () => {
-  const labels = (id: string, apps = ['bridge', 'library']) => visibleNavItems(products.find((p) => p.id === id)!.items, {
-    hasPermission: usePermissionsHook.usePermissions().hasPermission, hasAppAccess: (key) => apps.includes(key),
-  }).flatMap((i) => [i.label, ...(i.children ?? []).map((c) => `${i.label} › ${c.label}`)]);
+describe('the menu', () => {
+  const pages = () => visibleNavItems(products.find((p) => p.id === 'library')!.items, {
+    hasPermission: usePermissionsHook.usePermissions().hasPermission, hasAppAccess: () => true,
+  }).flatMap((i) => (i.children ? i.children.map((c) => [i.label, c.label]) : [['', i.label]]));
+  const ours = () => pages().filter(([group]) => group === 'Interlibrary loan').map(([, page]) => page);
 
-  it('have interlibrary loan first in Bridge, and nothing there by the name of another', () => {
-    const bridge = labels('bridge');
-    expect(bridge[0]).toBe('Interlibrary loan');
-    expect(bridge).not.toContain('Pipeline');
-    expect(bridge).not.toContain('Search');
-    expect(bridge).not.toContain('Reports');
+  it('has interlibrary loan, for those who can use it', () => {
+    grant('ill.view', 'ill.request');
+    expect(ours()).toEqual(['Requests', 'Search libraries', 'Scan in and out', 'Print', 'Interlibrary reports', 'Libraries']);
+    grant('ill.view', 'ill.request', 'ill.manage');
+    expect(ours()).toEqual(expect.arrayContaining(['Connections', 'Interlibrary settings']));
+    grant('library.view', 'library.circulation.view');
+    expect(ours()).toEqual([]);
   });
 
-  it('have it on the Library desk, for those who can use it', () => {
-    expect(labels('library')).toContain('Desk › Interlibrary loan');
-    expect(labels('library', ['library'])).not.toContain('Desk › Interlibrary loan');
-    grant('library.circulation.view');
-    expect(labels('library')).not.toContain('Desk › Interlibrary loan');
-    // It is Bridge's page: listed once.
-    expect(getNavCatalog().filter((e) => e.pathPattern.endsWith('/bridge/ill/requests')).map((e) => e.id)).toEqual(['bridge:ill-requests']);
+  it('has no two pages by the same name, and none of it in Bridge', () => {
+    vi.mocked(usePermissionsHook.usePermissions).mockReturnValue({ hasPermission: () => true } as never);
+    const names = pages().map(([, page]) => page);
+    expect(names).toEqual([...new Set(names)]);
+    expect(getNavCatalog().filter((e) => e.pathPattern.includes('/ill/')).every((e) => e.product === 'library')).toBe(true);
   });
 });
 
@@ -143,7 +130,7 @@ describe('what to look for elsewhere', () => {
   it('is in the address', () => {
     expect(borrowPath('maple')).toBe('/borrow/maple');
     expect(borrowPath('maple', { q: ' a & b ' })).toBe('/borrow/maple?q=a+%26+b');
-    expect(illSearchPath('org', { q: 'x'.repeat(400) }, 'p1')).toBe(`/organizations/org/bridge/ill/search?q=${'x'.repeat(300)}&patron=p1`);
+    expect(illSearchPath('org', { q: 'x'.repeat(400) }, 'p1')).toBe(`/organizations/org/library/ill/search?q=${'x'.repeat(300)}&patron=p1`);
   });
 
   it('is a record’s title and author, without their dates', () => {
@@ -219,8 +206,8 @@ describe('in the public catalog', () => {
 
 describe('in the Library app', () => {
   const catalog = { '/organizations/:orgId/library': <LibraryRecordsPage /> };
-  const search = async (apps?: string[]) => {
-    const shown = renderAt('/organizations/org/library', catalog, apps);
+  const search = async () => {
+    const shown = renderAt('/organizations/org/library', catalog);
     fireEvent.change(await screen.findByRole('searchbox'), { target: { value: 'beloved' } });
     await screen.findByRole('heading', { name: 'No library records match' });
     return shown;
@@ -232,9 +219,12 @@ describe('in the Library app', () => {
 
   it('staff look elsewhere for what the catalog doesn’t have', async () => {
     const { unmount } = await search();
-    expect(screen.getByRole('link', { name: 'Search other libraries' })).toHaveAttribute('href', '/organizations/org/bridge/ill/search?q=beloved');
+    expect(await screen.findByRole('link', { name: 'Search other libraries' })).toHaveAttribute('href', '/organizations/org/library/ill/search?q=beloved');
     unmount();
-    const without = await search(['library']);
+    // There are none, until some are in the directory.
+    ill.getIllMe.mockResolvedValue({ everything: true, libraries: [], in_use: false });
+    const without = await search();
+    await waitFor(() => expect(ill.getIllMe).toHaveBeenCalledTimes(2));
     expect(screen.queryByRole('link', { name: 'Search other libraries' })).not.toBeInTheDocument();
     without.unmount();
     grant('library.view');
@@ -248,11 +238,11 @@ describe('in the Library app', () => {
       '/record': <RecordHolds orgId="org" recordId="r1" title="Beloved" holdings={[]} names={[{ heading: 'Morrison, Toni', role: 'author' }] as never} />,
     };
     const { unmount } = renderAt('/patron', at);
-    expect(await screen.findByRole('link', { name: 'Borrow from another library' })).toHaveAttribute('href', '/organizations/org/bridge/ill/search?patron=p1');
+    expect(await screen.findByRole('link', { name: 'Borrow from another library' })).toHaveAttribute('href', '/organizations/org/library/ill/search?patron=p1');
     unmount();
     const record = renderAt('/record', at);
     expect(await screen.findByRole('link', { name: 'Other libraries that have it' })).toHaveAttribute(
-      'href', '/organizations/org/bridge/ill/search?title=Beloved&author=Morrison%2C+Toni');
+      'href', '/organizations/org/library/ill/search?title=Beloved&author=Morrison%2C+Toni');
     record.unmount();
     // Who may only look can't ask for a patron.
     grant('library.circulation.view', 'ill.view');
@@ -270,10 +260,10 @@ describe('asking for a patron', () => {
     holdings: [{ library_id: 'l2', library: 'Oak', code: 'OAK', connection_id: 'c', record_id: '1', call_number: null, location: null, copies: 1, available: 1, status: 'available', due: null }],
   };
   const pages = {
-    '/organizations/:orgId/bridge/ill/search': <IllSearchPage />,
-    '/organizations/:orgId/bridge/ill/requests/new': <IllNewRequestPage />,
+    '/organizations/:orgId/library/ill/search': <IllSearchPage />,
+    '/organizations/:orgId/library/ill/requests/new': <IllNewRequestPage />,
   };
-  const at = '/organizations/org/bridge/ill';
+  const at = '/organizations/org/library/ill';
   beforeEach(() => {
     library.getLibraryPatron.mockResolvedValue(GRACE as never);
     ill.searchIll.mockImplementation((_at, _q, onResults) => {

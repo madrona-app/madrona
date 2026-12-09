@@ -1,9 +1,9 @@
-"""Interlibrary loan, in Bridge: the libraries that lend to each other.
+"""Interlibrary loan: the libraries that lend to each other.
 
 The organization runs interlibrary loan for a group of libraries (a state, a
 consortium, a library with branches). ``IllLibrary`` is the directory of
 them: who each is, how to reach it, what it lends, when it is closed
-(``IllClosure``) and which Bridge connection its catalog is searched by
+(``IllClosure``) and which connection its catalog is searched by
 (connectors/core/library_system.py). Libraries that share one library system
 share its connection, and are told apart by the codes the system marks their
 copies with (``branch_codes``).
@@ -15,7 +15,7 @@ system that says for itself (``system_id``: connectors/core/ill_system.py).
 
 ``IllLibraryStaff`` says which of the organization's people work for which
 library: they act for it and no other, and its managers keep its entry.
-Everything is the organization's, and lives in Bridge's ``flow`` schema.
+Everything is the organization's, and lives in the Library app's ``library`` schema.
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ from app.models._helpers import JSONType, timestamp_now, uuid_fk, uuid_fk_nullab
 
 __all__ = ["ILL_LIBRARY_KINDS", "ILL_WEEKDAYS", "IllLibrary", "IllClosure", "IllLibraryStaff"]
 
-SCHEMA = "flow"
+SCHEMA = "library"
 
 ILL_LIBRARY_KINDS = ("public", "school", "academic", "special", "other")
 ILL_WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
@@ -43,7 +43,7 @@ def _org_fk() -> Mapped[uuid.UUID]:
 
 
 def _library_fk() -> Mapped[uuid.UUID]:
-    return uuid_fk("flow.ill_libraries.library_id")
+    return uuid_fk("library.ill_libraries.library_id")
 
 
 def _user_fk(name: str) -> Mapped[uuid.UUID | None]:
@@ -161,7 +161,7 @@ class IllClosure(Base):
     closure_id: Mapped[uuid.UUID] = uuid_pk()
     organization_id: Mapped[uuid.UUID] = _org_fk()
     library_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("flow.ill_libraries.library_id", ondelete="CASCADE"), nullable=True)
+        UUID(as_uuid=True), ForeignKey("library.ill_libraries.library_id", ondelete="CASCADE"), nullable=True)
     starts_on: Mapped[date] = mapped_column(Date, nullable=False)
     # The last day it is closed.
     ends_on: Mapped[date] = mapped_column(Date, nullable=False)

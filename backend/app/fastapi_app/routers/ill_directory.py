@@ -1,4 +1,4 @@
-"""Interlibrary loan (Bridge, FastAPI): the directory as a spreadsheet.
+"""Interlibrary loan (Library, FastAPI): the directory as a spreadsheet.
 
 Under /api/organizations/{org_id}/ill/directory:
 
@@ -32,7 +32,7 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/organizations/{org_id}/ill/directory", tags=["interlibrary loan"])
 
-_MANAGE = require_app_permission("bridge", Permission.ILL_MANAGE)
+_MANAGE = require_app_permission("library", Permission.ILL_MANAGE)
 
 
 @router.get("/export", response_class=Response, summary="The libraries, as a spreadsheet",

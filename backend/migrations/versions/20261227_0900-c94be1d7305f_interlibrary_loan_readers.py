@@ -1,8 +1,8 @@
 """Interlibrary loan: readers
 
-- flow.ill_settings, flow.ill_libraries: whether readers have pages of their
+- library.ill_settings, library.ill_libraries: whether readers have pages of their
   own, may ask for things there, and are emailed about them.
-- flow.ill_requests: whether their library's system knew a reader's card, and
+- library.ill_requests: whether their library's system knew a reader's card, and
   when they were last reminded to bring something back.
 - The ``library-system`` connector definition: the server a library's cards
   are checked with (SIP2).
@@ -69,10 +69,10 @@ def upgrade() -> None:
     # the current models, so these may already be there.
     for table, columns in COLUMNS.items():
         for name, kind in columns.items():
-            op.execute(f"ALTER TABLE flow.{table} ADD COLUMN IF NOT EXISTS {name} {kind}")
+            op.execute(f"ALTER TABLE library.{table} ADD COLUMN IF NOT EXISTS {name} {kind}")
     for name, (table, check) in CHECKS.items():
         if bind.execute(sa.text("SELECT 1 FROM pg_constraint WHERE conname = :n"), {"n": name}).scalar() is None:
-            op.execute(f"ALTER TABLE flow.{table} ADD CONSTRAINT {name} CHECK ({check})")
+            op.execute(f"ALTER TABLE library.{table} ADD CONSTRAINT {name} CHECK ({check})")
     bind.execute(sa.text("""
         UPDATE flow.connector_definitions SET
             version = :version,
@@ -96,4 +96,4 @@ def downgrade() -> None:
     """), {"version": OLD_VERSION, "capabilities": list(CAPABILITIES), "properties": list(PROPERTIES)})
     for table, columns in COLUMNS.items():
         for name in columns:
-            op.execute(f"ALTER TABLE flow.{table} DROP COLUMN IF EXISTS {name}")
+            op.execute(f"ALTER TABLE library.{table} DROP COLUMN IF EXISTS {name}")

@@ -74,6 +74,7 @@ const SYNONYMS: Record<string, string[]> = {
   'ill-print': ['interlibrary loan', 'ILL', 'pull list', 'pick list', 'book straps', 'shipping labels', 'mailing labels'],
   'ill-reports': ['interlibrary loan', 'ILL', 'statistics', 'fill rate', 'turnaround', 'net lender', 'overdue'],
   'ill-settings': ['interlibrary loan', 'ILL', 'loan period', 'renewals', 'days to answer'],
+  'ill-connections': ['interlibrary loan', 'ILL', 'Z39.50', 'library systems', 'ISO 18626', 'ILLiad', 'shared catalog'],
   'ill-libraries': ['interlibrary loan', 'ILL', 'library directory', 'lending policies', 'consortium', 'courier'],
   'library-catalog': ['books', 'bibliographic records', 'holdings', 'barcodes', 'braille', 'large print', 'audio books', 'serials'],
   'library-types': ['item types', 'formats', 'material type', 'loan type', 'circulation type'],
@@ -190,9 +191,7 @@ function flattenItems(
   const entries: NavEntry[] = [];
   for (const item of items) {
     const currentBreadcrumb = [...breadcrumb, item.label];
-    // A link to another app's page is that app's to list.
-    const elsewhere = !!item.requiresApp && !!item.path?.includes(`/:orgId/${item.requiresApp}/`);
-    if (item.path && !elsewhere) {
+    if (item.path) {
       entries.push({
         id: `${productId}:${item.id}`,
         product: productId,

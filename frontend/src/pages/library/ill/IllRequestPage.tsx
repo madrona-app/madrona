@@ -2,7 +2,7 @@
  * IllRequestPage — one interlibrary loan request: where it is, what to do
  * next, who it's for, whom has been asked, and what was said and done.
  *
- * Route: /organizations/:orgId/bridge/ill/requests/:requestId
+ * Route: /organizations/:orgId/library/ill/requests/:requestId
  *
  * The library lending it sees nothing of who it's for (the server doesn't
  * say). Backend: routers/ill_requests.py.
@@ -19,17 +19,17 @@ import { formatDateTime, formatDayShort } from '@/lib/formatters';
 import { saveFile } from '../../../lib/saveFile';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { MadronaLoader } from '../../../components/ui/MadronaLoader';
-import IllForWhomFields from '../../../components/bridge/IllForWhomFields';
-import IllMessages from '../../../components/bridge/IllMessages';
-import IllOutside from '../../../components/bridge/IllOutside';
-import IllRequestActions from '../../../components/bridge/IllRequestActions';
-import { PageHeader, Section, WideTable } from '../../../components/bridge/illUi';
-import { button, linkClass } from '../../../components/bridge/illStyles';
-import { forWhomFormOf, forWhomOf } from '../../../components/bridge/illForWhom';
-import { IllStages } from '../../../components/bridge/IllStages';
+import IllForWhomFields from '../../../components/ill/IllForWhomFields';
+import IllMessages from '../../../components/ill/IllMessages';
+import IllOutside from '../../../components/ill/IllOutside';
+import IllRequestActions from '../../../components/ill/IllRequestActions';
+import { PageHeader, Section, WideTable } from '../../../components/ill/illUi';
+import { button, linkClass } from '../../../components/ill/illStyles';
+import { forWhomFormOf, forWhomOf } from '../../../components/ill/illForWhom';
+import { IllStages } from '../../../components/ill/IllStages';
 import {
   ATTEMPT_LABELS, eventText, ILL_STAGES, illStageOf, STATUS_LABELS, THEIR_REFUSALS, whereItIs,
-} from '../../../components/bridge/illRequestText';
+} from '../../../components/ill/illRequestText';
 
 const SOON = 15_000;
 
@@ -195,7 +195,7 @@ export default function IllRequestPage() {
     // Another system is told things, and says them, in its own time.
     refetchInterval: ({ state }) => (['iso18626', 'illiad'].includes(state.data?.outside?.how ?? '') ? SOON : false),
   });
-  const list = `/organizations/${orgId}/bridge/ill/requests`;
+  const list = `/organizations/${orgId}/library/ill/requests`;
 
   if (isLoading) return <MadronaLoader />;
   if (!r) {

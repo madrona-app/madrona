@@ -1,12 +1,11 @@
 /**
- * The library systems Bridge connects to for interlibrary loan, and what each
+ * The library systems that interlibrary loan connects to, and what each
  * is usually like: choosing one in the form fills these in.
  * Backend: connectors/core/library_system.py.
  */
 
 import type { IllHarvest } from '../../lib/api/ill';
 
-export const LIBRARY_SYSTEM_KEY = 'library-system';
 /** What a saved password is shown as (routers/connectors.py). */
 export const REDACTED = '***REDACTED***';
 

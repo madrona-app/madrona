@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import type { IllHolding, IllTitle } from '../../lib/api/ill';
-import { count, holdingsOf, isLeft, isUnchecked, NO_FILTERS, sorted, withChecked } from '../../components/bridge/illResults';
-import { configOf, formOf, NEW_CONFIG, REDACTED, withSystem } from '../../components/bridge/librarySystems';
-import { libraryFieldsOf, libraryFormOf, libraryProblem } from '../../components/bridge/illEntry';
+import { count, holdingsOf, isLeft, isUnchecked, NO_FILTERS, sorted, withChecked } from '../../components/ill/illResults';
+import { configOf, formOf, NEW_CONFIG, REDACTED, withSystem } from '../../components/ill/librarySystems';
+import { libraryFieldsOf, libraryFormOf, libraryProblem } from '../../components/ill/illEntry';
 
 const holding = (library: string, extra: Partial<IllHolding> = {}): IllHolding => ({
   library_id: library, library, code: library, connection_id: 'c', record_id: '1', call_number: null, location: null,
