@@ -72,9 +72,19 @@
  * - Credible in 10-20 years
  */
 
+/* The ring round what has the keyboard's focus, in full colour. At the 30% the
+ * classes say it is too faint to see (1.5:1; WCAG 1.4.11 asks for 3:1). */
+:root .focus-visible\:ring-bark\/30:focus-visible,
+:root .focus\:ring-bark\/30:focus,
+:root .focus-ring:focus-visible,
+:root .input:focus-visible,
+:root .product-switcher-trigger:focus-visible {
+  --tw-ring-color: rgb(var(--color-bark));
+}
+
 /* Madrona checkbox overrides — outside @layer to beat @tailwindcss/forms specificity */
 [type='checkbox'].form-checkbox:focus {
-  --tw-ring-color: rgb(var(--color-bark) / 0.3);
+  --tw-ring-color: rgb(var(--color-bark));
   --tw-ring-offset-color: rgb(var(--color-parchment));
   outline: none;
   border-color: rgb(var(--color-bark));
@@ -105,6 +115,7 @@
     --color-lichen: 230 228 223;       /* #E6E4DF  borders / panels */
     --color-stone: 217 214 206;        /* #D9D6CE  secondary surface */
     --color-archive: 99 100 94;        /* #63645E  muted text — AA on parchment (5.44:1) & lichen panels (4.70:1) */
+    --field-edge: rgb(var(--color-archive) / 0.8); /* form fields' borders — 3.5:1 on parchment */
     --color-accessible-gray: 84 84 82; /* #545452  high-contrast text (≥7:1) */
 
     /* Structural */
@@ -197,6 +208,11 @@
     @apply font-sans text-sm font-medium;
     transition: all 0.15s ease;
   }
+
+  /* A link that looks like a button has its words in the middle, as a button does */
+  a.btn {
+    @apply inline-flex items-center justify-center;
+  }
   
   /* Focus states - visible but restrained */
   :focus-visible {
@@ -260,11 +276,17 @@
     border: 1px solid rgb(var(--color-lichen));
   }
   
-  /* Input fields */
+  /* Input fields: an edge people can find (3:1 against the page, WCAG 1.4.11),
+     where cards and tables keep the quiet lichen line. A field given that line
+     gets this one; an error, focus or hover still shows over it. */
   .input {
     @apply bg-parchment text-ink px-3 py-2 rounded-institutional;
-    border: 1px solid rgb(var(--color-lichen));
+    border: 1px solid var(--field-edge);
     transition: border-color 0.15s ease;
+  }
+
+  :is(input, select, textarea).border-lichen:where(:not(.border-semantic-error)) {
+    border-color: var(--field-edge);
   }
 
   input.input, select.input {
@@ -894,7 +916,6 @@
 
   .sidebar-nav-children .sidebar-nav-item {
     @apply pl-4 text-xs relative;
-    font-size: 0.7rem;
   }
 
   /* Section headers inside children should align with siblings */
@@ -943,7 +964,7 @@
 
   .sidebar-user-org {
     @apply text-xs truncate w-full text-left;
-    color: rgba(243, 236, 221, 0.5);
+    color: rgba(243, 236, 221, 0.7);
   }
 
   .sidebar-user-chevron {

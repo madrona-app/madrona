@@ -73,6 +73,23 @@ import {
   // Bridge
   BridgeOverview,
   ConnectorsPage,
+  BorrowLayout,
+  BorrowMinePage,
+  BorrowRequestPage,
+  BorrowSearchPage,
+  IllConnectionPage,
+  IllConnectionsPage,
+  IllLibrariesPage,
+  IllLibraryPage,
+  IllSpreadsheetPage,
+  IllNewRequestPage,
+  IllPrintPage,
+  IllReportsPage,
+  IllRequestPage,
+  IllRequestsPage,
+  IllSearchPage,
+  IllScanPage,
+  IllSettingsPage,
   DatasetDetailPage,
   DatasetsPage,
   PipelineDetailPage,
@@ -131,7 +148,7 @@ import {
   UseRequestsPage,
   ResearchVisitsPage,
   ResearchVisitPage,
-  LibraryRecordsPage,
+  LibraryHomePage,
   LibraryRecordPage,
   LibraryNamesPage,
   LibrarySubjectsPage,
@@ -363,6 +380,13 @@ export function AppRoutes() {
       </Route>
       <Route path="/c/:orgSlug/*" element={<Suspense fallback={<PageLoadingFallback />}><NotFoundPublicPage /></Suspense>} />
 
+      {/* Interlibrary loan, for readers - no auth required */}
+      <Route path="/borrow/:orgSlug" element={<BorrowLayout />}>
+        <Route index element={<BorrowSearchPage />} />
+        <Route path="mine" element={<BorrowMinePage />} />
+        <Route path="requests/:requestId" element={<BorrowRequestPage />} />
+      </Route>
+
       {/* Legacy routes - redirect to org-scoped routes */}
       <Route path="/" element={<RedirectToOrg />} />
       <Route path="/runs" element={<RedirectToOrgRuns />} />
@@ -382,25 +406,27 @@ export function AppRoutes() {
         <Route path="/organizations/:orgId/work/workspaces/:workspaceId" element={<RedirectGlobalWorkWorkspaceDetail />} />
         {/* Bridge routes */}
         <Route element={<AppAccessGuard name="Bridge" appKey="bridge" />}>
-          <Route path="/organizations/:orgId/bridge" element={<BridgeOverview />} />
-          <Route path="/organizations/:orgId/bridge/setup" element={<SetupPage />}>
-            <Route index element={<SetupWizardPage />} />
-            <Route path="datasets" element={<SetupDatasetsPage />} />
-            <Route path="display-fields" element={<ProjectionConfigPage />} />
-            <Route path="connectors" element={<ConnectorsPage />} />
-            <Route path="connectors/:instanceId" element={<SettingsPage />} />
-            <Route path="pipelines" element={<PipelinesPage />} />
-            <Route path="pipelines/:pipelineId" element={<PipelineDetailPage />} />
-            <Route path="runs" element={<SetupRunsPage />} />
-            <Route path="relationships" element={<RelationshipDefinitionsPage />} />
+          <Route element={<DocumentTitleFromHeading suffix="Bridge · Madrona" />}>
+            <Route path="/organizations/:orgId/bridge" element={<BridgeOverview />} />
+            <Route path="/organizations/:orgId/bridge/setup" element={<SetupPage />}>
+              <Route index element={<SetupWizardPage />} />
+              <Route path="datasets" element={<SetupDatasetsPage />} />
+              <Route path="display-fields" element={<ProjectionConfigPage />} />
+              <Route path="connectors" element={<ConnectorsPage />} />
+              <Route path="connectors/:instanceId" element={<SettingsPage />} />
+              <Route path="pipelines" element={<PipelinesPage />} />
+              <Route path="pipelines/:pipelineId" element={<PipelineDetailPage />} />
+              <Route path="runs" element={<SetupRunsPage />} />
+              <Route path="relationships" element={<RelationshipDefinitionsPage />} />
+            </Route>
+            <Route path="/organizations/:orgId/bridge/runs" element={<RunsListPage />} />
+            <Route path="/organizations/:orgId/bridge/runs/:runId" element={<RunDetailPage />} />
+            <Route path="/organizations/:orgId/bridge/reports" element={<ReportsPage />} />
+            <Route path="/organizations/:orgId/bridge/datasets" element={<DatasetsPage />} />
+            <Route path="/organizations/:orgId/bridge/datasets/:datasetId" element={<DatasetDetailPage />} />
+            <Route path="/organizations/:orgId/bridge/search" element={<EntitySearchPage />} />
+            <Route path="/organizations/:orgId/bridge/entities/:entityKey" element={<EntityDetailPage />} />
           </Route>
-          <Route path="/organizations/:orgId/bridge/runs" element={<RunsListPage />} />
-          <Route path="/organizations/:orgId/bridge/runs/:runId" element={<RunDetailPage />} />
-          <Route path="/organizations/:orgId/bridge/reports" element={<ReportsPage />} />
-          <Route path="/organizations/:orgId/bridge/datasets" element={<DatasetsPage />} />
-          <Route path="/organizations/:orgId/bridge/datasets/:datasetId" element={<DatasetDetailPage />} />
-          <Route path="/organizations/:orgId/bridge/search" element={<EntitySearchPage />} />
-          <Route path="/organizations/:orgId/bridge/entities/:entityKey" element={<EntityDetailPage />} />
         </Route>
         {/* Legacy Bridge route redirects */}
         <Route path="/organizations/:orgId/setup/*" element={<Navigate to="../bridge/setup" replace />} />
@@ -622,7 +648,7 @@ export function AppRoutes() {
         {/* Library app routes (bibliographic records, holdings, items) */}
         <Route element={<AppAccessGuard name="Library" appKey="library" />}>
           <Route element={<DocumentTitleFromHeading suffix="Library · Madrona" />}>
-            <Route path="/organizations/:orgId/library" element={<LibraryRecordsPage />} />
+            <Route path="/organizations/:orgId/library" element={<LibraryHomePage />} />
             <Route path="/organizations/:orgId/library/create" element={<RemountOnParams><LibraryRecordPage /></RemountOnParams>} />
             <Route path="/organizations/:orgId/library/names" element={<LibraryNamesPage />} />
             <Route path="/organizations/:orgId/library/subjects" element={<LibrarySubjectsPage />} />
@@ -658,6 +684,25 @@ export function AppRoutes() {
             <Route path="/organizations/:orgId/library/copy" element={<LibraryCopyCatalogPage />} />
             <Route path="/organizations/:orgId/library/settings" element={<LibrarySettingsPage />} />
             <Route path="/organizations/:orgId/library/:recordId" element={<RemountOnParams><LibraryRecordPage /></RemountOnParams>} />
+          </Route>
+          <Route element={<DocumentTitleFromHeading suffix="Interlibrary loan · Madrona" />}>
+            <Route path="/organizations/:orgId/library/ill" element={<Navigate to="requests" replace />} />
+            <Route path="/organizations/:orgId/library/ill/search" element={<IllSearchPage />} />
+            <Route path="/organizations/:orgId/library/ill/requests" element={<IllRequestsPage />} />
+            <Route path="/organizations/:orgId/library/ill/requests/new" element={<IllNewRequestPage />} />
+            <Route path="/organizations/:orgId/library/ill/requests/:requestId" element={<IllRequestPage />} />
+            <Route path="/organizations/:orgId/library/ill/scan" element={<IllScanPage />} />
+            <Route path="/organizations/:orgId/library/ill/print" element={<IllPrintPage />} />
+            <Route path="/organizations/:orgId/library/ill/reports" element={<IllReportsPage />} />
+            <Route path="/organizations/:orgId/library/ill/settings" element={<IllSettingsPage />} />
+            <Route path="/organizations/:orgId/library/ill/connections" element={<IllConnectionsPage />} />
+            <Route path="/organizations/:orgId/library/ill/connections/new/library" element={<IllConnectionPage type="library-system" />} />
+            <Route path="/organizations/:orgId/library/ill/connections/new/system" element={<IllConnectionPage type="ill-system" />} />
+            <Route path="/organizations/:orgId/library/ill/connections/:connectionId" element={<RemountOnParams><IllConnectionPage /></RemountOnParams>} />
+            <Route path="/organizations/:orgId/library/ill/libraries" element={<IllLibrariesPage />} />
+            <Route path="/organizations/:orgId/library/ill/libraries/new" element={<IllLibraryPage />} />
+            <Route path="/organizations/:orgId/library/ill/libraries/spreadsheet" element={<IllSpreadsheetPage />} />
+            <Route path="/organizations/:orgId/library/ill/libraries/:libraryId" element={<IllLibraryPage />} />
           </Route>
         </Route>
         {/* Legacy library routes (catalog used to live under Collections) */}

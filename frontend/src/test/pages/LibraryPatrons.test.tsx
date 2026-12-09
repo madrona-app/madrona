@@ -9,7 +9,7 @@ import LibraryPatronCategoriesPage from '../../pages/library/LibraryPatronCatego
 import * as libraryApi from '../../lib/api/library';
 import * as usePermissionsHook from '../../hooks/usePermissions';
 import { checkA11y } from '../a11y';
-import type { LibraryPatron, LibraryPatronSummary, LibraryType } from '../../lib/api/library';
+import type { LibraryDeskPatron, LibraryPatron, LibraryPatronSummary, LibraryType } from '../../lib/api/library';
 
 vi.mock('../../hooks/usePermissions', () => ({ usePermissions: vi.fn() }));
 vi.mock('../../hooks/useAuth', () => ({ useAuth: () => ({ hasAppAccess: () => true, user: null }) }));
@@ -43,6 +43,8 @@ vi.mock('../../lib/api/library', async (importOriginal) => {
     getLibraryRequests: vi.fn(),
     getLibraryPatronBlocks: vi.fn(),
     getLibraryLoans: vi.fn(),
+    getLibraryHolds: vi.fn(),
+    getLibraryDeskPatron: vi.fn(),
     getLibraryCharges: vi.fn(),
     setLibraryPatronPin: vi.fn(),
     removeLibraryPatronPin: vi.fn(),
@@ -89,6 +91,12 @@ const JANE: LibraryPatron = {
   created_at: null, updated_at: null,
 };
 
+const AT_DESK: LibraryDeskPatron = {
+  patron_id: 'p1', display_name: 'Smith, Jane', card_number: 'R-100', expires_on: '2027-01-05', status: 'current', blocked: false,
+  category_name: 'Visiting researcher', cannot_borrow: null, on_loan: 3, overdue: 1, owed: '4.50', currency: 'USD',
+  holds_ready: [], holds_waiting: 2,
+};
+
 function renderAt(path: string) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
@@ -111,6 +119,8 @@ beforeEach(() => {
   lib.getLibraryTypes.mockResolvedValue({ items: CATEGORIES, total: CATEGORIES.length });
   lib.getLibraryPatronBlocks.mockResolvedValue({ items: [] });
   lib.getLibraryLoans.mockResolvedValue({ items: [], total: 0, limit: 20, offset: 0 });
+  lib.getLibraryHolds.mockResolvedValue({ items: [], total: 0, limit: 20, offset: 0 });
+  lib.getLibraryDeskPatron.mockResolvedValue(AT_DESK);
   lib.getLibraryCharges.mockResolvedValue({
     items: [], total: 0, limit: 50, offset: 0, currency: 'USD', outstanding_total: '0.00', balance: '0.00', fines_limit: null,
   });
@@ -237,6 +247,7 @@ describe('LibraryPatronPage', { timeout: 15_000 }, () => {
     const { container } = renderAt('/organizations/org-1/library/patrons/p1');
     expect(await screen.findByRole('heading', { level: 1, name: /Smith, Jane/ })).toBeInTheDocument();
     expect(screen.getByText(/Visiting researcher · Card R-100 · Registered until/)).toBeInTheDocument();
+    openSection('registration');
     expect(screen.getByLabelText('Registration ends')).toHaveValue('2027-01-05');
     expect(screen.queryByRole('button', { name: /Save patron/ })).not.toBeInTheDocument();
     expect((await checkA11y(container)).violations).toEqual([]);
@@ -274,6 +285,63 @@ describe('LibraryPatronPage', { timeout: 15_000 }, () => {
     await waitFor(() => expect(lib.deleteLibraryPatron).toHaveBeenCalledWith('org-1', 'p1'));
     expect(await screen.findByRole('heading', { level: 1, name: 'Patrons' })).toBeInTheDocument();
     expect(await screen.findByText('Deleted Smith, Jane.')).toBeInTheDocument();
+  });
+
+  it('opens on how they stand: what they have, owe and want, before who they are', async () => {
+    const { container } = renderAt('/organizations/org-1/library/patrons/p1');
+    const glance = await screen.findByRole('region', { name: 'At a glance' });
+    expect(within(glance).getAllByRole('listitem').map((f) => f.textContent)).toEqual([
+      '3 on loan', '1 overdue', '$4.50 owed', '2 on hold',
+    ]);
+    expect(within(glance).getByRole('link', { name: 'Check out or renew loans' }))
+      .toHaveAttribute('href', '/organizations/org-1/library/loans?patron=p1');
+    expect(within(glance).queryByRole('button')).not.toBeInTheDocument();
+    const sections = [...container.querySelectorAll('.workspace-section')].map((el) => el.id.replace('section-', ''));
+    expect(sections.slice(0, 7)).toEqual(['loans', 'holds', 'charges', 'blocks', 'requests', 'notices', 'identity']);
+    expect(await screen.findByText('Nothing on loan.')).toBeInTheDocument();
+    expect(await screen.findByText('No holds.')).toBeInTheDocument();
+    // Closed, they say what is in them.
+    expect(container.querySelector('#section-charges')).toHaveTextContent('$4.50 owed');
+    expect(container.querySelector('#section-registration')).toHaveTextContent('Visiting researcher · until Jan 5, 2027');
+    // Opening one closes the rest.
+    openSection('blocks');
+    expect(container.querySelector('#section-loans')).toHaveTextContent('3 on loan · 1 overdue');
+    expect(container.querySelector('#section-holds')).toHaveTextContent('2 waiting');
+    expect((await checkA11y(container)).violations).toEqual([]);
+  });
+
+  it('renews a registration that has ended, where it says they can’t borrow', async () => {
+    const ended = { status: 'expired' as const, expires_on: '2025-01-05' };
+    lib.getLibraryPatron.mockResolvedValue({ ...JANE, ...ended });
+    lib.getLibraryDeskPatron.mockResolvedValue({ ...AT_DESK, ...ended, cannot_borrow: 'Smith, Jane’s registration ended on January 5, 2025.' });
+    lib.renewLibraryPatron.mockResolvedValue({ ...JANE, expires_on: '2027-12-08' });
+    renderAt('/organizations/org-1/library/patrons/p1');
+    const glance = await screen.findByRole('region', { name: 'At a glance' });
+    expect(glance).toHaveTextContent('registration ended on January 5, 2025');
+    lib.getLibraryDeskPatron.mockResolvedValue(AT_DESK);
+    fireEvent.click(within(glance).getByRole('button', { name: 'Renew registration' }));
+    await waitFor(() => expect(lib.renewLibraryPatron).toHaveBeenCalledWith('org-1', 'p1'));
+    expect(await screen.findByText('Renewed until Dec 8, 2027.')).toBeInTheDocument();
+    await waitFor(() => expect(glance).not.toHaveTextContent('registration ended'));
+    expect(within(glance).queryByRole('button', { name: 'Renew registration' })).not.toBeInTheDocument();
+  });
+
+  it('says once that they are blocked', async () => {
+    lib.getLibraryPatron.mockResolvedValue({ ...JANE, blocked: true });
+    lib.getLibraryDeskPatron.mockResolvedValue({ ...AT_DESK, blocked: true, cannot_borrow: 'Smith, Jane is blocked, so they can’t borrow.' });
+    renderAt('/organizations/org-1/library/patrons/p1');
+    await screen.findByRole('region', { name: 'At a glance' });
+    expect(screen.getByText(/Blocked: Smith, Jane/)).toBeInTheDocument();
+    expect(screen.queryByText('Smith, Jane is blocked, so they can’t borrow.')).not.toBeInTheDocument();
+  });
+
+  it('opens on who they are for staff who don’t see loans', async () => {
+    grant(['library.patrons.view', 'library.patrons.edit']);
+    renderAt('/organizations/org-1/library/patrons/p1');
+    expect(await screen.findByLabelText(/^Family name/)).toHaveValue('Smith');
+    expect(screen.getByLabelText('Registration ends')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'At a glance' })).not.toBeInTheDocument();
+    expect(lib.getLibraryDeskPatron).not.toHaveBeenCalled();
   });
 
   it('offers no renewal when the registration does not end or has no period', async () => {
@@ -429,7 +497,7 @@ describe('LibraryPatronCategoriesPage', () => {
     expect(associated).toHaveAccessibleDescription(/count them as internal users/);
     fireEvent.click(associated);
     const holds = within(form).getByLabelText('Holds at once');
-    expect(holds).toHaveAccessibleDescription(/Empty: no limit/);
+    expect(holds).toHaveAccessibleDescription(/Leave empty for no limit/);
     fireEvent.change(holds, { target: { value: '0' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Add patron category' }));
     expect(await within(form).findByRole('alert')).toHaveTextContent('from 1 to 1000');

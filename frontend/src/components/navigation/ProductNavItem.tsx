@@ -1,14 +1,41 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { useSidebar } from '../../contexts/SidebarContext';
-import { buildPath, isPathActive, type NavItem, type NavIcon } from '../../lib/navigationConfig';
+import { buildPath, holdsActiveItem, isNavItemActive, type NavItem, type NavIcon } from '../../lib/navigationConfig';
 import { TaskCountBadge } from '../work/MyTasks';
 import { ApprovalCountBadge } from '../work/ApprovalCountBadge';
 import { DraftsCountBadge } from '../work/DraftsCountBadge';
 import { PlanCountBadge } from '../work/PlanCountBadge';
 
-const NAV_ITEM_STORAGE_KEY = 'madrona.sidebar.navItems';
+const OPENED_KEY = 'madrona.sidebar.navItems';
+const CLOSED_KEY = 'madrona.sidebar.navItemsClosed';
+
+function storedIds(key: string): string[] {
+  try {
+    const ids: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
+    return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Whether someone opened or closed this group themselves; null if neither. */
+function storedChoice(id: string): boolean | null {
+  if (storedIds(OPENED_KEY).includes(id)) return true;
+  return storedIds(CLOSED_KEY).includes(id) ? false : null;
+}
+
+function storeChoice(id: string, open: boolean): void {
+  try {
+    for (const [key, has] of [[OPENED_KEY, open], [CLOSED_KEY, !open]] as const) {
+      const others = storedIds(key).filter((other) => other !== id);
+      localStorage.setItem(key, JSON.stringify(has ? [...others, id] : others));
+    }
+  } catch {
+    // Storage unavailable: the choice lasts as long as the page.
+  }
+}
 
 // Map badge IDs to components
 function NavBadge({ badgeId }: { badgeId: NavItem['badgeId'] }) {
@@ -22,75 +49,27 @@ function NavBadge({ badgeId }: { badgeId: NavItem['badgeId'] }) {
 interface ProductNavItemProps {
   item: NavItem;
   orgId: string | null | undefined;
-  /** Sibling items rendered alongside this one, for longest-prefix-wins matching. */
-  siblings?: NavItem[];
+  /** Every page in the menu (navPages), to tell which of them is being shown. */
+  pages: NavItem[];
 }
 
-export function ProductNavItem({ item, orgId, siblings }: ProductNavItemProps) {
+export function ProductNavItem({ item, orgId, pages }: ProductNavItemProps) {
   const location = useLocation();
   const { isCollapsed, setCollapsed } = useSidebar();
 
-  // Check if this item or any children are active
-  const hasActiveChild = item.children?.some(child =>
-    child.path ? isPathActive(child.path, location.pathname, orgId, child.exact) : false
-  ) || false;
+  const isActive = isNavItemActive(item, pages, location.pathname, orgId);
+  const hasActiveChild = holdsActiveItem(item, pages, location.pathname, orgId);
 
-  // For parent items with children: only mark as directly active if EXACTLY on that path
-  // (not when on a child path). This prevents parent from staying highlighted when child is active.
-  let isDirectlyActive = false;
-  if (item.path) {
-    if (item.children && item.children.length > 0) {
-      isDirectlyActive = buildPath(item.path, orgId) === location.pathname; // Exact match for parents with children
-    } else {
-      // Leaf item: prefix match, but longest-prefix-wins — don't light up when a
-      // sibling has a more specific matching path (e.g. Insurance is a prefix of
-      // Insurance/Indemnities, so both would otherwise highlight on the indemnity page).
-      const active = isPathActive(item.path, location.pathname, orgId, item.exact);
-      const myPathLen = buildPath(item.path, orgId).length;
-      const shadowedBySibling = active && !!siblings?.some(sib =>
-        sib.path && sib.id !== item.id
-        && buildPath(sib.path, orgId).length > myPathLen
-        && isPathActive(sib.path, location.pathname, orgId, sib.exact)
-      );
-      isDirectlyActive = active && !shadowedBySibling;
-    }
-  }
-
-  const isActive = isDirectlyActive || hasActiveChild;
-
-  // Expand state for items with children - persisted to localStorage
-  const [isExpanded, setIsExpanded] = useState(() => {
-    if (typeof window === 'undefined') return false;
-    try {
-      const stored = localStorage.getItem(NAV_ITEM_STORAGE_KEY);
-      if (stored) {
-        const expandedItems = JSON.parse(stored) as string[];
-        return expandedItems.includes(item.id);
-      }
-    } catch {
-      // Ignore parse errors
-    }
-    // Default: all collapsed
-    return false;
-  });
-
-  // Persist expanded state to localStorage
-  useEffect(() => {
-    if (!item.children || item.children.length === 0) return;
-    try {
-      const stored = localStorage.getItem(NAV_ITEM_STORAGE_KEY);
-      const expandedItems: string[] = stored ? JSON.parse(stored) : [];
-      const hasItem = expandedItems.includes(item.id);
-
-      if (isExpanded && !hasItem) {
-        localStorage.setItem(NAV_ITEM_STORAGE_KEY, JSON.stringify([...expandedItems, item.id]));
-      } else if (!isExpanded && hasItem) {
-        localStorage.setItem(NAV_ITEM_STORAGE_KEY, JSON.stringify(expandedItems.filter(id => id !== item.id)));
-      }
-    } catch {
-      // Ignore storage errors
-    }
-  }, [isExpanded, item.id, item.children]);
+  // A group is open or closed as someone left it. Until they choose, it is
+  // open if it starts so, or once they have been to a page in it.
+  const [choice, setChoice] = useState(() => storedChoice(item.id));
+  const [visited, setVisited] = useState(hasActiveChild);
+  if (hasActiveChild && !visited) setVisited(true);
+  const isExpanded = choice ?? (!!item.defaultExpanded || visited);
+  const setIsExpanded = (open: boolean) => {
+    setChoice(open);
+    storeChoice(item.id, open);
+  };
 
   // Handle both Lucide icons (as components) and react-icons (as functions)
   const Icon = item.icon as React.ComponentType<{ size?: number; className?: string; 'aria-hidden'?: boolean | 'true' | 'false' }>;
@@ -106,8 +85,8 @@ export function ProductNavItem({ item, orgId, siblings }: ProductNavItemProps) {
             <Link
               to={buildPath(item.path, orgId)}
               data-tour={item.dataTour}
-              className={`sidebar-nav-item sidebar-nav-item--parent ${isDirectlyActive ? 'sidebar-nav-item--active' : ''}`}
-              aria-current={isDirectlyActive ? 'page' : undefined}
+              className={`sidebar-nav-item sidebar-nav-item--parent ${isActive ? 'sidebar-nav-item--active' : ''}`}
+              aria-current={isActive ? 'page' : undefined}
             >
               <Icon size={16} className="sidebar-nav-item-icon" aria-hidden="true" />
               <span className="sidebar-nav-item-label">{item.label}</span>
@@ -170,7 +149,7 @@ export function ProductNavItem({ item, orgId, siblings }: ProductNavItemProps) {
         {!isCollapsed && isExpanded && (
           <div id={childrenId} className="sidebar-nav-children">
             {item.children.map(child => (
-              <ProductNavItem key={child.id} item={child} orgId={orgId} siblings={item.children} />
+              <ProductNavItem key={child.id} item={child} orgId={orgId} pages={pages} />
             ))}
           </div>
         )}

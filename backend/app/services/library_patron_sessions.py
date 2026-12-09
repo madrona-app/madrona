@@ -236,7 +236,7 @@ def send_sign_in_email(email: str, org_name: str, url: str) -> bool:
 <body style="margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;background-color:#ffffff;">
   <div style="max-width:600px;margin:0 auto;padding:40px 20px;">
     <h1 style="font-size:22px;font-weight:600;color:#1C1C1A;margin:0 0 16px 0;">Sign in to the library of {safe_org}</h1>
-    <p style="margin:0 0 16px 0;font-size:16px;line-height:1.6;color:#1C1C1A;">Use this link to sign in to the library catalog, where you can request items to use in the reading room:</p>
+    <p style="margin:0 0 16px 0;font-size:16px;line-height:1.6;color:#1C1C1A;">Use this link to sign in to the library catalog, where you can request copies to use in the reading room:</p>
     <p style="margin:0 0 16px 0;font-size:16px;line-height:1.6;"><a href="{safe_url}" style="color:#8A3F2B;">Sign in to the library catalog of {safe_org}</a></p>
     <p style="margin:0 0 16px 0;font-size:16px;line-height:1.6;color:#1C1C1A;">The link works once and expires in {minutes} minutes. If you did not ask to sign in, you can ignore this email.</p>
   </div>
@@ -244,7 +244,7 @@ def send_sign_in_email(email: str, org_name: str, url: str) -> bool:
 </html>"""
     text_body = (
         f"Sign in to the library of {org_name}\n\n"
-        "Use this link to sign in to the library catalog, where you can request items to use in the reading room:\n\n"
+        "Use this link to sign in to the library catalog, where you can request copies to use in the reading room:\n\n"
         f"{url}\n\n"
         f"The link works once and expires in {minutes} minutes. "
         "If you did not ask to sign in, you can ignore this email.\n"

@@ -306,7 +306,22 @@ Recording and withdrawing consent takes `library.patrons.edit`.
 
 ## The patron record
 
-A patron's record is a workspace, saved as you edit it. Its sections:
+A patron's record is a workspace, saved as you edit it. At its top, with
+`library.circulation.view`, it says how they stand: how much they have on
+loan and overdue, what they owe, what they can collect, and why they can't
+borrow if they can't. **Check out or renew loans** opens the loan desk for
+them, and **Renew registration** renews one that has ended. Its sections:
+
+**Circulation** (with `library.circulation.view`; **Blocks** without it too)
+
+- **On loan**: their loans, due soonest first.
+- **Holds**: copies on the hold shelf for them, then their place in each
+  queue, with **Place a hold for this patron**.
+- **Fines and charges**: what they owe, and taking payments. See [Fines and
+  charges](circulation.md#fines-and-charges).
+- **Blocks**: see [Blocks](#blocks).
+- **Reading-room requests**: newest first, with **Place a request**.
+- **Notices**: the notices sent to them, and whether each email went.
 
 **Patron**
 
@@ -318,18 +333,6 @@ A patron's record is a workspace, saved as you edit it. Its sections:
 - **PIN**: whether they have one and whether it is locked; whether they have
   linked an outside sign-in account. See [PINs](#pins).
 - **Staff notes**: never shown to the patron.
-
-**Circulation** (with `library.circulation.view`)
-
-- **Blocks**: see [Blocks](#blocks).
-- **On loan**: their loans, due soonest first, with **Check out to this
-  patron**.
-- **Holds**: copies on the hold shelf for them, then their place in each
-  queue, with **Place a hold for this patron**.
-- **Reading-room requests**: newest first, with **Place a request**.
-- **Fines and charges**: what they owe, and taking payments. See [Fines and
-  charges](circulation.md#fines-and-charges).
-- **Notices**: the notices sent to them, and whether each email went.
 
 **Admin**
 

@@ -206,6 +206,18 @@ class Permission(str, Enum):
     LIBRARY_MANAGE = "library.manage"
     """Change the library's settings: its MARC code, catalog accounts, notices, fines and privacy"""
 
+    # ==================== Interlibrary loan (Library) ====================
+    # Libraries that search each other's catalogs and borrow from each other
+
+    ILL_VIEW = "ill.view"
+    """Search the libraries' catalogs and see the directory of libraries"""
+
+    ILL_REQUEST = "ill.request"
+    """Ask for loans and answer requests, for the libraries one works for"""
+
+    ILL_MANAGE = "ill.manage"
+    """Run interlibrary loan: every library's entry, staff and loans, and the settings they share"""
+
     DISCOVER_PUBLISH = "discover.publish"
     """Bulk publish, schedule, and manage public discovery of collection objects"""
 

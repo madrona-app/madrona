@@ -13,6 +13,7 @@ import { useId, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { Shapes } from 'lucide-react';
+import { PageHeader } from '../../components/ui/PageHeader';
 import type { LibraryType } from '../../lib/api/library';
 import { usePermissions } from '../../hooks/usePermissions';
 import { SlideOver } from '../../components/ui/SlideOver';
@@ -40,18 +41,12 @@ export default function LibraryTypesPage() {
 
   if (!orgId) return null;
   return (
-    <div className="max-w-5xl mx-auto">
-      <div className="bg-parchment border border-lichen rounded-lg px-6 py-4 mb-4">
-        <div className="flex items-center gap-4 min-w-0 mb-3">
-          <div className="p-3 bg-bark/10 rounded-lg shrink-0" aria-hidden="true">
-            <Shapes size={28} className="text-bark" />
-          </div>
-          <h1 className="text-2xl font-semibold text-ink">Material and loan types</h1>
-        </div>
-        <p className="text-sm text-archive leading-relaxed">
-          The library&apos;s own lists of what its copies are and how they lend. Each copy takes one of each in the item editor.
-        </p>
-      </div>
+    <div className="max-w-6xl mx-auto">
+      <PageHeader
+        icon={Shapes}
+        title="Material and loan types"
+        intro="What your copies are, and how they lend. Each copy has one of each."
+      />
 
       <p role="status" aria-live="polite" className="sr-only">{announcement}</p>
 

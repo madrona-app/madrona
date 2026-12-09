@@ -145,6 +145,12 @@ def merge_config_preserving_secrets(
     return result
 
 
+# Definitions that are another app's, not Bridge's: the connections
+# interlibrary loan makes (routers/ill_connections.py). To the routes here they
+# don't exist.
+_BRIDGES_OWN = ConnectorDefinition.category.is_distinct_from("library")
+
+
 # Database source types that support connectivity testing
 DB_SOURCE_TYPES = {"postgres", "mysql", "sqlserver", "oracle", "mongodb"}
 
@@ -190,7 +196,7 @@ def _get_instance_for_org(
     return db.query(ConnectorInstance).filter_by(
         connector_instance_id=connector_instance_id,
         organization_id=organization_id,
-    ).first()
+    ).filter(ConnectorInstance.connector_definition.has(_BRIDGES_OWN)).first()
 
 
 def _unsupported_error(feature: str, definition_key: str, source_type: str | None, extra: dict | None = None):
@@ -217,7 +223,7 @@ def list_connector_definitions(
     db: Session = Depends(get_db),
 ):
     """List connector definitions."""
-    definitions = db.query(ConnectorDefinition).order_by(ConnectorDefinition.display_name).all()
+    definitions = db.query(ConnectorDefinition).filter(_BRIDGES_OWN).order_by(ConnectorDefinition.display_name).all()
 
     return [
         {
@@ -334,6 +340,7 @@ def list_connector_instances(
     instances = (
         db.query(ConnectorInstance)
         .filter_by(organization_id=org_id)
+        .filter(ConnectorInstance.connector_definition.has(_BRIDGES_OWN))
         .order_by(ConnectorInstance.created_at.desc())
         .all()
     )
@@ -354,7 +361,7 @@ def create_connector_instance(
     """Create connector instance."""
     definition = db.query(ConnectorDefinition).filter_by(
         connector_definition_id=body.connector_definition_id,
-    ).first()
+    ).filter(_BRIDGES_OWN).first()
     if not definition:
         raise HTTPException(status_code=404, detail={
             "code": "not_found",

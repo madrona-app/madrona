@@ -74,10 +74,10 @@ until it has the new one.
 
 Under **What it may do**:
 
-- **Lend and renew**: check items out and renew them, by the circulation
+- **Lend and renew**: check copies out and renew them, by the circulation
   rules. It may also keep a card, which blocks the patron until staff see
   them. See [Blocks from self-check machines](patrons.md#blocks-from-self-check-machines).
-- **Take returns**: check items in. A late item is fined. An item someone is
+- **Take returns**: check copies in. A late copy is fined. A copy someone is
   waiting for is set aside for the desk, to go on the hold shelf.
 - **Take payments**: payments towards what patrons owe, oldest first,
   recorded as paid at this machine.

@@ -297,7 +297,7 @@ def current_patron(
 def _patron_out(patron: LibraryPatron, today: date) -> dict:
     block = library_patrons.block_in_force(patron, today)
     return {
-        "display_name": library_patrons.display_name(patron),
+        "display_name": library_patrons.own_name(patron),
         "card_number": patron.card_number,
         "registration_current": not library_patrons.is_expired(patron, today),
         "registration_ends": patron.expires_on.isoformat() if patron.expires_on else None,
@@ -339,7 +339,7 @@ def _loads():
     return (selectinload(LibraryRequest.item).selectinload(BibItem.holding).selectinload(BibHolding.record),)
 
 
-def _patron_problem(patron: LibraryPatron, today: date, verb: str = "request items") -> str | None:
+def _patron_problem(patron: LibraryPatron, today: date, verb: str = "request copies") -> str | None:
     """Why the patron can't ``verb`` ("renew loans") today, said to them."""
     return library_patrons.problem_told_to_patron(patron, today, verb)
 
@@ -720,14 +720,6 @@ def _record_of(item: BibItem | None) -> BibRecord | None:
     return item.holding.record if item is not None and item.holding is not None else None
 
 
-def _due_out(loan: LibraryLoan, zone) -> dict:
-    """When it is due, in the library's own time: the day, and the time
-    only when it isn't the day's close (loans counted in hours)."""
-    local = loan.due_at.astimezone(zone)
-    at_close = (local.hour, local.minute) == (23, 59)
-    return {"due_on": local.date().isoformat(), "due_time": None if at_close else local.strftime("%H:%M")}
-
-
 def _loan_out(db: Session, ctx: PatronContext, loan: LibraryLoan, *, today: date, now: datetime, zone,
               stopped: bool) -> dict:
     record = _record_of(loan.item)
@@ -742,7 +734,7 @@ def _loan_out(db: Session, ctx: PatronContext, loan: LibraryLoan, *, today: date
         "copy": _copy_label(loan.item),
         "loaned_at": loan.loaned_at.isoformat(),
         "due_at": loan.due_at.isoformat(),
-        **_due_out(loan, zone),
+        **library_loans.due_in_library(loan, zone),
         "overdue": library_loans.is_overdue(loan, now),
         # The day it will be counted as lost, if its fine policy says so.
         "lost_on": lost_on.isoformat() if lost_on is not None else None,

@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { FileUp } from 'lucide-react';
+import { PageHeader } from '../../components/ui/PageHeader';
 import { getFriendlyErrorMessage } from '../../lib/apiClient';
 import {
   previewMarcImport,
@@ -93,18 +94,12 @@ export default function LibraryImportPage() {
   };
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-      <div>
-        <h1 className="text-xl font-semibold text-ink flex items-center gap-2">
-          <FileUp size={22} aria-hidden="true" className="text-bark" />
-          Import MARC records
-        </h1>
-        <p className="text-sm text-archive mt-1">
-          Adds library records from a MARC 21 file (.mrc, in UTF-8 or MARC-8) or MARCXML, with their names, subjects,
-          holdings and items. Names and subjects are matched to the library&apos;s own headings, by Library of Congress
-          identifier and then by heading; the rest are added. You see the records before anything is created.
-        </p>
-      </div>
+    <div className="max-w-6xl mx-auto space-y-6">
+      <PageHeader
+        icon={FileUp}
+        title="Import MARC records"
+        intro="From a MARC 21 (.mrc) or MARCXML file. You see the records before any are added."
+      />
       <div role="status" aria-live="polite" className="sr-only">{status}</div>
 
       <form onSubmit={(e) => { e.preventDefault(); void doPreview(); }} className="space-y-4">
@@ -183,7 +178,7 @@ export default function LibraryImportPage() {
                   <th scope="col" className="px-3 py-2 text-left font-medium text-ink">Record</th>
                   <th scope="col" className="px-3 py-2 text-left font-medium text-ink">Title</th>
                   <th scope="col" className="px-3 py-2 text-left font-medium text-ink">Type</th>
-                  <th scope="col" className="px-3 py-2 text-left font-medium text-ink">Items</th>
+                  <th scope="col" className="px-3 py-2 text-left font-medium text-ink">Copies</th>
                   <th scope="col" className="px-3 py-2 text-left font-medium text-ink">Notes</th>
                 </tr>
               </thead>
@@ -222,7 +217,7 @@ export default function LibraryImportPage() {
             {result.skipped_duplicates > 0 && <li>{plural(result.skipped_duplicates, 'possible duplicate was', 'possible duplicates were')} left out.</li>}
             <li>Names: {formatNumber(result.names_matched)} matched to existing headings, {formatNumber(result.names_added)} added.</li>
             <li>Subjects: {formatNumber(result.subjects_matched)} matched, {formatNumber(result.subjects_added)} added.</li>
-            <li>{plural(result.holdings, 'holding', 'holdings')} and {plural(result.items, 'item', 'items')}{result.items_skipped > 0 ? `; ${plural(result.items_skipped, 'item was', 'items were')} left out because the barcode is already in use` : ''}.</li>
+            <li>{plural(result.holdings, 'holding', 'holdings')} and {plural(result.items, 'copy', 'copies')}{result.items_skipped > 0 ? `; ${plural(result.items_skipped, 'copy was', 'copies were')} left out because the barcode is already in use` : ''}.</li>
             {!!result.copy_notes && <li>{plural(result.copy_notes, 'note', 'notes')} about the library&apos;s copies, staff only where the record said so.</li>}
           </ul>
           <Notices title="Records that could not be read" items={result.errors} tone="error" />

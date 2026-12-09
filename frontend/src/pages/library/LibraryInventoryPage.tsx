@@ -19,9 +19,11 @@
  * Backend: routers/library_inventory.py, services/library_inventory.py.
  */
 import { useId, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ClipboardCheck, Download } from 'lucide-react';
+import { PageHeader } from '../../components/ui/PageHeader';
+import { button } from '../../components/library/libraryStyles';
 import { getFriendlyErrorMessage } from '../../lib/apiClient';
 import {
   closeLibraryInventory,
@@ -48,8 +50,6 @@ import { needsAttention, rangeText, scanSentence } from '../../components/librar
 const focusRing = 'focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
 const fieldClass =
   'w-full px-3 py-2 border border-lichen rounded-lg bg-parchment text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2 focus-visible:border-bark';
-const linkClass = `text-copper-dark hover:text-ink underline underline-offset-2 rounded ${focusRing}`;
-const buttonClass = `px-3 py-2 text-sm border border-lichen rounded-lg text-ink hover:bg-lichen/20 disabled:opacity-60 ${focusRing}`;
 const BATCH = 1000;
 
 function readText(file: File): Promise<string> {
@@ -154,7 +154,7 @@ function Scanner({ orgId, inventory }: { orgId: string; inventory: LibraryInvent
           Scan
         </button>
         <div>
-          <label htmlFor={`${id}-file`} className={`${buttonClass} inline-block cursor-pointer`}>
+          <label htmlFor={`${id}-file`} className={`${button.secondary} cursor-pointer`}>
             Load a file of barcodes
           </label>
           <input id={`${id}-file`} type="file" accept=".txt,.csv,text/plain,text/csv" onChange={loadFile}
@@ -280,7 +280,7 @@ function NotSeen({ orgId, inventory, list, canMark }: {
               and none is chosen, instead of dropping it to the page. */}
           <button ref={markRef} type="button" aria-disabled={!chosen.size || mark.isPending || undefined}
             onClick={() => { if (chosen.size && !mark.isPending) setConfirming(true); }}
-            className={`${buttonClass} aria-disabled:opacity-60 aria-disabled:cursor-not-allowed`}>
+            className={`${button.secondary} aria-disabled:opacity-60 aria-disabled:cursor-not-allowed`}>
             Mark {formatNumber(chosen.size)} missing
           </button>
         </div>
@@ -400,7 +400,7 @@ function Results({ orgId, inventory, canMark }: { orgId: string; inventory: Libr
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-3">
-        <button type="button" onClick={() => void download()} className={`${buttonClass} inline-flex items-center gap-2`}>
+        <button type="button" onClick={() => void download()} className={button.tertiary}>
           <Download size={16} aria-hidden="true" />
           Download every list (CSV)
         </button>
@@ -456,14 +456,12 @@ export default function LibraryInventoryPage() {
     onError: (err) => setActionError(`The inventory could not be deleted: ${getFriendlyErrorMessage(err)}`),
   });
 
-  const back = (
-    <Link to={`/organizations/${orgId}/library/inventory`} className={`${linkClass} text-sm`}>All inventories</Link>
-  );
-  if (inventory.isLoading) return <div className="max-w-5xl mx-auto px-4 py-6"><MadronaLoader /></div>;
+  const back = { to: `/organizations/${orgId}/library/inventory`, label: 'All inventories' };
+  if (inventory.isLoading) return <MadronaLoader />;
   if (inventory.isError || !inventory.data) {
     return (
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-3">
-        {back}
+      <div className="max-w-6xl mx-auto">
+        <PageHeader icon={ClipboardCheck} title="Inventory" back={back} />
         <p role="alert" className="text-sm text-semantic-error">
           The inventory could not be loaded: {getFriendlyErrorMessage(inventory.error)}
         </p>
@@ -476,38 +474,40 @@ export default function LibraryInventoryPage() {
   const canDelete = hasPermission('library.delete') && inv.marked_missing === 0;
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6 min-w-0">
-      {back}
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="text-xl font-semibold text-ink flex items-center gap-2">
-            <ClipboardCheck size={22} aria-hidden="true" className="text-bark" />
-            {inv.name}
-          </h1>
-          <p className="text-sm text-accessible-gray mt-1">
-            {inv.location} · <span className="font-mono">{rangeText(inv)}</span> · started {formatDateTime(inv.started_at)}
-            {inv.started_by ? ` by ${inv.started_by}` : ''}
-            {open ? '' : ` · closed ${formatDateTime(inv.closed_at)}${inv.closed_by ? ` by ${inv.closed_by}` : ''}`}
+    <div className="max-w-6xl mx-auto space-y-6 min-w-0">
+      <div>
+        <PageHeader
+          icon={ClipboardCheck}
+          title={inv.name}
+          back={back}
+          count={<>{inv.location} · <span className="font-mono">{rangeText(inv)}</span></>}
+          intro={(
+            <>
+              Started {formatDateTime(inv.started_at)}{inv.started_by ? ` by ${inv.started_by}` : ''}
+              {open ? '' : ` · closed ${formatDateTime(inv.closed_at)}${inv.closed_by ? ` by ${inv.closed_by}` : ''}`}
+            </>
+          )}
+          action={(
+            <>
+              {open && canEdit && (
+                <button type="button" onClick={() => setConfirm('close')} disabled={close.isPending} className={button.secondary}>
+                  Close the inventory
+                </button>
+              )}
+              {canDelete && (
+                <button type="button" onClick={() => setConfirm('delete')} disabled={remove.isPending} className={button.tertiary}>
+                  Delete
+                </button>
+              )}
+            </>
+          )}
+        />
+        {inv.marked_missing > 0 && (
+          <p className="text-sm text-ink">
+            Marked {formatNumber(inv.marked_missing)} {inv.marked_missing === 1 ? 'copy' : 'copies'} missing.
           </p>
-          {inv.marked_missing > 0 && (
-            <p className="text-sm text-ink mt-1">
-              Marked {formatNumber(inv.marked_missing)} {inv.marked_missing === 1 ? 'copy' : 'copies'} missing.
-            </p>
-          )}
-          {inv.notes && <p className="text-sm text-ink mt-1 whitespace-pre-line">{inv.notes}</p>}
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {open && canEdit && (
-            <button type="button" onClick={() => setConfirm('close')} disabled={close.isPending} className={buttonClass}>
-              Close the inventory
-            </button>
-          )}
-          {canDelete && (
-            <button type="button" onClick={() => setConfirm('delete')} disabled={remove.isPending} className={buttonClass}>
-              Delete
-            </button>
-          )}
-        </div>
+        )}
+        {inv.notes && <p className="text-sm text-ink mt-1 whitespace-pre-line">{inv.notes}</p>}
       </div>
       {!open && <p className="text-sm text-archive">Closed: nothing more is scanned or marked missing.</p>}
       {actionError && <p role="alert" className="text-sm text-semantic-error">{actionError}</p>}

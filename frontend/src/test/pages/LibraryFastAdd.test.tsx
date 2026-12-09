@@ -8,7 +8,8 @@ import BriefRecordNotice from '../../components/library/BriefRecordNotice';
 import * as libraryApi from '../../lib/api/library';
 import * as usePermissionsHook from '../../hooks/usePermissions';
 import { checkA11y } from '../a11y';
-import type { LibraryLoan } from '../../lib/api/library';
+import { ApiError } from '../../lib/apiClient';
+import type { LibraryDeskPatron, LibraryLoan } from '../../lib/api/library';
 
 vi.mock('../../hooks/usePermissions', () => ({ usePermissions: vi.fn() }));
 vi.mock('../../lib/api/library', async (importOriginal) => {
@@ -17,7 +18,8 @@ vi.mock('../../lib/api/library', async (importOriginal) => {
     ...actual,
     getLibraryLoans: vi.fn(),
     checkOutLibraryLoan: vi.fn(),
-    getLibraryPatron: vi.fn(),
+    findLibraryPatronByCard: vi.fn(),
+    getLibraryDeskPatron: vi.fn(),
     fastAddLibraryCopy: vi.fn(),
     getLibraryToCatalog: vi.fn(),
     getShelvingLocations: vi.fn(),
@@ -44,8 +46,13 @@ const LENT = {
     barcode: 'NEW-1', copy_number: null, enumeration: null, chronology: null, call_number: null, location_id: null,
     location_path: null, status: 'checked_out', restricted: false, not_for_loan: false },
   loan_policy: { id: 'pol', name: 'Standard', max_renewals: 2 }, loaned_at: '2026-12-03T10:00:00Z', loaned_by: 'Desk',
-  due_at: '2026-12-24T04:59:00Z', overdue: false, renewals: 0, last_renewed_at: null, returned_at: null, returned_by: null,
+  due_at: '2026-12-24T04:59:00Z', due_on: '2026-12-23', due_time: null, overdue: false, renewals: 0, last_renewed_at: null, returned_at: null, returned_by: null,
 } as unknown as LibraryLoan;
+
+const ADA: LibraryDeskPatron = {
+  patron_id: 'p1', display_name: 'Okafor, Ada', card_number: 'P-1', expires_on: null, status: 'current', blocked: false,
+  category_name: 'Adult', cannot_borrow: null, on_loan: 0, overdue: 0, owed: '0.00', currency: 'USD', holds_ready: [], holds_waiting: 0,
+};
 
 function renderAt(path: string) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -65,6 +72,9 @@ beforeEach(() => {
   vi.clearAllMocks();
   grant('all');
   lib.getLibraryLoans.mockResolvedValue({ items: [], total: 0, limit: 25, offset: 0 });
+  lib.getLibraryDeskPatron.mockResolvedValue(ADA);
+  // What is scanned isn't a card.
+  lib.findLibraryPatronByCard.mockRejectedValue(new ApiError('No patron in this library has that card number', 404));
   lib.getShelvingLocations.mockResolvedValue({ items: [{ location_id: 'loc-1', path: 'Main, Stacks', is_active: true } as never], total: 1 });
   lib.getLibraryTypes.mockImplementation(async (_org, kind) => ({
     items: kind === 'material-types' ? [{ id: 'mt-book', name: 'Book' } as never] : [{ id: 'lt-std', name: 'Standard' } as never],
@@ -72,12 +82,20 @@ beforeEach(() => {
   }));
 });
 
-const checkOut = () => screen.getByRole('form', { name: 'Check out' });
+const DESK = '/organizations/org-1/library/loans?patron=p1';
+const checkOut = () => screen.findByRole('form', { name: 'Check out to Okafor, Ada' });
 
 async function scanUnknown() {
-  fireEvent.change(await screen.findByLabelText('Card number'), { target: { value: 'P-1' } });
-  fireEvent.change(within(checkOut()).getByLabelText('Barcode'), { target: { value: ' NEW-1 ' } });
-  fireEvent.click(within(checkOut()).getByRole('button', { name: 'Check out' }));
+  const form = await checkOut();
+  fireEvent.change(within(form).getByLabelText('Copy’s barcode'), { target: { value: ' NEW-1 ' } });
+  fireEvent.click(within(form).getByRole('button', { name: 'Check out' }));
+}
+
+/** Nothing is asked until staff say to: a misread barcode isn't a new book. */
+async function addQuickly() {
+  await scanUnknown();
+  fireEvent.click(await screen.findByRole('button', { name: 'Add NEW-1 quickly' }));
+  return screen.findByRole('region', { name: 'Add NEW-1 quickly' });
 }
 
 describe('fast add at the desk', () => {
@@ -88,9 +106,9 @@ describe('fast add at the desk', () => {
     lib.fastAddLibraryCopy.mockResolvedValue({
       bib_record_id: 'r-new', holding_id: 'h-new', item_id: 'i-new', barcode: 'NEW-1', title: 'A gift',
     });
-    const { container } = renderAt('/organizations/org-1/library/loans');
-    await scanUnknown();
-    const form = await screen.findByRole('region', { name: 'Add NEW-1 quickly' });
+    const { container } = renderAt(DESK);
+    const form = await addQuickly();
+    await waitFor(() => expect(within(form).getByLabelText('Title')).toHaveFocus());
     await waitFor(() => expect(within(form).getByRole('option', { name: 'Main, Stacks' })).toBeInTheDocument());
     expect((await checkA11y(container)).violations).toEqual([]);
     fireEvent.click(within(form).getByRole('button', { name: 'Add it and lend it' }));
@@ -105,9 +123,12 @@ describe('fast add at the desk', () => {
       barcode: 'NEW-1', title: 'A gift', author: 'Ann Writer', record_type: 'large_print', call_number: null,
       location_id: 'loc-1', material_type_id: 'mt-book', loan_type_id: null,
     }));
-    await waitFor(() => expect(lib.checkOutLibraryLoan).toHaveBeenLastCalledWith('org-1', { card_number: 'P-1', barcode: 'NEW-1' }));
+    await waitFor(() => expect(lib.checkOutLibraryLoan).toHaveBeenLastCalledWith('org-1', { patron_id: 'p1', barcode: 'NEW-1' }));
     await waitFor(() => expect(screen.queryByRole('region', { name: 'Add NEW-1 quickly' })).not.toBeInTheDocument());
-    expect(within(checkOut()).getByLabelText('Barcode')).toHaveValue('');
+    // Only what came of it is left: not the refusal before.
+    const log = within(screen.getByRole('list', { name: 'Just checked out' })).getAllByRole('listitem');
+    expect(log.map((e) => e.textContent)).toEqual(['A giftChecked out, due Dec 23, 2026.']);
+    expect(screen.getByLabelText('Copy’s barcode', { selector: '[aria-describedby]:focus' })).toHaveValue('');
   });
 
   it('says when it was added but not lent', async () => {
@@ -117,35 +138,33 @@ describe('fast add at the desk', () => {
     lib.fastAddLibraryCopy.mockResolvedValue({
       bib_record_id: 'r-new', holding_id: 'h-new', item_id: 'i-new', barcode: 'NEW-1', title: 'A gift',
     });
-    renderAt('/organizations/org-1/library/loans');
-    await scanUnknown();
-    const form = await screen.findByRole('region', { name: 'Add NEW-1 quickly' });
+    renderAt(DESK);
+    const form = await addQuickly();
     fireEvent.change(within(form).getByLabelText('Title'), { target: { value: 'A gift' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Add it and lend it' }));
-    expect(await screen.findByText('NEW-1 was added, but not lent: Okafor, Ada is blocked')).toBeInTheDocument();
+    expect(await screen.findByText('Added, but not lent: Okafor, Ada is blocked')).toBeInTheDocument();
   });
 
   it('only for those who may add records, and only for a barcode no copy has', async () => {
     grant(['library.view', 'library.circulation.view', 'library.circulation.edit']);
     lib.checkOutLibraryLoan.mockRejectedValue(new Error('No copy in this library has that barcode'));
-    const { unmount } = renderAt('/organizations/org-1/library/loans');
+    const { unmount } = renderAt(DESK);
     await scanUnknown();
-    expect(await within(checkOut()).findByRole('alert')).toHaveTextContent('No copy in this library has that barcode');
-    expect(screen.queryByRole('region', { name: /quickly/ })).not.toBeInTheDocument();
+    expect(await screen.findByText('No copy in this library has that barcode')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /quickly/ })).not.toBeInTheDocument();
     unmount();
     grant('all');
     lib.checkOutLibraryLoan.mockRejectedValue(new Error('This copy is on loan already; check it in first'));
-    renderAt('/organizations/org-1/library/loans');
+    renderAt(DESK);
     await scanUnknown();
-    expect(await within(checkOut()).findByRole('alert')).toHaveTextContent('on loan already');
-    expect(screen.queryByRole('region', { name: /quickly/ })).not.toBeInTheDocument();
+    expect(await screen.findByText('This copy is on loan already; check it in first')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /quickly/ })).not.toBeInTheDocument();
   });
 
   it('cancels', async () => {
     lib.checkOutLibraryLoan.mockRejectedValue(new Error('No copy in this library has that barcode'));
-    renderAt('/organizations/org-1/library/loans');
-    await scanUnknown();
-    const form = await screen.findByRole('region', { name: 'Add NEW-1 quickly' });
+    renderAt(DESK);
+    const form = await addQuickly();
     fireEvent.click(within(form).getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('region', { name: /quickly/ })).not.toBeInTheDocument();
     expect(lib.fastAddLibraryCopy).not.toHaveBeenCalled();

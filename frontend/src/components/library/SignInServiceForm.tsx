@@ -70,9 +70,8 @@ export default function SignInServiceForm({ orgId, saved, accountsOn, canManage 
   return (
     <form onSubmit={submit} noValidate aria-label="The sign-in service" className="space-y-4">
       <p className="text-sm text-archive">
-        Patrons can sign in with an outside sign-in service that uses OpenID Connect, such as a state&rsquo;s sign-in for
-        its residents. A patron links their account there once, from their catalog account, after signing in with their
-        card or email; the service never decides which patron someone is.
+        Any that uses OpenID Connect, such as a state&rsquo;s sign-in for its residents. Each patron links their account
+        there once, after signing in with their card or email.
         {!accountsOn && ' Patron accounts must be on for this to work.'}
       </p>
       <div className="flex items-center gap-2">

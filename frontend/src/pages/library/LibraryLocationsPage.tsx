@@ -2,6 +2,7 @@ import { useId, useRef, useState, type FormEvent } from 'react';
 import { useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { MapPin, Plus } from 'lucide-react';
+import { PageHeader } from '../../components/ui/PageHeader';
 import {
   createShelvingLocation,
   deleteShelvingLocation,
@@ -231,29 +232,20 @@ export default function LibraryLocationsPage() {
   };
 
   return (
-    <div className="max-w-5xl mx-auto">
-      <div className="bg-parchment border border-lichen rounded-lg px-6 py-4 mb-4">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-3">
-          <div className="flex items-center gap-4 min-w-0">
-            <div className="p-3 bg-bark/10 rounded-lg shrink-0" aria-hidden="true">
-              <MapPin size={28} className="text-bark" />
-            </div>
-            <div>
-              <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-semibold text-ink focus:outline-none">Shelving locations</h1>
-              <p className="text-sm text-archive mt-0.5">{data ? plural(data.total, 'location', 'locations') : 'Loading…'}</p>
-            </div>
-          </div>
-          {canCreate && (
-            <button type="button" onClick={() => setPanel({ mode: 'new' })} className={`btn btn-secondary flex items-center gap-2 min-h-[44px] ${focusRing}`}>
-              <Plus size={18} aria-hidden="true" />
-              New location
-            </button>
-          )}
-        </div>
-        <p className="text-sm text-archive leading-relaxed">
-          Where the library shelves its holdings: branches, rooms and ranges, each inside another.
-        </p>
-      </div>
+    <div className="max-w-6xl mx-auto">
+      <PageHeader
+        icon={MapPin}
+        title="Shelving locations"
+        headingRef={headingRef}
+        count={data ? plural(data.total, 'location', 'locations') : 'Loading…'}
+        intro="Branches, rooms and shelves, each inside another."
+        action={canCreate && (
+          <button type="button" onClick={() => setPanel({ mode: 'new' })} className={`btn btn-primary flex items-center gap-2 min-h-[44px] ${focusRing}`}>
+            <Plus size={18} aria-hidden="true" />
+            New location
+          </button>
+        )}
+      />
 
       <p role="status" aria-live="polite" className="sr-only">{announcement}</p>
 

@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { BookCopy, Download, FileUp, Library, Plus, X } from 'lucide-react';
+import { PageHeader } from '../../components/ui/PageHeader';
 import {
   exportMarc,
   getBibRecords,
@@ -15,6 +16,8 @@ import {
 } from '../../lib/api/library';
 import { getFriendlyErrorMessage } from '../../lib/apiClient';
 import { formatNumber } from '@/lib/formatters';
+import { illSearchPath } from '../../lib/otherLibraries';
+import { useInterlibraryLoan } from '../../hooks/useInterlibraryLoan';
 import { usePermissions } from '../../hooks/usePermissions';
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
 import { FacetGroup } from '../../components/library/FacetGroup';
@@ -52,6 +55,7 @@ export default function LibraryRecordsPage() {
   const { orgId } = useParams<{ orgId: string }>();
   const location = useLocation();
   const { hasPermission } = usePermissions();
+  const { maySearch } = useInterlibraryLoan(orgId ?? '');
   const uid = useId();
   const [search, setSearch] = useState('');
   const [debounced, setDebounced] = useState('');
@@ -204,50 +208,27 @@ export default function LibraryRecordsPage() {
 
   return (
     <div className="max-w-6xl mx-auto">
-      <div className="bg-parchment border border-lichen rounded-lg px-6 py-4 mb-4">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-3">
-          <div className="flex items-center gap-4 min-w-0">
-            <div className="p-3 bg-bark/10 rounded-lg shrink-0" aria-hidden="true">
-              <Library size={28} className="text-bark" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-semibold text-ink">Library</h1>
-              <p className="text-sm text-archive mt-0.5">
-                {data ? plural(total, 'record', 'records') : 'Loading…'}
-              </p>
-            </div>
-          </div>
-          {hasPermission('library.create') && (
-            <div className="flex flex-wrap gap-2">
-              <Link
-                to={`/organizations/${orgId}/library/copy`}
-                className={`btn btn-tertiary flex items-center gap-2 no-underline min-h-[44px] ${focusRing}`}
-              >
-                <BookCopy size={18} aria-hidden="true" />
-                Copy a record
-              </Link>
-              <Link
-                to={`/organizations/${orgId}/library/import`}
-                className={`btn btn-tertiary flex items-center gap-2 no-underline min-h-[44px] ${focusRing}`}
-              >
-                <FileUp size={18} aria-hidden="true" />
-                Import MARC
-              </Link>
-              <Link
-                to={`/organizations/${orgId}/library/create`}
-                className={`btn btn-secondary flex items-center gap-2 no-underline min-h-[44px] ${focusRing}`}
-              >
-                <Plus size={18} aria-hidden="true" />
-                New library record
-              </Link>
-            </div>
-          )}
-        </div>
-        <p className="text-sm text-archive leading-relaxed">
-          Bibliographic records for books, serials, braille, large print and audio, with the
-          holdings and items (copies, volumes, barcodes) the library has of each.
-        </p>
-      </div>
+      <PageHeader
+        icon={Library}
+        title="Catalog"
+        count={data ? plural(total, 'record', 'records') : 'Loading…'}
+        action={hasPermission('library.create') && (
+          <>
+            <Link to={`/organizations/${orgId}/library/copy`} className={`btn btn-tertiary flex items-center gap-2 min-h-[44px] ${focusRing}`}>
+              <BookCopy size={18} aria-hidden="true" />
+              Copy a record
+            </Link>
+            <Link to={`/organizations/${orgId}/library/import`} className={`btn btn-tertiary flex items-center gap-2 min-h-[44px] ${focusRing}`}>
+              <FileUp size={18} aria-hidden="true" />
+              Import MARC
+            </Link>
+            <Link to={`/organizations/${orgId}/library/create`} className={`btn btn-primary flex items-center gap-2 min-h-[44px] ${focusRing}`}>
+              <Plus size={18} aria-hidden="true" />
+              New library record
+            </Link>
+          </>
+        )}
+      />
 
       <p role="status" aria-live="polite" className="sr-only">{arrivalAnnouncement || status}</p>
       <p aria-live="polite" className="sr-only">{exportMessage}</p>
@@ -266,7 +247,7 @@ export default function LibraryRecordsPage() {
             className={fieldClass}
           />
           <p id={`${uid}-search-hint`} className="text-xs text-archive mt-1">
-            Words in the title, names, subjects, publisher, series or notes; or an ISBN, LCCN, call number or item barcode.
+            Words in the title, names, subjects, publisher, series or notes; or an ISBN, LCCN, call number or barcode.
           </p>
         </div>
         <div>
@@ -336,7 +317,7 @@ export default function LibraryRecordsPage() {
           ))
         ) : data ? (
           <p className="text-xs text-archive">
-            Counts by language, subject, name and location appear when the search index is running.
+            Filtering by language, subject, name and location isn’t available right now.
           </p>
         ) : null}
         <fieldset>
@@ -379,6 +360,13 @@ export default function LibraryRecordsPage() {
           <h2 className="text-lg font-medium text-forest">
             {filtered ? 'No library records match' : 'No library records yet'}
           </h2>
+          {debounced && maySearch && (
+            <p className="mt-3">
+              <Link to={illSearchPath(orgId!, { q: debounced })} className={`btn btn-secondary min-h-[44px] inline-flex items-center ${focusRing}`}>
+                Search other libraries
+              </Link>
+            </p>
+          )}
         </div>
       ) : (
         <div className="bg-parchment border border-lichen rounded-lg overflow-x-auto">
@@ -393,7 +381,7 @@ export default function LibraryRecordsPage() {
                 <th scope="col" className="px-4 py-3 text-left text-sm font-medium text-ink">Responsibility</th>
                 <th scope="col" className="px-4 py-3 text-left text-sm font-medium text-ink">Publication</th>
                 <th scope="col" className="px-4 py-3 text-left text-sm font-medium text-ink">Call number</th>
-                <th scope="col" className="px-4 py-3 text-left text-sm font-medium text-ink">Items</th>
+                <th scope="col" className="px-4 py-3 text-left text-sm font-medium text-ink">Copies</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-lichen">
@@ -413,7 +401,7 @@ export default function LibraryRecordsPage() {
                   <td className="px-4 py-3 text-ink">{imprint(r) || <span className="text-archive">Not recorded</span>}</td>
                   <td className="px-4 py-3 text-ink">{r.call_number || <span className="text-archive">None</span>}</td>
                   <td className="px-4 py-3 text-ink">
-                    {plural(r.item_count, 'item', 'items')}
+                    {plural(r.item_count, 'copy', 'copies')}
                     {r.holding_count > 1 && <div className="text-sm text-archive">in {r.holding_count} holdings</div>}
                   </td>
                 </tr>

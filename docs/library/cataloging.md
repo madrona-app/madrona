@@ -30,7 +30,7 @@ its barcode. A record can have many holdings, and a holding many copies.
 
 1. Go to **Library › Catalog**.
 2. Type in **Search library records**: words in the title, names, subjects,
-   publisher, series or notes, or an ISBN, LCCN, call number or item barcode.
+   publisher, series or notes, or an ISBN, LCCN, call number or barcode.
 3. Narrow it with **Record type**, **Year**, **Only records with a copy
    available**, or the **Filters** by language, subject, name and shelving
    location. The filter counts appear when the search index is running.
@@ -50,6 +50,8 @@ If search results look out of date, staff with `library.edit` can use
 Once the record exists, each change is saved as you edit. The record's
 sections are:
 
+- **Holdings and copies**, which comes first, **Holds**, **About the library’s copies** and
+  **Covers and pages**.
 - **Title and responsibility**: **Record type**, **Title**, **Subtitle**,
   **Statement of responsibility**.
 - **Publication**: **Edition**, **Place of publication**, **Publisher**,
@@ -63,15 +65,13 @@ sections are:
 - **Public catalog**: tick **Hide this record from the public catalog** to
   keep it off the public catalog and out of harvesting.
 - **Names** and **Subjects**: see [Names and subjects](#names-and-subjects).
-- **Holdings and items**, **Holds**, **About the library’s copies** and
-  **Covers and pages**.
 - **Change history**: who changed what, and when.
 
 Without `library.edit`, the record reads as text.
 
 ### Add a holding
 
-1. On the record, open **Holdings and items** and select **Add a holding**.
+1. On the record, open **Holdings and copies** and select **Add a holding**.
 2. Choose the **Shelving location**, and give the **Local call number** if
    the copies here have one.
 3. Optionally fill in **Holdings statement** (what is held, such as
@@ -83,7 +83,7 @@ Without `library.edit`, the record reads as text.
 
 ### Add a copy
 
-1. Under the holding, select **Add an item to** the holding.
+1. Under the holding, select **Add a copy to** the holding.
 2. Fill in:
    - **Barcode**: unique in the library. Leave it empty if the copy isn't
      barcoded yet.
@@ -99,7 +99,7 @@ Without `library.edit`, the record reads as text.
    - **Status**, **Condition note** and **Replacement cost (optional)**. The
      replacement cost is charged if a loan of the copy is declared lost and
      the fine policy charges replacement costs.
-3. Select **Add item**.
+3. Select **Add copy**.
 
 A copy is where its holding is unless it says otherwise. Where it is now is
 its temporary location, else where it is shelved. Its call number is its own,
@@ -135,7 +135,7 @@ unknown. Clearing a flag clears its date and reason.
 ### Delete a record
 
 On the record, select **Delete record**. This takes `library.delete`. The
-record, its holdings and items, and its name, subject and media links are
+record, its holdings and copies, and its name, subject and media links are
 deleted. The name and subject headings and the media files themselves stay.
 
 ## Names and subjects
@@ -242,7 +242,7 @@ from, who owned it, how it is bound, what marks it, and work done on it.
    - **Action**: conservation, reformatting, review (MARC 583). Staff only
      unless you say otherwise.
 3. Choose what it is **About**: the library's copy of the record, one holding,
-   or one item.
+   or one copy.
 4. Write the **Note**, and optionally **Which part** (such as "Copy 2, v. 3"
    or "Front pastedown").
 5. Tick or untick **Staff only**. A staff-only note is kept out of the public
@@ -250,8 +250,8 @@ from, who owned it, how it is bound, what marks it, and work done on it.
 6. Select **Add note**.
 
 A note is public when it isn't staff only and what it is about is public. A
-note about a hidden holding, or about an item in one, or about a withdrawn
-item, stays hidden with it. Staff see every note.
+note about a hidden holding, or about a copy in one, or about a withdrawn
+copy, stays hidden with it. Staff see every note.
 
 Changing notes takes `library.edit`.
 
@@ -283,7 +283,7 @@ What an import does:
 - Holdings are shelved at the location whose code (852 $b) or name (852 $c)
   matches. A code that matches nothing is kept in the holding's shelving
   notes, and no location is made.
-- An item whose barcode the library already uses is left out, with a warning.
+- A copy whose barcode the library already uses is left out, with a warning.
 - Notes about the copy (541, 561, 562, 563, 583) become notes about the
   library's copies, staff only where the field says so. A note whose $5 names
   another library is left out when the library has a MARC organization code;
@@ -327,7 +327,7 @@ Find a book's record in another catalog by ISBN or LCCN, and copy it.
    are the Library of Congress, then Open Library.
 4. Check the record. Open **MARC record** under it to see every field.
 5. Select **Add to the catalog**. The new record opens.
-6. Add your holdings and items.
+6. Add your holdings and copies.
 
 If the library may already have the book (the same ISBN, LCCN or OCLC
 number), the page says "The library may already have this:" and links to it.
@@ -339,7 +339,7 @@ What is copied:
 - Open Library's data isn't MARC, so a short record is made from it. Its
   author names are kept as uncontrolled names, and its subjects as
   uncontrolled index terms, not matched to the library's lists.
-- The other library's holdings, items and local fields are left out.
+- The other library's holdings, copies and local fields are left out.
 - Every record offered carries the ISBN or LCCN you searched for.
 
 Names and subjects in a copied record are matched to the library's own, as on
@@ -358,10 +358,10 @@ makes a brief record so the desk can lend it now.
 
 ### At the loan desk
 
-1. On **Library › Loans**, scan the patron's card and the copy's barcode, and
-   select **Check out**.
-2. If no copy has the barcode, and you have `library.create`, a short form
-   opens.
+1. On **Library › Loans**, scan the patron's card and the copy's barcode.
+2. If no copy has the barcode, and you have `library.create`, the desk offers
+   to add it quickly. Check that the barcode was read correctly, then select
+   the button.
 3. Give the **Title** as on the title page or cover. Optionally add the
    **Author**, **Kind**, **Call number**, **Shelving location**, **Material
    type** and **Loan type**.

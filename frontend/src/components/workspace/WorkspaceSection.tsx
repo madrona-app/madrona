@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, memo, Component, type ReactNode, type ErrorInfo, type HTMLAttributes, type MouseEvent } from 'react';
-import { AlertTriangle, RefreshCw, X } from 'lucide-react';
+import { AlertTriangle, ChevronDown, ChevronUp, RefreshCw } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { useActiveSection } from '../record-detail/ActiveSectionContext';
 import { logger } from '../../lib/logger';
@@ -253,6 +253,7 @@ export const WorkspaceSection = memo(function WorkspaceSection({
                 <span className="block text-sm text-archive mt-0.5 truncate">{hint}</span>
               )}
             </span>
+            <ChevronDown size={18} className="text-archive flex-shrink-0 mr-1.5" aria-hidden="true" />
           </button>
         </h2>
       )}
@@ -287,7 +288,7 @@ export const WorkspaceSection = memo(function WorkspaceSection({
               )}
             </span>
             <span className="p-1.5 rounded-md text-archive" aria-hidden="true">
-              <X size={18} />
+              <ChevronUp size={18} />
             </span>
           </button>
         </h2>

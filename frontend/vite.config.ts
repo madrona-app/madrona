@@ -71,6 +71,11 @@ export default defineConfig({
         target: 'http://localhost:8000',
         changeOrigin: true,
       },
+      // Proxy live updates (Socket.IO) to backend
+      '/socket.io': {
+        target: 'http://localhost:8000',
+        ws: true,
+      },
       // Proxy /iiif to backend
       '/iiif': {
         target: 'http://localhost:8000',

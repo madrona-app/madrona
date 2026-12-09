@@ -18,6 +18,7 @@ import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Download, Share2 } from 'lucide-react';
+import { PageHeader } from '../../components/ui/PageHeader';
 import {
   addLibraryRecipient,
   exportLibraryPatrons,
@@ -151,8 +152,9 @@ function Recipients({ orgId, canManage, canDownload }: { orgId: string; canManag
     if (editing) return firstField(area?.querySelector<HTMLElement>(`[data-recipient="${editing}"]`));
     return area?.querySelector<HTMLElement>(`[data-recipient="${last}"] [data-change]`) ?? addRef.current;
   });
-  // One removed: its row and buttons are gone.
-  useFocusWhenLost(data, () => addRef.current);
+  // One removed here: its row and buttons are gone.
+  const removed = useRef(false);
+  useFocusWhenLost(data, () => (removed.current ? addRef.current : null));
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: key });
     void queryClient.invalidateQueries({ queryKey: ['library-disclosures', orgId] });
@@ -277,7 +279,9 @@ function Recipients({ orgId, canManage, canDownload }: { orgId: string; canManag
         onConfirm={() => {
           const r = removing;
           setRemoving(null);
-          if (r) void act(() => removeLibraryRecipient(orgId, r.recipient_id), `Removed ${r.name}.`);
+          if (!r) return;
+          removed.current = true;
+          void act(() => removeLibraryRecipient(orgId, r.recipient_id), `Removed ${r.name}.`);
         }}
         title={removing ? `Remove ${removing.name}?` : 'Remove this organization?'}
         message="No patron has agreed to it and nothing has gone to it, so nothing is lost."
@@ -423,18 +427,12 @@ export default function LibrarySharingPage() {
     );
   }
   return (
-    <div className="max-w-5xl mx-auto">
-      <div className="bg-parchment border border-lichen rounded-lg px-6 py-4 mb-4">
-        <div className="flex items-center gap-4 min-w-0">
-          <div className="p-3 bg-bark/10 rounded-lg shrink-0" aria-hidden="true"><Share2 size={28} className="text-bark" /></div>
-          <div>
-            <h1 className="text-2xl font-semibold text-ink">Sharing patron data</h1>
-            <p className="text-sm text-archive mt-0.5">
-              Patron data goes to another organization only with the patron&apos;s consent, and every time is logged.
-            </p>
-          </div>
-        </div>
-      </div>
+    <div className="max-w-6xl mx-auto">
+      <PageHeader
+        icon={Share2}
+        title="Sharing patron data"
+        intro="Patron data goes to another organization only with the patron’s consent, and every time is logged."
+      />
       <Recipients orgId={orgId} canManage={hasPermission('library.circulation.manage')}
         canDownload={hasPermission('library.patrons.edit')} />
       <Log orgId={orgId} patronId={params.get('patron')} />

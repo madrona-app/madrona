@@ -25,6 +25,8 @@ export type {
 interface WebSocketContextValue {
   /** Whether the socket is connected */
   isConnected: boolean;
+  /** Whether it should be connected and hasn't been for a while: worth telling people */
+  connectionLost: boolean;
   /** Subscribe to run updates for a specific run */
   subscribeToRun: (runId: string) => void;
   /** Unsubscribe from run updates */
@@ -41,20 +43,10 @@ interface WebSocketContextValue {
 
 const WebSocketContext = createContext<WebSocketContextValue | null>(null);
 
-/**
- * Get the WebSocket server URL based on the current environment
- */
-function getSocketUrl(): string {
-  // In development, connect to the backend server
-  // In production, the WebSocket is served from the same origin
-  if (import.meta.env.DEV) {
-    // 8000 — the port run_dev.py, the Makefile, docker compose and the vite
-    // proxy all use. This said 5000, the Flask-era port, so websockets in dev
-    // reached nothing while plain HTTP went through the proxy and worked.
-    return 'http://localhost:8000';
-  }
-  return window.location.origin;
-}
+/** How long to be without a connection before people are told it is lost. */
+const LOST_AFTER_MS = 5000;
+/** How long after the server ends or refuses a connection to ask again. */
+const ASK_AGAIN_MS = 15000;
 
 /**
  * WebSocket Provider - Manages Socket.IO connection with authentication
@@ -62,6 +54,7 @@ function getSocketUrl(): string {
 export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { isAuthenticated, activeOrganizationId } = useAuth();
   const [isConnected, setIsConnected] = useState(false);
+  const [connectionLost, setConnectionLost] = useState(false);
   const socketRef = useRef<Socket | null>(null);
   const eventHandlersRef = useRef<Map<string, Set<EventHandler<unknown>>>>(new Map());
 
@@ -77,27 +70,50 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       return;
     }
 
-    // Create socket connection with credentials (cookies)
-    const socket = io(getSocketUrl(), {
+    // Create socket connection with credentials (cookies). It is on the page's
+    // own address, whatever that is: nginx passes /socket.io/ on to the
+    // backend, and in development the vite proxy does.
+    const socket = io(window.location.origin, {
       withCredentials: true,
       transports: ['websocket', 'polling'],
+      // Without this, polling is never tried where a network blocks websockets.
+      tryAllTransports: true,
       autoConnect: true,
     });
 
     socketRef.current = socket;
 
+    // Connecting takes a moment, as does coming back from a blip: neither is
+    // worth alarming anyone about.
+    let lost: number | undefined;
+    let again: number | undefined;
+    const waiting = () => {
+      setIsConnected(false);
+      lost ??= window.setTimeout(() => setConnectionLost(true), LOST_AFTER_MS);
+      // Socket.IO reconnects by itself, unless the server ended or refused it.
+      if (!socket.active) {
+        window.clearTimeout(again);
+        again = window.setTimeout(() => socket.connect(), ASK_AGAIN_MS);
+      }
+    };
+    const stopWaiting = () => {
+      window.clearTimeout(lost);
+      window.clearTimeout(again);
+      lost = again = undefined;
+      setConnectionLost(false);
+    };
+
     // Connection event handlers
     socket.on('connect', () => {
+      stopWaiting();
       setIsConnected(true);
     });
 
-    socket.on('disconnect', () => {
-      setIsConnected(false);
-    });
+    socket.on('disconnect', waiting);
 
     socket.on('connect_error', (error) => {
       logger.error('[WebSocket] Connection error:', error.message);
-      setIsConnected(false);
+      waiting();
     });
 
     socket.on('connected', () => {
@@ -124,7 +140,10 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     // Cleanup on unmount or when auth changes
     return () => {
+      // First, so that hanging up isn't taken for being cut off.
+      socket.off('disconnect', waiting);
       socket.disconnect();
+      stopWaiting();
       socketRef.current = null;
       setIsConnected(false);
     };
@@ -193,6 +212,7 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const value: WebSocketContextValue = {
     isConnected,
+    connectionLost,
     subscribeToRun,
     unsubscribeFromRun,
     subscribeToPipeline,

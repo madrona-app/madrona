@@ -28,6 +28,7 @@ import pytest
 
 from app.fastapi_app.routers import discover_library_patron as patron_api
 from app.services import library_patron_sessions as sessions
+from app.services import library_time
 from app.services.auth_utils import (
     generate_access_token,
     generate_library_patron_session,
@@ -211,7 +212,7 @@ class TestSignIn:
 
         res = client.post(f"{_base(lib.slug)}/sign-in/exchange", json={"token": token})
         assert res.status_code == 200
-        assert res.json["patron"]["display_name"] == "Okafor, Ada"
+        assert res.json["patron"]["display_name"] == "Ada Okafor"
         cookie = _cookie(res)
         assert cookie and "HttpOnly" in cookie and f"Path={_base(lib.slug)}" in cookie
         assert "samesite=lax" in cookie.lower()
@@ -258,7 +259,7 @@ class TestSessions:
         _sign_in(client, db_session, lib, lib.ada)
         patron = client.get(f"{_base(lib.slug)}/session").json["patron"]
         assert patron == {
-            "display_name": "Okafor, Ada", "card_number": "R-1", "registration_current": True,
+            "display_name": "Ada Okafor", "card_number": "R-1", "registration_current": True,
             "registration_ends": None, "blocked": False, "blocked_until": None, "block_message": None,
             "has_pin": False,
         }
@@ -401,7 +402,7 @@ class TestRequests:
         db_session.commit()
         res = _place(client, lib, lib.items.free)
         assert res.status_code == 409
-        assert res.json["error"]["message"].startswith(f"Your registration ended on {(TODAY - timedelta(days=1)).isoformat()}")
+        assert res.json["error"]["message"].startswith(f"Your registration ended on {library_time.day_text(TODAY - timedelta(days=1))}")
 
         lib.ada.expires_on = None
         db_session.add(LibraryPatronBlock(organization_id=lib.oid, patron_id=lib.ada.patron_id,
@@ -409,7 +410,7 @@ class TestRequests:
         db_session.commit()
         res = _place(client, lib, lib.items.free)
         assert res.status_code == 409
-        assert res.json["error"]["message"] == "You can't request items. Please see the librarian"
+        assert res.json["error"]["message"] == "You can't request copies. Please see the librarian"
         assert "Tore a map" not in str(res.json)
 
     def test_the_day_and_how_many(self, client, lib, db_session, monkeypatch):
@@ -431,7 +432,7 @@ class TestRequests:
         first = _place(client, lib, lib.items.free).json
         mine = client.get(f"{_base(lib.slug)}/requests").json
         assert [r["request_id"] for r in mine["open"]] == [first["request_id"]] and mine["closed"] == []
-        assert mine["patron"]["display_name"] == "Okafor, Ada"
+        assert mine["patron"]["display_name"] == "Ada Okafor"
 
         # Someone else's request is not found.
         assert client.post(f"{_base(lib.slug)}/requests/{bens['request_id']}/cancel").status_code == 404

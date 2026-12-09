@@ -11,7 +11,29 @@ database first; migrations run on boot and are not reversible.
 
 ## [Unreleased]
 
+### Added
+- **Interlibrary loan**, in the Library app, for a group of libraries that each keep
+  their own library system. Staff and readers search every catalog at once over
+  Z39.50 (or a shared catalog copied nightly), see who has something in, ask
+  for it, and follow it there and back; with a directory, preferred and blocked
+  lenders, straps and labels, reports, and loans passed to and from other
+  systems (ISO 18626, ILLiad, OpenURL). The Library's catalogs and patrons link
+  to it. See
+  [docs/interlibrary-loan](docs/interlibrary-loan/README.md).
+
 ### Fixed
+- **Many people at once no longer stop the server.** When more than 50 requests
+  reached one of the backend's workers at the same time, it did nothing for 30
+  seconds and then failed some of them. Those beyond 40 now wait their turn, and
+  one that has waited 30 seconds gets a 503 that says to try again. Public pages
+  reuse their database connections instead of opening one each.
+- PostgreSQL in compose now allows 400 connections (`POSTGRES_MAX_CONNECTIONS`),
+  which is what the backend's workers may use between them; its default of 100
+  was too few. It also has more shared memory, which searching a large catalog
+  needs. If you run your own PostgreSQL, set its `max_connections` to match, or
+  lower `DB_POOL_SIZE` and `DB_MAX_OVERFLOW`.
+- **Keyboard focus can be seen.** The ring round whatever has focus was too faint
+  to make out, throughout the app.
 - **Large media uploads work in a Docker install.** The bundled nginx refused
   every request body over 1 MB, so any larger upload (most media files, EAD
   imports) failed with a 413 before reaching the backend. The API now
@@ -23,6 +45,11 @@ database first; migrations run on boot and are not reversible.
   from the app's origin and expose ETag.
 
 ### Changed
+- **Library and interlibrary loan pages look and read alike**: the same header,
+  width and main button on each, shorter text, and tables that fit a phone.
+  Library settings has a list of its sections. In the public catalog, results
+  start on a phone's first screen, and a record says first whether a copy is in.
+  What's on the shelf is a copy everywhere, no longer sometimes an item.
 - The frontend no longer reads `VITE_TUS_ENDPOINT`, and compose no longer
   passes it. Setting it had no working effect: the tus path never completed
   an upload as shipped (see Deprecated).

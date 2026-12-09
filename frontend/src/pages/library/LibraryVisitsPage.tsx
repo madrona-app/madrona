@@ -16,7 +16,8 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, DoorOpen } from 'lucide-react';
+import { DoorOpen } from 'lucide-react';
+import { PageHeader } from '../../components/ui/PageHeader';
 import {
   deleteLibraryVisit,
   getLibraryVisits,
@@ -237,27 +238,12 @@ export default function LibraryVisitsPage() {
 
   return (
     <div className="max-w-6xl mx-auto">
-      <Link to={`${base}/requests`} className={`inline-flex items-center gap-1 text-sm text-copper-dark hover:text-ink mb-3 rounded ${focusRing}`}>
-        <ArrowLeft size={16} aria-hidden="true" />
-        Reading room
-      </Link>
-      <div className="bg-parchment border border-lichen rounded-lg px-6 py-4 mb-4">
-        <div className="flex items-center gap-4 min-w-0 mb-3">
-          <div className="p-3 bg-bark/10 rounded-lg shrink-0" aria-hidden="true">
-            <DoorOpen size={28} className="text-bark" />
-          </div>
-          <div>
-            <h1 className="text-2xl font-semibold text-ink">Sign-in register</h1>
-            <p className="text-sm text-archive mt-0.5">
-              {inNow.data ? `${formatNumber(count)} in the reading room now` : 'Loading…'}
-            </p>
-          </div>
-        </div>
-        <p className="text-sm text-archive leading-relaxed">
-          Patrons sign in as they arrive and out as they leave; going out for lunch and back is a second visit. The
-          reading-room statistics count each patron once a day as a user day, and their time in the room as user hours.
-        </p>
-      </div>
+      <PageHeader
+        icon={DoorOpen}
+        title="Sign-in register"
+        count={inNow.data ? `${formatNumber(count)} in the reading room now` : 'Loading…'}
+        back={{ to: `${base}/requests`, label: 'Reading room' }}
+      />
 
       <p role="status" aria-live="polite" className="sr-only">{said}</p>
       {failure && (

@@ -140,14 +140,15 @@ describe('App shell accessibility', () => {
   it('exposes a labelled product navigation landmark with aria-current on the current page', () => {
     renderShell('/organizations/org-1/collections/objects');
     const nav = screen.getByRole('navigation', { name: 'Collections navigation' });
-    // The collapsed section that holds the current page says so...
+    // The section that holds the current page is open, and its link carries aria-current...
     const section = within(nav).getByRole('button', { name: 'Toggle Collection, contains current page' });
-    expect(section).toHaveAttribute('aria-expanded', 'false');
-    // ...and once expanded, the current page link carries aria-current.
-    fireEvent.click(section);
     expect(section).toHaveAttribute('aria-expanded', 'true');
-    expect(within(nav).getByRole('link', { name: 'Cataloging' })).toHaveAttribute('aria-current', 'page');
     expect(section).toHaveAttribute('aria-controls');
+    expect(within(nav).getByRole('link', { name: 'Cataloging' })).toHaveAttribute('aria-current', 'page');
+    // ...and closed, it still says the page is in it.
+    fireEvent.click(section);
+    expect(section).toHaveAttribute('aria-expanded', 'false');
+    expect(section).toHaveAccessibleName('Toggle Collection, contains current page');
     expect(screen.getByRole('complementary', { name: 'Sidebar' })).toBeInTheDocument();
     expect(screen.getByRole('banner')).toBeInTheDocument();
   });

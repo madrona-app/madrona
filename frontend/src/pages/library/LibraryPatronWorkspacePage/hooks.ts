@@ -6,12 +6,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { useUnifiedSectionState } from '../../../hooks/useUnifiedSectionState';
-import { createLibraryPatron, updateLibraryPatron, type LibraryPatron } from '../../../lib/api/library';
+import { createLibraryPatron, libraryDeskPatronKey, updateLibraryPatron, type LibraryDeskPatron, type LibraryPatron } from '../../../lib/api/library';
 import { addMonths } from '../../../lib/libraryDates';
-import { formatDayShort } from '@/lib/formatters';
+import { formatDayShort, formatNumber } from '@/lib/formatters';
+import { formatMoney } from '../../../components/library/fineText';
 import {
-  CHECKED_KEYS, CREATE_EXPANDED_SECTIONS, GROUP_ORDER, INITIAL_EXPANDED_SECTIONS, SECTION_GROUPS, toForm, toInput,
-  validate, type CheckedKey, type Field, type FormData, type SaveStatus,
+  CHECKED_KEYS, CREATE_EXPANDED_SECTIONS, GROUP_ORDER, INITIAL_EXPANDED_SECTIONS, REGISTRATION_EXPANDED_SECTIONS, SECTION_GROUPS, toForm,
+  toInput, validate, type CheckedKey, type Field, type FormData, type SaveStatus,
 } from './types';
 
 const SAVE_DELAY_MS = 1000;
@@ -81,6 +82,7 @@ export function usePatronForm({ orgId, patronId, patron, monthsOf }: {
       setSavedSnapshot(snapshot);
       queryClient.setQueryData(['library-patron', orgId, patronId], updated);
       void queryClient.invalidateQueries({ queryKey: ['library-patrons', orgId] });
+      void queryClient.invalidateQueries({ queryKey: libraryDeskPatronKey(orgId, patronId) });
       void queryClient.invalidateQueries({ queryKey: ['library-types', orgId, 'patron-categories'] });
       setSaveStatus('saved');
       setLastSaved(new Date());
@@ -156,9 +158,10 @@ export function usePatronForm({ orgId, patronId, patron, monthsOf }: {
   };
 }
 
-export function usePatronSections({ orgId, patronId, isEditing, setIsEditing, canEdit, hasUnsavedChanges, save }: {
+export function usePatronSections({ orgId, patronId, seesCirculation, isEditing, setIsEditing, canEdit, hasUnsavedChanges, save }: {
   orgId: string | undefined;
   patronId: string | undefined;
+  seesCirculation: boolean;
   isEditing: boolean;
   setIsEditing: (editing: boolean) => void;
   canEdit: boolean;
@@ -169,7 +172,7 @@ export function usePatronSections({ orgId, patronId, isEditing, setIsEditing, ca
   return useUnifiedSectionState({
     sectionGroups: SECTION_GROUPS,
     groupOrder: GROUP_ORDER,
-    initialExpandedSections: patronId ? INITIAL_EXPANDED_SECTIONS : CREATE_EXPANDED_SECTIONS,
+    initialExpandedSections: !patronId ? CREATE_EXPANDED_SECTIONS : seesCirculation ? INITIAL_EXPANDED_SECTIONS : REGISTRATION_EXPANDED_SECTIONS,
     editMode: {
       basePath: `/organizations/${orgId}/library/patrons/${patronId}`,
       isEditing,
@@ -194,4 +197,16 @@ export function useSectionSummaries(f: FormData, categoryName: string | undefine
     registration: parts([categoryName, f.expires_on ? `until ${formatDayShort(f.expires_on)}` : 'does not end']),
     notes: f.notes ? (f.notes.length > 60 ? `${f.notes.slice(0, 60)}…` : f.notes) : undefined,
   }), [f, categoryName]);
+}
+
+/** The same, of what they have and want from the library. */
+export function circulationSummaries(p: LibraryDeskPatron): Record<string, string> {
+  return {
+    loans: parts([`${formatNumber(p.on_loan)} on loan`, p.overdue > 0 && `${formatNumber(p.overdue)} overdue`])!,
+    holds: parts([
+      p.holds_ready.length > 0 && `${formatNumber(p.holds_ready.length)} to collect`,
+      p.holds_waiting > 0 && `${formatNumber(p.holds_waiting)} waiting`,
+    ]) ?? 'None',
+    charges: Number(p.owed) > 0 ? `${formatMoney(p.owed, p.currency)} owed` : 'Nothing owed',
+  };
 }

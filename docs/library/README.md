@@ -24,7 +24,10 @@ organization's Discover portal; see [Public catalog](public-catalog.md).
 
 Every date rule in the app uses the library's own day, in the organization's
 time zone: a loan due "on 12 March" is due at 23:59 on 12 March where the
-library is.
+library is. A new organization's time zone is UTC until someone sets it in
+the organization's settings; until then **Circulation rules**, **Calendar**
+and **Library settings** say so. When it is set, loans already out stay due
+at the end of the same day.
 
 ## The guides
 
@@ -53,14 +56,14 @@ A Library role is given to a person as their role in the Library app: on
 **Admin › Role Management**, in the **Library** tab, or from the person's
 **App Roles** on **Admin › Users**. It gives only Library permissions, and
 leaves the rest of the organization as the person's main role says. A Library
-role can't be someone's main role, nor their role in another app. There are
-three:
+role can't be someone's main role, nor their role in another app. These are the
+Library's; [interlibrary loan has two more](../interlibrary-loan/README.md#roles):
 
 | Role | For | Permissions |
 | --- | --- | --- |
-| **Library administrator** | Everything in the Library app, its settings included | All the `library.*` permissions below |
+| **Library administrator** | Everything in the Library app, its settings included | All the `library.*` permissions below, and `ill.view`, `ill.request`, `ill.manage` |
 | **Cataloger** | Records, holdings and copies; no patrons | `library.view`, `library.create`, `library.edit`, `library.delete` |
-| **Circulation staff** | Patrons, loans, holds, requests and fines at the desk | `library.view`, `library.patrons.view`, `library.patrons.edit`, `library.circulation.view`, `library.circulation.edit` |
+| **Circulation staff** | Patrons, loans, holds, requests and fines at the desk | `library.view`, `library.patrons.view`, `library.patrons.edit`, `library.circulation.view`, `library.circulation.edit`, `ill.view`, `ill.request` |
 
 Organization roles carry Library permissions too. Organization Administrator
 and Registrar have all of them. Curator and Publisher can see, add and change
@@ -90,31 +93,37 @@ patrons.
 
 ## The Library menu
 
-| Menu entry | Shown with |
-| --- | --- |
-| **Catalog** | `library.view` |
-| **Patrons** | `library.patrons.view` |
-| **Reading room** | `library.circulation.view` |
-| **Loans** | `library.circulation.view` |
-| **Holds** | `library.circulation.view` |
-| **Fines** | `library.circulation.view` |
-| **Notices** | `library.circulation.view` |
-| **Reports** | `library.view` |
-| **Inventory** | `library.view` |
-| **Labels** | `library.view` |
-| **To catalog** | `library.view` |
-| **Batch edit** | `library.edit` |
-| **Names** | `library.view` |
-| **Subjects** | `library.view` |
-| **Shelving locations** | `library.view` |
-| **Material and loan types** | `library.view` |
-| **Circulation rules** | `library.circulation.view` |
-| **Calendar** | `library.circulation.view` |
-| **Self-check** | `library.circulation.manage` |
-| **Sharing patron data** | `library.patrons.view` |
-| **Who saw patrons' details** | `library.manage` |
-| **Move from another system** | `library.create` |
-| **Settings** | `library.manage` |
+The menu groups the pages of the desk, of interlibrary loan, of cataloging, and
+of setting the library up. Select a group's name to open or close it; the group of the page
+you are on opens by itself. These guides leave the group out: **Library ›
+Settings** is **Settings**, under **Setup**.
+
+| Group | Page | Shown with |
+| --- | --- | --- |
+|  | **Catalog** | `library.view` |
+| **Desk** | **Loans** | `library.circulation.view` |
+| **Desk** | **Holds** | `library.circulation.view` |
+| **Desk** | **Patrons** | `library.patrons.view` |
+| **Desk** | **Reading room** | `library.circulation.view` |
+| **Desk** | **Fines** | `library.circulation.view` |
+| **Desk** | **Notices** | `library.circulation.view` |
+| **Interlibrary loan** | [Its own pages](../interlibrary-loan/README.md#the-menu) | `ill.view` |
+| **Cataloging** | **To catalog** | `library.view` |
+| **Cataloging** | **Batch edit** | `library.edit` |
+| **Cataloging** | **Names** | `library.view` |
+| **Cataloging** | **Subjects** | `library.view` |
+| **Cataloging** | **Labels** | `library.view` |
+| **Cataloging** | **Inventory** | `library.view` |
+|  | **Reports** | `library.view` |
+| **Setup** | **Settings** | `library.manage` |
+| **Setup** | **Circulation rules** | `library.circulation.view` |
+| **Setup** | **Calendar** | `library.circulation.view` |
+| **Setup** | **Shelving locations** | `library.view` |
+| **Setup** | **Material and loan types** | `library.view` |
+| **Setup** | **Self-check** | `library.circulation.manage` |
+| **Setup** | **Sharing patron data** | `library.patrons.view` |
+| **Setup** | **Who saw patrons' details** | `library.manage` |
+| **Setup** | **Move from another system** | `library.create` |
 
 People who manage the organization's settings (`org.manage_settings`) can also
 change the library's settings, from the same page.

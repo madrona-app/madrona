@@ -23,6 +23,9 @@ class LocationPath:
     path: str
     depth: int
     code: str | None
+    # The outermost location it is in (or it, if it is in none): a branch, where
+    # there are branches. Its code, or else its name.
+    branch: str
 
 
 def location_paths(db: Session, org_id: UUID) -> dict[UUID, LocationPath]:
@@ -35,15 +38,17 @@ def location_paths(db: Session, org_id: UUID) -> dict[UUID, LocationPath]:
     for loc_id, row in by_id.items():
         names = []
         seen = set()
-        current = row
+        current = outermost = row
         # A cycle cannot be created through the API (parent changes are
         # checked), but a path must never loop forever on bad data.
         while current is not None and current.location_id not in seen:
             seen.add(current.location_id)
             names.append(current.name)
+            outermost = current
             current = by_id.get(current.parent_id) if current.parent_id else None
         names.reverse()
-        out[loc_id] = LocationPath(path=PATH_SEPARATOR.join(names), depth=len(names) - 1, code=row.code)
+        out[loc_id] = LocationPath(path=PATH_SEPARATOR.join(names), depth=len(names) - 1, code=row.code,
+                                   branch=outermost.code or outermost.name)
     return out
 
 

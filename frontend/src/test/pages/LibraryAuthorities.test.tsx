@@ -274,7 +274,7 @@ describe('Record page: new headings and item media', () => {
     await waitFor(() => expect(lib.addBibName).toHaveBeenCalledWith('org-1', 'r1', 'n-new', 'editor'));
   });
 
-  it('opens an item’s media in a dialog named for the item', async () => {
+  it('opens a copy’s media in a dialog named for the copy', async () => {
     lib.getBibRecord.mockResolvedValue(RECORD);
     lib.listBibMedia.mockImplementation(async (_org, target) => (
       target.kind === 'item'
@@ -282,9 +282,9 @@ describe('Record page: new headings and item media', () => {
         : { media: [], count: 0 }
     ));
     renderAt('/organizations/org-1/library/r1');
-    fireEvent.click(await screen.findByRole('button', { name: 'Media for item B0001: 1 file' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Media for item B0001' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Media for copy B0001: 1 file' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Media for copy B0001' });
     await waitFor(() => expect(lib.listBibMedia).toHaveBeenCalledWith('org-1', { kind: 'item', recordId: 'r1', holdingId: 'h1', itemId: 'i1' }));
-    expect(await within(dialog).findByRole('heading', { level: 3, name: /Photographs of item B0001 \(1\)/ })).toBeInTheDocument();
+    expect(await within(dialog).findByRole('heading', { level: 3, name: /Photographs of copy B0001 \(1\)/ })).toBeInTheDocument();
   });
 });

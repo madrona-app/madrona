@@ -316,7 +316,7 @@ def compose(org_name: str, kind: str, notices: list[LibraryNotice], patron: Libr
     details = details or {}
     lines = []
     for n in sorted(notices, key=lambda n: (n.about_on, (n.title or "").lower())):
-        what = n.title or "An item"
+        what = n.title or "A title no longer in the catalog"
         if n.item_label:
             what = f"{what}, {n.item_label}"
         lines.append((what, when_t.format(day=_day(n.about_on)), details.get(n.notice_id)))

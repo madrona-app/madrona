@@ -1,6 +1,6 @@
 /**
- * The patron workspace's fields and sections: who the patron is and their
- * registration, then what they have and want from the library.
+ * The patron workspace's fields and sections: what they have and want from
+ * the library, then who they are and their registration.
  */
 import { ArrowLeftRight, History, IdCard } from 'lucide-react';
 import type { SectionGroup } from '../../../components/record-detail';
@@ -44,6 +44,20 @@ export function validate(f: FormData): Partial<Record<CheckedKey, string>> {
 
 export const SECTION_GROUP_DEFS: SectionGroup[] = [
   {
+    id: 'circulation',
+    label: 'Circulation',
+    icon: ArrowLeftRight,
+    defaultExpanded: true,
+    sections: [
+      { id: 'loans', label: 'On loan', dataKey: 'loans' },
+      { id: 'holds', label: 'Holds', dataKey: 'holds' },
+      { id: 'charges', label: 'Fines and charges', dataKey: 'charges' },
+      { id: 'blocks', label: 'Blocks', dataKey: 'blocks' },
+      { id: 'requests', label: 'Reading-room requests', dataKey: 'requests' },
+      { id: 'notices', label: 'Notices', dataKey: 'notices' },
+    ],
+  },
+  {
     id: 'patron',
     label: 'Patron',
     icon: IdCard,
@@ -55,20 +69,6 @@ export const SECTION_GROUP_DEFS: SectionGroup[] = [
       { id: 'registration', label: 'Registration', dataKey: 'registration' },
       { id: 'pin', label: 'PIN', dataKey: 'pin' },
       { id: 'notes', label: 'Staff notes', dataKey: 'notes' },
-    ],
-  },
-  {
-    id: 'circulation',
-    label: 'Circulation',
-    icon: ArrowLeftRight,
-    defaultExpanded: false,
-    sections: [
-      { id: 'blocks', label: 'Blocks', dataKey: 'blocks' },
-      { id: 'loans', label: 'On loan', dataKey: 'loans' },
-      { id: 'holds', label: 'Holds', dataKey: 'holds' },
-      { id: 'requests', label: 'Reading-room requests', dataKey: 'requests' },
-      { id: 'charges', label: 'Fines and charges', dataKey: 'charges' },
-      { id: 'notices', label: 'Notices', dataKey: 'notices' },
     ],
   },
   {
@@ -90,8 +90,12 @@ export const SECTION_GROUPS: Record<string, string> = Object.fromEntries(
 export const GROUP_ORDER = SECTION_GROUP_DEFS.map((g) => g.id);
 export const ALL_SECTION_IDS = SECTION_GROUP_DEFS.flatMap((g) => g.sections.map((s) => s.id));
 
-/** Open at first: who they are and their registration. */
+/** Open at first: what they have and what is kept for them. */
 export const INITIAL_EXPANDED_SECTIONS: Record<string, boolean> = Object.fromEntries(
+  ALL_SECTION_IDS.map((id) => [id, id === 'loans' || id === 'holds']),
+);
+/** Open at first, for staff who don't see that: who they are and their registration. */
+export const REGISTRATION_EXPANDED_SECTIONS: Record<string, boolean> = Object.fromEntries(
   ALL_SECTION_IDS.map((id) => [id, id === 'identity' || id === 'registration']),
 );
 /** Registering: every part of the patron open. */

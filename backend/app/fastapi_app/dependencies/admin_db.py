@@ -12,11 +12,11 @@ making it a dependency is what lets the integration-test conftest override it
 so savepoint-based isolation still works.
 """
 
-from __future__ import annotations
+from fastapi import Depends
+
+from app.database import Turn, get_admin_db, get_turn
 
 
-def admin_db_dep():
+def admin_db_dep(turn: Turn = Depends(get_turn)):
     """Yield a session on the BYPASSRLS owner connection."""
-    from app.tasks.rls_helpers import admin_db_session
-    with admin_db_session() as session:
-        yield session
+    yield from get_admin_db(turn)

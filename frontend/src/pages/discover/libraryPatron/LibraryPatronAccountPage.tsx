@@ -41,6 +41,7 @@ import {
 } from '../../../lib/api/discoverLibraryPatron';
 import { ApiError } from '../../../lib/apiClient';
 import { formatDayShort } from '@/lib/formatters';
+import { dueText } from '../../../lib/libraryDates';
 import { MadronaLoader } from '../../../components/ui/MadronaLoader';
 import { PatronPageLayout } from './PatronPageLayout';
 import { firstField, useFocusWhenLost } from '../../../lib/focusWhenLost';
@@ -48,7 +49,7 @@ import { MyRequests } from './MyRequests';
 import { myChargesKey, myHoldsKey, myLoansKey, myRequestsKey, patronSessionKey } from './useLibraryPatronSession';
 import { formatMoney, lostOnForPatron } from '../../../components/library/fineText';
 import { pinProblem } from '../../../components/library/pinText';
-import { cannotRequest, dueText, PATRON_LINK_CLASS, patronDoings, patronPath, serviceErrorText } from './patronText';
+import { cannotRequest, PATRON_LINK_CLASS, patronDoings, patronPath, serviceErrorText } from './patronText';
 
 const focusRing = 'focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
 const sectionHeading = 'text-lg font-semibold text-forest mb-2';
@@ -59,7 +60,7 @@ type Report = { said: (text: string) => void; failed: (text: string) => void };
 function Title({ orgSlug, title, recordId, copy }: {
   orgSlug: string; title: string | null; recordId: string | null; copy: string | null;
 }) {
-  const name = title ?? 'An item no longer in the catalog';
+  const name = title ?? 'A title no longer in the catalog';
   return (
     <>
       {recordId ? (
@@ -91,7 +92,7 @@ function Loans({ orgSlug, features, loans, cannotRenew, explained, report }: {
 
   const renew = async (loan: MyLibraryLoan) => {
     if (renewing) return;
-    const title = loan.title ?? 'the item';
+    const title = loan.title ?? 'the copy';
     setRenewing(loan.loan_id);
     setRenewed(loan.loan_id);
     try {
@@ -131,7 +132,7 @@ function Loans({ orgSlug, features, loans, cannotRenew, explained, report }: {
                 <button
                   type="button"
                   onClick={() => void renew(loan)}
-                  aria-label={`Renew: ${loan.title ?? 'this item'}`}
+                  aria-label={`Renew: ${loan.title ?? 'this copy'}`}
                   aria-disabled={renewing === loan.loan_id || undefined}
                   className={`btn btn-secondary min-h-[44px] ${focusRing}`}
                 >
@@ -215,7 +216,10 @@ function Holds({ orgSlug, features, report }: { orgSlug: string; features: Libra
     queryFn: () => getMyLibraryHolds(orgSlug),
     retry: false,
   });
-  useFocusWhenLost(data, () => headingRef.current);
+  // A hold cancelled here takes its row away. One placed or ready since the
+  // page was last open changes the list too, and moves no one.
+  const cancelled = useRef(false);
+  useFocusWhenLost(data, () => (cancelled.current ? headingRef.current : null));
   if (isLoading) return <div className="flex justify-center py-6"><MadronaLoader label="Loading your holds…" /></div>;
   if (error || !data) {
     return <p role="alert" className="text-semantic-error mb-8">Your holds could not be loaded. Try again in a moment.</p>;
@@ -224,6 +228,7 @@ function Holds({ orgSlug, features, report }: { orgSlug: string; features: Libra
 
   const cancel = async (hold: MyLibraryHold) => {
     setConfirming(null);
+    cancelled.current = true;
     try {
       await cancelMyLibraryHold(orgSlug, hold.hold_id);
       report.said(`Hold cancelled: ${hold.title ?? 'the title'}.`);

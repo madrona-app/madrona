@@ -46,6 +46,8 @@ export interface DiscoverCollectionInfo {
   show_object_count: boolean;
   /** The Library app's public catalog is on (at /c/:orgSlug/library). */
   library_catalog?: boolean;
+  /** Readers can borrow from other libraries, at /borrow/:orgSlug (interlibrary loan, in Bridge). */
+  borrow_pages?: boolean;
   default_view_mode: 'grid' | 'list';
   default_sort: string;
   header_logo_url: string | null;

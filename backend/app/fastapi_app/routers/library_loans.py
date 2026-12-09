@@ -16,6 +16,11 @@ was due is fined if its policy says so, and the response names the charge
 (``charged``). An open overdue loan says what it would be fined if it came
 back now (``fine_so_far``).
 
+At the desk, staff scan the patron's card first: ``/patron`` says whose it
+is, why they can't borrow if they can't, and what they have on loan, owe
+and have waiting on the hold shelf. The card number is sent in the body, so
+that it isn't in the server's logs.
+
 Holds (services/library_holds.py): lending a copy fills the patron's hold it
 could fill, and a copy checked in is put aside for the next hold it can
 fill, which the response names (``put_aside_for``): it goes to the hold
@@ -39,6 +44,8 @@ Routes (all under /api/organizations/{org_id}/library/loans):
   GET    /statistics         loans, renewals and returns in a period (format=csv for a file)
   POST   ""                  check out
   POST   /check-in           check a copy in by barcode or id
+  POST   /patron             whose card this is, and how they stand
+  GET    /patron/{patron_id}   the same, for a patron
   GET    /{loan_id}
   POST   /{loan_id}/renew
   POST   /{loan_id}/check-in
@@ -64,15 +71,19 @@ from app.fastapi_app.integrity_errors import integrity_http_error
 # The patron and copy as the reading-room desk shows them: the loan desk
 # shows them the same way.
 from app.fastapi_app.routers.library_requests import _item_out, _patron_out
-from app.fastapi_app.routers.library_holds import hold_out, shelving_out
+from app.fastapi_app.routers.library_holds import hold_out, serialize_holds, shelving_out
 from app.fastapi_app.schemas.library import (
     LibraryCirculationStatistics,
+    LibraryDeskCard,
+    LibraryDeskPatronOut,
     LibraryLoanCheckIn,
     LibraryLoanCreate,
     LibraryLoanListResponse,
     LibraryLoanOut,
 )
-from app.models import BibHolding, BibItem, BibRecord, LibraryCharge, LibraryLoan, LibraryLoanPolicy, LibraryPatron, User
+from app.models import (
+    BibHolding, BibItem, BibRecord, LibraryCharge, LibraryHold, LibraryLoan, LibraryLoanPolicy, LibraryPatron, User,
+)
 from app.permissions import Permission
 from app.services import (
     library_calendar,
@@ -94,6 +105,7 @@ router = APIRouter(tags=["library"])
 _BASE = "/api/organizations/{org_id}/library/loans"
 _APP = "library"
 _ON_LOAN = library_desk.ON_LOAN
+_NO_SUCH_CARD = "No patron in this library has that card number"
 
 _VIEW = require_app_permission(_APP, Permission.LIBRARY_CIRCULATION_VIEW)
 _EDIT = require_app_permission(_APP, Permission.LIBRARY_CIRCULATION_EDIT)
@@ -208,6 +220,7 @@ def _serialize(loan: LibraryLoan, paths: dict, names: dict, now: datetime, today
         "loaned_by": names.get(loan.loaned_by_id),
         "lent_at_self_check": loan.lent_at_self_check.name if loan.lent_at_self_check is not None else None,
         "due_at": loan.due_at.isoformat(),
+        **library_loans.due_in_library(loan, fines.zone),
         "overdue": library_loans.is_overdue(loan, now),
         "renewals": loan.renewals,
         "last_renewed_at": _iso(loan.last_renewed_at),
@@ -324,13 +337,15 @@ def list_loans(
 @router.post(_BASE, status_code=201, response_model=LibraryLoanOut, summary="Check a copy out")
 def check_out(org_id: UUID, body: LibraryLoanCreate, auth: AuthContext = Depends(_EDIT), db: Session = Depends(get_db)):
     """Lend a copy to a patron, due by the policy the circulation rules choose."""
-    patrons = db.query(LibraryPatron).filter(LibraryPatron.organization_id == org_id)
     if body.patron_id is not None:
-        patron = patrons.filter(LibraryPatron.patron_id == parse_uuid_or_raise(body.patron_id, "patron_id")).first()
+        patron = db.query(LibraryPatron).filter(
+            LibraryPatron.organization_id == org_id,
+            LibraryPatron.patron_id == parse_uuid_or_raise(body.patron_id, "patron_id"),
+        ).first()
         missing = "Patron not found"
     else:
-        patron = patrons.filter(func.lower(LibraryPatron.card_number) == body.card_number.lower()).first()
-        missing = "No patron in this library has that card number"
+        patron = _with_card(db, org_id, body.card_number)
+        missing = _NO_SUCH_CARD
     if patron is None:
         raise HTTPException(status_code=400, detail=missing)
     item = _find_item(db, org_id, body.item_id, body.barcode)
@@ -344,6 +359,63 @@ def check_out(org_id: UUID, body: LibraryLoanCreate, auth: AuthContext = Depends
     db.commit()
     other = lent.other
     return _one(db, org_id, lent.loan.loan_id, other_copy_now=shelving_out(db, org_id, other) if other else None)
+
+
+def _with_card(db: Session, org_id: UUID, card_number: str) -> LibraryPatron | None:
+    return db.query(LibraryPatron).filter(
+        LibraryPatron.organization_id == org_id, func.lower(LibraryPatron.card_number) == card_number.lower(),
+    ).first()
+
+
+def _at_desk(db: Session, org_id: UUID, patron: LibraryPatron) -> dict:
+    today = library_time.today(db, org_id)
+    on_loan = db.query(func.count(), func.count().filter(LibraryLoan.due_at < _now())).filter(
+        LibraryLoan.organization_id == org_id,
+        LibraryLoan.patron_id == patron.patron_id,
+        LibraryLoan.returned_at.is_(None),
+    ).one()
+    holds = db.query(LibraryHold).filter(
+        LibraryHold.organization_id == org_id, LibraryHold.patron_id == patron.patron_id,
+    )
+    ready = holds.filter(LibraryHold.status == "ready").order_by(LibraryHold.pickup_by, LibraryHold.hold_id).all()
+    return {
+        **_patron_out(patron, today),
+        "category_name": patron.category.name if patron.category is not None else None,
+        "cannot_borrow": library_loans.borrowing_problem(db, org_id, patron, today),
+        "on_loan": on_loan[0],
+        "overdue": on_loan[1],
+        "owed": str(library_fines.balance(db, org_id, patron.patron_id)),
+        "currency": library_fines.terms(db, org_id).currency,
+        "holds_ready": serialize_holds(db, org_id, ready),
+        "holds_waiting": holds.filter(LibraryHold.status == "waiting").count(),
+    }
+
+
+@router.post(_BASE + "/patron", response_model=LibraryDeskPatronOut, summary="Whose card this is")
+def patron_with_card(
+    org_id: UUID, body: LibraryDeskCard, auth: AuthContext = Depends(_EDIT), db: Session = Depends(get_db),
+):
+    """The patron whose card was scanned at the desk, and how they stand."""
+    patron = _with_card(db, org_id, body.card_number)
+    if patron is None:
+        raise HTTPException(status_code=404, detail=_NO_SUCH_CARD)
+    out = _at_desk(db, org_id, patron)
+    return library_reads.shown(db, org_id, auth.user_id, library_reads.named_in([out]), "record", out)
+
+
+@router.get(_BASE + "/patron/{patron_id}", response_model=LibraryDeskPatronOut, summary="How a patron stands")
+def patron_at_desk(
+    org_id: UUID, patron_id: UUID, auth: AuthContext = Depends(_VIEW), db: Session = Depends(get_db),
+):
+    """Why a patron can't borrow if they can't, and what they have on loan,
+    owe and have waiting."""
+    patron = db.query(LibraryPatron).filter(
+        LibraryPatron.organization_id == org_id, LibraryPatron.patron_id == patron_id,
+    ).first()
+    if patron is None:
+        raise HTTPException(status_code=404, detail="Patron not found")
+    out = _at_desk(db, org_id, patron)
+    return library_reads.shown(db, org_id, auth.user_id, library_reads.named_in([out]), "record", out)
 
 
 @router.post(_BASE + "/check-in", response_model=LibraryLoanOut, summary="Check a copy in")

@@ -9,7 +9,7 @@ import { ProductNavItem, AdminNavItem } from './navigation/ProductNavItem';
 import { SidebarUserMenu } from './navigation/SidebarUserMenu';
 import { SidebarRecentItems } from './navigation/SidebarRecentItems';
 import { Wordmark } from './Wordmark';
-import { adminItems } from '../lib/navigationConfig';
+import { adminItems, navPages, visibleNavItems } from '../lib/navigationConfig';
 
 interface AppSidebarProps {
   orgId: string | null | undefined;
@@ -32,13 +32,8 @@ export function AppSidebar({ orgId, onOpenChat: _onOpenChat }: AppSidebarProps) 
   const isAdminExpanded = isSectionExpanded('admin');
 
   // Get visible items for the active product
-  const visibleItems = activeProduct
-    ? activeProduct.items.filter(item => {
-        if (item.requiresApp && !hasAppAccess(item.requiresApp)) return false;
-        if (!item.requiresPermission) return true;
-        return hasPermission(item.requiresPermission);
-      })
-    : [];
+  const visibleItems = activeProduct ? visibleNavItems(activeProduct.items, { hasPermission, hasAppAccess }) : [];
+  const pages = navPages(visibleItems);
 
   return (
     <aside
@@ -107,21 +102,12 @@ export function AppSidebar({ orgId, onOpenChat: _onOpenChat }: AppSidebarProps) 
 
         {activeProduct && visibleItems.length > 0 && (
           <div className="sidebar-product-scoped">
-            {isCollapsed ? (
-              /* Collapsed: show only nav items */
-              <nav aria-label={`${activeProduct.label} navigation`}>
-                {visibleItems.map(item => (
-                  <ProductNavItem key={item.id} item={item} orgId={orgId} siblings={visibleItems} />
-                ))}
-              </nav>
-            ) : (
-              /* Expanded: show nav items without product header (it's in the top bar) */
-              <nav aria-label={`${activeProduct.label} navigation`}>
-                {visibleItems.map(item => (
-                  <ProductNavItem key={item.id} item={item} orgId={orgId} siblings={visibleItems} />
-                ))}
-              </nav>
-            )}
+            {/* No product header: it's in the top bar. */}
+            <nav aria-label={`${activeProduct.label} navigation`}>
+              {visibleItems.map(item => (
+                <ProductNavItem key={`${activeProduct.id}:${item.id}`} item={item} orgId={orgId} pages={pages} />
+              ))}
+            </nav>
           </div>
         )}
 

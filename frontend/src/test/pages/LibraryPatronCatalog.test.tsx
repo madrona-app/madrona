@@ -50,7 +50,7 @@ const catalog = vi.mocked(catalogApi);
 const patrons = vi.mocked(patronApi);
 
 const ADA: LibraryPatronIdentity = {
-  display_name: 'Okafor, Ada', card_number: 'R-1', registration_current: true, registration_ends: null,
+  display_name: 'Ada Okafor', card_number: 'R-1', registration_current: true, registration_ends: null,
   blocked: false, blocked_until: null, block_message: null, has_pin: false,
 };
 const NOTE = 'Requests before noon are ready the same day.';
@@ -160,7 +160,7 @@ describe('requesting from a record', () => {
     patrons.placeMyLibraryRequest.mockRejectedValueOnce(new Error('Someone else has asked for this copy.'));
     patrons.placeMyLibraryRequest.mockResolvedValueOnce(request('q1', 'pending'));
     renderAt('/c/lib/library/r1');
-    expect(await screen.findByText(/Signed in as Okafor, Ada/)).toBeInTheDocument();
+    expect(await screen.findByText(/Signed in as Ada Okafor/)).toBeInTheDocument();
     expect(screen.getByText(NOTE)).toBeInTheDocument();
     fireEvent.click(await screen.findByRole('button', { name: 'Request v.1' }));
     const form = screen.getByRole('form', { name: 'Request v.1' });
@@ -201,7 +201,7 @@ describe('requesting from a record', () => {
   it('tells a blocked patron why, and offers nothing to request', async () => {
     signedIn({ ...ADA, blocked: true, block_message: 'Please see the librarian' });
     renderAt('/c/lib/library/r1');
-    expect(await screen.findByText("You can't request items. Please see the librarian")).toBeInTheDocument();
+    expect(await screen.findByText("You can't request copies. Please see the librarian")).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Request/ })).not.toBeInTheDocument();
   });
 
@@ -251,7 +251,7 @@ describe('LibraryPatronWelcomePage', () => {
     expect(await screen.findByRole('heading', { name: 'You are signed in' })).toHaveFocus();
     expect(patrons.exchangeLibraryPatronSignInLink).toHaveBeenCalledWith('lib', 'abc123');
     expect(window.location.hash).toBe('');
-    expect(screen.getByRole('link', { name: 'Back to the item you were looking at' })).toHaveAttribute('href', '/c/lib/library/r1');
+    expect(screen.getByRole('link', { name: 'Back to what you were looking at' })).toHaveAttribute('href', '/c/lib/library/r1');
     expect(screen.getByRole('link', { name: 'Go to my account' })).toHaveAttribute('href', '/c/lib/library/patron/account');
   });
 
@@ -282,9 +282,45 @@ describe('LibraryPatronWelcomePage', () => {
     expect(screen.getByRole('link', { name: 'Request a new sign-in link' })).toHaveAttribute('href', '/c/lib/library/patron/sign-in');
   });
 
-  it('only goes back within this library', () => {
-    rememberReturn('lib', 'https://elsewhere.example/phish');
+  it('only goes back to a search or a record in this library', () => {
+    for (const elsewhere of ['https://elsewhere.example/phish', '/c/lib/libraryish', '/c/other/library/r1', '/c/lib/library']) {
+      rememberReturn('lib', elsewhere);
+      expect(takeReturn('lib')).toBeNull();
+    }
+    window.localStorage.setItem('library-patron-return:lib', '/c/lib/library/r1');
     expect(takeReturn('lib')).toBeNull();
+  });
+
+  it('goes back only to what was looked at lately, and once', () => {
+    rememberReturn('lib', '/c/lib/library?q=trees');
+    expect(takeReturn('lib')).toBe('/c/lib/library?q=trees');
+    expect(takeReturn('lib')).toBeNull();
+    vi.useFakeTimers({ now: Date.now() - 61 * 60 * 1000 });
+    rememberReturn('lib', '/c/lib/library?q=trees');
+    vi.useRealTimers();
+    expect(takeReturn('lib')).toBeNull();
+  });
+
+  it('offers the way back to a search', async () => {
+    patrons.exchangeLibraryPatronSignInLink.mockResolvedValue(ADA);
+    rememberReturn('lib', '/c/lib/library?q=trees');
+    window.history.replaceState(null, '', '/c/lib/library/patron/welcome#token=abc123');
+    renderAt('/c/lib/library/patron/welcome');
+    expect(await screen.findByRole('link', { name: 'Back to your search' })).toHaveAttribute('href', '/c/lib/library?q=trees');
+  });
+});
+
+describe('opening the account page', () => {
+  it('moves no one as it loads, and has the way back to the catalog', async () => {
+    signedIn(ADA, OPEN_DAILY, EVERYTHING);
+    patrons.getMyLibraryHolds.mockResolvedValue({ patron: ADA, cannot_hold: null, pickup_days: 7, open: [hold('h1', 'waiting')], closed: [] });
+    renderAt('/c/lib/library/patron/account');
+    expect(await screen.findByRole('heading', { name: 'Holds' })).toBeInTheDocument();
+    await screen.findByRole('heading', { name: 'Reading-room requests' });
+    expect(document.body).toHaveFocus();
+    const crumbs = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    expect(within(crumbs).getByRole('link', { name: 'Library catalog' })).toHaveAttribute('href', '/c/lib/library');
+    expect(within(crumbs).getByText('My account')).toBeInTheDocument();
   });
 });
 
@@ -356,7 +392,7 @@ describe('loans on the account page', () => {
     const rows = within(onLoan).getAllByRole('listitem');
     expect(rows[0]).toHaveTextContent(/Atlas.*Overdue: was due Nov 30, 2026/);
     expect(rows[0]).toHaveTextContent(/If it isn.t back before Dec 30, 2099, it will be counted as lost\./);
-    expect(rows[1]).toHaveTextContent(/Letters home, v\.1.*Due Dec 10, 2026 at 15:00 · renewed 1 time/);
+    expect(rows[1]).toHaveTextContent(/Letters home, v\.1.*Due Dec 10, 2026 at 3:00 PM · renewed 1 time/);
     // Not overdue: nothing said of it yet.
     expect(rows[1]).not.toHaveTextContent('counted as lost');
     expect(rows[2]).toHaveTextContent('Someone else is waiting for this title');
@@ -387,7 +423,7 @@ describe('loans on the account page', () => {
     signedIn(blocked, OPEN_DAILY, EVERYTHING);
     patrons.getMyLibraryLoans.mockResolvedValue({ patron: blocked, cannot_renew: 'You can’t renew loans.', loans: [loan('l1', { can_renew: false })] });
     renderAt('/c/lib/library/patron/account');
-    expect(await screen.findByText("You can't renew loans, place holds or request items. Please see the librarian.")).toBeInTheDocument();
+    expect(await screen.findByText("You can't renew loans, place holds or request copies. Please see the librarian.")).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'On loan' })).toHaveTextContent('Renewing is not possible until that is resolved.');
   });
 });
@@ -501,7 +537,7 @@ describe('placing a hold from a record', () => {
     signedIn({ ...ADA, blocked: true, block_message: 'Please see the librarian' }, OPEN_DAILY, EVERYTHING);
     catalog.getPublicLibraryRecord.mockResolvedValue({ ...RECORD, holds_enabled: true });
     renderAt('/c/lib/library/r1');
-    expect(await screen.findByText("You can't place holds or request items. Please see the librarian")).toBeInTheDocument();
+    expect(await screen.findByText("You can't place holds or request copies. Please see the librarian")).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /hold|Request/i })).not.toBeInTheDocument();
   });
 });

@@ -21,7 +21,7 @@ function RequestRow({ orgSlug, request, onCancel }: {
   request: MyLibraryRequest;
   onCancel?: (request: MyLibraryRequest) => void;
 }) {
-  const title = request.title ?? 'An item no longer in the catalog';
+  const title = request.title ?? 'A title no longer in the catalog';
   return (
     <li className="py-3 flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0">
@@ -63,8 +63,11 @@ export function MyRequests({ orgSlug, data, note, canRequest, report }: {
 }) {
   const queryClient = useQueryClient();
   const openRef = useRef<HTMLHeadingElement>(null);
-  useFocusWhenLost(data, () => openRef.current);
+  // A request cancelled here takes its row away; other changes move no one.
+  const cancelled = useRef(false);
+  useFocusWhenLost(data, () => (cancelled.current ? openRef.current : null));
   const cancel = async (request: MyLibraryRequest) => {
+    cancelled.current = true;
     try {
       await cancelMyLibraryRequest(orgSlug, request.request_id);
       report.said(`Cancelled: ${request.title ?? 'the request'}.`);
@@ -83,7 +86,7 @@ export function MyRequests({ orgSlug, data, note, canRequest, report }: {
         {data.open.length === 0 ? (
           <p className="text-archive">
             {canRequest ? (
-              <>Nothing requested. Find an item in the <Link to={`/c/${orgSlug}/library`} className={PATRON_LINK_CLASS}>library catalog</Link> and request a copy.</>
+              <>Nothing requested. Find something in the <Link to={`/c/${orgSlug}/library`} className={PATRON_LINK_CLASS}>library catalog</Link> and request it.</>
             ) : 'Nothing requested.'}
           </p>
         ) : (
@@ -92,7 +95,7 @@ export function MyRequests({ orgSlug, data, note, canRequest, report }: {
           </ul>
         )}
         {data.open.some((r) => !r.can_cancel) && (
-          <p className="text-sm text-archive mt-2">Once an item is at the desk, tell the reading-room staff if you no longer need it.</p>
+          <p className="text-sm text-archive mt-2">Once it’s at the desk, tell the reading-room staff if you no longer need it.</p>
         )}
       </section>
       {data.closed.length > 0 && (

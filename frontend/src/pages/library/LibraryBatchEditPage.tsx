@@ -16,6 +16,7 @@ import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ListChecks } from 'lucide-react';
+import { PageHeader } from '../../components/ui/PageHeader';
 import { getFriendlyErrorMessage } from '../../lib/apiClient';
 import {
   batchEditLibraryItems,
@@ -176,24 +177,19 @@ export default function LibraryBatchEditPage() {
 
   if (!hasPermission('library.edit')) {
     return (
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+      <div className="max-w-6xl mx-auto">
         <p className="text-sm text-ink">Changing copies takes permission to edit the catalog.</p>
       </div>
     );
   }
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6 min-w-0">
-      <div>
-        <h1 className="text-xl font-semibold text-ink flex items-center gap-2">
-          <ListChecks size={22} aria-hidden="true" className="text-bark" />
-          Batch edit
-        </h1>
-        <p className="text-sm text-accessible-gray mt-1">
-          Change many copies at once: where they are, their types, status and flags, or add a note to each.
-          Preview first; nothing changes until you apply it.
-        </p>
-      </div>
+    <div className="max-w-6xl mx-auto space-y-6 min-w-0">
+      <PageHeader
+        icon={ListChecks}
+        title="Batch edit"
+        intro="Change many copies at once. Nothing changes until you’ve seen the preview and applied it."
+      />
 
       <form onSubmit={preview} noValidate className="space-y-6">
         <Section id={`${id}-which`} title="Which copies">

@@ -19,7 +19,7 @@ interface Props {
   orgId: string;
   target: BibMediaTarget;
   canEdit: boolean;
-  /** Names what the media belongs to, for headings ("Media for item T0001"). */
+  /** Names what the media belongs to, for headings ("Media for copy T0001"). */
   title: string;
   /** Called after any change, with the new number of linked files. */
   onChange?: (count: number) => void;
@@ -122,7 +122,7 @@ export function LibraryMedia({ orgId, target, canEdit, title, onChange, headingL
       showPrimary
       usageTypes={target.kind === 'record' ? RECORD_MEDIA_USAGE_TYPES : ITEM_MEDIA_USAGE_TYPES}
       title={title}
-      slideOverTitle={target.kind === 'record' ? 'Link media to this record' : 'Link media to this item'}
+      slideOverTitle={target.kind === 'record' ? 'Link media to this record' : 'Link media to this copy'}
       slideOverSubtitle="Search the media library for covers, pages and photographs"
       headingLevel={headingLevel}
       onLink={async (params) => {

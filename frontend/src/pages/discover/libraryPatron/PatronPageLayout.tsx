@@ -16,7 +16,7 @@ import { PATRON_LINK_CLASS } from './patronText';
  */
 export function PatronPageLayout({ orgSlug, title, children }: {
   orgSlug: string;
-  /** Page name for the document title. */
+  /** Page name, for the document title and the way back to the catalog. */
   title: string;
   children: (session: ReturnType<typeof useLibraryPatronSession>) => ReactNode;
 }) {
@@ -41,7 +41,13 @@ export function PatronPageLayout({ orgSlug, title, children }: {
         <title>{[title, info?.organization_name].filter(Boolean).join(' | ')}</title>
         <meta name="robots" content="noindex" />
       </Helmet>
-      <main className="max-w-4xl mx-auto px-4 py-10">
+      <main id="main-content" tabIndex={-1} className="max-w-4xl mx-auto px-4 py-8 focus:outline-none">
+        <nav aria-label="Breadcrumb" className="text-sm mb-4">
+          <ol className="flex flex-wrap gap-2 text-archive">
+            <li><Link to={`/c/${orgSlug}/library`} className={PATRON_LINK_CLASS}>Library catalog</Link></li>
+            <li aria-current="page"><span aria-hidden="true">/ </span>{title}</li>
+          </ol>
+        </nav>
         {session.isLoading ? (
           <div className="flex items-center justify-center py-20"><MadronaLoader /></div>
         ) : !session.enabled ? (

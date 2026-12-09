@@ -18,6 +18,7 @@ import { useId, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Mail } from 'lucide-react';
+import { PageHeader } from '../../components/ui/PageHeader';
 import {
   getLibraryNotices,
   getLibraryPatron,
@@ -127,39 +128,22 @@ export default function LibraryNoticesPage() {
 
   return (
     <div className="max-w-6xl mx-auto">
-      <div className="bg-parchment border border-lichen rounded-lg px-6 py-4 mb-4">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-3">
-          <div className="flex items-center gap-4 min-w-0">
-            <div className="p-3 bg-bark/10 rounded-lg shrink-0" aria-hidden="true"><Mail size={28} className="text-bark" /></div>
-            <div>
-              <h1 className="text-2xl font-semibold text-ink">
-                Notices to patrons{patronId && patron ? `: ${patron.display_name}` : ''}
-              </h1>
-              <p className="text-sm text-archive mt-0.5">{data ? `${formatNumber(total)} shown` : 'Loading…'}</p>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {patronId && <Link to="." className={`btn btn-tertiary min-h-[44px] flex items-center ${focusRing}`}>All notices</Link>}
+      <PageHeader
+        icon={Mail}
+        title={`Notices to patrons${patronId && patron ? `: ${patron.display_name}` : ''}`}
+        count={data ? `${formatNumber(total)} ${total === 1 ? 'notice' : 'notices'}` : 'Loading…'}
+        intro={<>Sent every 15 minutes from 7 am to 9 pm, library time. <Link to={`${base}/settings#notices`} className={linkClass}>Choose which are sent</Link></>}
+        action={(
+          <>
+            {patronId && <Link to="." className={`btn btn-tertiary flex items-center gap-2 min-h-[44px] ${focusRing}`}>All notices</Link>}
             {canSend && (
-              <button
-                type="button"
-                onClick={() => void sendNow()}
-                aria-disabled={sending || undefined}
-                className={`btn btn-primary min-h-[44px] ${focusRing}`}
-              >
+              <button type="button" onClick={() => void sendNow()} aria-disabled={sending || undefined} className={`btn btn-primary flex items-center gap-2 min-h-[44px] ${focusRing}`}>
                 {sending ? 'Sending…' : 'Send now'}
               </button>
             )}
-          </div>
-        </div>
-        <p className="text-sm text-archive leading-relaxed">
-          Emails telling patrons a copy is ready to collect, a loan is due soon, a loan is overdue, or a loan was
-          declared lost and what they were charged. Each is sent once,
-          every 15 minutes between 7 in the morning and 9 at night, library time; a patron&apos;s notices of one kind go
-          in one email. Send now sends what is due at once. Which notices are sent, and when, is set in the{' '}
-          <Link to={`${base}/settings`} className={linkClass}>library settings</Link>.
-        </p>
-      </div>
+          </>
+        )}
+      />
 
       {data && !data.email_enabled && (
         <p className="bg-semantic-warning/10 border border-semantic-warning/30 rounded-lg p-4 mb-4 text-ink">
@@ -169,7 +153,7 @@ export default function LibraryNoticesPage() {
       {data && data.email_enabled && !data.notices_on && (
         <p className="bg-semantic-warning/10 border border-semantic-warning/30 rounded-lg p-4 mb-4 text-ink">
           No notices are turned on. Choose which to send in the{' '}
-          <Link to={`${base}/settings`} className={linkClass}>library settings</Link>.
+          <Link to={`${base}/settings#notices`} className={linkClass}>library settings</Link>.
         </p>
       )}
       <p role="status" aria-live="polite" className={said ? 'bg-semantic-success/10 border border-semantic-success/30 rounded-lg p-4 mb-4 text-ink' : 'sr-only'}>

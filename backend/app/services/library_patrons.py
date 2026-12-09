@@ -26,6 +26,7 @@ from datetime import date
 from sqlalchemy import and_, or_
 
 from app.models import LibraryPatron, LibraryPatronBlock
+from app.services.library_time import day_text
 
 # A block's state on a given day, as the API reports it.
 BLOCK_STATES = ("in_force", "upcoming", "ended", "lifted")
@@ -47,7 +48,7 @@ def registration_problem(patron: LibraryPatron, today: date, doing: str) -> str 
     """Why ``patron`` cannot be ``doing`` ("placing a request") today, if
     their registration has ended."""
     if is_expired(patron, today):
-        return f"{display_name(patron)}’s registration ended on {patron.expires_on.isoformat()}; renew it before {doing}."
+        return f"{display_name(patron)}’s registration ended on {day_text(patron.expires_on)}; renew it before {doing}."
     return None
 
 
@@ -58,6 +59,11 @@ def status(patron: LibraryPatron, today: date) -> str:
 def display_name(patron: LibraryPatron) -> str:
     """"Family, Given", as libraries file names."""
     return ", ".join(part for part in (patron.family_name, patron.given_names) if part)
+
+
+def own_name(patron: LibraryPatron) -> str:
+    """"Given Family": the patron's name as they are shown it themselves."""
+    return " ".join(part for part in (patron.given_names, patron.family_name) if part)
 
 
 def renewed_until(patron: LibraryPatron, months: int, today: date) -> date:
@@ -99,19 +105,19 @@ def in_force_clause(today: date):
     )
 
 
-def problem_told_to_patron(patron: LibraryPatron, today: date, verb: str = "request items") -> str | None:
+def problem_told_to_patron(patron: LibraryPatron, today: date, verb: str = "request copies") -> str | None:
     """Why ``patron`` can't ``verb`` ("renew loans", "borrow") today, said to
     them: in the public catalog, at a self-check machine. Their registration
     has ended, or a block stops them (with what the library tells them,
     never the staff reason)."""
     if is_expired(patron, today):
         return (
-            f"Your registration ended on {patron.expires_on.isoformat()}. "
+            f"Your registration ended on {day_text(patron.expires_on)}. "
             f"Ask the library to renew it, then you can {verb} again."
         )
     block = block_in_force(patron, today)
     if block is not None:
-        until = f" until {block.ends_on.isoformat()}" if block.ends_on else ""
+        until = f" until {day_text(block.ends_on)}" if block.ends_on else ""
         text = f"You can't {verb}{until}."
         return f"{text} {block.message}" if block.message else f"{text} Please contact the library."
     return None
@@ -124,7 +130,7 @@ def blocked_problem(patron: LibraryPatron, today: date, doing: str) -> str | Non
     block = block_in_force(patron, today)
     if block is None:
         return None
-    until = f"until {block.ends_on.isoformat()}" if block.ends_on else "until the block is lifted"
+    until = f"until {day_text(block.ends_on)}" if block.ends_on else "until the block is lifted"
     text = f"{display_name(patron)} is blocked {until}, so they can’t {doing}."
     if block.message:
         text += f" The library’s message to them: “{block.message}”"

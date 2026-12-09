@@ -30,6 +30,9 @@ _LIBRARY_CODE = [
 # Shared platform tables a library table may reference: organizations, users,
 # and media files (Media is the app every app attaches files through).
 _ALLOWED_TARGET_SCHEMAS = {"library", "public", "media", None}
+# And the connections to other systems that an organization has, which
+# interlibrary loan keeps its own among.
+_ALLOWED_TARGETS = {"flow.connector_instances"}
 
 
 def _library_tables():
@@ -53,7 +56,7 @@ def test_every_library_model_lives_in_the_library_schema():
 def test_no_library_table_references_collections(table):
     for fk in table.foreign_keys:
         target = fk.column.table
-        assert target.schema in _ALLOWED_TARGET_SCHEMAS, (
+        assert target.schema in _ALLOWED_TARGET_SCHEMAS or target.fullname in _ALLOWED_TARGETS, (
             f"{table.fullname}.{fk.parent.name} references {target.fullname}: "
             "Library has no link into Collections"
         )

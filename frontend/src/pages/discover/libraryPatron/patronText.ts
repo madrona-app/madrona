@@ -1,8 +1,8 @@
 /**
  * Shared bits of the library patron pages in the public catalog: link style,
- * their addresses, and the record a patron was on when they went to sign in,
- * so the page the emailed link opens can take them back. Kept out of the
- * .tsx files so those export components only.
+ * their addresses, and the search or record a patron was on when they went to
+ * sign in, so the page the emailed link opens can take them back. Kept out of
+ * the .tsx files so those export components only.
  */
 import type { LibraryClosedDays, LibraryPatronFeatures, LibraryPatronIdentity } from '../../../lib/api/discoverLibraryPatron';
 import { formatDayShort } from '@/lib/formatters';
@@ -16,32 +16,38 @@ export const patronPath = (orgSlug: string, page: 'sign-in' | 'welcome' | 'accou
   `/c/${orgSlug}/library/patron/${page}`;
 
 const returnKey = (orgSlug: string) => `library-patron-return:${orgSlug}`;
+/** How long a page is worth coming back to: one left longer ago isn't what
+ * someone signing in now was looking at. */
+const RETURN_KEPT_MS = 60 * 60 * 1000;
 
 /** Remember the catalog page to come back to after signing in. A
  * convenience only: storage may be unavailable, and then nothing is kept. */
 export function rememberReturn(orgSlug: string, path: string): void {
   try {
-    window.localStorage.setItem(returnKey(orgSlug), path);
+    window.localStorage.setItem(returnKey(orgSlug), JSON.stringify({ path, at: Date.now() }));
   } catch {
     // Private windows and blocked storage: no way back is offered.
   }
 }
 
-/** The catalog page to go back to, if one was remembered and is in this
- * library's catalog; read once. */
+/** The catalog page to go back to, if one was remembered lately and is a
+ * search or a record in this library's catalog; read once. */
 export function takeReturn(orgSlug: string): string | null {
   try {
-    const path = window.localStorage.getItem(returnKey(orgSlug));
+    const kept = window.localStorage.getItem(returnKey(orgSlug));
     window.localStorage.removeItem(returnKey(orgSlug));
-    return path && path.startsWith(`/c/${orgSlug}/library/`) ? path : null;
+    const { path, at } = JSON.parse(kept ?? '{}') as { path?: unknown; at?: unknown };
+    if (typeof path !== 'string' || typeof at !== 'number' || Date.now() - at > RETURN_KEPT_MS) return null;
+    const catalog = `/c/${orgSlug}/library`;
+    return path.startsWith(`${catalog}/`) || path.startsWith(`${catalog}?`) ? path : null;
   } catch {
     return null;
   }
 }
 
-/** Why the patron can't ``doing`` now ("request items", "renew loans or
+/** Why the patron can't ``doing`` now ("request copies", "renew loans or
  * place holds"), if they can't: said to them. */
-export function cannotRequest(patron: LibraryPatronIdentity, doing = 'request items'): string | null {
+export function cannotRequest(patron: LibraryPatronIdentity, doing = 'request copies'): string | null {
   if (!patron.registration_current) {
     return `Your registration ended on ${formatDayShort(patron.registration_ends)}. Ask the library to renew it, then you can ${doing} again.`;
   }
@@ -53,22 +59,17 @@ export function cannotRequest(patron: LibraryPatronIdentity, doing = 'request it
 }
 
 /** What a signed-in patron may do, as said in a sentence: "renew loans,
- * place holds or request items". Empty when nothing. */
+ * place holds or request copies". Empty when nothing. */
 export function patronDoings(features: LibraryPatronFeatures): string {
   const doings = [
     features.renewals && 'renew loans',
     features.holds && 'place holds',
-    features.requests && 'request items',
+    features.requests && 'request copies',
   ].filter((d): d is string => !!d);
   if (doings.length <= 1) return doings[0] ?? '';
   return `${doings.slice(0, -1).join(', ')} or ${doings[doings.length - 1]}`;
 }
 
-/** "Due Dec 15, 2026" or "Due Dec 15, 2026 at 15:00", in the library's
- * own time as the server gives it. */
-export function dueText(dueOn: string, dueTime: string | null): string {
-  return `${formatDayShort(dueOn)}${dueTime ? ` at ${dueTime}` : ''}`;
-}
 
 /** "The library is closed on Sundays, and from Dec 24, 2026 to Jan 2, 2027
  * (Winter break)." Null when it is open every day ahead. */

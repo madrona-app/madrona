@@ -26,6 +26,9 @@ CSRF_EXEMPT_PREFIXES = (
     "/api/webhooks/",
     "/api/discover/",
     "/api/gallery/",
+    # Other interlibrary loan systems' messages: no session, but a key in the
+    # address (routers/ill_systems.py).
+    "/api/ill/iso18626/",
     "/public/",
     # Test-only, hard-gated to non-production (404 in prod via
     # routers/test_support.py). Pre-auth like /api/auth/login, so exempt
@@ -62,6 +65,7 @@ CSRF_EXEMPT_PATTERNS = (
 CSRF_REQUIRED_PATTERNS = (
     re.compile(r"^/api/discover/[^/]+/member(/|$)"),
     re.compile(r"^/api/discover/[^/]+/library/patron(/|$)"),
+    re.compile(r"^/api/borrow/"),
 )
 
 
@@ -86,7 +90,7 @@ class CSRFMiddleware(BaseHTTPMiddleware):
         if not path.startswith("/api/"):
             return await call_next(request)
 
-        # The member and patron APIs take no API keys, so the
+        # The member, patron and reader APIs take no API keys, so the
         # machine-to-machine skip below must not apply to them either.
         csrf_required = any(pattern.match(path) for pattern in CSRF_REQUIRED_PATTERNS)
 

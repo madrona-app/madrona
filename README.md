@@ -60,6 +60,15 @@ Data integration pipelines:
 - Entity reconciliation and canonical store
 - OpenSearch indexing
 
+### Library
+
+A library's catalog and desk. See [the guides](docs/library/README.md).
+
+- MARC cataloging, copy cataloging, and a public catalog
+- Patrons, loans, holds, fines, notices and reading-room requests
+- Reports, inventories and self-check
+- [Interlibrary loan](docs/interlibrary-loan/README.md) for a group of libraries: search all their catalogs at once, request, lend and track, whatever system each uses
+
 ### Content
 
 Public-facing CMS:

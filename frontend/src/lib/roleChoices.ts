@@ -8,6 +8,8 @@ export const APP_OF_APP_ONLY_ROLE: Record<string, string> = {
   library_admin: 'library',
   library_cataloger: 'library',
   library_circulation: 'library',
+  ill_admin: 'library',
+  ill_staff: 'library',
 };
 
 /** The app-only roles of one app. */

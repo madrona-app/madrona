@@ -146,7 +146,7 @@ function NoteForm({
                 <option value={`h:${h.holding_id}`}>The whole holding</option>
                 {h.items.map((item, ii) => (
                   <option key={item.item_id} value={`i:${item.item_id}`}>
-                    {itemLabel(item, ii).replace(/^item/, 'Item')}
+                    {itemLabel(item, ii).replace(/^copy/, 'Copy')}
                     {item.copy_number ? `, copy ${item.copy_number}` : ''}
                   </option>
                 ))}

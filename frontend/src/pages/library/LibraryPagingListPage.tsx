@@ -10,9 +10,10 @@
  * desk from here. Takes library.circulation.view; marking, .edit.
  */
 import { useId, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, ListChecks, Printer } from 'lucide-react';
+import { ListChecks, Printer } from 'lucide-react';
+import { PageHeader } from '../../components/ui/PageHeader';
 import { getLibraryPagingList, getShelvingLocations, type LibraryRequest } from '../../lib/api/library';
 import { formatDayShort, formatNumber } from '@/lib/formatters';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -70,30 +71,20 @@ export default function LibraryPagingListPage() {
   };
 
   return (
-    <div className="max-w-5xl mx-auto">
-      <Link to={`${base}/requests`} className={`inline-flex items-center gap-1 text-sm text-copper-dark hover:text-ink mb-3 rounded print:hidden ${focusRing}`}>
-        <ArrowLeft size={16} aria-hidden="true" />
-        Reading room
-      </Link>
-      <div className="bg-parchment border border-lichen rounded-lg px-6 py-4 mb-4 print:border-0 print:px-0">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div className="flex items-center gap-4 min-w-0">
-            <div className="p-3 bg-bark/10 rounded-lg shrink-0 print:hidden" aria-hidden="true">
-              <ListChecks size={28} className="text-bark" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-semibold text-ink">Paging list</h1>
-              <p className="text-sm text-archive mt-0.5">
-                {data ? `${formatNumber(total)} to fetch, needed by ${formatDayShort(data.through)}` : 'Loading…'}
-              </p>
-            </div>
-          </div>
-          <button type="button" onClick={() => window.print()} className={`btn btn-secondary flex items-center gap-2 min-h-[44px] print:hidden ${focusRing}`}>
+    <div className="max-w-6xl mx-auto">
+      <PageHeader
+        className="print:border-0 print:px-0"
+        icon={ListChecks}
+        title="Paging list"
+        count={data ? `${formatNumber(total)} to fetch, needed by ${formatDayShort(data.through)}` : 'Loading…'}
+        back={{ to: `${base}/requests`, label: 'Reading room' }}
+        action={(
+          <button type="button" onClick={() => window.print()} className={`btn btn-primary flex items-center gap-2 min-h-[44px] print:hidden ${focusRing}`}>
             <Printer size={18} aria-hidden="true" />
             Print
           </button>
-        </div>
-      </div>
+        )}
+      />
 
       <p role="status" aria-live="polite" className="sr-only">{said}</p>
       {failure && (

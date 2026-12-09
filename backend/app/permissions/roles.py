@@ -69,7 +69,15 @@ class InternalRole(str, Enum):
     """Cataloger - Records, holdings and copies; no patrons"""
 
     LIBRARY_CIRCULATION = "library_circulation"
-    """Circulation staff - Patrons, loans, holds, requests and fines at the desk"""
+    """Circulation staff - Patrons, loans, holds, requests and fines at the desk, and interlibrary loans"""
+
+    # Interlibrary loan alone, for those who do nothing else in the Library app.
+    # Library administrators and circulation staff do it too.
+    ILL_ADMIN = "ill_admin"
+    """Interlibrary loan administrator - Every library's entry, staff and loans, and the shared settings"""
+
+    ILL_STAFF = "ill_staff"
+    """Interlibrary loan staff - Asking for and lending books for the libraries they work for"""
 
 
 # Roles given only as a person's role in one app (the value), never as their
@@ -78,6 +86,8 @@ APP_OF_APP_ONLY_ROLE: dict[str, str] = {
     InternalRole.LIBRARY_ADMIN.value: "library",
     InternalRole.LIBRARY_CATALOGER.value: "library",
     InternalRole.LIBRARY_CIRCULATION.value: "library",
+    InternalRole.ILL_ADMIN.value: "library",
+    InternalRole.ILL_STAFF.value: "library",
 }
 APP_ONLY_ROLES = frozenset(APP_OF_APP_ONLY_ROLE)
 
@@ -118,10 +128,12 @@ ROLE_INHERITANCE_MAP: Dict[str, str | None] = {
     InternalRole.ORG_ADMIN.value: InternalRole.DATA_ENGINEER.value,
     # platform_admin inherits from admin (and all below) + gets platform.admin
     InternalRole.PLATFORM_ADMIN.value: InternalRole.ORG_ADMIN.value,
-    # Library staff stand alone.
+    # Library and interlibrary loan staff stand alone.
     InternalRole.LIBRARY_ADMIN.value: None,
     InternalRole.LIBRARY_CATALOGER.value: None,
     InternalRole.LIBRARY_CIRCULATION.value: None,
+    InternalRole.ILL_ADMIN.value: None,
+    InternalRole.ILL_STAFF.value: None,
 }
 
 
@@ -211,6 +223,8 @@ ROLE_LABELS: Dict[str, str] = {
     InternalRole.LIBRARY_ADMIN.value: "Library administrator",
     InternalRole.LIBRARY_CATALOGER.value: "Cataloger",
     InternalRole.LIBRARY_CIRCULATION.value: "Circulation staff",
+    InternalRole.ILL_ADMIN.value: "Interlibrary loan administrator",
+    InternalRole.ILL_STAFF.value: "Interlibrary loan staff",
 }
 
 

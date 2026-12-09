@@ -362,7 +362,7 @@ def _get_item(db: Session, org_id: UUID, holding_id: UUID, item_id: UUID) -> Bib
         BibItem.organization_id == org_id,
     ).first()
     if not item:
-        raise HTTPException(status_code=404, detail="Item not found")
+        raise HTTPException(status_code=404, detail="Copy not found")
     return item
 
 
@@ -420,7 +420,7 @@ def _commit_or_conflict(db: Session, message: str) -> None:
         raise integrity_http_error(exc, message) from None
 
 
-_BARCODE_CONFLICT = "Another item in this organization already has that barcode"
+_BARCODE_CONFLICT = "Another copy already has that barcode"
 
 
 # ============================================================================
@@ -912,7 +912,7 @@ def delete_bib_item(
         raise HTTPException(status_code=409, detail=_WANTED)
     db.delete(item)
     db.commit()
-    return {"message": "Item removed"}
+    return {"message": "Copy removed"}
 
 
 # ============================================================================

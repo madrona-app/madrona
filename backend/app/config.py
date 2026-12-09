@@ -241,6 +241,11 @@ class Settings(BaseSettings):
     z3950_idle_seconds: int = Field(default=600, alias="Z3950_IDLE_SECONDS")
     z3950_public_address: str = Field(default="", alias="Z3950_PUBLIC_ADDRESS")
 
+    # Interlibrary loan systems that loans are passed to
+    # (connectors/core/ill_system.py) are on the internet. A server that runs
+    # one on its own network can say that private addresses are all right.
+    ill_private_addresses: bool = Field(default=False, alias="ILL_PRIVATE_ADDRESSES")
+
     # HTTP Cache Headers (seconds)
     cache_control_private_seconds: int = Field(default=300, alias="CACHE_CONTROL_PRIVATE_SECONDS")  # 5 min
     cache_control_public_seconds: int = Field(default=3600, alias="CACHE_CONTROL_PUBLIC_SECONDS")  # 1 hour

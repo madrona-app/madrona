@@ -295,7 +295,7 @@ export default function SettingsPage() {
       )}
 
       {successMessage && (
-        <div className="px-4 py-3 bg-semantic-success/10 border border-semantic-success/20 rounded-md text-semantic-success mb-6">
+        <div role="status" className="px-4 py-3 bg-semantic-success/10 border border-semantic-success/20 rounded-md text-semantic-success mb-6">
           {successMessage}
         </div>
       )}

@@ -109,7 +109,7 @@ describe('LibraryCalendarPage', () => {
     expect(rows[0]).toHaveTextContent(/Now, to/);
     expect(rows[1]).toHaveTextContent('Every year');
     expect(rows[2]).toHaveTextContent('Over');
-    expect(screen.getByText(/in America\/New_York/)).toBeInTheDocument();
+    expect(screen.getByText('America/New_York time')).toBeInTheDocument();
     const month = await screen.findByRole('table', { name: /December 2026/ });
     await within(month).findByText('Christmas Day');
     expect(within(month).getAllByText('Closed on Sundays')).toHaveLength(4);

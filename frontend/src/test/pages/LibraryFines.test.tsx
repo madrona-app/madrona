@@ -204,7 +204,7 @@ describe('LibraryFinesPage', () => {
     expect(within(rows[0]).getByRole('link', { name: 'Okafor, Ada' })).toHaveAttribute('href', '/organizations/org-1/library/patrons/p1');
     expect(rows[0]).toHaveTextContent(/£1\.25.*£1\.25/);
     expect(rows[1]).toHaveTextContent(/Charge: Replacement card.*£3\.00.*£2\.25.*Paid £0\.75/);
-    expect(screen.getByText('£3.50 owed on the 2 shown')).toBeInTheDocument();
+    expect(screen.getByText('£3.50 owed')).toBeInTheDocument();
     const takings = screen.getByRole('region', { name: 'Payments and waivers' });
     const paid = await within(takings).findByRole('table');
     expect(within(takings).getByText('Cash').nextSibling).toHaveTextContent('£0.75');
@@ -257,12 +257,12 @@ describe('LibraryFinesPage', () => {
     expect(within(takings).getByText('Lost copies back').nextSibling).toHaveTextContent('£10.00');
     expect(within(takings).getByText('Given back').nextSibling).toHaveTextContent('£3.00');
     expect(takings).toHaveTextContent('Given back: £3.00 by cash.');
-    expect(screen.getByText('£0.00 owed on the 1 shown')).toBeInTheDocument();
+    expect(screen.getByText('£0.00 owed')).toBeInTheDocument();
     expect(within(takings).queryByText('Owed back, put towards charges')).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Show'), { target: { value: 'refund_due' } });
     fireEvent.change(screen.getByLabelText('Charge'), { target: { value: 'lost' } });
     await waitFor(() => expect(lib.getLibraryCharges).toHaveBeenLastCalledWith('org-1', expect.objectContaining({ status: 'refund_due', kind: 'lost' })));
-    expect(await screen.findByText('£8.00 owed back on the 1 shown')).toBeInTheDocument();
+    expect(await screen.findByText('£8.00 to give back')).toBeInTheDocument();
   });
 
   it('counts money owed back put towards charges apart from money that changed hands', async () => {
@@ -335,7 +335,7 @@ describe('PatronCharges', () => {
     expect(form).toHaveTextContent('Of the £8.00 owed back to them, towards all they owe (£3.50), oldest first. No money changes hands');
     const amount = within(form).getByLabelText('Amount (GBP, optional)');
     expect(amount).toHaveValue('');
-    expect(amount).toHaveAccessibleDescription('Empty: as much as can be, £3.50.');
+    expect(amount).toHaveAccessibleDescription('Leave empty for as much as can be, £3.50.');
     fireEvent.change(amount, { target: { value: 'some' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Put it towards what they owe' }));
     expect(await within(form).findByRole('alert')).toHaveTextContent('Enter the amount in GBP, or leave it empty');
@@ -354,7 +354,7 @@ describe('PatronCharges', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Put it towards what they owe' }));
     const again = screen.getByRole('form', { name: 'Put it towards what they owe' });
     expect(again).toHaveTextContent('towards the 1 charge ticked (£2.25)');
-    expect(within(again).getByLabelText('Amount (GBP, optional)')).toHaveAccessibleDescription('Empty: as much as can be, £2.25.');
+    expect(within(again).getByLabelText('Amount (GBP, optional)')).toHaveAccessibleDescription('Leave empty for as much as can be, £2.25.');
     fireEvent.change(within(again).getByLabelText('Amount (GBP, optional)'), { target: { value: '2' } });
     fireEvent.click(within(again).getByRole('button', { name: 'Put it towards what they owe' }));
     await waitFor(() => expect(lib.setOffLibraryCharges).toHaveBeenLastCalledWith('org-1', {
@@ -418,7 +418,7 @@ describe('PatronCharges', () => {
     renderAt('/patron');
     fireEvent.click(await screen.findByRole('button', { name: 'Waive' }));
     const form = screen.getByRole('form', { name: 'Waive charges' });
-    expect(within(form).getByLabelText('Amount (GBP, optional)')).toHaveAccessibleDescription('Empty: all of it.');
+    expect(within(form).getByLabelText('Amount (GBP, optional)')).toHaveAccessibleDescription('Leave empty for all of it.');
     fireEvent.change(within(form).getByLabelText('Amount (GBP, optional)'), { target: { value: '1' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Waive' }));
     expect(await within(form).findByRole('alert')).toHaveTextContent('Say why it is waived.');
@@ -472,7 +472,7 @@ describe('privacy settings', () => {
     const { container } = renderAt('/organizations/org-1/library/settings');
     const section = await screen.findByRole('region', { name: 'Privacy' });
     expect(await within(section).findByRole('radio', { name: 'Within the hour after it ends' })).toBeChecked();
-    expect(section).toHaveTextContent('a code that tells one borrower from another without saying who');
+    expect(section).toHaveTextContent('a loan or hold that has ended can stop naming them');
     fireEvent.click(within(section).getByRole('radio', { name: 'A number of days after it ends' }));
     const days = within(section).getByLabelText('Days after it ends');
     fireEvent.change(days, { target: { value: 'soon' } });

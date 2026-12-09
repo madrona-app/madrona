@@ -80,7 +80,7 @@ describe('LibraryCirculationStatsPage', () => {
     expect(measure('Returns')).toHaveTextContent('52 after their due date');
     expect(measure('Declared lost')).toHaveTextContent('11 automatically; 1 lost copy found');
     expect(measure('Holds placed')).toHaveTextContent('31 filled, 1 cancelled, 0 expired');
-    expect(screen.getByText(/Days run midnight to midnight, America\/New_York time/)).toBeInTheDocument();
+    expect(screen.getByText(/, America\/New_York time$/)).toBeInTheDocument();
     expect(screen.getByText(/: 7 loans, 3 renewals\.$/)).toBeInTheDocument();
 
     expect(rowsOf('By month')).toEqual([['March 2026', '7', '3', '10', '4']]);

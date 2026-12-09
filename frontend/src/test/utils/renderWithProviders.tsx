@@ -10,6 +10,7 @@ import { AuthContext, type AuthContextValue, type User } from '../../contexts/Au
  */
 interface MockWebSocketContextValue {
   isConnected: boolean;
+  connectionLost: boolean;
   subscribeToRun: (runId: string) => void;
   unsubscribeFromRun: (runId: string) => void;
   subscribeToPipeline: (pipelineId: string) => void;
@@ -26,6 +27,7 @@ export function createMockWebSocketContext(
 ): MockWebSocketContextValue {
   return {
     isConnected: false,
+    connectionLost: false,
     subscribeToRun: vi.fn(),
     unsubscribeFromRun: vi.fn(),
     subscribeToPipeline: vi.fn(),

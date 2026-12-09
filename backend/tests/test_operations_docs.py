@@ -1,7 +1,8 @@
 """
 The operations guides (docs/operations/) and the files that point into them
 are read when something has gone wrong, which is the worst time to find a
-link that leads nowhere.
+link that leads nowhere. The staff guides (docs/library/,
+docs/interlibrary-loan/) point into them and one another.
 
 Invariants under test:
   * every relative link in them reaches a file that exists;
@@ -19,6 +20,7 @@ import pytest
 
 _ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 _GUIDES = sorted((_ROOT / "docs" / "operations").glob("*.md"))
+_STAFF_GUIDES = sorted(p for name in ("library", "interlibrary-loan") for p in (_ROOT / "docs" / name).glob("*.md"))
 _POINTING_IN = [_ROOT / "README.md", _ROOT / "UPGRADING.md"]
 _LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
 
@@ -56,7 +58,7 @@ def test_the_guides_exist():
     assert {p.name for p in _GUIDES} >= {"backup-and-restore.md", "environments.md", "runbooks.md"}
 
 
-@pytest.mark.parametrize("path", _GUIDES + _POINTING_IN, ids=lambda p: p.name)
+@pytest.mark.parametrize("path", _GUIDES + _STAFF_GUIDES + _POINTING_IN, ids=lambda p: str(p.relative_to(_ROOT)))
 def test_every_link_and_anchor_resolves(path):
     broken = []
     for target in _links(path):

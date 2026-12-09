@@ -94,6 +94,7 @@ def register_exception_handlers(app: FastAPI) -> None:
             return JSONResponse(
                 status_code=exc.status_code,
                 content={"error": exc.detail},
+                headers=exc.headers,
             )
 
         return JSONResponse(
@@ -105,6 +106,7 @@ def register_exception_handlers(app: FastAPI) -> None:
                     "details": {},
                 }
             },
+            headers=exc.headers,
         )
 
     @app.exception_handler(IntegrityError)

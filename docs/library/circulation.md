@@ -182,13 +182,19 @@ The loan desk is **Library › Loans**.
 
 ### Lend a copy
 
-1. Under **Check out**, scan the patron's **Card number** and the copy's
-   **Barcode**.
-2. Select **Check out**. The page says when the copy is due.
-3. Scan the next copy for the same patron, or select **Next patron**.
+1. Under **Check out**, scan the **Patron's card**. Without the card, type the
+   patron's name and choose them from the list (with `library.patrons.view`).
+   The desk shows who they are, what they have on loan, owe and can collect,
+   and why they can't borrow if they can't.
+2. Scan each copy's **Barcode**. Each one is listed below, newest first, with
+   the day it is due or why it wasn't lent. There is no need to wait for one
+   before scanning the next.
+3. Scan the next patron's card, or select **Next patron**.
 
-From a patron's record, **Check out to this patron** opens the desk for them.
-**Lend to someone else** goes back to the empty desk.
+A scanner that presses Enter after each barcode needs no mouse or keyboard.
+By hand, press Enter or select **Find** or **Check out**.
+
+From a patron's record, **Check out or renew loans** opens the desk for them.
 
 A copy is lent when:
 
@@ -203,16 +209,16 @@ A copy is lent when:
 Lending a copy fills the patron's hold that it could fill. If another copy
 was on the hold shelf for that hold, it goes to the next hold.
 
-If no copy has the barcode, staff with `library.create` can add a brief
-record and lend it at once. See [Fast add](cataloging.md#fast-add-at-the-desk-and-the-to-catalog-list).
+If no copy has the barcode, the desk says so, and staff with `library.create`
+can add a brief record and lend it at once. See [Fast add](cataloging.md#fast-add-at-the-desk-and-the-to-catalog-list).
 
 ### Check a copy in
 
-1. Under **Check in**, scan the copy's **Barcode**.
-2. Select **Check in**.
+Under **Check in**, scan each copy's **Barcode**, one after another. By hand,
+press Enter or select **Check in**.
 
-Checking in is always allowed, whatever the patron's state. The page tells
-you:
+Checking in is always allowed, whatever the patron's state. Each copy is
+listed below, newest first, and the list tells you:
 
 - if the loan was late and its policy fines it: "Fined" and the amount;
 - if a hold is waiting for the copy: put it on the hold shelf for that
@@ -222,7 +228,8 @@ you:
 
 ### Renew a loan
 
-In the list of loans, select **Renew** on the loan.
+In the list of loans, select **Renew** on the loan. Once a patron's card has
+been scanned, the list is of their loans.
 
 Renewing asks the rules again, as they are now. The policy must still lend
 the copy and allow another renewal, and the patron must still be registered,
@@ -267,6 +274,15 @@ or one copy only (a volume of a set, a particular copy). The holds desk is
 You can also place a hold from a patron's record (**Place a hold for this
 patron**) or a record's **Holds** section (**Place a hold on this title**).
 Patrons can place holds in the public catalog where the library allows it.
+
+For what the library doesn't have, or won't have in for a while, people with
+an [interlibrary loan role](../interlibrary-loan/README.md#roles) also see:
+
+- **Borrow from another library**, in **Holds** on a patron's record. It
+  searches the other libraries, and fills in the patron's name, card, email and
+  phone on what you request.
+- **Other libraries that have it**, in **Holds** on a title's record.
+- **Search other libraries**, when a search of the catalog finds nothing.
 
 A hold is placed when:
 

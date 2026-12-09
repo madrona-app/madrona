@@ -20,6 +20,7 @@ import { useEffect, useId, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Coins } from 'lucide-react';
+import { PageHeader } from '../../components/ui/PageHeader';
 import {
   getLibraryCharges,
   getLibraryPatron,
@@ -28,7 +29,7 @@ import {
   PAYMENT_METHODS,
   type LibraryChargeKind,
 } from '../../lib/api/library';
-import { formatDateShort, formatDayShort, formatNumber, formatTime } from '@/lib/formatters';
+import { formatDateShort, formatDayShort, formatTime } from '@/lib/formatters';
 import { usePermissions } from '../../hooks/usePermissions';
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
 import { chargeAbout, chargeName, formatMoney } from '../../components/library/fineText';
@@ -38,7 +39,6 @@ const focusRing = 'focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible
 const fieldClass =
   'w-full px-3 py-2 border border-lichen rounded-lg bg-parchment text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2 focus-visible:border-bark';
 const th = 'px-4 py-3 text-left text-sm font-medium text-ink';
-const linkClass = `text-copper-dark hover:text-ink underline underline-offset-2 rounded ${focusRing}`;
 
 type Show = 'owed' | 'settled' | 'refund_due' | 'all';
 const SHOWS: { value: Show; label: string }[] = [
@@ -90,7 +90,7 @@ function Takings({ orgId, canSeePatrons }: { orgId: string; canSeePatrons: boole
     <section aria-labelledby={`${uid}-heading`} className="bg-parchment border border-lichen rounded-lg px-6 py-4 mb-6">
       <h2 id={`${uid}-heading`} className="text-lg font-medium text-ink mb-1">Payments and waivers</h2>
       <p className="text-sm text-archive mb-4">
-        What came in and what was let go, by the library&apos;s days. Empty days: today.
+        Money taken, and charges waived or canceled. Today&apos;s, unless you choose other days.
       </p>
       <div className="flex flex-wrap items-end gap-4 mb-4">
         <div>
@@ -246,42 +246,24 @@ export default function LibraryFinesPage() {
 
   return (
     <div className="max-w-6xl mx-auto">
-      <div className="bg-parchment border border-lichen rounded-lg px-6 py-4 mb-4">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-3">
-          <div className="flex items-center gap-4 min-w-0">
-            <div className="p-3 bg-bark/10 rounded-lg shrink-0" aria-hidden="true"><Coins size={28} className="text-bark" /></div>
-            <div>
-              <h1 className="text-2xl font-semibold text-ink">
-                Fines and charges{patronId && patron ? `: ${patron.display_name}` : ''}
-              </h1>
-              <p className="text-sm text-archive mt-0.5">
-                {!data ? 'Loading…' : show === 'refund_due'
-                  ? `${formatMoney(data.refund_due_total ?? '0.00', currency)} owed back on the ${formatNumber(total)} shown`
-                  : `${formatMoney(data.outstanding_total, currency)} owed on the ${formatNumber(total)} shown`}
-              </p>
-            </div>
-          </div>
-          {patronId && (
-            <div className="flex flex-wrap gap-2">
-              {canSeePatrons && (
-                <Link to={`${base}/patrons/${patronId}`} className={`btn btn-secondary min-h-[44px] flex items-center ${focusRing}`}>
-                  Take a payment on their page
-                </Link>
-              )}
-              <Link to="." className={`btn btn-tertiary min-h-[44px] flex items-center ${focusRing}`}>All charges</Link>
-            </div>
-          )}
-        </div>
-        <p className="text-sm text-archive leading-relaxed">
-          Overdue fines are charged when a late copy is checked in or its loan renewed, and lost copies when a loan is
-          declared lost, as its fine policy says (on the{' '}
-          <Link to={`${base}/circulation-rules`} className={linkClass}>Circulation rules</Link> page). Take payments, add
-          charges, waive or cancel them, and give back what is owed back or put it towards what they owe, on the
-          patron&apos;s page. The currency, and the most a patron may owe before they can&apos;t borrow, are in
-          the{' '}
-          <Link to={`${base}/settings`} className={linkClass}>library settings</Link>.
-        </p>
-      </div>
+      <PageHeader
+        icon={Coins}
+        title={`Fines and charges${patronId && patron ? `: ${patron.display_name}` : ''}`}
+        count={!data ? 'Loading…' : show === 'refund_due'
+          ? `${formatMoney(data.refund_due_total ?? '0.00', currency)} to give back`
+          : `${formatMoney(data.outstanding_total, currency)} owed`}
+        intro={patronId ? undefined : 'Take payments, add charges and waive them on the patron’s page.'}
+        action={patronId && (
+          <>
+            {canSeePatrons && (
+              <Link to={`${base}/patrons/${patronId}`} className={`btn btn-primary flex items-center gap-2 min-h-[44px] ${focusRing}`}>
+                Take a payment on their page
+              </Link>
+            )}
+            <Link to="." className={`btn btn-tertiary flex items-center gap-2 min-h-[44px] ${focusRing}`}>All charges</Link>
+          </>
+        )}
+      />
 
       <section aria-labelledby={`${uid}-charges`} className="mb-6">
         <h2 id={`${uid}-charges`} className="sr-only">Charges</h2>

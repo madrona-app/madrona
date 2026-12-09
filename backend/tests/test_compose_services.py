@@ -138,6 +138,9 @@ class TestTheBackupOverlay:
         # environment, so the command passes it when one is set.
         assert "$${BACKUP_S3_ENDPOINT_URL:+--endpoint-url $$BACKUP_S3_ENDPOINT_URL}" in settings["archive_command"]
 
+    def test_it_keeps_the_settings_of_the_command_it_replaces(self, base, postgres):
+        assert {arg for arg in base["postgres"]["command"] if "=" in arg} <= set(postgres["command"])
+
     def test_the_bucket_and_keys_are_required_and_documented(self, postgres):
         env = postgres["environment"]
         for name, source in (("BACKUP_S3_BUCKET", "BACKUP_S3_BUCKET"),

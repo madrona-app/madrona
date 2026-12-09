@@ -40,7 +40,12 @@ ROLES = [
     ("9ff230f9-3ccd-4594-b430-1679cdcf4cfe", "library_cataloger", "Cataloger",
      "Library only: records, holdings and copies; no patrons", True),
     ("60d15e79-ed17-45d5-b62c-b85b60608aac", "library_circulation", "Circulation staff",
-     "Library only: patrons, loans, holds, requests and fines at the desk", True),
+     "Library only: patrons, loans, holds, requests and fines at the desk, and interlibrary loans", True),
+    # Interlibrary loan alone, given as a person's Library role.
+    ("47cc58c0-f0d3-444f-a833-ab9e1fdff6eb", "ill_admin", "Interlibrary loan administrator",
+     "Interlibrary loan only: every library's entry, staff and loans, and the shared settings", True),
+    ("c87344e0-eb45-417e-b66e-462ce670177a", "ill_staff", "Interlibrary loan staff",
+     "Interlibrary loan only: asking for loans and lending, for the libraries they work for", True),
 ]
 
 
@@ -316,6 +321,7 @@ ROLE_PERMISSIONS = {
         "collections.create", "collections.delete", "collections.edit", "collections.view", "collections.view_all_departments",
         "library.create", "library.delete", "library.edit", "library.view",
         "library.circulation.edit", "library.circulation.manage", "library.circulation.view", "library.manage",
+        "ill.manage", "ill.request", "ill.view",
         "library.patrons.delete", "library.patrons.edit", "library.patrons.view",
         "condition_reports.create", "condition_reports.delete", "condition_reports.edit", "condition_reports.review", "condition_reports.view",
         "connectors.edit", "connectors.view",
@@ -427,6 +433,7 @@ ROLE_PERMISSIONS = {
         "library.create", "library.delete", "library.edit", "library.view", "library.manage",
         "library.circulation.edit", "library.circulation.manage", "library.circulation.view",
         "library.patrons.delete", "library.patrons.edit", "library.patrons.view",
+        "ill.manage", "ill.request", "ill.view",
     ],
     "library_cataloger": [
         "library.create", "library.delete", "library.edit", "library.view",
@@ -435,7 +442,11 @@ ROLE_PERMISSIONS = {
         "library.view",
         "library.circulation.edit", "library.circulation.view",
         "library.patrons.edit", "library.patrons.view",
+        "ill.request", "ill.view",
     ],
+    # Interlibrary loan staff (no inheritance): its permissions alone.
+    "ill_admin": ["ill.manage", "ill.request", "ill.view"],
+    "ill_staff": ["ill.request", "ill.view"],
     "platform_admin": [
         # platform_admin gets all admin permissions (via seed logic) PLUS platform.admin.
         # This is the ONLY role with platform-level access.
@@ -470,6 +481,7 @@ ROLE_PERMISSIONS = {
         "collections.create", "collections.delete", "collections.edit", "collections.view",
         "library.create", "library.delete", "library.edit", "library.view",
         "library.circulation.edit", "library.circulation.manage", "library.circulation.view", "library.manage",
+        "ill.manage", "ill.request", "ill.view",
         "library.patrons.delete", "library.patrons.edit", "library.patrons.view",
         "condition_reports.create", "condition_reports.delete", "condition_reports.edit", "condition_reports.review", "condition_reports.view",
         "connectors.edit", "connectors.view",

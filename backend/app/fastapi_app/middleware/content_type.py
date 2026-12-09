@@ -19,6 +19,10 @@ STATE_CHANGING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 # session. It is the one /api path that accepts a form body.
 FORM_POST_PATHS = (re.compile(r"^/api/discover/[^/]+/library/oai$"),)
 
+# ISO 18626, which interlibrary loan systems speak, is XML
+# (routers/ill_systems.py). No session goes with it: the key is in the path.
+XML_POST_PATHS = (re.compile(r"^/api/ill/iso18626/[^/]+/[^/]+$"),)
+
 
 class ContentTypeMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
@@ -37,6 +41,11 @@ class ContentTypeMiddleware(BaseHTTPMiddleware):
 
         if content_type.startswith("application/x-www-form-urlencoded") and any(
             pattern.match(path) for pattern in FORM_POST_PATHS
+        ):
+            return await call_next(request)
+
+        if content_type.lower().startswith(("application/xml", "text/xml")) and any(
+            pattern.match(path) for pattern in XML_POST_PATHS
         ):
             return await call_next(request)
 

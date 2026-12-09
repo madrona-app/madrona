@@ -42,7 +42,7 @@ const COPIES: LibraryCopyLoad = {
   withdrawn: 1,
   copies: [
     { line: 2, barcode: 'R-0002', title: 'The River at Night', location: 'Main Library, Stacks', matched_by: 'Record number' },
-    { line: 3, barcode: 'B-0001', title: 'Birds of Vermont', location: null, matched_by: 'ISBN' },
+    { line: 3, barcode: 'B-0001', title: 'Birds of the Lakes', location: null, matched_by: 'ISBN' },
   ],
 };
 
@@ -130,7 +130,7 @@ describe('LibraryMovePage', () => {
     const byStatus = within(copies).getByRole('table', { name: 'By status' });
     expect(within(byStatus).getByRole('rowheader', { name: 'Withdrawn' })).toBeInTheDocument();
     expect(within(copies).getByRole('table', { name: 'Record found by' })).toBeInTheDocument();
-    expect(within(copies).getByRole('table', { name: 'Copies to add (first 2)' })).toHaveTextContent('Birds of Vermont');
+    expect(within(copies).getByRole('table', { name: 'Copies to add (first 2)' })).toHaveTextContent('Birds of the Lakes');
     expect((await checkA11y(container)).violations).toEqual([]);
 
     fireEvent.click(within(copies).getByRole('button', { name: 'Load 3 copies' }));
@@ -232,7 +232,7 @@ describe('LibraryMovePage', () => {
     lib.runHistoryLoad.mockResolvedValue({ ...HISTORY, dry_run: false });
     const { container } = renderPage();
     const past = step(/5\. Past loans/);
-    expect(past).toHaveTextContent('a card number is used only to count that patron once with their later loans');
+    expect(past).toHaveTextContent('a card number is used to count that patron once');
     choose(past, 'barcode,issuedate,returndate\nR-1,2025-03-01,2025-03-20\n', 'history.csv');
     expect(within(past).getByText(/Up to 200,000 past loans and 20 MB/)).toBeInTheDocument();
     fireEvent.click(within(past).getByRole('button', { name: 'Preview' }));

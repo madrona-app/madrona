@@ -25,6 +25,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from app.services import library_patron_sessions as sessions
+from app.services import library_time
 from tests.conftest import enable_app
 
 ZONE = ZoneInfo("America/New_York")
@@ -390,7 +391,7 @@ class TestPlacingHolds:
         _block(lib, lib.ada, reason="Staff only", message=None, ends_on=date.today() + timedelta(days=5))
         _sign_in(lib, lib.ada)
         res = _hold(lib)
-        until = (date.today() + timedelta(days=5)).isoformat()
+        until = library_time.day_text(date.today() + timedelta(days=5))
         assert res.status_code == 409
         assert _message(res) == f"You can't place holds until {until}. Please contact the library."
         assert _get(lib, "/holds")["cannot_hold"] == _message(res)

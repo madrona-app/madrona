@@ -20,13 +20,16 @@ import { useEffect, useId } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Helmet } from 'react-helmet-async';
+import { CircleCheck, Clock } from 'lucide-react';
 import { getDiscoverInfo } from '../../lib/api/discover';
 import { getPublicLibraryRecord, type PublicLibraryItem, type PublicLibraryRecord } from '../../lib/api/discoverLibrary';
 import { itemMediaUsageLabel, nameRoleLabel, PROVENANCE_ROLES, recordTypeLabel } from '../../lib/api/library';
 import { ApiError } from '../../lib/apiClient';
+import { borrowPath, lookForRecord } from '../../lib/otherLibraries';
 import { CollectionSiteShell } from './components/CollectionSiteShell';
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
 import RequestCopy from './libraryPatron/RequestCopy';
+import { CatalogAccountLink } from './libraryPatron/CatalogAccountLink';
 import HoldTitle from './libraryPatron/HoldTitle';
 import { useLibraryPatronSession } from './libraryPatron/useLibraryPatronSession';
 import { cannotRequest, PATRON_LINK_CLASS, patronPath, rememberReturn } from './libraryPatron/patronText';
@@ -89,6 +92,32 @@ function copyLabel(i: { enumeration: string | null; copy_number: string | null; 
   return [i.enumeration, i.chronology, i.copy_number ? `copy ${i.copy_number}` : null].filter(Boolean).join(', ') || 'Copy';
 }
 
+/** Whether there's one to be had, and where, before anything else about it. */
+function Availability({ copies }: { copies: PublicLibraryItem[] }) {
+  if (copies.length === 0) return null;
+  const inNow = copies.filter((i) => i.status === 'available');
+  if (inNow.length === 0) {
+    return (
+      <p className="mt-3 flex items-center gap-2 text-ink">
+        <Clock size={20} className="shrink-0 text-semantic-warning" aria-hidden="true" />
+        <span className="font-medium">Not available now</span>
+      </p>
+    );
+  }
+  const where = [inNow[0].temporary_location ?? inNow[0].location, inNow[0].call_number].filter(Boolean).join(' · ');
+  return (
+    <p className="mt-3 flex items-start gap-2 text-ink">
+      <CircleCheck size={20} className="mt-0.5 shrink-0 text-semantic-success" aria-hidden="true" />
+      <span>
+        <span className="font-medium text-semantic-success">
+          {copies.length === 1 ? 'Available' : `${inNow.length} of ${copies.length} copies available`}
+        </span>
+        {where && <span className="block text-sm">{where}</span>}
+      </span>
+    </p>
+  );
+}
+
 export default function LibraryRecordPublicPage() {
   const { orgSlug, recordId } = useParams<{ orgSlug: string; recordId: string }>();
   const uid = useId();
@@ -120,7 +149,7 @@ export default function LibraryRecordPublicPage() {
   const requestsOffer = !!record?.requests_enabled && patronSession.features.requests;
   const holdsOffer = !!record?.holds_enabled && patronSession.features.holds;
   const offer = patronSession.enabled && (requestsOffer || holdsOffer);
-  const doing = [holdsOffer && 'place holds', requestsOffer && 'request items'].filter(Boolean).join(' or ');
+  const doing = [holdsOffer && 'place holds', requestsOffer && 'request copies'].filter(Boolean).join(' or ');
   const stopped = patronSession.patron && offer ? cannotRequest(patronSession.patron, doing) : null;
   const ready = !!patronSession.patron && !stopped;
   // Copies that are volumes of a set (v.1, v.2) can each be held.
@@ -129,6 +158,8 @@ export default function LibraryRecordPublicPage() {
   const byVolume = volumes.size > 1;
   const holdOne = (item: PublicLibraryItem) => ready && holdsOffer && byVolume && !!(item.enumeration || item.chronology);
   const requestOne = requestsOffer && patronSession.enabled && !stopped;
+  const copies = (record?.holdings ?? []).flatMap((h) => h.items);
+  const allOut = copies.length > 0 && !copies.some((i) => i.status === 'available');
   const refreshRecord = () => queryClient.invalidateQueries({ queryKey: ['public-library-record', orgSlug, recordId] });
   const catalog = `/c/${orgSlug}/library`;
   const search = (key: string, value: string) => `${catalog}?${new URLSearchParams({ [key]: value }).toString()}`;
@@ -147,12 +178,15 @@ export default function LibraryRecordPublicPage() {
       </Helmet>
       <main id="main-content" tabIndex={-1} className="focus:outline-none">
       <div className="max-w-5xl mx-auto px-4 py-8">
-        <nav aria-label="Breadcrumb" className="text-sm mb-4">
-          <ol className="flex flex-wrap gap-2 text-archive">
-            <li><Link to={catalog} className={linkClass}>Library catalog</Link></li>
-            {record && <li aria-current="page"><span aria-hidden="true">/ </span>{record.title}</li>}
-          </ol>
-        </nav>
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 mb-4">
+          <nav aria-label="Breadcrumb" className="text-sm">
+            <ol className="flex flex-wrap gap-2 text-archive">
+              <li><Link to={catalog} className={linkClass}>Library catalog</Link></li>
+              {record && <li aria-current="page"><span aria-hidden="true">/ </span>{record.title}</li>}
+            </ol>
+          </nav>
+          <CatalogAccountLink orgSlug={orgSlug!} />
+        </div>
 
         {isLoading ? (
           <div className="flex justify-center py-16"><MadronaLoader label="Loading the record…" /></div>
@@ -162,59 +196,21 @@ export default function LibraryRecordPublicPage() {
             <p className="mt-2"><Link to={catalog} className={linkClass}>Search the catalog</Link></p>
           </div>
         ) : (
-          <article aria-labelledby={`${uid}-title`} className="grid gap-8 md:grid-cols-[1fr_14rem]">
+          <article aria-labelledby={`${uid}-title`} className={`grid gap-8 ${cover ? 'md:grid-cols-[minmax(0,1fr)_14rem]' : ''}`}>
             <div className="min-w-0 space-y-6">
               <header>
                 <h1 id={`${uid}-title`} className="font-serif text-3xl text-ink">
                   {record.title}{record.subtitle ? `: ${record.subtitle}` : ''}
                 </h1>
                 {record.statement_of_responsibility && <p className="text-lg text-ink mt-1">{record.statement_of_responsibility}</p>}
+                <Availability copies={copies} />
               </header>
-
-              <dl className="grid grid-cols-1 sm:grid-cols-[10rem_1fr] gap-x-4 gap-y-2 text-sm">
-                {details(record).filter(([, v]) => v).map(([label, value]) => (
-                  <div key={label} className="contents">
-                    <dt className="font-medium text-ink">{label}</dt>
-                    <dd className="text-ink whitespace-pre-line">{value}</dd>
-                  </div>
-                ))}
-              </dl>
-
-              {record.names.length > 0 && (
-                <section aria-labelledby={`${uid}-names`}>
-                  <h2 id={`${uid}-names`} className="text-lg font-semibold text-forest mb-2">Authors and contributors</h2>
-                  <ul className="space-y-1 text-sm">
-                    {record.names.map((n) => (
-                      <li key={`${n.heading}-${n.role}`}>
-                        <Link to={search('name', n.heading)} className={linkClass}>{n.heading}</Link>
-                        <span className="text-archive">{` (${nameRoleLabel(n.role).toLowerCase()})`}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
-
-              {record.subjects.length > 0 && (
-                <section aria-labelledby={`${uid}-subjects`}>
-                  <h2 id={`${uid}-subjects`} className="text-lg font-semibold text-forest mb-2">Subjects</h2>
-                  <ul className="flex flex-wrap gap-2 text-sm">
-                    {record.subjects.map((s) => (
-                      <li key={s}><Link to={search('subject', s)} className={linkClass}>{s}</Link></li>
-                    ))}
-                  </ul>
-                </section>
-              )}
 
               <section aria-labelledby={`${uid}-copies`}>
                 <h2 id={`${uid}-copies`} className="text-lg font-semibold text-forest mb-2">Where to find it</h2>
                 {offer && (
                   <div className="text-sm text-ink mb-3 space-y-2">
-                    {patronSession.patron ? (
-                      <p>
-                        Signed in as {patronSession.patron.display_name}.{' '}
-                        <Link to={patronPath(orgSlug!, 'account')} className={PATRON_LINK_CLASS}>My account</Link>
-                      </p>
-                    ) : (
+                    {!patronSession.patron && (
                       <p>
                         {holdsOffer && requestsOffer
                           ? 'Registered readers can place holds on this title, and request copies to use in the reading room.'
@@ -243,6 +239,12 @@ export default function LibraryRecordPublicPage() {
                       />
                     )}
                   </div>
+                )}
+                {info?.borrow_pages && allOut && (
+                  <p className="text-sm text-ink mb-3">
+                    No copy is in now. Another library may have one:{' '}
+                    <Link to={borrowPath(orgSlug!, lookForRecord(record))} className={linkClass}>search other libraries</Link>
+                  </p>
                 )}
                 {record.holdings.length === 0 ? (
                   <p className="text-sm text-archive">No copies are listed. Ask the library.</p>
@@ -288,7 +290,9 @@ export default function LibraryRecordPublicPage() {
                                   </td>
                                 )}
                                 <td className="px-3 py-2 text-ink">
-                                  {[item.status_label, ...(item.restrictions ?? [])].join(' · ')}
+                                  <span className={item.status === 'available' ? 'font-medium text-semantic-success' : undefined}>
+                                    {[item.status_label, ...(item.restrictions ?? [])].join(' · ')}
+                                  </span>
                                   {item.item_id && (holdOne(item) || requestOne) && (
                                     <div className="flex flex-wrap items-start gap-2">
                                       {holdOne(item) && (
@@ -338,6 +342,43 @@ export default function LibraryRecordPublicPage() {
                 })}
               </section>
 
+              <section aria-labelledby={`${uid}-details`}>
+                <h2 id={`${uid}-details`} className="text-lg font-semibold text-forest mb-2">Details</h2>
+                <dl className="grid grid-cols-1 sm:grid-cols-[10rem_1fr] gap-x-4 gap-y-2 text-sm">
+                  {details(record).filter(([, v]) => v).map(([label, value]) => (
+                    <div key={label} className="contents">
+                      <dt className="font-medium text-ink">{label}</dt>
+                      <dd className="text-ink whitespace-pre-line">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+
+              {record.names.length > 0 && (
+                <section aria-labelledby={`${uid}-names`}>
+                  <h2 id={`${uid}-names`} className="text-lg font-semibold text-forest mb-2">Authors and contributors</h2>
+                  <ul className="space-y-1 text-sm">
+                    {record.names.map((n) => (
+                      <li key={`${n.heading}-${n.role}`}>
+                        <Link to={search('name', n.heading)} className={linkClass}>{n.heading}</Link>
+                        <span className="text-archive">{` (${nameRoleLabel(n.role).toLowerCase()})`}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+
+              {record.subjects.length > 0 && (
+                <section aria-labelledby={`${uid}-subjects`}>
+                  <h2 id={`${uid}-subjects`} className="text-lg font-semibold text-forest mb-2">Subjects</h2>
+                  <ul className="flex flex-wrap gap-2 text-sm">
+                    {record.subjects.map((s) => (
+                      <li key={s}><Link to={search('subject', s)} className={linkClass}>{s}</Link></li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+
               {record.copy_notes.length > 0 && (
                 <section aria-labelledby={`${uid}-copy-notes`}>
                   <h2 id={`${uid}-copy-notes`} className="text-lg font-semibold text-forest mb-2">About the library&apos;s copies</h2>
@@ -353,18 +394,16 @@ export default function LibraryRecordPublicPage() {
               )}
             </div>
 
-            <aside aria-label="Images" className="space-y-4">
-              {cover ? (
-                record.images.map((img, i) => (
+            {cover && (
+              <aside aria-label="Images" className="space-y-4">
+                {record.images.map((img, i) => (
                   <figure key={i}>
-                    <img src={img.url} alt={img.alt_text ?? (i === 0 ? `Cover of ${record.title}` : '')} className="w-full h-auto rounded border border-lichen" />
+                    <img src={img.url} alt={img.alt_text ?? (i === 0 ? `Cover of ${record.title}` : '')} className="w-full max-w-[14rem] h-auto rounded border border-lichen" />
                     {img.caption && <figcaption className="text-xs text-archive mt-1">{img.caption}</figcaption>}
                   </figure>
-                ))
-              ) : (
-                <div className="w-full aspect-[3/4] rounded bg-stone/40" aria-hidden="true" />
-              )}
-            </aside>
+                ))}
+              </aside>
+            )}
           </article>
         )}
       </div>

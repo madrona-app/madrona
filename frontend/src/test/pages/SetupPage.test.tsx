@@ -53,9 +53,8 @@ describe('SetupPage', () => {
     });
 
     it('renders sidebar', () => {
-      const { container } = renderSetupPage();
-      const sidebar = container.querySelector('.w-56');
-      expect(sidebar).toBeInTheDocument();
+      renderSetupPage();
+      expect(screen.getByRole('navigation', { name: 'Bridge Configuration' })).toBeInTheDocument();
     });
   });
 

@@ -18,6 +18,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bookmark, Printer } from 'lucide-react';
+import { PageHeader } from '../../components/ui/PageHeader';
 import {
   clearLibraryHoldShelf,
   getLibraryHolds,
@@ -195,25 +196,13 @@ export default function LibraryHoldsPage() {
 
   return (
     <div className="max-w-6xl mx-auto">
-      <div className="bg-parchment border border-lichen rounded-lg px-6 py-4 mb-4 print:hidden">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-3">
-          <div className="flex items-center gap-4 min-w-0">
-            <div className="p-3 bg-bark/10 rounded-lg shrink-0" aria-hidden="true"><Bookmark size={28} className="text-bark" /></div>
-            <div>
-              <h1 className="text-2xl font-semibold text-ink">Holds{forPatron ? `: ${forPatron.display_name}` : ''}</h1>
-              <p className="text-sm text-archive mt-0.5">
-                {counts ? `${formatNumber(counts.ready)} on the hold shelf · ${formatNumber(counts.waiting)} waiting` : 'Loading…'}
-              </p>
-            </div>
-          </div>
-          {forPatron && <Link to="." className={`btn btn-tertiary min-h-[44px] flex items-center ${focusRing}`}>All holds</Link>}
-        </div>
-        <p className="text-sm text-archive leading-relaxed">
-          Patrons waiting to borrow a title, in the order they asked. A copy checked in, or pulled from the shelf, is put
-          aside for the first hold it can fill and kept on the hold shelf for the patron to collect. Holds allowed, and
-          how many, come from the loan policies and patron categories; how long copies wait, from the library&apos;s settings.
-        </p>
-      </div>
+      <PageHeader
+        className="print:hidden"
+        icon={Bookmark}
+        title={`Holds${forPatron ? `: ${forPatron.display_name}` : ''}`}
+        count={counts ? `${formatNumber(counts.ready)} on the hold shelf · ${formatNumber(counts.waiting)} waiting` : 'Loading…'}
+        action={forPatron && <Link to="." className={`btn btn-tertiary flex items-center gap-2 min-h-[44px] ${focusRing}`}>All holds</Link>}
+      />
 
       <p role="status" aria-live="polite" className="sr-only">{said}</p>
       {failure && <p role="alert" className="bg-semantic-error/10 border border-semantic-error/30 rounded-lg p-4 mb-4 text-semantic-error">{failure}</p>}

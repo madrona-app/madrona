@@ -14,6 +14,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BarChart3, BookOpen, DoorOpen, ListChecks } from 'lucide-react';
+import { PageHeader } from '../../components/ui/PageHeader';
 import {
   createLibraryRequest,
   getLibraryPatron,
@@ -131,7 +132,7 @@ function PlaceRequest({ orgId, patronId, onPlaced }: {
             aria-describedby={`${uid}-needed-hint`}
             className={fieldClass}
           />
-          <p id={`${uid}-needed-hint`} className="text-xs text-archive mt-1">Empty: as soon as it can be fetched.</p>
+          <p id={`${uid}-needed-hint`} className="text-xs text-archive mt-1">Leave empty for as soon as possible.</p>
         </div>
         <div>
           <label htmlFor={`${uid}-notes`} className="block text-sm font-medium text-ink mb-1">Notes (optional)</label>
@@ -237,22 +238,14 @@ export default function LibraryRequestsPage() {
 
   return (
     <div className="max-w-6xl mx-auto">
-      <div className="bg-parchment border border-lichen rounded-lg px-6 py-4 mb-4">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-3">
-          <div className="flex items-center gap-4 min-w-0">
-            <div className="p-3 bg-bark/10 rounded-lg shrink-0" aria-hidden="true">
-              <BookOpen size={28} className="text-bark" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-semibold text-ink">Reading room</h1>
-              <p className="text-sm text-archive mt-0.5">
-                {open
-                  ? `${formatNumber(open.pending)} to fetch · ${formatNumber(open.on_hold)} at the desk · ${formatNumber(open.in_use)} in use`
-                  : 'Loading…'}
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-3">
+      <PageHeader
+        icon={BookOpen}
+        title="Reading room"
+        count={open
+          ? `${formatNumber(open.pending)} to fetch · ${formatNumber(open.on_hold)} at the desk · ${formatNumber(open.in_use)} in use`
+          : 'Loading…'}
+        action={(
+          <>
             <Link to={`${base}/visits`} className={`btn btn-tertiary flex items-center gap-2 min-h-[44px] ${focusRing}`}>
               <DoorOpen size={18} aria-hidden="true" />
               Sign-in register
@@ -261,17 +254,13 @@ export default function LibraryRequestsPage() {
               <BarChart3 size={18} aria-hidden="true" />
               Statistics
             </Link>
-            <Link to={`${base}/requests/paging`} className={`btn btn-secondary flex items-center gap-2 min-h-[44px] ${focusRing}`}>
+            <Link to={`${base}/requests/paging`} className={`btn btn-primary flex items-center gap-2 min-h-[44px] ${focusRing}`}>
               <ListChecks size={18} aria-hidden="true" />
               Paging list
             </Link>
-          </div>
-        </div>
-        <p className="text-sm text-archive leading-relaxed">
-          Requests to use copies in the reading room. A copy is fetched, kept at the desk, handed out and taken back as
-          often as the researcher needs, then returned to the shelf; its status follows the request.
-        </p>
-      </div>
+          </>
+        )}
+      />
 
       <p role="status" aria-live="polite" className="sr-only">{said}</p>
       {failure && (

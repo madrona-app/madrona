@@ -18,6 +18,8 @@ import { useId, useRef, useState, type FormEvent } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Download, FileBarChart } from 'lucide-react';
+import { PageHeader } from '../../components/ui/PageHeader';
+import { button } from '../../components/library/libraryStyles';
 import { getFriendlyErrorMessage } from '../../lib/apiClient';
 import {
   createLibrarySavedReport,
@@ -460,25 +462,17 @@ export default function LibraryReportsPage() {
   );
   return (
     <div className="max-w-6xl mx-auto space-y-6">
-      <div className="bg-parchment border border-lichen rounded-lg px-6 py-4">
-        <div className="flex items-center gap-4 min-w-0 mb-3">
-          <div className="p-3 bg-bark/10 rounded-lg shrink-0" aria-hidden="true"><FileBarChart size={28} className="text-bark" /></div>
-          <h1 className="text-2xl font-semibold text-ink">Reports</h1>
-        </div>
-        <p className="text-sm text-archive leading-relaxed">
-          Ready-made reports on the collection, loans and patrons, to read here or download as CSV, Excel, PDF or a web
-          page. Choose a report&apos;s columns, sorting and filters, and save it under a name to run again.
-          {hasPermission('library.circulation.view') && (
-            <>
-              {' '}The{' '}
-              <Link to={`${base}/loans/statistics`} className={`text-copper-dark hover:text-ink underline rounded ${focusRing}`}>circulation statistics</Link>,{' '}
-              <Link to={`${base}/requests/statistics`} className={`text-copper-dark hover:text-ink underline rounded ${focusRing}`}>reading-room statistics</Link> and{' '}
-              <Link to={`${base}/fines`} className={`text-copper-dark hover:text-ink underline rounded ${focusRing}`}>payments</Link>{' '}
-              have pages of their own.
-            </>
-          )}
-        </p>
-      </div>
+      <PageHeader
+        icon={FileBarChart}
+        title="Reports"
+        intro="Read them here, or download them as CSV, Excel, PDF or a web page."
+        action={hasPermission('library.circulation.view') && (
+          <>
+            <Link to={`${base}/loans/statistics`} className={button.tertiary}>Circulation statistics</Link>
+            <Link to={`${base}/requests/statistics`} className={button.tertiary}>Reading-room statistics</Link>
+          </>
+        )}
+      />
       <p role="status" aria-live="polite" className="sr-only">{said}</p>
 
       {list.isLoading ? (
@@ -488,7 +482,7 @@ export default function LibraryReportsPage() {
           Could not load the reports: {getFriendlyErrorMessage(list.error)}
         </p>
       ) : (
-        <div className="grid gap-6 lg:grid-cols-[16rem_1fr]">
+        <div className="grid gap-6 grid-cols-[minmax(0,1fr)] lg:grid-cols-[16rem_minmax(0,1fr)]">
           <div className="space-y-4">
             {saved.length > 0 && (
               <nav aria-label="Saved reports">
@@ -516,7 +510,16 @@ export default function LibraryReportsPage() {
               onDeleted={() => { setSaid('Deleted the saved report.'); setParams({ report: chosen.key }); }}
             />
           ) : (
-            <p className="text-sm text-archive">Choose a report.</p>
+            <section aria-label="What each report says" className="bg-parchment border border-lichen rounded-lg px-4 sm:px-6 py-4">
+              <dl className="space-y-3 text-sm">
+                {mine.map((r) => (
+                  <div key={r.key}>
+                    <dt className="font-medium text-ink">{r.title}</dt>
+                    <dd className="text-archive">{r.description}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
           )}
         </div>
       )}

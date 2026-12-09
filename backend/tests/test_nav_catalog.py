@@ -10,6 +10,7 @@ Python side just asserts we can consume the artifact.
 import fnmatch
 import pathlib
 
+from app.permissions.enums import Permission
 from app.services.agent_tools.nav_catalog import (
     _CATALOG_PATH,
     SUPPORTED_SCHEMA_VERSION,
@@ -50,6 +51,12 @@ class TestNavCatalogLoader:
             assert entry.path_pattern, f"{entry.id} has no path_pattern"
             assert entry.breadcrumb, f"{entry.id} has no breadcrumb"
             assert entry.keywords, f"{entry.id} has no keywords"
+
+    def test_permissions_exist(self):
+        """A page asking for a permission nobody can hold is in no one's menu."""
+        known = {p.value for p in Permission}
+        unknown = {e.id: e.permission for e in load_nav_catalog().entries if e.permission and e.permission not in known}
+        assert unknown == {}
 
     def test_resolve_path_substitutes_org_id(self):
         catalog = load_nav_catalog()

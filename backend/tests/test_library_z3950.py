@@ -1,6 +1,6 @@
 """The Z39.50 server (app/z3950/): BER, Init, Search with Bib-1 attributes,
-Present in MARC 21, MARCXML and SUTRS, diagnostics, Close, and a session
-over a real socket.
+Present in MARC 21, MARCXML, SUTRS and OPAC, diagnostics, Close, and a
+session over a real socket.
 
 Invariants under test:
   * BER as Z39.50 needs it: integers, object identifiers, bit strings,
@@ -15,11 +15,14 @@ Invariants under test:
     barcodes never leave;
   * present gives records in MARC 21 (the default, UTF-8), MARCXML or
     SUTRS, at most 100 at a time, with the next position;
+  * an OPAC record has the copies the public catalog shows, where they are,
+    and whether each is in and may leave; interlibrary loan reads it so;
   * what can't be done is a Bib-1 diagnostic: unknown database, two
     databases, query type, use attribute, relation, attribute set,
     proximity, result set, present range, record syntax;
   * records in the EXTERNAL form the standard gives their syntax: MARC 21
-    and MARCXML octet-aligned, SUTRS (an ASN.1 type) as single-ASN1-type;
+    and MARCXML octet-aligned, SUTRS and OPAC (ASN.1 types) as
+    single-ASN1-type;
   * over a socket: a session, Close, a quiet connection closed, garbage and
     an oversized request closed;
   * a standard client, YAZ's zoomsh, connects, searches and reads records
@@ -411,6 +414,89 @@ class TestOverASocket:
                     assert time.monotonic() - started < 1.5
 
 
+class TestCopies:
+    @staticmethod
+    def ask(lib, title):
+        """The one record with ``title`` in its title, as interlibrary loan asks for it."""
+        from app.z3950 import client
+
+        with listening(lib) as port, pytest.MonkeyPatch.context() as patch:
+            patch.setattr(client, "private_addresses_allowed", lambda: True)
+            target = client.Target("127.0.0.1", port, lib.slug, syntax="opac")
+            [record] = asyncio.run(client.find(target, client.words(4, title), seconds=5)).records
+        return record
+
+    @pytest.fixture
+    def branch(self, lib):
+        """A branch with a room in it, where the public book has three more
+        copies: on loan (due on a day that is another in UTC), being held for
+        a patron, and in."""
+        from datetime import datetime, timedelta, timezone
+
+        from app.models import BibHolding, BibItem, LibraryLoan, ShelvingLocation
+
+        db, oid, rec = lib.db, lib.seeded.org.organization_id, lib.seeded.rec
+        lib.seeded.org.timezone = "America/New_York"
+        east = ShelvingLocation(organization_id=oid, name="East Branch", code="EAST")
+        db.add(east)
+        db.flush()
+        room = ShelvingLocation(organization_id=oid, name="Upstairs", parent_id=east.location_id)
+        db.add(room)
+        db.flush()
+        holding = BibHolding(organization_id=oid, bib_record_id=rec.bib_record_id, location_id=room.location_id,
+                             call_number="QA2")
+        db.add(holding)
+        db.flush()
+        out = BibItem(organization_id=oid, holding_id=holding.holding_id, barcode="BARCODE-5", status="checked_out",
+                      enumeration="a")
+        db.add_all([out, *(
+            BibItem(organization_id=oid, holding_id=holding.holding_id, barcode=f"BARCODE-{n}", status=status, enumeration=e)
+            for n, status, e in ((6, "awaiting_pickup", "b"), (7, "available", "c")))])
+        db.flush()
+        db.add(LibraryLoan(organization_id=oid, item_id=out.item_id,
+                           loaned_at=datetime.now(timezone.utc) - timedelta(days=400),
+                           due_at=datetime(2030, 5, 2, 3, 59, tzinfo=timezone.utc)))
+        db.commit()
+        # As a session of the server's own would find them.
+        db.expire_all()
+
+    def test_an_opac_record_says_which_copies_are_in(self, lib, branch):
+        record = self.ask(lib, "public book")
+        assert Record(data=record.data)["245"]["a"].startswith("A public book")
+        said = [
+            {k: v for k, v in h.items() if v and k != "circulation"}
+            | {"copies": [{k: v for k, v in c.items() if v is not None} for c in h["circulation"]]}
+            for h in record.holdings
+        ]
+        assert said == [
+            # The one shown of its first two, at the desk: one stays in, the other is out.
+            {"location": "RR", "shelving_location": "Reading Room", "call_number": "QA1", "note": "Ask at the desk",
+             "enumeration": "v.1-2", "copies": [
+                 {"available": True, "on_hold": False, "note": "Library use only", "enumeration": "v.1"},
+                 {"available": False, "on_hold": False, "note": "Restricted access", "enumeration": "v.2"}]},
+            # The branch it's at, and the day it's due there.
+            {"location": "EAST", "shelving_location": "East Branch, Upstairs", "call_number": "QA2", "copies": [
+                {"available": False, "on_hold": False, "due": "2030-05-01", "enumeration": "a"},
+                {"available": False, "on_hold": True, "enumeration": "b"},
+                {"available": True, "on_hold": False, "enumeration": "c"}]},
+        ]
+        assert b"BARCODE" not in record.data and "SECRET" not in str(record.holdings)
+
+    def test_interlibrary_loan_asks_for_the_ones_that_may_leave(self, lib, branch):
+        from app.connectors.core import library_system as ls
+
+        record = self.ask(lib, "public book")
+        copies = ls.copies_of(Record(data=record.data), record, {"copies": "opac", "record_syntax": "opac"})
+        assert [(c.library, c.status, c.due) for c in copies] == [
+            ("RR", ls.NOT_LENT, None), ("RR", ls.OUT, None),
+            ("EAST", ls.OUT, "2030-05-01"), ("EAST", ls.OUT, None), ("EAST", ls.AVAILABLE, None),
+        ]
+
+    def test_a_record_with_no_copies(self, lib):
+        record = self.ask(lib, "birds")
+        assert record.holdings == [] and Record(data=record.data)["245"]["a"].startswith("Journal of birds")
+
+
 class TestWithAStandardClient:
     """YAZ (Index Data), the toolkit most library systems' Z39.50 clients
     are built on: its zoomsh, through ZOOM, as they would search us."""
@@ -447,6 +533,12 @@ class TestWithAStandardClient:
                            "search @and @attr 1=4 public @attr 1=4 book", "show 0 1")
             assert f"{here}: 1 hits" in out and "syntax=SUTRS" in out, out
             assert "=245" in out and "A public book" in out and "error" not in out.lower(), out
+            # As OPAC: the record, and its copies.
+            out = self.run(zoomsh, "set preferredRecordSyntax opac", f"connect {here}",
+                           "search @attr 1=4 public", "show 0 1")
+            assert f"{here}: 1 hits" in out and "syntax=OPAC" in out, out
+            assert "A public book" in out and "<callNumber>QA1</callNumber>" in out, out
+            assert '<availableNow value="1"/>' in out and '<availableNow value="0"/>' in out, out
             # Only what is public; an unknown database is a diagnostic.
             out = self.run(zoomsh, f"connect {here}", "search @attr 1=4 hidden")
             assert f"{here}: 0 hits" in out, out

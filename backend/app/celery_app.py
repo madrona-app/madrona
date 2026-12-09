@@ -84,6 +84,7 @@ celery_app = Celery(
         # MUST be imported here or the worker rejects them as unregistered.
         'app.tasks.agent_plans',
         'app.tasks.library',
+        'app.tasks.ill',
     ]
 )
 
@@ -138,6 +139,7 @@ celery_app.conf.task_routes = {
     'app.tasks.content.*': {'queue': 'default'},
     'app.tasks.visitor.*': {'queue': 'default'},
     'app.tasks.library.*': {'queue': 'default'},
+    'app.tasks.ill.*': {'queue': 'default'},
     # Guide RAG ingestion embeds via remote Voyage too — same reasoning as
     # semantic_search above. Keep it on a queue the deployed worker consumes.
     'app.tasks.guide_documents.*': {'queue': 'search'},
@@ -213,6 +215,20 @@ celery_app.conf.beat_schedule = {
         'task': 'app.tasks.library.anonymize_library_loans',
         'schedule': crontab(minute=15),
         'options': {'queue': 'default'},
+    },
+    # Interlibrary loan: ask the next library where one hasn't answered, and
+    # the like (services/ill_requests.py).
+    'see-to-ill-requests': {
+        'task': 'app.tasks.ill.see_to_ill_requests',
+        'schedule': crontab(minute=25),
+        'options': {'queue': 'default'},
+    },
+    # Interlibrary loan: copy catalogs into the shared one, a few minutes of
+    # it at a time (services/ill_harvest.py).
+    'harvest-ill-catalogs': {
+        'task': 'app.tasks.ill.harvest_ill_catalogs',
+        'schedule': crontab(minute='*/5'),
+        'options': {'queue': 'default', 'expires': 280},
     },
     # SLA deadline checking — evaluate policies and send escalation notifications
     'check-sla-deadlines': {

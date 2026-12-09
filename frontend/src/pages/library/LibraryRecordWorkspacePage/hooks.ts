@@ -127,7 +127,7 @@ export function useRecordForm({ orgId, recordId, record }: {
       void queryClient.invalidateQueries({ queryKey: ['library-records', orgId] });
       navigate(`/organizations/${orgId}/library/${created.bib_record_id}`, {
         replace: true,
-        state: { announce: 'Library record created. You can now add names, subjects, holdings and items.' },
+        state: { announce: 'Library record created. You can now add names, subjects, holdings and copies.' },
       });
     } catch (err) {
       setSaveStatus('error');
@@ -190,7 +190,7 @@ export function useSectionSummaries(f: FormData, record: BibRecord | undefined):
       catalog: f.suppressed ? 'Hidden from the public catalog' : 'Shown in the public catalog',
       names: record?.names?.length ? count(record.names.length, 'name', 'names') : undefined,
       subjects: record?.subjects?.length ? count(record.subjects.length, 'subject', 'subjects') : undefined,
-      holdings: holdings.length ? parts([count(holdings.length, 'holding', 'holdings'), count(items, 'item', 'items')]) : undefined,
+      holdings: holdings.length ? parts([count(holdings.length, 'holding', 'holdings'), count(items, 'copy', 'copies')]) : undefined,
       copy_notes: record?.copy_notes?.length ? count(record.copy_notes.length, 'note', 'notes') : undefined,
     };
   }, [f, record]);

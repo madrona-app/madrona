@@ -40,7 +40,7 @@ const settings = (code: string | null, extra: Partial<libraryApi.LibrarySettings
   catalog_requests_enabled: false, catalog_requests_note: null, hold_pickup_days: 7, ...extra,
 });
 const codeSection = () => screen.getByRole('region', { name: 'MARC organization code' });
-const ACCOUNTS = 'Patron accounts in the public catalog';
+const ACCOUNTS = 'Patron accounts';
 const requestsSection = () => screen.getByRole('region', { name: ACCOUNTS });
 
 function renderPage() {
@@ -176,7 +176,7 @@ describe('LibrarySettingsPage', () => {
       catalog_requests_enabled: true, catalog_requests_note: 'Ready next day.',
     }));
     expect(await within(requestsSection()).findByRole('status')).toHaveTextContent(
-      'Registered patrons can sign in to the public catalog, see their account, use a PIN, place holds and request items.',
+      'Registered patrons can sign in to the public catalog, see their account, use a PIN, place holds and request copies.',
     );
     // The code form is untouched.
     expect(within(codeSection()).getByRole('textbox')).toHaveValue('DLC');
@@ -242,7 +242,7 @@ describe('LibrarySettingsPage', () => {
       writeText.mockRejectedValue(new Error('denied'));
       renderPage();
       const section = await screen.findByRole('region', { name: 'Connections' });
-      expect(await within(section).findByText(/public catalog is off, so none of these answers yet/)).toBeInTheDocument();
+      expect(await within(section).findByText(/because the public catalog is off/)).toBeInTheDocument();
       expect(within(section).queryByText(/This server.s address/)).not.toBeInTheDocument();
       fireEvent.click(within(section).getByRole('button', { name: 'Copy the Z39.50 host and port' }));
       expect(await within(section).findByRole('status'))
@@ -266,7 +266,7 @@ describe('LibrarySettingsPage', () => {
       const section = await screen.findByRole('region', { name: 'Covers' });
       expect(await within(section).findByText(/80 records have a cover\. 120 have an ISBN; 30 without a cover are still to look up\./))
         .toBeInTheDocument();
-      expect(within(section).getByText(/only the ISBN is sent/)).toBeInTheDocument();
+      expect(within(section).getByText(/Only the ISBN is sent/)).toBeInTheDocument();
       expect((await checkA11y(container)).violations).toEqual([]);
       fireEvent.click(within(section).getByRole('button', { name: 'Look up covers' }));
       await waitFor(() => expect(lib.startLibraryCoverRun).toHaveBeenCalledWith('org-1'));
@@ -349,11 +349,22 @@ describe('the sign-in service', () => {
 
 
 describe('the public catalog switch', () => {
-  const section = () => screen.getByRole('region', { name: 'The public catalog' });
+  const section = () => screen.getByRole('region', { name: 'Public catalog' });
+
+  it('is first in the list of sections', async () => {
+    renderPage();
+    await screen.findByRole('region', { name: 'Public catalog' });
+    const links = within(screen.getByRole('navigation', { name: 'Library settings' })).getAllByRole('link');
+    expect(links[0]).toHaveAttribute('href', '#public-catalog');
+    for (const link of links) {
+      expect(document.querySelector(link.getAttribute('href')!)).toHaveAccessibleName(link.textContent!);
+    }
+  });
 
   it('publishes the catalog, for someone who may publish to the public site', async () => {
     permissions.publish = true;
     const { container } = renderPage();
+    await screen.findByRole('region', { name: 'Public catalog' });
     const box = await within(section()).findByRole('checkbox', { name: 'Show the library catalog on the public site' });
     await waitFor(() => expect(box).toBeEnabled());
     expect(box).not.toBeChecked();
@@ -366,6 +377,7 @@ describe('the public catalog switch', () => {
 
   it('is read-only without permission to publish', async () => {
     renderPage();
+    await screen.findByRole('region', { name: 'Public catalog' });
     const box = await within(section()).findByRole('checkbox', { name: 'Show the library catalog on the public site' });
     expect(box).toBeDisabled();
     expect(within(section()).getByText('Changing this requires permission to publish to the public site.')).toBeInTheDocument();
@@ -385,6 +397,7 @@ describe('the public catalog switch', () => {
         </QueryClientProvider>
       </AuthContext.Provider>,
     );
+    await screen.findByRole('region', { name: 'Public catalog' });
     expect(await within(section()).findByText(/public site is off/)).toBeInTheDocument();
     expect(within(section()).getByRole('link', { name: 'Applications' }))
       .toHaveAttribute('href', '/organizations/org-1/admin/applications');

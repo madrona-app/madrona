@@ -42,15 +42,26 @@ accounts, not harvesting or searching by other systems.
 Patrons search by title, author, subject, ISBN and other words. They can
 narrow the results with **Available now**, the format, and **Subject**,
 **Author or contributor**, **Language** and **Location**, and sort by **Best
-match**, **Title**, **Newest first** or **Oldest first**. Each result says how
-many copies the library has and how many are available.
+match**, **Title**, **Newest first** or **Oldest first**. On a phone, select
+**Filters** to narrow them. Each result says whether a copy is available, or how
+many of them are.
+
+Where the organization has [pages for readers to borrow from other
+libraries](../interlibrary-loan/running-it.md#readers-pages), **Search other
+libraries** looks there for the same words: when the catalog has nothing, after
+its results, and on the page of a title with no copy in.
+
+Where patron accounts are on, the search page and every record's page have
+**Sign in to your account** at the top. Once a patron is signed in, it says
+who is, with a link to **My account**.
 
 ### A record's page
 
-A record's page shows its description, its names and subjects (each a search
-of the catalog), the copies under **Where to find it** with where each is and
-whether it is available, the public notes about the library's copies, and its
-published images and cover.
+A record's page says first whether a copy is available, and where. Under
+**Where to find it** are the copies, where each is and whether it is available;
+after those, its description, its names and subjects (each a search of the
+catalog), the public notes about the library's copies, and its published images
+and cover.
 
 A copy's place is where it is shelved and, if it is somewhere else for now,
 where it is now. A copy flagged **Not for loan** shows as "Library use only";
@@ -94,7 +105,7 @@ copies.
      the catalog shows. Requests reach the reading-room desk marked as
      requested online.
 4. Optionally fill in **What patrons are told when they request**, such as
-   when requested items are fetched and how long they are kept at the desk.
+   when requested copies are fetched and how long they are kept at the desk.
 5. Select **Save catalog account settings**.
 
 Each switch is off until you turn it on. Changing them takes `library.manage`.
@@ -116,6 +127,10 @@ has ended, a block stops them (with the block's message to the patron), or
 they owe too much.
 
 ### Signing in
+
+Patrons select **Sign in to your account** on any page of the catalog.
+Signing in with a PIN or an emailed link, they can go straight back to the
+search or record they were looking at.
 
 The sign-in page offers what the library allows:
 
@@ -246,7 +261,8 @@ with a button to copy it:
 - **SRU, for searching**: versions 1.1 and 1.2, with CQL; records as MARCXML
   or Dublin Core.
 - **Z39.50, for searching**: **Host and port**, and **Database**. Bib-1
-  searches; records as MARC 21 (UTF-8), MARCXML or SUTRS.
+  searches; records as MARC 21 (UTF-8), MARCXML or SUTRS, or as OPAC records,
+  which say whether each copy is in and, if it isn't, when it's due back.
 
 While the public catalog is off, the section says so, and none of them
 answers. The Z39.50 server runs apart from the rest of Madrona; whoever runs

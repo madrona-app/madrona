@@ -18,6 +18,7 @@ import {
   createLibraryPatronBlock,
   deleteLibraryPatronBlock,
   getLibraryPatronBlocks,
+  libraryDeskPatronKey,
   liftLibraryPatronBlock,
   updateLibraryPatronBlock,
   type LibraryPatronBlock,
@@ -149,7 +150,7 @@ function BlockForm({ block, patronName, onSave, onCancel }: {
             aria-describedby={`${id}-ends-hint`}
             className={fieldClass}
           />
-          <p id={`${id}-ends-hint`} className="text-xs text-archive mt-1">Empty: until it is lifted.</p>
+          <p id={`${id}-ends-hint`} className="text-xs text-archive mt-1">Leave empty if it has no end date.</p>
         </div>
       </div>
       <div className="flex flex-wrap gap-3">
@@ -282,6 +283,7 @@ export default function PatronBlocks({ orgId, patronId, patronName, canEdit }: {
     void queryClient.invalidateQueries({ queryKey: ['library-patron', orgId, patronId] });
     void queryClient.invalidateQueries({ queryKey: ['library-patrons', orgId] });
     void queryClient.invalidateQueries({ queryKey: ['library-requests', orgId] });
+    void queryClient.invalidateQueries({ queryKey: libraryDeskPatronKey(orgId, patronId) });
   };
 
   const save = async (input: LibraryPatronBlockInput) => {

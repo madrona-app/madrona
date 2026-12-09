@@ -18,6 +18,8 @@ interface WorkspaceHeaderProps {
   backText?: string;
   /** Object thumbnail URL */
   thumbnailUrl?: string | null;
+  /** What to show in place of a thumbnail, for what has none. */
+  icon?: ReactNode;
   /** Object title */
   title: string;
   /** Object number (optional for create mode) */
@@ -65,6 +67,7 @@ export function WorkspaceHeader({
   backUrl,
   backText = 'Back to Collection',
   thumbnailUrl,
+  icon,
   title,
   objectNumber,
   creator,
@@ -161,7 +164,7 @@ export function WorkspaceHeader({
             )}
             {!thumbnailUrl && (
               <div className="flex-shrink-0 w-16 h-16 rounded-lg border border-lichen/40 bg-stone/50 flex items-center justify-center">
-                <ImageIcon size={24} className="text-archive" aria-hidden="true" />
+                {icon ?? <ImageIcon size={24} className="text-archive" aria-hidden="true" />}
               </div>
             )}
 

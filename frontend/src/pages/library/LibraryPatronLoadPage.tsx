@@ -13,6 +13,7 @@ import { useId, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { FileUp } from 'lucide-react';
+import { PageHeader } from '../../components/ui/PageHeader';
 import { getFriendlyErrorMessage } from '../../lib/apiClient';
 import {
   previewPatronLoad,
@@ -111,33 +112,42 @@ export default function LibraryPatronLoadPage() {
   if (!orgId) return null;
   if (!hasPermission('library.patrons.edit')) {
     return (
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-        <h1 className="text-xl font-semibold text-ink">Load patrons from a file</h1>
-        <p className="text-sm text-ink mt-2">Loading patrons takes the permission to change them.</p>
+      <div className="max-w-6xl mx-auto">
+        <PageHeader icon={FileUp} title="Load patrons from a file" back={{ to: patrons, label: 'Patrons' }} />
+        <p className="text-sm text-ink">Loading patrons takes the permission to change them.</p>
       </div>
     );
   }
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-      <div className="space-y-2">
-        <p className="text-sm"><Link to={patrons} className={linkClass}>Patrons</Link></p>
-        <h1 className="text-xl font-semibold text-ink flex items-center gap-2">
-          <FileUp size={22} aria-hidden="true" className="text-bark" />
-          Load patrons from a file
-        </h1>
-        <p className="text-sm text-archive">
-          Registers patrons, and changes those already registered, from a CSV file: a first line naming the columns,
-          then a line for each patron. Save it from a spreadsheet as &ldquo;CSV UTF-8&rdquo;. You see what loading it
-          would do before anything changes, and if any line is wrong, nothing is loaded.
-        </p>
-        <p className="text-sm text-archive">
-          Columns: <strong>Card number</strong> (every patron needs one: patrons are matched by it), <strong>Family
-          name</strong> (needed for a new patron), Given names, Email, Phone, Address, Affiliation, Research topic,
-          Category (its code or name), Registered on, Expires on, Identity checked on, Rules accepted on (dates written
-          YYYY-MM-DD), Notes. A file of patrons from Koha can be loaded as it is, and so can one downloaded from the
-          Patrons page. Other columns are not read. New patrons are registered as at the desk: from the day given, or
-          today, until the end date given, or for as long as their category says.
-        </p>
+    <div className="max-w-6xl mx-auto space-y-6">
+      <div>
+        <PageHeader
+          icon={FileUp}
+          title="Load patrons from a file"
+          intro="Register many patrons at once, or change them. You see what the file would do before anything changes."
+          back={{ to: patrons, label: 'Patrons' }}
+        />
+        <details className="text-sm text-ink">
+          <summary className={`${linkClass} cursor-pointer w-fit`}>What the file needs</summary>
+          <div className="space-y-2 mt-2">
+            <p>
+              A CSV file (from a spreadsheet, save it as &ldquo;CSV UTF-8&rdquo;), with the names of its columns on the
+              first line. A file of patrons from Koha, or one downloaded from the Patrons page, loads as it is.
+            </p>
+            <p>
+              <strong>Needed:</strong> Card number, which patrons are matched by, and Family name for a new patron.
+            </p>
+            <p><strong>Read if there:</strong></p>
+            <ul className="list-disc pl-5 space-y-1">
+              <li>Given names, Email, Phone, Address, Affiliation, Research topic, Notes</li>
+              <li>Category: its code or name</li>
+              <li>Registered on, Expires on, Identity checked on, Rules accepted on: YYYY-MM-DD</li>
+            </ul>
+            <p>
+              New patrons are registered from today, for as long as their category says, unless the file gives the days.
+            </p>
+          </div>
+        </details>
       </div>
       <div role="status" aria-live="polite" className="sr-only">{status}</div>
 
