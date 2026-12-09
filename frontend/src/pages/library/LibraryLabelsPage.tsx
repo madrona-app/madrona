@@ -16,6 +16,8 @@ import { useId, useState, type FormEvent } from 'react';
 import { useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Download, Printer } from 'lucide-react';
+import { PageHeader } from '../../components/ui/PageHeader';
+import { button } from '../../components/library/libraryStyles';
 import { getFriendlyErrorMessage } from '../../lib/apiClient';
 import {
   downloadLibraryLabels,
@@ -33,7 +35,6 @@ import { MEASURES, labelsRequest, type LabelForm } from '../../components/librar
 const focusRing = 'focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
 const fieldClass =
   'w-full px-3 py-2 border border-lichen rounded-lg bg-parchment text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2 focus-visible:border-bark';
-const buttonClass = `px-3 py-2 text-sm border border-lichen rounded-lg text-ink hover:bg-lichen/20 disabled:opacity-60 ${focusRing}`;
 const SYMBOLOGIES: { value: LibraryLabelSymbology; label: string }[] = [
   { value: 'code128', label: 'Code 128' },
   { value: 'code39', label: 'Code 39' },
@@ -116,16 +117,8 @@ export default function LibraryLabelsPage() {
   );
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6 min-w-0">
-      <div>
-        <h1 className="text-xl font-semibold text-ink flex items-center gap-2">
-          <Printer size={22} aria-hidden="true" className="text-bark" />
-          Labels
-        </h1>
-        <p className="text-sm text-accessible-gray mt-1">
-          Spine labels with the call number broken into lines, and barcode labels, on a sheet of labels.
-        </p>
-      </div>
+    <div className="max-w-6xl mx-auto space-y-6 min-w-0">
+      <PageHeader icon={Printer} title="Labels" intro="Spine and barcode labels, to print on sheets of labels." />
 
       <form onSubmit={showPreview} noValidate className="space-y-6">
         <section aria-labelledby={`${id}-what`} className="bg-parchment rounded-lg border border-lichen shadow-sm">
@@ -266,7 +259,7 @@ export default function LibraryLabelsPage() {
             className={`px-4 py-2 bg-bark text-parchment rounded-lg hover:bg-copper-dark disabled:opacity-60 ${focusRing}`}>
             {busy === 'preview' ? 'Working…' : 'Preview'}
           </button>
-          <button type="button" onClick={() => void download()} disabled={busy !== null} className={`${buttonClass} inline-flex items-center gap-2`}>
+          <button type="button" onClick={() => void download()} disabled={busy !== null} className={button.tertiary}>
             <Download size={16} aria-hidden="true" />
             Download the labels (PDF)
           </button>

@@ -75,7 +75,7 @@ export const SECTION_GROUP_DEFS: SectionGroup[] = [
     icon: Library,
     defaultExpanded: true,
     sections: [
-      { id: 'holdings', label: 'Holdings and items', dataKey: 'holdings' },
+      { id: 'holdings', label: 'Holdings and copies', dataKey: 'holdings' },
       { id: 'holds', label: 'Holds', dataKey: 'holds' },
       { id: 'copy_notes', label: 'About the library’s copies', dataKey: 'copy_notes' },
       { id: 'media', label: 'Covers and pages', dataKey: 'media' },

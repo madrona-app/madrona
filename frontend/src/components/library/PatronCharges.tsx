@@ -261,7 +261,7 @@ export default function PatronCharges({ orgId, patronId, canEdit, canManage }: {
       {open === 'waive' && (
         <StepForm label="Waive charges" error={error} saving={saving} submitLabel="Waive" onSubmit={waive} onCancel={() => setOpen(null)}>
           <p className="sm:col-span-2 text-sm text-archive">Forgive some or all of {covers}, oldest first.</p>
-          <Labelled id={`${id}-amount`} label={`Amount (${currency}, optional)`} hint="Empty: all of it.">
+          <Labelled id={`${id}-amount`} label={`Amount (${currency}, optional)`} hint="Leave empty for all of it.">
             <input id={`${id}-amount`} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} aria-describedby={`${id}-amount-hint`} className={fieldClass} />
           </Labelled>
           <Labelled id={`${id}-reason`} label="Why">
@@ -278,7 +278,7 @@ export default function PatronCharges({ orgId, patronId, canEdit, canManage }: {
               &ldquo;Put it towards what they owe&rdquo;.</>
             )}
           </p>
-          <Labelled id={`${id}-amount`} label={`Amount given back (${currency}, optional)`} hint="Empty: all of it.">
+          <Labelled id={`${id}-amount`} label={`Amount given back (${currency}, optional)`} hint="Leave empty for all of it.">
             <input id={`${id}-amount`} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} aria-describedby={`${id}-amount-hint`} className={fieldClass} />
           </Labelled>
           <Labelled id={`${id}-method`} label="Given back by">
@@ -300,7 +300,7 @@ export default function PatronCharges({ orgId, patronId, canEdit, canManage }: {
             Of the {formatMoney(owedBack, currency)} owed back to them, towards {covers}, oldest first. No money changes
             hands: what is owed back comes down, and what they owe comes down the same.
           </p>
-          <Labelled id={`${id}-amount`} label={`Amount (${currency}, optional)`} hint={`Empty: as much as can be, ${formatMoney(setOffMost, currency)}.`}>
+          <Labelled id={`${id}-amount`} label={`Amount (${currency}, optional)`} hint={`Leave empty for as much as can be, ${formatMoney(setOffMost, currency)}.`}>
             <input id={`${id}-amount`} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} aria-describedby={`${id}-amount-hint`} className={fieldClass} />
           </Labelled>
           <Labelled id={`${id}-note`} label="Note (optional)">

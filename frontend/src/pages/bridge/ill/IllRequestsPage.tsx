@@ -37,19 +37,25 @@ function Row({ orgId, row: r, side }: { orgId: string; row: IllRequestRow; side:
     ['review', 'asking', 'unfilled'].includes(r.status) && r.needed_by && `needed by ${formatDayShort(r.needed_by)}`,
     r.renewal === 'asked' && ['shipped', 'received'].includes(r.status) && 'more time asked for',
   ].filter(Boolean);
+  const toDo = r.to_do?.includes(side === 'borrowing' ? 'borrower' : 'lender');
+  const whose = side === 'borrowing' ? r.patron_name : [r.location, r.call_number].filter(Boolean).join(', ');
   return (
     <tr className="border-b border-lichen align-top">
-      <th scope="row" className="py-2 pr-4 text-left font-normal">
+      <th scope="row" className={`py-2 pl-2 pr-4 text-left font-normal border-l-4 ${toDo ? 'border-l-bark' : 'border-l-transparent'}`}>
         <Link to={`/organizations/${orgId}/bridge/ill/requests/${r.request_id}`} className={linkClass}>{r.title}</Link>
         <span className="block text-xs text-archive">{[r.author, r.format_label, r.year].filter(Boolean).join(' · ')}</span>
+        <span className="block text-xs text-archive sm:hidden">
+          {[`Request ${r.number}`, other && `${side === 'borrowing' ? 'from' : 'for'} ${other.name}`, whose].filter(Boolean).join(' · ')}
+        </span>
       </th>
-      <td className="py-2 pr-4 text-ink tabular-nums">{r.number}</td>
+      <td className="hidden sm:table-cell py-2 pr-4 text-ink tabular-nums">{r.number}</td>
       <td className="py-2 pr-4">
+        {toDo && <span className="block w-fit rounded-full bg-bark/10 px-2 text-xs font-medium text-ink mb-0.5">To do</span>}
         <span className={`font-medium ${r.overdue ? 'text-semantic-error' : 'text-ink'}`}>{STATUS_LABELS[side][r.status]}</span>
         {notes.map((n) => <span key={String(n)} className={`block text-xs ${r.overdue ? 'text-semantic-error' : 'text-archive'}`}>{n}</span>)}
         {r.unread && <span className="block text-xs font-medium text-copper-dark">New message</span>}
       </td>
-      <td className="py-2 pr-4 text-ink">
+      <td className="hidden sm:table-cell py-2 pr-4 text-ink">
         {other?.name ?? '—'}
         {r.sides.length === 2 && (
           <span className="block text-xs text-archive">
@@ -57,10 +63,8 @@ function Row({ orgId, row: r, side }: { orgId: string; row: IllRequestRow; side:
           </span>
         )}
       </td>
-      <td className="py-2 pr-4 text-ink">
-        {(side === 'borrowing' ? r.patron_name : [r.location, r.call_number].filter(Boolean).join(', ')) || '—'}
-      </td>
-      <td className="py-2 text-ink whitespace-nowrap">{formatDateShort(r.created_at)}</td>
+      <td className="hidden sm:table-cell py-2 pr-4 text-ink">{whose || '—'}</td>
+      <td className="hidden sm:table-cell py-2 text-ink whitespace-nowrap">{formatDateShort(r.created_at)}</td>
     </tr>
   );
 }
@@ -164,7 +168,7 @@ export default function IllRequestsPage() {
           You aren’t on any library’s staff yet. Whoever runs interlibrary loan can add you, in the library’s entry.
         </p>
       ) : (
-        <section aria-labelledby={`${id}-h`} className="bg-parchment border border-lichen rounded-lg px-6 pb-4 mb-4">
+        <section aria-labelledby={`${id}-h`} className="bg-parchment border border-lichen rounded-lg px-4 sm:px-6 pb-4 mb-4">
           <h2 id={`${id}-h`} className="sr-only">{side === 'borrowing' ? 'Borrowing' : 'Lending'}</h2>
           <nav aria-label="Borrowing and lending" className="flex border-b border-lichen mb-4 -mx-2">
             {tab('borrowing', 'Borrowing')}
@@ -223,12 +227,12 @@ export default function IllRequestsPage() {
               <table className="w-full text-sm" aria-label={side === 'borrowing' ? 'Requests to borrow' : 'Requests to lend'}>
                 <thead>
                   <tr className="text-left text-archive border-b border-lichen">
-                    <th scope="col" className="py-2 pr-4 font-medium">Title</th>
-                    <th scope="col" className="py-2 pr-4 font-medium">Number</th>
-                    <th scope="col" className="py-2 pr-4 font-medium">Where it is</th>
-                    <th scope="col" className="py-2 pr-4 font-medium">{side === 'borrowing' ? 'From' : 'For'}</th>
-                    <th scope="col" className="py-2 pr-4 font-medium">{side === 'borrowing' ? 'Reader' : 'On the shelf at'}</th>
-                    <th scope="col" className="py-2 font-medium">Asked</th>
+                    <th scope="col" className="py-2 pl-3 pr-4 font-medium">Title</th>
+                    <th scope="col" className="hidden sm:table-cell py-2 pr-4 font-medium">Number</th>
+                    <th scope="col" className="py-2 pr-4 font-medium">Status</th>
+                    <th scope="col" className="hidden sm:table-cell py-2 pr-4 font-medium">{side === 'borrowing' ? 'From' : 'For'}</th>
+                    <th scope="col" className="hidden sm:table-cell py-2 pr-4 font-medium">{side === 'borrowing' ? 'Reader' : 'On the shelf at'}</th>
+                    <th scope="col" className="hidden sm:table-cell py-2 font-medium">Requested</th>
                   </tr>
                 </thead>
                 <tbody>{items.map((r) => <Row key={r.request_id} orgId={orgId} row={r} side={side} />)}</tbody>

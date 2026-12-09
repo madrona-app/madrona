@@ -57,7 +57,7 @@ const request = (extra: Partial<IllRequest> = {}): IllRequest => ({
   request_id: 'r1', number: 12, status: 'asking', title: 'Emma', author: 'Austen, Jane', format: 'book', format_label: 'Book',
   year: 1999, borrower: MAPLE, lender: OAK, patron_name: 'Ann Reader', placed_by: 'staff', needed_by: '2027-01-15',
   respond_by: '2026-12-14', due_on: null, overdue: false, call_number: 'FIC AUS', location: 'Upstairs', renewal: null,
-  unread: false, sides: ['borrower'], created_at: '2026-12-08T09:00:00Z', updated_at: '2026-12-08T09:00:00Z',
+  unread: false, sides: ['borrower'], to_do: [], created_at: '2026-12-08T09:00:00Z', updated_at: '2026-12-08T09:00:00Z',
   publisher: null, edition: null, isbns: ['9780000000001'], oclc: null, lccn: null, note: 'Any edition', item_barcode: null,
   renewals: 0, collected_at: null, shipped_at: null, received_at: null, returned_at: null, closed_at: null,
   patron_barcode: '29', patron_email: 'ann@example.org', patron_phone: null, staff_note: null, reader_checked: false,
@@ -116,13 +116,14 @@ describe('requests', () => {
       borrowing: { todo: 0, by_status: { asking: 1, received: 1 } }, lending: { todo: 3, by_status: { asking: 3 } },
     });
     api.getIllRequests.mockResolvedValue({ total: 2, items: [
-      row(), row({ request_id: 'r2', number: 13, title: 'Persuasion', status: 'received', due_on: '2026-12-01', overdue: true, renewal: 'asked', unread: true }),
+      row(), row({ request_id: 'r2', number: 13, title: 'Persuasion', status: 'received', due_on: '2026-12-01', overdue: true, renewal: 'asked', unread: true, to_do: ['borrower'] }),
     ] });
     const { container } = renderAt('/requests');
     const table = await screen.findByRole('table', { name: 'Requests to borrow' });
     const [, emma, persuasion] = within(table).getAllByRole('row');
-    expect(emma).toHaveTextContent('Being asked foranswer by Dec 14, 2026needed by Jan 15, 2027Oak LibraryAnn Reader');
-    expect(persuasion).toHaveTextContent('Hereoverdue: was due Dec 1, 2026more time asked forNew message');
+    expect(emma).toHaveTextContent('Asking librariesanswer by Dec 14, 2026needed by Jan 15, 2027Oak LibraryAnn Reader');
+    expect(emma).not.toHaveTextContent('To do');
+    expect(persuasion).toHaveTextContent('To doHereoverdue: was due Dec 1, 2026more time asked forNew message');
     await waitFor(() => expect(screen.getByRole('option', { name: 'Open (2)' })).toBeInTheDocument());
     expect(screen.queryByLabelText('Library')).not.toBeInTheDocument();
     expect((await checkA11y(container)).violations).toEqual([]);
@@ -179,8 +180,9 @@ describe('a request', () => {
   it('tells the borrowing library where it is', async () => {
     const { container } = renderAt('/requests/r1');
     expect(await screen.findByRole('heading', { name: 'Emma', level: 1 })).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Being asked for' })).toHaveTextContent(
+    expect(screen.getByRole('region', { name: 'Asking libraries' })).toHaveTextContent(
       'Maple Library would like it from Oak Library, which has until Dec 14, 2026 to answer.');
+    expect(screen.getByRole('list', { name: 'How far it has got' }).querySelector('[aria-current=step]')).toHaveTextContent('Requested');
     expect(screen.getByRole('region', { name: 'Who it’s for' })).toHaveTextContent('Ann Reader');
     const asked = within(screen.getByRole('table', { name: 'Libraries asked' })).getAllByRole('row').map((r) => r.textContent);
     expect(asked[1]).toContain('Oak LibraryBeing asked');
@@ -244,7 +246,7 @@ describe('a request', () => {
     renderAt('/requests/r1');
     fireEvent.click(await screen.findByRole('button', { name: 'It has arrived' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('It has changed since you looked');
-    expect(await screen.findByRole('region', { name: 'Being asked for' })).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'Asking libraries' })).toBeInTheDocument();
   });
 
   it('is asked of other libraries', async () => {
@@ -304,7 +306,7 @@ describe('a request', () => {
   it('can be looked at by someone who can’t act', async () => {
     grant('ill.view');
     renderAt('/requests/r1');
-    expect(await screen.findByRole('region', { name: 'Being asked for' })).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'Asking libraries' })).toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'What you can do' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Change' })).not.toBeInTheDocument();
   });
@@ -475,7 +477,7 @@ describe('settings', () => {
     click('Save');
     expect(screen.getByRole('alert')).toHaveTextContent('Days to answer: give a number from 1 to 30.');
     type('Days to answer', '4');
-    fireEvent.click(screen.getByLabelText('Share the work out'));
+    fireEvent.click(screen.getByLabelText('Spread requests evenly'));
     fireEvent.click(screen.getByLabelText('Show each edition by itself'));
     click('Save');
     expect(await screen.findByRole('alert')).toBeInTheDocument();

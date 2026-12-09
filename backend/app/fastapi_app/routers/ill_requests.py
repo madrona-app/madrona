@@ -121,6 +121,8 @@ def _rows(db: Session, org_id: UUID, requests: list[IllRequest], access: Access)
     today = library_time.today(db, org_id)
     ids = [r.request_id for r in requests]
     unread = {side: _unread(db, ids, side) for side in (BORROWER, LENDER)}
+    waiting = {side: {i for (i,) in db.query(IllRequest.request_id).filter(
+        IllRequest.request_id.in_(ids), ill_requests.needs(side, today))} if ids else set() for side in (BORROWER, LENDER)}
     asked = {
         (a.request_id, a.library_id): a
         for a in db.query(IllAttempt).filter(IllAttempt.request_id.in_(ids), IllAttempt.status.in_(("asked", "yes")))
@@ -144,7 +146,8 @@ def _rows(db: Session, org_id: UUID, requests: list[IllRequest], access: Access)
             "call_number": (attempt.call_number if attempt else None) or r.call_number,
             "location": attempt.location if attempt else None, "renewal": r.renewal,
             "unread": any(r.request_id in unread[side] for side in working),
-            "sides": sorted(mine), "created_at": r.created_at, "updated_at": r.updated_at,
+            "sides": sorted(mine), "to_do": sorted(side for side in mine if r.request_id in waiting[side]),
+            "created_at": r.created_at, "updated_at": r.updated_at,
         })
     return out
 

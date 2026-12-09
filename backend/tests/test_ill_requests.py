@@ -546,6 +546,10 @@ class TestWhoSees:
         assert [r["title"] for r in listed(four, "Maple", "borrowing")] == ["Nowhere", "Barkskins", "The Overstory"]
         assert [r["title"] for r in listed(four, "Maple", "borrowing", show="todo")] == ["Nowhere"]
         assert [r["title"] for r in listed(four, "Oak", "lending", show="todo")] == ["Barkskins"]
+        # Among the rest, those are marked.
+        for who, side, mine in (("Maple", "borrowing", "borrower"), ("Oak", "lending", "lender")):
+            assert [r["title"] for r in listed(four, who, side, show="all") if mine in r["to_do"]] == [
+                r["title"] for r in listed(four, who, side, show="todo")]
         assert [r["title"] for r in listed(four, "Maple", "borrowing", status="shipped")] == ["The Overstory"]
         for q, found in (("bark", ["Barkskins"]), ("Bo", ["Barkskins"]), ("1", ["The Overstory"]),
                          ("ILL-2", ["Barkskins"]), ("ill 3", ["Nowhere"]), ("100%", []), ("_", [])):

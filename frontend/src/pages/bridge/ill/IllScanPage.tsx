@@ -107,13 +107,13 @@ export default function IllScanPage() {
   };
 
   return (
-    <div className="max-w-4xl mx-auto">
+    <div className="max-w-6xl mx-auto">
       <PageHeader icon={ScanLine} title="Scan in and out" intro="Note things arriving and going by scanning their straps, one after another." />
       {!hasPermission('ill.request')
         ? <p className="text-sm text-ink">Your role lets you see requests, but not change them.</p>
         : (
           <div className="bg-parchment border border-lichen rounded-lg px-6 py-4">
-            <form onSubmit={(e) => void scan(e)} aria-label="Scan" className="space-y-3 mb-4">
+            <form onSubmit={(e) => void scan(e)} aria-label="Scan" className="max-w-2xl space-y-3 mb-4">
               <Labelled label="What’s happening">
                 {(ids) => (
                   <select {...ids} value={doing} className={fieldClass}

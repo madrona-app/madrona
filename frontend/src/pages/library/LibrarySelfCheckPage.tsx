@@ -18,6 +18,7 @@
  */
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { PageHeader } from '../../components/ui/PageHeader';
 import { firstField, useFocusWhenLost } from '../../lib/focusWhenLost';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ScanBarcode } from 'lucide-react';
@@ -49,8 +50,8 @@ const fieldClass =
 type Flag = 'may_lend' | 'may_take_returns' | 'may_take_payments' | 'requires_pin' | 'shares_contact';
 
 const DOINGS: { key: Flag; label: string; hint: string }[] = [
-  { key: 'may_lend', label: 'Lend and renew', hint: 'Check items out and renew them, by the circulation rules. It may also keep a card, which blocks the patron until staff see them.' },
-  { key: 'may_take_returns', label: 'Take returns', hint: 'Check items in. A late item is fined; one someone is waiting for is set aside for the desk.' },
+  { key: 'may_lend', label: 'Lend and renew', hint: 'Check copies out and renew them, by the circulation rules. It may also keep a card, which blocks the patron until staff see them.' },
+  { key: 'may_take_returns', label: 'Take returns', hint: 'Check copies in. A late copy is fined; one someone is waiting for is set aside for the desk.' },
   { key: 'may_take_payments', label: 'Take payments', hint: 'Payments towards what patrons owe, oldest first, recorded as paid at this machine.' },
 ];
 const PATRONS: { key: Flag; label: string; hint: string }[] = [
@@ -258,7 +259,7 @@ function AccountForm({ label, initial, editing, recipients, orgId, onSave, onCan
           <textarea id={`${id}-networks`} rows={3} value={draft.networks} onChange={(e) => set('networks', e.target.value)}
             aria-describedby={`${id}-networks-hint`} className={`${fieldClass} font-mono`} />
           <p id={`${id}-networks-hint`} className="text-xs text-archive mt-1">
-            Addresses or networks, one a line, like 192.0.2.10 or 192.0.2.0/24. Empty: from anywhere.
+            Addresses or networks, one a line, like 192.0.2.10 or 192.0.2.0/24. Leave empty for anywhere.
           </p>
         </div>
         <div>
@@ -266,7 +267,7 @@ function AccountForm({ label, initial, editing, recipients, orgId, onSave, onCan
           <input id={`${id}-institution`} value={draft.institution_id} onChange={(e) => set('institution_id', e.target.value)}
             maxLength={64} aria-describedby={`${id}-institution-hint`} className={fieldClass} />
           <p id={`${id}-institution-hint`} className="text-xs text-archive mt-1">
-            The institution ID, if the machine expects one. Empty: the library&apos;s MARC organization code, if it has one.
+            The institution ID, if the machine expects one. Leave empty to use the library&apos;s MARC organization code.
           </p>
         </div>
       </div>
@@ -409,18 +410,12 @@ export default function LibrarySelfCheckPage() {
 
   const accounts = data?.items ?? [];
   return (
-    <div className="max-w-5xl mx-auto">
-      <div className="bg-parchment border border-lichen rounded-lg px-6 py-4 mb-4">
-        <div className="flex items-center gap-4 min-w-0">
-          <div className="p-3 bg-bark/10 rounded-lg shrink-0" aria-hidden="true"><ScanBarcode size={28} className="text-bark" /></div>
-          <div>
-            <h1 className="text-2xl font-semibold text-ink">Self-check machines</h1>
-            <p className="text-sm text-archive mt-0.5">
-              Self-check machines, payment kiosks and proxy servers that connect to the library over SIP2.
-            </p>
-          </div>
-        </div>
-      </div>
+    <div className="max-w-6xl mx-auto">
+      <PageHeader
+        icon={ScanBarcode}
+        title="Self-check machines"
+        intro="Self-check machines, payment kiosks and proxy servers that connect over SIP2."
+      />
       <p role="status" aria-live="polite" className="sr-only">{said}</p>
       {failure && <p role="alert" className="mb-4 text-sm text-semantic-error">{failure}</p>}
       {shown && <Shown login={shown.login} password={shown.password} onDone={() => setShown(null)} />}

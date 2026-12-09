@@ -162,7 +162,7 @@ otherwise about those marked with an asterisk.
 | **Days to answer** | 3 days the library is open |
 | **Days to answer, outside the group** | 10 |
 | **Libraries to ask at most** | 10 |
-| **Share the work out** | On: of libraries as good to ask, those asked least lately come first |
+| **Spread requests evenly** | On: of the libraries that could lend it, those asked least recently come first |
 | **Days a loan lasts*** | 28, from when it is sent |
 | **Times a loan can be renewed*** | 1 |
 | **Days a renewal adds*** | 14 |

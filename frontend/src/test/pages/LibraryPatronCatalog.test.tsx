@@ -201,7 +201,7 @@ describe('requesting from a record', () => {
   it('tells a blocked patron why, and offers nothing to request', async () => {
     signedIn({ ...ADA, blocked: true, block_message: 'Please see the librarian' });
     renderAt('/c/lib/library/r1');
-    expect(await screen.findByText("You can't request items. Please see the librarian")).toBeInTheDocument();
+    expect(await screen.findByText("You can't request copies. Please see the librarian")).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Request/ })).not.toBeInTheDocument();
   });
 
@@ -251,7 +251,7 @@ describe('LibraryPatronWelcomePage', () => {
     expect(await screen.findByRole('heading', { name: 'You are signed in' })).toHaveFocus();
     expect(patrons.exchangeLibraryPatronSignInLink).toHaveBeenCalledWith('lib', 'abc123');
     expect(window.location.hash).toBe('');
-    expect(screen.getByRole('link', { name: 'Back to the item you were looking at' })).toHaveAttribute('href', '/c/lib/library/r1');
+    expect(screen.getByRole('link', { name: 'Back to what you were looking at' })).toHaveAttribute('href', '/c/lib/library/r1');
     expect(screen.getByRole('link', { name: 'Go to my account' })).toHaveAttribute('href', '/c/lib/library/patron/account');
   });
 
@@ -423,7 +423,7 @@ describe('loans on the account page', () => {
     signedIn(blocked, OPEN_DAILY, EVERYTHING);
     patrons.getMyLibraryLoans.mockResolvedValue({ patron: blocked, cannot_renew: 'You can’t renew loans.', loans: [loan('l1', { can_renew: false })] });
     renderAt('/c/lib/library/patron/account');
-    expect(await screen.findByText("You can't renew loans, place holds or request items. Please see the librarian.")).toBeInTheDocument();
+    expect(await screen.findByText("You can't renew loans, place holds or request copies. Please see the librarian.")).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'On loan' })).toHaveTextContent('Renewing is not possible until that is resolved.');
   });
 });
@@ -537,7 +537,7 @@ describe('placing a hold from a record', () => {
     signedIn({ ...ADA, blocked: true, block_message: 'Please see the librarian' }, OPEN_DAILY, EVERYTHING);
     catalog.getPublicLibraryRecord.mockResolvedValue({ ...RECORD, holds_enabled: true });
     renderAt('/c/lib/library/r1');
-    expect(await screen.findByText("You can't place holds or request items. Please see the librarian")).toBeInTheDocument();
+    expect(await screen.findByText("You can't place holds or request copies. Please see the librarian")).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /hold|Request/i })).not.toBeInTheDocument();
   });
 });

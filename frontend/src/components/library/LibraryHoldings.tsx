@@ -238,7 +238,7 @@ function HoldingForm({
         />
         <div>
           <label htmlFor={`${id}-suppressed`} className="text-sm text-ink">Hide this holding from the public catalog</label>
-          <p id={`${id}-suppressed-hint`} className="text-xs text-archive">The record stays in the catalog; this holding and its items do not show.</p>
+          <p id={`${id}-suppressed-hint`} className="text-xs text-archive">The record stays in the catalog; this holding and its copies don&apos;t show.</p>
         </div>
       </div>
     </FormShell>
@@ -769,7 +769,7 @@ function HoldingItems({
   const add = async (input: BibItemInput) => {
     const created = await addBibItem(orgId, recordId, holding.holding_id, input);
     await refresh();
-    announce(`Added ${created.barcode ? `item ${created.barcode}` : 'an item'} to ${label}.`);
+    announce(`Added ${created.barcode ? `copy ${created.barcode}` : 'a copy'} to ${label}.`);
   };
 
   const save = async (item: BibItem, index: number, input: BibItemInput) => {
@@ -807,7 +807,7 @@ function HoldingItems({
   return (
     <section aria-labelledby={`${id}-heading`} className="mt-6 border border-lichen rounded-lg p-4">
       <h3 id={`${id}-heading`} ref={headingRef} tabIndex={-1} className="text-base font-semibold text-forest mb-2 focus:outline-none">
-        Items in {label}
+        Copies in {label}
       </h3>
       {error && (
         <p role="alert" className="mb-3 p-3 rounded-lg bg-semantic-error/10 border border-semantic-error/30 text-sm text-semantic-error">
@@ -815,12 +815,12 @@ function HoldingItems({
         </p>
       )}
       {items.length === 0 ? (
-        <p className="text-sm text-archive">No items in this holding yet.</p>
+        <p className="text-sm text-archive">No copies in this holding yet.</p>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <caption className="text-left text-sm text-archive pb-2">
-              {items.length === 1 ? '1 item' : `${items.length} items`} in {label}
+              {items.length === 1 ? '1 copy' : `${items.length} copies`} in {label}
             </caption>
             <thead className="bg-stone/50">
               <tr>
@@ -904,21 +904,21 @@ function HoldingItems({
           current={editing}
           heading={`Edit ${itemLabel(editing, editingIndex)}`}
           initial={itemDraft(editing)}
-          submitText="Save item"
+          submitText="Save copy"
           onSave={(input) => save(editing, editingIndex, input)}
           onCancel={() => { setEditingId(null); setFocusId(editing.item_id); }}
           cancelLabel={`Cancel editing ${itemLabel(editing, editingIndex)}`}
           focusOnMount
         />
       ) : (
-        <AddArea label={`Add an item to ${label}`} doneLabel="Done adding items">
+        <AddArea label={`Add a copy to ${label}`} doneLabel="Done adding copies">
           {() => (
             <ItemForm
               orgId={orgId}
               holding={holding}
-              heading={`Add an item to ${label}`}
+              heading={`Add a copy to ${label}`}
               initial={emptyItem}
-              submitText="Add item"
+              submitText="Add copy"
               onSave={add}
             />
           )}
@@ -928,7 +928,7 @@ function HoldingItems({
       <SlideOver
         isOpen={!!mediaFor}
         onClose={closeMedia}
-        title={mediaFor ? `Media for ${itemLabel(mediaFor, mediaIndex)}` : 'Item media'}
+        title={mediaFor ? `Media for ${itemLabel(mediaFor, mediaIndex)}` : 'Copy media'}
         subtitle={label}
         width="xl"
       >
@@ -981,7 +981,7 @@ export function LibraryHoldings({ orgId, recordId, holdings, canEdit }: Props) {
   const add = async (input: BibHoldingInput) => {
     const created = await addBibHolding(orgId, recordId, input);
     await refresh();
-    setAnnouncement(`Added holding ${holdings.length + 1}. You can now add its items.`);
+    setAnnouncement(`Added holding ${holdings.length + 1}. You can now add its copies.`);
     setFocusId(created.holding_id);
   };
 
@@ -999,7 +999,7 @@ export function LibraryHoldings({ orgId, recordId, holdings, canEdit }: Props) {
       await deleteBibHolding(orgId, recordId, h.holding_id);
       await refresh();
       const n = h.items.length;
-      setAnnouncement(`Removed ${label}${n ? ` and its ${n === 1 ? 'item' : `${n} items`}` : ''}.`);
+      setAnnouncement(`Removed ${label}${n ? ` and its ${n === 1 ? 'copy' : `${n} copies`}` : ''}.`);
       if (editingId === h.holding_id) setEditingId(null);
       topRef.current?.focus();
     } catch (err) {
@@ -1011,7 +1011,7 @@ export function LibraryHoldings({ orgId, recordId, holdings, canEdit }: Props) {
   const editing = editingIndex >= 0 ? holdings[editingIndex] : null;
 
   return (
-    <div ref={topRef} tabIndex={-1} role="group" aria-label="Holdings and items" className="focus:outline-none">
+    <div ref={topRef} tabIndex={-1} role="group" aria-label="Holdings and copies" className="focus:outline-none">
       <p role="status" aria-live="polite" className="sr-only">{announcement}</p>
       {error && (
         <p role="alert" className="mb-3 p-3 rounded-lg bg-semantic-error/10 border border-semantic-error/30 text-sm text-semantic-error">
@@ -1020,7 +1020,7 @@ export function LibraryHoldings({ orgId, recordId, holdings, canEdit }: Props) {
       )}
 
       {holdings.length === 0 ? (
-        <p className="text-sm text-archive">No holdings yet. Add a holding for each location where the library keeps this title, then add its items.</p>
+        <p className="text-sm text-archive">No holdings yet. Add a holding for each location where the library keeps this title, then add its copies.</p>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -1032,7 +1032,7 @@ export function LibraryHoldings({ orgId, recordId, holdings, canEdit }: Props) {
                 <th scope="col" className="px-3 py-2 text-left font-medium text-ink">Holding</th>
                 <th scope="col" className="px-3 py-2 text-left font-medium text-ink">Holdings statement</th>
                 <th scope="col" className="px-3 py-2 text-left font-medium text-ink">Public note</th>
-                <th scope="col" className="px-3 py-2 text-left font-medium text-ink">Items</th>
+                <th scope="col" className="px-3 py-2 text-left font-medium text-ink">Copies</th>
                 {canEdit && <th scope="col" className="px-3 py-2 text-left font-medium text-ink">Actions</th>}
               </tr>
             </thead>
@@ -1127,7 +1127,7 @@ export function LibraryHoldings({ orgId, recordId, holdings, canEdit }: Props) {
         onConfirm={() => { if (confirmRemove) void remove(confirmRemove.holding, confirmRemove.label); }}
         title={confirmRemove ? `Remove ${confirmRemove.label}?` : 'Remove holding?'}
         message={confirmRemove
-          ? `This also removes its ${confirmRemove.holding.items.length === 1 ? 'item' : `${confirmRemove.holding.items.length} items`}. Linked object records are not changed.`
+          ? `This also removes its ${confirmRemove.holding.items.length === 1 ? 'copy' : `${confirmRemove.holding.items.length} copies`}. Linked object records are not changed.`
           : ''}
         confirmText="Remove holding"
         confirmStyle="danger"

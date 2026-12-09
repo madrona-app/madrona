@@ -84,14 +84,14 @@ those you never ask. It puts the rest in order:
 ## Your requests
 
 **Requests** has two lists: **Borrowing** and **Lending**, newest first. Under
-**Show**, choose **To do** for those waiting for you to do something. Find one
-by its number, its title, its author or, if you are borrowing it, its reader.
-Scanning the barcode on a strap into the box opens its request.
+**Show**, choose **To do** for only those waiting for you to do something; they
+are marked **To do** among the rest. Find one by its number, its title, its
+author or, if you are borrowing it, its reader. Scanning the barcode on a strap into the box opens its request.
 
 | Borrowing | Lending | What it means |
 | --- | --- | --- |
 | **To approve** | | A reader asked for it, and you look at it first |
-| **Being asked for** | **To answer** | A library has been asked |
+| **Asking libraries** | **To answer** | A library has been asked |
 | **Nobody could lend it** | | Every library said no, or the day it was needed by has passed |
 | **About to be sent** | **To send** | The library has said yes |
 | **On its way here** | **On its way there** | It has been sent |
@@ -99,8 +99,8 @@ Scanning the barcode on a strap into the box opens its request.
 | **On its way back** | **On its way back** | It has been sent home |
 | **Finished** | **Finished** | It is back |
 
-Open a request to see which libraries were asked and what each said, its
-messages, and what has been done and by whom.
+Open a request to see how far it has got, which libraries were asked and what
+each said, its messages, and what has been done and by whom.
 
 ## Approve what readers ask for
 
@@ -239,7 +239,7 @@ downloaded as a spreadsheet.
 | **Borrowing and lending by library** | How much each borrowed and lent, how often it could, and how quickly |
 | **Month by month** | How much was asked for, borrowed and lent each month |
 | **Who lends to whom** | How many loans each library made to each other |
-| **Titles asked for most** | What might be worth buying |
+| **Most requested titles** | What might be worth buying |
 | **Formats** | How much of each is borrowed and lent |
 | **Why libraries couldn't lend** | What each said when it couldn't, and when it didn't say |
 | **Requests nobody could fill** | What no library could lend |

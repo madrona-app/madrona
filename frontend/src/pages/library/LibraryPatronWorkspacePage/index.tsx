@@ -151,8 +151,8 @@ function LibraryPatronWorkspace() {
   const period = patron?.category_registration_months;
   const offered = (categories?.items ?? []).filter((c) => c.is_active || c.id === patron?.category_id);
   const endHint = chosen?.registration_months
-    ? `${chosen.name} registrations last ${formatPeriod(chosen.registration_months).toLowerCase()}. Empty: it does not end.`
-    : 'Empty: it does not end.';
+    ? `${chosen.name} registrations last ${formatPeriod(chosen.registration_months).toLowerCase()}. Leave empty if it doesn’t end.`
+    : 'Leave empty if it doesn’t end.';
   const standing = patron && [
     patron.category_name, patron.card_number && `Card ${patron.card_number}`,
     patron.status === 'expired'
@@ -224,6 +224,7 @@ function LibraryPatronWorkspace() {
         <WorkspaceHeader
           backUrl={list}
           backText="All patrons"
+          icon={<IdCard size={24} className="text-archive" aria-hidden="true" />}
           title={title}
           objectNumber={patron?.card_number ?? ''}
           isEditing={isEditing}

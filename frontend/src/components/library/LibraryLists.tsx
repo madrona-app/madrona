@@ -165,7 +165,7 @@ export function ListEntryForm({
             className={`${fieldClass} sm:max-w-[12rem]`}
           />
           <p id={`${id}-period-hint`} className="text-xs text-archive mt-1">
-            A new registration ends this many months after it starts, and renewing adds it again. Empty: registrations do not end. A change applies from now on; no end date already set moves.
+            A new registration ends this many months after it starts, and renewing adds it again. Leave empty if registrations don&apos;t end. A change applies from now on; no end date already set moves.
           </p>
         </div>
       )}
@@ -204,7 +204,7 @@ export function ListEntryForm({
             className={`${fieldClass} sm:max-w-[12rem]`}
           />
           <p id={`${id}-holds-hint`} className="text-xs text-archive mt-1">
-            How many holds its patrons may have open at once. Empty: no limit.
+            How many holds its patrons may have open at once. Leave empty for no limit.
           </p>
         </div>
       )}

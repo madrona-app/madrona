@@ -208,6 +208,11 @@
     @apply font-sans text-sm font-medium;
     transition: all 0.15s ease;
   }
+
+  /* A link that looks like a button has its words in the middle, as a button does */
+  a.btn {
+    @apply inline-flex items-center justify-center;
+  }
   
   /* Focus states - visible but restrained */
   :focus-visible {

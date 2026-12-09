@@ -170,7 +170,8 @@ function LibraryRecordWorkspace() {
       {!useNewLayout && (
         <WorkspaceHeader
           backUrl={listPath}
-          backText="Back to the library"
+          backText="All records"
+          icon={<BookOpen size={24} className="text-archive" aria-hidden="true" />}
           title={title}
           objectNumber={isCreate ? '' : typeLabel}
           isEditing={isEditing}
@@ -216,7 +217,7 @@ function LibraryRecordWorkspace() {
         {!isCreate && record && (
           <>
             {useNewLayout && <SectionGroupDivider label="Copies" icon={Library} />}
-            {section('holdings', 'Holdings and items', <Library size={18} />, (
+            {section('holdings', 'Holdings and copies', <Library size={18} />, (
               <LibraryHoldings orgId={orgId} recordId={record.bib_record_id} holdings={record.holdings ?? []} canEdit={canEditCopies} />
             ))}
             {hasPermission('library.circulation.view') && section('holds', 'Holds', <Bookmark size={18} />, (
@@ -259,7 +260,7 @@ function LibraryRecordWorkspace() {
             {field('title', 'Title', { required: true, className: 'md:col-span-2' })}
             {field('subtitle', 'Subtitle', { className: 'md:col-span-3' })}
             {field('statement_of_responsibility', 'Statement of responsibility', {
-              helpText: 'As given on the item, for example “by Floyd Matson; narrated by …”.', className: 'md:col-span-2',
+              helpText: 'As printed on it, for example “by Floyd Matson; narrated by …”.', className: 'md:col-span-2',
             })}
             {field('edition', 'Edition')}
           </div>
@@ -353,7 +354,7 @@ function LibraryRecordWorkspace() {
           }
         }}
         title="Delete this library record?"
-        message="The record, its holdings and items, and its name, subject and media links will be deleted. The name and subject headings and the media files themselves are not changed."
+        message="The record, its holdings and copies, and its name, subject and media links will be deleted. The name and subject headings and the media files themselves are not changed."
         confirmText="Delete record"
         confirmStyle="danger"
       />

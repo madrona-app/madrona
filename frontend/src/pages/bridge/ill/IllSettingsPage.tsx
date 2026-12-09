@@ -150,7 +150,7 @@ function Form({ settings, canEdit, onSave }: {
           {group === 'Lending' && <p className="text-xs text-archive mt-2">A library’s entry can say otherwise for what it lends.</p>}
           {group === 'Asking' && (
             <div className="mt-3">
-              <Tick label="Share the work out" hint="Of libraries as good to ask, those asked least lately are asked first."
+              <Tick label="Spread requests evenly" hint="Of the libraries that could lend it, ask those asked least recently first."
                 checked={form.spread_requests} onChange={(spread_requests) => setForm({ ...form, spread_requests })} />
             </div>
           )}
@@ -174,7 +174,7 @@ export default function IllSettingsPage() {
   const key = illRequestKeys.settings(orgId);
   const { data, error, isLoading } = useQuery({ queryKey: key, queryFn: () => getIllSettings(orgId) });
   return (
-    <div className="max-w-4xl mx-auto">
+    <div className="max-w-6xl mx-auto">
       <PageHeader icon={Settings} title="Interlibrary loan settings" intro="The same for every library." />
       {isLoading && <MadronaLoader />}
       {error && <p role="alert" className="text-sm text-semantic-error">{getFriendlyErrorMessage(error)}</p>}

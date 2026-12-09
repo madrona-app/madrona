@@ -172,7 +172,7 @@ describe('LibraryNoticesPage', () => {
     lib.getLibraryNotices.mockResolvedValue({ ...LIST, items: [], total: 0, notices_on: false });
     renderAt('/organizations/org-1/library/notices');
     expect(await screen.findByText(/No notices are turned on/)).toBeInTheDocument();
-    expect(screen.getAllByRole('link', { name: 'library settings' })[0]).toHaveAttribute('href', '/organizations/org-1/library/settings');
+    expect(screen.getAllByRole('link', { name: 'library settings' })[0]).toHaveAttribute('href', '/organizations/org-1/library/settings#notices');
     expect(screen.getByRole('heading', { name: 'No notices' })).toBeInTheDocument();
   });
 
@@ -365,7 +365,7 @@ describe('noticeText', () => {
     expect(noticeName({ kind: 'overdue', kind_label: 'Overdue', stage: 3 })).toBe('Overdue (third notice)');
     expect(noticeName({ kind: 'due_soon', kind_label: 'Due soon', stage: 0 })).toBe('Due soon');
     expect(noticeAbout({ kind: 'due_soon', title: null, item_label: 'v.2', about_on: '2026-12-10' }))
-      .toBe('An item no longer in the catalog, v.2: due Dec 10, 2026');
+      .toBe('A title no longer in the catalog, v.2: due Dec 10, 2026');
     expect(noticeName({ kind: 'lost', kind_label: 'Lost', stage: 0 })).toBe('Lost');
     expect(noticeAbout({ kind: 'lost', title: 'Field guide', item_label: 'copy 1', about_on: '2026-11-02' }))
       .toBe('Field guide, copy 1: was due Nov 2, 2026');

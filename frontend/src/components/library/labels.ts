@@ -6,9 +6,9 @@ export function holdingLabel(h: BibHolding, index: number): string {
   return detail ? `Holding ${index + 1}: ${detail}` : `Holding ${index + 1}`;
 }
 
-/** "item T0001" / "item v.3" / "item 2" — names an item in buttons. */
+/** "copy T0001" / "copy v.3" / "copy 2" — names a copy in buttons. */
 export function itemLabel(item: BibItem, index: number): string {
-  if (item.barcode) return `item ${item.barcode}`;
-  if (item.enumeration) return `item ${item.enumeration}`;
-  return `item ${index + 1}`;
+  if (item.barcode) return `copy ${item.barcode}`;
+  if (item.enumeration) return `copy ${item.enumeration}`;
+  return `copy ${index + 1}`;
 }

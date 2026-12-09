@@ -53,7 +53,7 @@ def _scope(db: Session, org_id: UUID, record_id: UUID, holding_id: str | None, i
             BibItem.item_id == iid, BibHolding.bib_record_id == record_id, BibItem.organization_id == org_id,
         ).first()
         if not found:
-            raise HTTPException(status_code=400, detail="That item is not one of this record's")
+            raise HTTPException(status_code=400, detail="That copy is not one of this record's")
         return None, iid
     return None, None
 

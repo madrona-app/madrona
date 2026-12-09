@@ -179,7 +179,8 @@ describe('LibraryInventoryPage', () => {
   it('shows what it is, its counts, the latest scans and what it found', async () => {
     const { container } = renderAt(PAGE);
     expect(await screen.findByRole('heading', { level: 1, name: 'Stacks, spring' })).toBeInTheDocument();
-    expect(screen.getByText(/Main, Stacks ·/)).toHaveTextContent('by Rosa');
+    expect(screen.getByText(/Main, Stacks/)).toBeInTheDocument();
+    expect(screen.getByText(/^Started/)).toHaveTextContent('by Rosa');
     expect(screen.getByText('Not seen yet').nextSibling).toHaveTextContent('2');
     const recent = screen.getByRole('region', { name: 'Latest scans' });
     expect(within(recent).getByText('Shelved elsewhere: belongs at Reading Room (QA80 .R1)')).toBeInTheDocument();

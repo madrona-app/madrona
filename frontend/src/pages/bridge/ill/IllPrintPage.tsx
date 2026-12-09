@@ -95,7 +95,7 @@ export default function IllPrintPage() {
   };
 
   return (
-    <div className="max-w-4xl mx-auto">
+    <div className="max-w-6xl mx-auto">
       <PageHeader icon={Printer} title="Print" intro="What to find on the shelves, and what goes with each thing sent." />
       <form onSubmit={(e) => void submit(e)} noValidate aria-label="Print" className="bg-parchment border border-lichen rounded-lg px-6 py-4 space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">

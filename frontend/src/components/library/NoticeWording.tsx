@@ -87,8 +87,8 @@ function Editor({ orgId, notice, canManage }: { orgId: string; notice: LibraryNo
   return (
     <form onSubmit={submit} noValidate aria-label={`Words of the ${notice.label.toLowerCase()} notice`} className="space-y-4">
       {field('subject', 'Subject', '{library} is the library’s name. One line; it never names the patron.')}
-      {field('opening', 'Opening', 'Before the list of copies. {name} is the patron’s name. Empty: none.', 3)}
-      {field('closing', 'Closing', 'After the list and the link to their account, before the footer. Empty: none.', 3)}
+      {field('opening', 'Opening', 'Before the list of copies. {name} is the patron’s name. You can leave it empty.', 3)}
+      {field('closing', 'Closing', 'After the list and the link to their account, before the footer. You can leave it empty.', 3)}
       {failure && <p role="alert" className="text-sm text-semantic-error">{failure}</p>}
       {canManage ? (
         <div className="flex flex-wrap gap-2">
@@ -137,8 +137,8 @@ export default function NoticeWording({ orgId, canManage }: { orgId: string; can
     <div className="space-y-4">
       <h3 className="text-base font-semibold text-ink">Words</h3>
       <p className="text-sm text-archive">
-        Each notice greets the patron by name, then says your opening, lists the copies with their days, links to
-        their library account, then says your closing and the footer. Emails and printed letters say the same.
+        A notice greets the patron, says your opening, lists the copies and links to their account, then says your
+        closing and the footer.
       </p>
       <div className="max-w-sm">
         <label htmlFor={`${id}-which`} className="block text-sm font-medium text-ink mb-1">Notice</label>

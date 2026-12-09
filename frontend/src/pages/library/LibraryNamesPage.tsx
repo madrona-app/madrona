@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Users } from 'lucide-react';
+import { PageHeader } from '../../components/ui/PageHeader';
 import {
   createLibraryName,
   deleteLibraryName,
@@ -252,34 +253,18 @@ export default function LibraryNamesPage() {
 
   return (
     <div className="max-w-6xl mx-auto">
-      <div className="bg-parchment border border-lichen rounded-lg px-6 py-4 mb-4">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-3">
-          <div className="flex items-center gap-4 min-w-0">
-            <div className="p-3 bg-bark/10 rounded-lg shrink-0" aria-hidden="true">
-              <Users size={28} className="text-bark" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-semibold text-ink">Names</h1>
-              <p className="text-sm text-archive mt-0.5">{data ? plural(total, 'name', 'names') : 'Loading…'}</p>
-            </div>
-          </div>
-          {canCreate && (
-            <button
-              type="button"
-              ref={newButtonRef}
-              onClick={() => setPanel({ mode: 'new' })}
-              className={`btn btn-secondary flex items-center gap-2 min-h-[44px] ${focusRing}`}
-            >
-              <Plus size={18} aria-hidden="true" />
-              New name
-            </button>
-          )}
-        </div>
-        <p className="text-sm text-archive leading-relaxed">
-          The library&apos;s name authority file: the people, families, organizations and meetings named on
-          library records, each in its authorized form, with its Library of Congress identifier when it has one.
-        </p>
-      </div>
+      <PageHeader
+        icon={Users}
+        title="Names"
+        count={data ? plural(total, 'name', 'names') : 'Loading…'}
+        intro="The people, families, organizations and meetings in the catalog, each under one form of its name."
+        action={canCreate && (
+          <button type="button" ref={newButtonRef} onClick={() => setPanel({ mode: 'new' })} className={`btn btn-primary flex items-center gap-2 min-h-[44px] ${focusRing}`}>
+            <Plus size={18} aria-hidden="true" />
+            New name
+          </button>
+        )}
+      />
 
       <p role="status" aria-live="polite" className="sr-only">{announcement || status}</p>
 

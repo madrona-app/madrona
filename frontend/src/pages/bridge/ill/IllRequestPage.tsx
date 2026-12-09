@@ -26,7 +26,10 @@ import IllRequestActions from '../../../components/bridge/IllRequestActions';
 import { PageHeader, Section, WideTable } from '../../../components/bridge/illUi';
 import { button, linkClass } from '../../../components/bridge/illStyles';
 import { forWhomFormOf, forWhomOf } from '../../../components/bridge/illForWhom';
-import { ATTEMPT_LABELS, eventText, STATUS_LABELS, THEIR_REFUSALS, whereItIs } from '../../../components/bridge/illRequestText';
+import { IllStages } from '../../../components/bridge/IllStages';
+import {
+  ATTEMPT_LABELS, eventText, ILL_STAGES, illStageOf, STATUS_LABELS, THEIR_REFUSALS, whereItIs,
+} from '../../../components/bridge/illRequestText';
 
 const SOON = 15_000;
 
@@ -117,7 +120,7 @@ function ForWhom({ orgId, request: r, canEdit, onSaved }: {
     ['Name', r.patron_name], ['Card number', r.patron_barcode],
     ['Email', r.patron_email && <a href={`mailto:${r.patron_email}`} className={linkClass}>{r.patron_email}</a>],
     ['Phone', r.patron_phone],
-    ['Asked for', r.placed_by === 'patron' && (r.reader_checked
+    ['Requested', r.placed_by === 'patron' && (r.reader_checked
       ? 'By the reader, whose card and PIN your library’s system knew'
       : 'By the reader, whose card hasn’t been checked')],
     ['Needed by', r.needed_by && formatDayShort(r.needed_by)],
@@ -197,7 +200,7 @@ export default function IllRequestPage() {
   if (isLoading) return <MadronaLoader />;
   if (!r) {
     return (
-      <div className="max-w-4xl mx-auto text-sm">
+      <div className="max-w-6xl mx-auto text-sm">
         <p role="alert" className="text-semantic-error">{getFriendlyErrorMessage(error)}</p>
         <Link to={list} className={linkClass}>All requests</Link>
       </div>
@@ -220,14 +223,12 @@ export default function IllRequestPage() {
   const returning = borrowing && r.lender && r.status === 'received';
   const label = STATUS_LABELS[borrowing || (choosing && ['review', 'unfilled'].includes(r.status)) ? 'borrowing' : 'lending'][r.status];
   return (
-    <div className="relative max-w-4xl mx-auto">
-      <p className="mb-2 text-sm">
-        <Link to={`${list}?side=${borrowing ? 'borrowing' : 'lending'}`} className={linkClass}>All requests</Link>
-      </p>
-      <PageHeader icon={ArrowLeftRight} title={r.title}
+    <div className="relative max-w-6xl mx-auto">
+      <PageHeader icon={ArrowLeftRight} title={r.title} back={{ to: `${list}?side=${borrowing ? 'borrowing' : 'lending'}`, label: 'All requests' }}
         intro={[`Request ${r.number}`, r.author, r.format_label, r.year].filter(Boolean).join(' · ')} />
       <p role="status" className="sr-only">{said}</p>
       <Section title={label}>
+        <IllStages stages={ILL_STAGES} at={illStageOf(r.status)} />
         <p className="text-sm text-ink mb-3">
           {whereItIs(r)}
           {r.renewal === 'asked' && ['shipped', 'received'].includes(r.status) && ` ${r.borrower.name} has asked for more time.`}

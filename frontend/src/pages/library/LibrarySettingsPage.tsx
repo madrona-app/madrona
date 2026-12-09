@@ -32,8 +32,8 @@
  * background looking covers up by ISBN for those without (services/library_covers.py).
  * Backend: routers/library_settings.py, services/library_privacy.py.
  */
-import { useId, useRef, useState, type FormEvent } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, Settings } from 'lucide-react';
 import { getFriendlyErrorMessage } from '../../lib/apiClient';
@@ -52,6 +52,8 @@ import {
 } from '../../lib/api/library';
 import { usePermissions } from '../../hooks/usePermissions';
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
+import { PageHeader } from '../../components/ui/PageHeader';
+import { button, focusRing, linkClass } from '../../components/library/libraryStyles';
 import TimeZoneNotice from '../../components/library/TimeZoneNotice';
 import { formatMoney, parseMoney } from '../../components/library/fineText';
 import NoticeWording from '../../components/library/NoticeWording';
@@ -59,10 +61,10 @@ import SignInServiceForm from '../../components/library/SignInServiceForm';
 import PublicCatalogSwitch from '../../components/library/PublicCatalogSwitch';
 import { formatNumber } from '@/lib/formatters';
 
-const focusRing = 'focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
-const fieldClass =
-  'w-full max-w-xs px-3 py-2 border border-lichen rounded-lg bg-parchment text-ink font-mono focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2 focus-visible:border-bark';
-const linkClass = `text-copper-dark hover:text-ink underline underline-offset-2 rounded ${focusRing}`;
+const fieldBase =
+  'block px-3 py-2 min-h-[44px] border border-lichen rounded-lg bg-parchment text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2 focus-visible:border-bark';
+const fieldClass = `${fieldBase} w-full max-w-xs`;
+const numberClass = `${fieldBase} w-28`;
 
 const CODE_LIST = 'https://www.loc.gov/marc/organizations/';
 
@@ -130,16 +132,10 @@ function CodeForm({ orgId, saved, canManage }: { orgId: string; saved: string; c
             <a href={CODE_LIST} target="_blank" rel="noopener noreferrer" className={linkClass}>
               MARC Code List for Organizations (opens in a new tab)
             </a>
-            , such as DLC, or its ISIL, such as DE-101. Leave it empty if the library has none.
+            , such as DLC, or its ISIL, such as DE-101. The records you export, and the ones other catalogs harvest,
+            use it to say they&apos;re yours.
           </p>
-          <p>
-            The records the library exports, and the ones union catalogs harvest from its public catalog, use the
-            code to name the library: as the holder of each copy and of the notes about its copies, as the owner of
-            the record number, and as the library that cataloged or changed the record.
-          </p>
-          <p>
-            Changing the code changes every one of those records, so harvesters collect them all again.
-          </p>
+          <p>Changing it changes all of those records, so harvesters collect them again.</p>
         </div>
         <input
           ref={inputRef}
@@ -153,7 +149,7 @@ function CodeForm({ orgId, saved, canManage }: { orgId: string; saved: string; c
           spellCheck={false}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
-          className={`${fieldClass}${error ? ' border-semantic-error' : ''}`}
+          className={`${fieldClass} font-mono${error ? ' border-semantic-error' : ''}`}
         />
         {error && <p id={errorId} className="text-sm text-semantic-error">{error}</p>}
         {canManage ? (
@@ -177,8 +173,7 @@ function CodeForm({ orgId, saved, canManage }: { orgId: string; saved: string; c
   );
 }
 
-const textareaClass =
-  'w-full px-3 py-2 border border-lichen rounded-lg bg-parchment text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2 focus-visible:border-bark';
+const textareaClass = `${fieldBase} w-full max-w-2xl`;
 
 type CatalogFlags = Pick<LibrarySettings,
   | 'catalog_accounts_enabled' | 'catalog_pins_enabled' | 'catalog_renewals_enabled' | 'catalog_holds_enabled'
@@ -213,7 +208,7 @@ function savedText(next: CatalogFlags): string {
     next.catalog_pins_enabled && 'use a PIN',
     next.catalog_renewals_enabled && 'renew loans',
     next.catalog_holds_enabled && 'place holds',
-    next.catalog_requests_enabled && 'request items',
+    next.catalog_requests_enabled && 'request copies',
   ].filter(Boolean) as string[];
   if (doings.length === 0) {
     return 'Saved. Registered patrons can sign in to the public catalog and see their loans, holds and requests.';
@@ -262,13 +257,8 @@ function CatalogAccountsForm({ orgId, saved, note, canManage }: {
       <form onSubmit={submit} noValidate className="space-y-4">
         <div className="text-sm text-archive space-y-2">
           <p>
-            Patrons the library has registered sign in to the public catalog with a link emailed to the address on
-            their patron record or, if you allow it below, with their card number and PIN. There they see what they
-            have on loan and when it is due, their holds and their reading-room requests.
-          </p>
-          <p>
-            Only patrons whose registration is current and who aren&apos;t blocked can renew, hold or request. The
-            public catalog itself is turned on in the Discover settings.
+            Patrons sign in with a link emailed to them, and see their loans, holds and reading-room requests.
+            Those whose registration has expired, or who are blocked, can&apos;t renew, hold or request.
           </p>
         </div>
         <div className="flex items-start gap-2">
@@ -320,7 +310,7 @@ function CatalogAccountsForm({ orgId, saved, note, canManage }: {
             className={textareaClass}
           />
           <p id={`${id}-note-hint`} className="text-xs text-archive mt-1">
-            For example, when requested items are fetched and how long they are kept at the desk.
+            For example, when requested copies are fetched and how long they are kept at the desk.
           </p>
         </div>
         {error && <p role="alert" className="text-sm text-semantic-error">{error}</p>}
@@ -380,9 +370,8 @@ function HoldShelfForm({ orgId, days, canManage }: { orgId: string; days: number
     <>
       <form onSubmit={submit} noValidate className="space-y-4">
         <p className="text-sm text-archive">
-          A copy put aside for a hold waits on the hold shelf for this many days the library is open, not counting the
-          day it is put aside; the days it is closed are on the Calendar page. After that, clearing the hold shelf lets
-          it go to the next hold. Copies already on the shelf keep the day they were given.
+          How long a copy waits for its patron, counting only days the library is open. Copies already on the shelf
+          keep the day they were given.
         </p>
         <div>
           <label htmlFor={`${id}-days`} className="block text-sm font-medium text-ink mb-1">Days on the hold shelf</label>
@@ -489,9 +478,9 @@ function NoticesForm({ orgId, saved, canManage }: { orgId: string; saved: Notice
     <>
       <form onSubmit={submit} noValidate className="space-y-5">
         <p className="text-sm text-archive">
-          Notices go by email to the address on the patron&apos;s record, one email for a patron&apos;s notices of one
-          kind, between 7 in the morning and 9 at night, library time. Patrons with no email address are listed on the
-          Notices page for the desk to tell another way. Each notice is off until it is turned on here.
+          Emailed between 7 am and 9 pm, library time. The{' '}
+          <Link to={`/organizations/${orgId}/library/notices`} className={linkClass}>Notices page</Link> lists patrons
+          with no email address, for the desk to tell another way.
         </p>
         <div className="flex items-start gap-2">
           <input
@@ -524,7 +513,7 @@ function NoticesForm({ orgId, saved, canManage }: { orgId: string; saved: Notice
             className={fieldClass}
           />
           <p id={`${id}-soon-hint`} className="text-xs text-archive mt-1">
-            Empty: no reminder. Not for loans counted in hours, nor for a loan lent after the reminder would go.
+            Leave empty for no reminder. Loans counted in hours don&apos;t get one.
           </p>
           {errors.soon && <p id={`${id}-soon-error`} className="text-sm text-semantic-error mt-1">{errors.soon}</p>}
         </div>
@@ -547,7 +536,7 @@ function NoticesForm({ orgId, saved, canManage }: { orgId: string; saved: Notice
                   onChange={(e) => setOverdue((o) => o.map((v, j) => (j === i ? e.target.value : v)))}
                   readOnly={!canManage}
                   aria-invalid={errors.overdue ? true : undefined}
-                  className={`${fieldClass} w-28`}
+                  className={numberClass}
                 />
               </div>
             ))}
@@ -664,12 +653,9 @@ function PrivacyForm({ orgId, saved, canManage }: { orgId: string; saved: number
     <>
       <form onSubmit={submit} noValidate className="space-y-5">
         <p className="text-sm text-archive">
-          What a patron borrowed is private. A loan that has ended, and a hold that has closed, can stop naming the
-          patron. The statistics still count it: what was lent, when and where, the patron&apos;s category when they
-          borrowed, and a code that tells one borrower from another without saying who. A loan with a charge still owed,
-          or money owed back, keeps the patron until it is settled, and a copy declared lost until it is found. Charges
-          keep naming the patron, as the library&apos;s accounts, and reading-room requests are kept for the security of
-          the collection.
+          What a patron borrowed is private, so a loan or hold that has ended can stop naming them. The statistics
+          still count it. It goes on naming them while money is owed or the copy is lost, and charges and reading-room
+          requests always do.
         </p>
         <fieldset>
           <legend className="text-sm font-medium text-ink mb-2">When a loan or hold stops naming the patron</legend>
@@ -781,10 +767,10 @@ function ReadsKeptForm({ orgId, saved, canManage }: { orgId: string; saved: numb
       <form onSubmit={submit} noValidate aria-label="How long the log of who saw patrons' details keeps" className="space-y-5">
         <p className="text-sm text-archive">
           Each time staff are shown a patron&apos;s details, the{' '}
-          <Link to={`/organizations/${orgId}/library/patron-reads`} className={`text-copper-dark hover:text-ink underline underline-offset-2 rounded ${focusRing}`}>
+          <Link to={`/organizations/${orgId}/library/patron-reads`} className={linkClass}>
             log of who saw them
           </Link>{' '}
-          says who, whose, what and on what day. Older days are deleted within the hour after they pass this.
+          says who, whose, what and on what day.
         </p>
         <fieldset>
           <legend className="text-sm font-medium text-ink mb-2">How long the log keeps a day</legend>
@@ -888,9 +874,8 @@ function FinesForm({ orgId, saved, canManage }: {
     <>
       <form onSubmit={submit} noValidate className="space-y-5">
         <p className="text-sm text-archive">
-          What loans are fined is set by fine policies, on the Circulation rules page. Fines are charged when a late copy
-          is checked in or renewed. Payments are taken, and other charges added, on the patron&apos;s page; the Fines page
-          lists what is owed and what came in.
+          What a late or lost copy costs is set in the{' '}
+          <Link to={`/organizations/${orgId}/library/circulation-rules`} className={linkClass}>circulation rules</Link>.
         </p>
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
@@ -905,7 +890,7 @@ function FinesForm({ orgId, saved, canManage }: {
               autoComplete="off"
               aria-invalid={errors.currency ? true : undefined}
               aria-describedby={`${id}-currency-hint${errors.currency ? ` ${id}-currency-error` : ''}`}
-              className={`${fieldClass} uppercase`}
+              className={`${numberClass} uppercase`}
             />
             <p id={`${id}-currency-hint`} className="text-xs text-archive mt-1">Its three-letter code: USD, GBP, EUR, CAD.</p>
             {errors.currency && <p id={`${id}-currency-error`} className="text-sm text-semantic-error mt-1">{errors.currency}</p>}
@@ -925,7 +910,7 @@ function FinesForm({ orgId, saved, canManage }: {
             />
             <p id={`${id}-limit-hint`} className="text-xs text-archive mt-1">
               Owing this or more, they can&apos;t borrow, renew or place holds until they pay it down. They can always
-              return. Empty: no limit.
+              return. Leave empty for no limit.
             </p>
             {errors.limit && <p id={`${id}-limit-error`} className="text-sm text-semantic-error mt-1">{errors.limit}</p>}
           </div>
@@ -994,13 +979,13 @@ function Connections({ orgId }: { orgId: string }) {
   return (
     <>
       <p className="text-sm text-accessible-gray">
-        Other library systems (interlibrary loan, union catalogs, cataloging clients) can search the public catalog and
-        collect its records. Give them these. They see only what the public catalog shows.
+        Give these to other library systems (interlibrary loan, union catalogs, cataloging clients) to search the
+        public catalog and collect its records.
       </p>
       {!c.catalog_public && (
         <p className="p-3 rounded-lg bg-semantic-warning/10 border border-semantic-warning/30 text-sm text-ink">
-          The public catalog is off, so none of these answers yet. It is turned on in the portal&apos;s settings
-          (Discover), where the Library catalog is switched on.
+          None of these works yet, because the public catalog is off.{' '}
+          <a href="#public-catalog" className={linkClass}>Turn it on</a>
         </p>
       )}
       <dl className="space-y-4">
@@ -1087,8 +1072,7 @@ function Covers({ orgId, canRun }: { orgId: string; canRun: boolean }) {
   return (
     <>
       <p className="text-sm text-accessible-gray">
-        Records with an ISBN and no cover can get one from {c.source}. Madrona fetches each cover once and keeps it with
-        the record&apos;s media; only the ISBN is sent, and readers&apos; browsers never ask {c.source} for anything.
+        Covers for records with an ISBN, from {c.source}. Only the ISBN is sent there, once.
       </p>
       <p className="text-sm text-ink">
         {formatNumber(c.with_cover)} {c.with_cover === 1 ? 'record has' : 'records have'} a cover.{' '}
@@ -1101,7 +1085,7 @@ function Covers({ orgId, canRun }: { orgId: string; canRun: boolean }) {
             type="button"
             onClick={() => run.mutate()}
             disabled={run.isPending || c.to_check === 0}
-            className={`px-3 py-2 text-sm border border-lichen rounded-lg text-ink hover:bg-lichen/20 disabled:opacity-60 ${focusRing}`}
+            className={button.secondary}
           >
             Look up covers
           </button>
@@ -1115,9 +1099,36 @@ function Covers({ orgId, canRun }: { orgId: string; canRun: boolean }) {
   );
 }
 
+/** The page's parts, in the order they're listed and shown. */
+const PARTS = [
+  ['public-catalog', 'Public catalog'],
+  ['accounts', 'Patron accounts'],
+  ['sign-in-service', 'Signing in with another service'],
+  ['hold-shelf', 'Hold shelf'],
+  ['notices', 'Notices to patrons'],
+  ['fines', 'Fines'],
+  ['privacy', 'Privacy'],
+  ['marc-code', 'MARC organization code'],
+  ['covers', 'Covers'],
+  ['connections', 'Connections'],
+] as const;
+type PartKey = typeof PARTS[number][0];
+
+function Part({ name, children }: { name: PartKey; children: ReactNode }) {
+  const id = useId();
+  return (
+    <section id={name} aria-labelledby={id} className="bg-parchment rounded-lg border border-lichen scroll-mt-4">
+      <h2 id={id} className="text-lg font-medium text-ink px-4 sm:px-6 py-3 border-b border-lichen">
+        {PARTS.find(([key]) => key === name)![1]}
+      </h2>
+      <div className="px-4 sm:px-6 py-5 space-y-3">{children}</div>
+    </section>
+  );
+}
+
 export default function LibrarySettingsPage() {
   const { orgId = '' } = useParams<{ orgId: string }>();
-  const id = useId();
+  const { hash } = useLocation();
   const { hasPermission } = usePermissions();
   // The library's own settings: library.manage, or the organization's settings permission.
   const canManage = hasPermission('library.manage') || hasPermission('org.manage_settings');
@@ -1126,178 +1137,118 @@ export default function LibrarySettingsPage() {
     queryFn: () => getLibrarySettings(orgId),
     enabled: !!orgId,
   });
+  const saved = settings.data;
+
+  // A link to one part goes there once the parts above it are as long as they'll be.
+  const loaded = !!saved;
+  useEffect(() => {
+    if (loaded && hash) document.getElementById(hash.slice(1))?.scrollIntoView?.();
+  }, [loaded, hash]);
 
   return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-      <h1 className="text-xl font-semibold text-ink flex items-center gap-2">
-        <Settings size={22} aria-hidden="true" className="text-bark" />
-        Library settings
-      </h1>
+    <div className="max-w-6xl mx-auto">
+      <PageHeader icon={Settings} title="Library settings" />
       <TimeZoneNotice orgId={orgId} />
-
-      <section aria-labelledby={`${id}-heading`} className="bg-parchment rounded-lg border border-lichen shadow-sm">
-        <div className="px-6 py-4 border-b border-lichen">
-          <h2 id={`${id}-heading`} className="text-lg font-semibold text-ink">MARC organization code</h2>
-        </div>
-        <div className="px-6 py-5 space-y-3">
-          {settings.isLoading ? (
-            <MadronaLoader />
-          ) : settings.isError ? (
-            <p role="alert" className="text-sm text-semantic-error">
-              The settings could not be loaded: {getFriendlyErrorMessage(settings.error)}
-            </p>
-          ) : (
-            <CodeForm
-              orgId={orgId}
-              saved={settings.data?.marc_org_code ?? ''}
-              canManage={canManage}
-            />
-          )}
-        </div>
-      </section>
-
-      <section aria-labelledby={`${id}-public`} className="bg-parchment rounded-lg border border-lichen shadow-sm">
-        <div className="px-6 py-4 border-b border-lichen">
-          <h2 id={`${id}-public`} className="text-lg font-semibold text-ink">The public catalog</h2>
-        </div>
-        <div className="px-6 py-5 space-y-3">
-          <PublicCatalogSwitch orgId={orgId} />
-        </div>
-      </section>
-
-      <section aria-labelledby={`${id}-requests`} className="bg-parchment rounded-lg border border-lichen shadow-sm">
-        <div className="px-6 py-4 border-b border-lichen">
-          <h2 id={`${id}-requests`} className="text-lg font-semibold text-ink">Patron accounts in the public catalog</h2>
-        </div>
-        <div className="px-6 py-5 space-y-3">
-          {settings.data && (
-            <CatalogAccountsForm
-              orgId={orgId}
-              saved={{
-                catalog_accounts_enabled: !!settings.data.catalog_accounts_enabled,
-                catalog_pins_enabled: !!settings.data.catalog_pins_enabled,
-                catalog_renewals_enabled: !!settings.data.catalog_renewals_enabled,
-                catalog_holds_enabled: !!settings.data.catalog_holds_enabled,
-                catalog_requests_enabled: !!settings.data.catalog_requests_enabled,
-              }}
-              note={settings.data.catalog_requests_note ?? ''}
-              canManage={canManage}
-            />
-          )}
-        </div>
-      </section>
-
-      <section aria-labelledby={`${id}-sign-in-service`} className="bg-parchment rounded-lg border border-lichen shadow-sm">
-        <div className="px-6 py-4 border-b border-lichen">
-          <h2 id={`${id}-sign-in-service`} className="text-lg font-semibold text-ink">Signing in with another service</h2>
-        </div>
-        <div className="px-6 py-5 space-y-3">
-          {settings.data && (
-            <SignInServiceForm
-              orgId={orgId}
-              saved={settings.data}
-              accountsOn={!!settings.data.catalog_accounts_enabled}
-              canManage={canManage}
-            />
-          )}
-        </div>
-      </section>
-
-      <section aria-labelledby={`${id}-holds`} className="bg-parchment rounded-lg border border-lichen shadow-sm">
-        <div className="px-6 py-4 border-b border-lichen">
-          <h2 id={`${id}-holds`} className="text-lg font-semibold text-ink">The hold shelf</h2>
-        </div>
-        <div className="px-6 py-5 space-y-3">
-          {settings.data && (
-            <HoldShelfForm
-              orgId={orgId}
-              days={settings.data.hold_pickup_days ?? 7}
-              canManage={canManage}
-            />
-          )}
-        </div>
-      </section>
-
-      <section aria-labelledby={`${id}-notices`} className="bg-parchment rounded-lg border border-lichen shadow-sm">
-        <div className="px-6 py-4 border-b border-lichen">
-          <h2 id={`${id}-notices`} className="text-lg font-semibold text-ink">Notices to patrons</h2>
-        </div>
-        <div className="px-6 py-5 space-y-3">
-          {settings.data && (
-            <NoticesForm
-              orgId={orgId}
-              saved={{
-                notices_hold_ready: !!settings.data.notices_hold_ready,
-                notices_due_soon_days: settings.data.notices_due_soon_days ?? null,
-                notices_overdue_days: settings.data.notices_overdue_days ?? [],
-                notices_lost: !!settings.data.notices_lost,
-                notices_footer: settings.data.notices_footer ?? null,
-              }}
-              canManage={canManage}
-            />
-          )}
-          <div className="pt-4 border-t border-lichen">
-            <NoticeWording orgId={orgId} canManage={canManage} />
-          </div>
-        </div>
-      </section>
-
-      <section aria-labelledby={`${id}-fines`} className="bg-parchment rounded-lg border border-lichen shadow-sm">
-        <div className="px-6 py-4 border-b border-lichen">
-          <h2 id={`${id}-fines`} className="text-lg font-semibold text-ink">Fines</h2>
-        </div>
-        <div className="px-6 py-5 space-y-3">
-          {settings.data && (
-            <FinesForm
-              orgId={orgId}
-              saved={{ currency: settings.data.currency ?? 'USD', fines_limit: settings.data.fines_limit ?? null }}
-              canManage={canManage}
-            />
-          )}
-        </div>
-      </section>
-
-      <section aria-labelledby={`${id}-privacy`} className="bg-parchment rounded-lg border border-lichen shadow-sm">
-        <div className="px-6 py-4 border-b border-lichen">
-          <h2 id={`${id}-privacy`} className="text-lg font-semibold text-ink">Privacy</h2>
-        </div>
-        <div className="px-6 py-5 space-y-3">
-          {settings.data && (
-            <PrivacyForm
-              orgId={orgId}
-              saved={settings.data.anonymize_after_days === undefined ? 0 : settings.data.anonymize_after_days}
-              canManage={canManage}
-            />
-          )}
-          {settings.data && (
-            <div className="pt-4 border-t border-lichen">
-              <ReadsKeptForm
+      {settings.isLoading ? (
+        <MadronaLoader label="Loading the settings…" />
+      ) : !saved ? (
+        <p role="alert" className="text-sm text-semantic-error">
+          The settings could not be loaded: {getFriendlyErrorMessage(settings.error)}
+        </p>
+      ) : (
+        <div className="grid gap-6 lg:grid-cols-[14rem_minmax(0,1fr)] items-start">
+          <nav aria-label="Library settings" className="lg:sticky lg:top-4">
+            <ul className="flex flex-wrap gap-x-1 lg:block">
+              {PARTS.map(([key, label]) => (
+                <li key={key}>
+                  <a
+                    href={`#${key}`}
+                    className={`flex items-center min-h-[44px] lg:min-h-[40px] px-3 rounded-lg text-sm text-copper-dark no-underline hover:bg-stone/50 hover:text-ink ${focusRing}`}
+                  >
+                    {label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+          <div className="space-y-6 min-w-0">
+            <Part name="public-catalog">
+              <PublicCatalogSwitch orgId={orgId} />
+            </Part>
+            <Part name="accounts">
+              <CatalogAccountsForm
                 orgId={orgId}
-                saved={settings.data.patron_reads_kept_days === undefined ? 365 : settings.data.patron_reads_kept_days}
+                saved={{
+                  catalog_accounts_enabled: !!saved.catalog_accounts_enabled,
+                  catalog_pins_enabled: !!saved.catalog_pins_enabled,
+                  catalog_renewals_enabled: !!saved.catalog_renewals_enabled,
+                  catalog_holds_enabled: !!saved.catalog_holds_enabled,
+                  catalog_requests_enabled: !!saved.catalog_requests_enabled,
+                }}
+                note={saved.catalog_requests_note ?? ''}
                 canManage={canManage}
               />
-            </div>
-          )}
+            </Part>
+            <Part name="sign-in-service">
+              <SignInServiceForm
+                orgId={orgId}
+                saved={saved}
+                accountsOn={!!saved.catalog_accounts_enabled}
+                canManage={canManage}
+              />
+            </Part>
+            <Part name="hold-shelf">
+              <HoldShelfForm orgId={orgId} days={saved.hold_pickup_days ?? 7} canManage={canManage} />
+            </Part>
+            <Part name="notices">
+              <NoticesForm
+                orgId={orgId}
+                saved={{
+                  notices_hold_ready: !!saved.notices_hold_ready,
+                  notices_due_soon_days: saved.notices_due_soon_days ?? null,
+                  notices_overdue_days: saved.notices_overdue_days ?? [],
+                  notices_lost: !!saved.notices_lost,
+                  notices_footer: saved.notices_footer ?? null,
+                }}
+                canManage={canManage}
+              />
+              <div className="pt-4 border-t border-lichen">
+                <NoticeWording orgId={orgId} canManage={canManage} />
+              </div>
+            </Part>
+            <Part name="fines">
+              <FinesForm
+                orgId={orgId}
+                saved={{ currency: saved.currency ?? 'USD', fines_limit: saved.fines_limit ?? null }}
+                canManage={canManage}
+              />
+            </Part>
+            <Part name="privacy">
+              <PrivacyForm
+                orgId={orgId}
+                saved={saved.anonymize_after_days === undefined ? 0 : saved.anonymize_after_days}
+                canManage={canManage}
+              />
+              <div className="pt-4 border-t border-lichen">
+                <ReadsKeptForm
+                  orgId={orgId}
+                  saved={saved.patron_reads_kept_days === undefined ? 365 : saved.patron_reads_kept_days}
+                  canManage={canManage}
+                />
+              </div>
+            </Part>
+            <Part name="marc-code">
+              <CodeForm orgId={orgId} saved={saved.marc_org_code ?? ''} canManage={canManage} />
+            </Part>
+            <Part name="covers">
+              <Covers orgId={orgId} canRun={hasPermission('library.edit')} />
+            </Part>
+            <Part name="connections">
+              <Connections orgId={orgId} />
+            </Part>
+          </div>
         </div>
-      </section>
-
-      <section aria-labelledby={`${id}-covers`} className="bg-parchment rounded-lg border border-lichen shadow-sm">
-        <div className="px-6 py-4 border-b border-lichen">
-          <h2 id={`${id}-covers`} className="text-lg font-semibold text-ink">Covers</h2>
-        </div>
-        <div className="px-6 py-5 space-y-3">
-          <Covers orgId={orgId} canRun={hasPermission('library.edit')} />
-        </div>
-      </section>
-
-      <section aria-labelledby={`${id}-connections`} className="bg-parchment rounded-lg border border-lichen shadow-sm">
-        <div className="px-6 py-4 border-b border-lichen">
-          <h2 id={`${id}-connections`} className="text-lg font-semibold text-ink">Connections</h2>
-        </div>
-        <div className="px-6 py-5 space-y-3">
-          <Connections orgId={orgId} />
-        </div>
-      </section>
+      )}
     </div>
   );
 }

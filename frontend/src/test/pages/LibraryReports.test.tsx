@@ -97,7 +97,7 @@ describe('LibraryReportsPage', () => {
     const nav = await screen.findByRole('navigation', { name: 'Reports' });
     expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual(['Missing and lost copies', 'Copies added']);
     expect(screen.queryByRole('link', { name: 'circulation statistics' })).not.toBeInTheDocument();
-    expect(screen.getByText('Choose a report.')).toBeInTheDocument();
+    expect(screen.getAllByRole('term').map((t) => t.textContent)).toEqual(['Missing and lost copies', 'Copies added']);
   });
 
   it('shows a report for a location, then downloads it', async () => {

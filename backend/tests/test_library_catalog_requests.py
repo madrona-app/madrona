@@ -410,7 +410,7 @@ class TestRequests:
         db_session.commit()
         res = _place(client, lib, lib.items.free)
         assert res.status_code == 409
-        assert res.json["error"]["message"] == "You can't request items. Please see the librarian"
+        assert res.json["error"]["message"] == "You can't request copies. Please see the librarian"
         assert "Tore a map" not in str(res.json)
 
     def test_the_day_and_how_many(self, client, lib, db_session, monkeypatch):

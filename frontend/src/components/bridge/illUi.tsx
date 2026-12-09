@@ -1,29 +1,8 @@
 /** Pieces the interlibrary loan pages share. */
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import type { LucideIcon } from 'lucide-react';
 import { focusRing } from './illStyles';
 
-export function PageHeader({ icon: Icon, title, intro, action }: {
-  icon: LucideIcon;
-  title: string;
-  intro?: ReactNode;
-  action?: ReactNode;
-}) {
-  return (
-    <div className="bg-parchment border border-lichen rounded-lg px-6 py-4 mb-4">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-4 min-w-0">
-          <div className="p-3 bg-bark/10 rounded-lg shrink-0" aria-hidden="true"><Icon size={28} className="text-bark" /></div>
-          <div className="min-w-0">
-            <h1 className="text-2xl font-semibold text-ink break-words">{title}</h1>
-            {intro && <p className="text-sm text-archive mt-0.5">{intro}</p>}
-          </div>
-        </div>
-        {action}
-      </div>
-    </div>
-  );
-}
+export { PageHeader } from '../ui/PageHeader';
 
 export function Section({ title, intro, action, children }: {
   title: string;
@@ -33,7 +12,7 @@ export function Section({ title, intro, action, children }: {
 }) {
   const id = useId();
   return (
-    <section aria-labelledby={id} className="bg-parchment border border-lichen rounded-lg px-6 py-4 mb-4">
+    <section aria-labelledby={id} className="bg-parchment border border-lichen rounded-lg px-4 sm:px-6 py-4 mb-4">
       <div className="flex flex-wrap items-center justify-between gap-3 mb-2">
         <h2 id={id} className="text-lg font-medium text-ink">{title}</h2>
         {action}

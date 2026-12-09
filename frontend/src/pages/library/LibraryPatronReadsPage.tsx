@@ -14,6 +14,7 @@ import { useId, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Download, Eye } from 'lucide-react';
+import { PageHeader } from '../../components/ui/PageHeader';
 import {
   downloadLibraryPatronReads,
   getLibraryPatronReadStaff,
@@ -106,7 +107,7 @@ function Log({ orgId, patronId }: { orgId: string; patronId: string | null }) {
         <p>
           Newest day first. A day, not a time: a time could be matched to a loan made then, and tell whose it was
           after the loan stops naming them. {keptText(data?.kept_days)}{' '}
-          <Link to={`/organizations/${orgId}/library/settings`} className={linkClass}>Settings</Link>
+          <Link to={`/organizations/${orgId}/library/settings#privacy`} className={linkClass}>Settings</Link>
         </p>
       </div>
       {patronId && (
@@ -214,19 +215,12 @@ export default function LibraryPatronReadsPage() {
     );
   }
   return (
-    <div className="max-w-5xl mx-auto">
-      <div className="bg-parchment border border-lichen rounded-lg px-6 py-4 mb-4">
-        <div className="flex items-center gap-4 min-w-0">
-          <div className="p-3 bg-bark/10 rounded-lg shrink-0" aria-hidden="true"><Eye size={28} className="text-bark" /></div>
-          <div>
-            <h1 className="text-2xl font-semibold text-ink">Who saw patrons&apos; details</h1>
-            <p className="text-sm text-archive mt-0.5">
-              Each time staff are shown a patron&apos;s details, the log says who, whose, what and on what day.
-              Lending, taking back and other work for a patron is in their loans and accounts, not here.
-            </p>
-          </div>
-        </div>
-      </div>
+    <div className="max-w-6xl mx-auto">
+      <PageHeader
+        icon={Eye}
+        title="Who saw patrons’ details"
+        intro="Which staff were shown which patron’s details, and on what day."
+      />
       <Log orgId={orgId} patronId={params.get('patron')} />
     </div>
   );

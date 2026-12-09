@@ -61,6 +61,8 @@ export interface IllRequestRow {
   renewal: 'asked' | 'yes' | 'no' | null;
   unread: boolean;
   sides: IllSide[];
+  /** Which of those have something to do about it. */
+  to_do: IllSide[];
   created_at: string;
   updated_at: string;
 }

@@ -339,7 +339,7 @@ def _loads():
     return (selectinload(LibraryRequest.item).selectinload(BibItem.holding).selectinload(BibHolding.record),)
 
 
-def _patron_problem(patron: LibraryPatron, today: date, verb: str = "request items") -> str | None:
+def _patron_problem(patron: LibraryPatron, today: date, verb: str = "request copies") -> str | None:
     """Why the patron can't ``verb`` ("renew loans") today, said to them."""
     return library_patrons.problem_told_to_patron(patron, today, verb)
 

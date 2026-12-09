@@ -18,6 +18,7 @@ import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Scale } from 'lucide-react';
+import { PageHeader } from '../../components/ui/PageHeader';
 import {
   createCirculationRule,
   createFinePolicy,
@@ -176,7 +177,7 @@ function PolicyForm({ policy, finePolicies, onSave, onCancel }: {
           <div>
             <label htmlFor={`${id}-limit`} className="block text-sm font-medium text-ink mb-1">At most at once</label>
             <input id={`${id}-limit`} type="number" min={1} value={draft.max_loans} onChange={(e) => set('max_loans')(e.target.value)} aria-describedby={`${id}-limit-hint`} className={fieldClass} />
-            <p id={`${id}-limit-hint`} className="text-xs text-archive mt-1">Per patron. Empty: no limit.</p>
+            <p id={`${id}-limit-hint`} className="text-xs text-archive mt-1">Per patron. Leave empty for no limit.</p>
           </div>
           <div className="sm:col-span-4">
             <label htmlFor={`${id}-closed`} className="block text-sm font-medium text-ink mb-1">If due on a day the library is closed</label>
@@ -338,7 +339,7 @@ function FinePolicyForm({ policy, currency, onSave, onCancel }: {
         <div>
           <label htmlFor={`${id}-fine`} className="block text-sm font-medium text-ink mb-1">Fine ({currency})</label>
           <input id={`${id}-fine`} inputMode="decimal" value={draft.overdue_fine} onChange={(e) => set('overdue_fine')(e.target.value)} aria-describedby={`${id}-fine-hint`} className={fieldClass} />
-          <p id={`${id}-fine-hint`} className="text-xs text-archive mt-1">Empty: never fined for being late.</p>
+          <p id={`${id}-fine-hint`} className="text-xs text-archive mt-1">Leave empty for no fine.</p>
         </div>
         <div>
           <label htmlFor={`${id}-unit`} className="block text-sm font-medium text-ink mb-1">For each</label>
@@ -355,7 +356,7 @@ function FinePolicyForm({ policy, currency, onSave, onCancel }: {
         <div>
           <label htmlFor={`${id}-max`} className="block text-sm font-medium text-ink mb-1">At most a loan ({currency})</label>
           <input id={`${id}-max`} inputMode="decimal" value={draft.max_overdue_fine} onChange={(e) => set('max_overdue_fine')(e.target.value)} aria-describedby={`${id}-max-hint`} className={fieldClass} />
-          <p id={`${id}-max-hint`} className="text-xs text-archive mt-1">Empty: no limit.</p>
+          <p id={`${id}-max-hint`} className="text-xs text-archive mt-1">Leave empty for no limit.</p>
         </div>
       </div>
       <div className="flex items-start gap-2">
@@ -374,8 +375,8 @@ function FinePolicyForm({ policy, currency, onSave, onCancel }: {
           <label htmlFor={`${id}-lost-after`} className="block text-sm font-medium text-ink mb-1">Count as lost after (days)</label>
           <input id={`${id}-lost-after`} type="number" min={1} max={3650} value={draft.lost_after_days} onChange={(e) => set('lost_after_days')(e.target.value)} aria-describedby={`${id}-lost-after-hint`} className={fieldClass} />
           <p id={`${id}-lost-after-hint`} className="text-xs text-archive mt-1">
-            Still out this many days after its due day: declared lost automatically and charged as below. Empty: only
-            when staff declare it lost.
+            Still out this many days after its due day: declared lost automatically and charged as below. Leave empty
+            for only when staff declare it lost.
           </p>
         </div>
         <div className="flex items-start gap-2">
@@ -391,17 +392,17 @@ function FinePolicyForm({ policy, currency, onSave, onCancel }: {
               {draft.charge_replacement_cost ? `Charge for a copy without one (${currency})` : `Charge for a lost copy (${currency})`}
             </label>
             <input id={`${id}-lost-fee`} inputMode="decimal" value={draft.lost_item_fee} onChange={(e) => set('lost_item_fee')(e.target.value)} aria-describedby={`${id}-lost-fee-hint`} className={fieldClass} />
-            <p id={`${id}-lost-fee-hint`} className="text-xs text-archive mt-1">Empty: nothing.</p>
+            <p id={`${id}-lost-fee-hint`} className="text-xs text-archive mt-1">Leave empty for no fee.</p>
           </div>
           <div>
             <label htmlFor={`${id}-processing`} className="block text-sm font-medium text-ink mb-1">Processing fee ({currency})</label>
             <input id={`${id}-processing`} inputMode="decimal" value={draft.lost_processing_fee} onChange={(e) => set('lost_processing_fee')(e.target.value)} aria-describedby={`${id}-processing-hint`} className={fieldClass} />
-            <p id={`${id}-processing-hint`} className="text-xs text-archive mt-1">For replacing it. Empty: none.</p>
+            <p id={`${id}-processing-hint`} className="text-xs text-archive mt-1">For replacing it. Leave empty for none.</p>
           </div>
           <div>
             <label htmlFor={`${id}-refund-days`} className="block text-sm font-medium text-ink mb-1">Refund if back within (days)</label>
             <input id={`${id}-refund-days`} type="number" min={1} max={3650} value={draft.lost_refund_days} onChange={(e) => set('lost_refund_days')(e.target.value)} aria-describedby={`${id}-refund-days-hint`} className={fieldClass} />
-            <p id={`${id}-refund-days-hint`} className="text-xs text-archive mt-1">Of being declared lost. Empty: whenever it comes back.</p>
+            <p id={`${id}-refund-days-hint`} className="text-xs text-archive mt-1">Of being declared lost. Leave empty for no time limit.</p>
           </div>
         </div>
         <div className="flex flex-wrap gap-x-6 gap-y-2">
@@ -713,17 +714,12 @@ export default function LibraryCirculationRulesPage() {
     : null;
 
   return (
-    <div className="max-w-5xl mx-auto">
-      <div className="bg-parchment border border-lichen rounded-lg px-6 py-4 mb-4">
-        <div className="flex items-center gap-4 min-w-0 mb-3">
-          <div className="p-3 bg-bark/10 rounded-lg shrink-0" aria-hidden="true"><Scale size={28} className="text-bark" /></div>
-          <h1 className="text-2xl font-semibold text-ink">Circulation rules</h1>
-        </div>
-        <p className="text-sm text-archive leading-relaxed">
-          Loan policies say how a copy may be lent. Rules choose a policy for each copy and patron. With no rule, copies
-          are for use in the library only.
-        </p>
-      </div>
+    <div className="max-w-6xl mx-auto">
+      <PageHeader
+        icon={Scale}
+        title="Circulation rules"
+        intro="A loan policy says how a copy may be lent, and the rules choose the policy. A copy no rule covers is for use in the library only."
+      />
 
       <TimeZoneNotice orgId={orgId} />
       <p role="status" aria-live="polite" className="sr-only">{said}</p>

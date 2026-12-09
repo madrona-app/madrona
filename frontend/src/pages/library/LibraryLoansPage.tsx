@@ -19,6 +19,7 @@ import { useEffect, useId, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeftRight, BarChart3, Scale } from 'lucide-react';
+import { PageHeader } from '../../components/ui/PageHeader';
 import {
   checkInLibraryLoan,
   declareLibraryLoanLost,
@@ -144,31 +145,23 @@ export default function LibraryLoansPage() {
 
   return (
     <div className="max-w-6xl mx-auto">
-      <div className="bg-parchment border border-lichen rounded-lg px-6 py-4 mb-4">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div className="flex items-center gap-4 min-w-0">
-            <div className="p-3 bg-bark/10 rounded-lg shrink-0" aria-hidden="true"><ArrowLeftRight size={28} className="text-bark" /></div>
-            <div>
-              <h1 className="text-2xl font-semibold text-ink">Loans</h1>
-              <p className="text-sm text-archive mt-0.5">
-                {counts ? `${formatNumber(counts.open)} on loan · ${formatNumber(counts.overdue)} overdue` : 'Loading…'}
-              </p>
-            </div>
-          </div>
-          {hasPermission('library.circulation.view') && (
-            <div className="flex flex-wrap gap-3">
-              <Link to={`${base}/loans/statistics`} className={button.tertiary}>
-                <BarChart3 size={18} aria-hidden="true" />
-                Statistics
-              </Link>
-              <Link to={`${base}/circulation-rules`} className={button.tertiary}>
-                <Scale size={18} aria-hidden="true" />
-                Circulation rules
-              </Link>
-            </div>
-          )}
-        </div>
-      </div>
+      <PageHeader
+        icon={ArrowLeftRight}
+        title="Loans"
+        count={counts ? `${formatNumber(counts.open)} on loan · ${formatNumber(counts.overdue)} overdue` : 'Loading…'}
+        action={hasPermission('library.circulation.view') && (
+          <>
+            <Link to={`${base}/loans/statistics`} className={button.tertiary}>
+              <BarChart3 size={18} aria-hidden="true" />
+              Statistics
+            </Link>
+            <Link to={`${base}/circulation-rules`} className={button.tertiary}>
+              <Scale size={18} aria-hidden="true" />
+              Circulation rules
+            </Link>
+          </>
+        )}
+      />
 
       {canAct && (
         <div className="grid gap-4 lg:grid-cols-[3fr_2fr] items-start mb-6">

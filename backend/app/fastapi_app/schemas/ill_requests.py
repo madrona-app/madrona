@@ -241,6 +241,8 @@ class IllRequestRow(BaseModel):
     unread: bool
     # Which of its libraries whoever asked acts for.
     sides: list[IllSide]
+    # Which of those have something to do about it.
+    to_do: list[IllSide]
     created_at: datetime
     updated_at: datetime
 

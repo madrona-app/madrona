@@ -150,7 +150,7 @@ function BlockForm({ block, patronName, onSave, onCancel }: {
             aria-describedby={`${id}-ends-hint`}
             className={fieldClass}
           />
-          <p id={`${id}-ends-hint`} className="text-xs text-archive mt-1">Empty: until it is lifted.</p>
+          <p id={`${id}-ends-hint`} className="text-xs text-archive mt-1">Leave empty if it has no end date.</p>
         </div>
       </div>
       <div className="flex flex-wrap gap-3">

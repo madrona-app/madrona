@@ -39,8 +39,8 @@ export default function PublicCatalogSwitch({ orgId }: { orgId: string }) {
   return (
     <div className="space-y-3">
       <p className="text-sm text-archive">
-        Publishes every record and holding not hidden from the public catalog at /c/your-site/library, without
-        barcodes or staff notes.
+        Anyone can search it, at /c/your-site/library. Barcodes, staff notes and records you&rsquo;ve hidden aren&rsquo;t
+        shown.
         {!siteOn && (
           <>
             {' '}The organization&rsquo;s public site is off: turn on the Discover app in{' '}

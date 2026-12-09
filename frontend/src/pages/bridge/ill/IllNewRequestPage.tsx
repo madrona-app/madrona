@@ -25,9 +25,8 @@ export default function IllNewRequestPage() {
   const { patron, isLoading, failed } = useIllPatron(orgId);
   const list = `/organizations/${orgId}/bridge/ill/requests`;
   return (
-    <div className="max-w-4xl mx-auto">
-      <p className="mb-2 text-sm"><Link to={list} className={linkClass}>All requests</Link></p>
-      <PageHeader icon={ArrowLeftRight} title="New request"
+    <div className="max-w-6xl mx-auto">
+      <PageHeader icon={ArrowLeftRight} title="New request" back={{ to: list, label: 'All requests' }}
         intro={<>For what isn’t in a catalog you can search. <Link to={illSearchPath(orgId, {}, patron?.id)} className={linkClass}>Search first</Link></>} />
       <IllPatronNote orgId={orgId} patron={patron} failed={failed} without={`${list}/new`} />
       {isLoading ? <MadronaLoader /> : hasPermission('ill.request')

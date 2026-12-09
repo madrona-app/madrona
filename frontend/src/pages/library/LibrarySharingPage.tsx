@@ -18,6 +18,7 @@ import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Download, Share2 } from 'lucide-react';
+import { PageHeader } from '../../components/ui/PageHeader';
 import {
   addLibraryRecipient,
   exportLibraryPatrons,
@@ -426,18 +427,12 @@ export default function LibrarySharingPage() {
     );
   }
   return (
-    <div className="max-w-5xl mx-auto">
-      <div className="bg-parchment border border-lichen rounded-lg px-6 py-4 mb-4">
-        <div className="flex items-center gap-4 min-w-0">
-          <div className="p-3 bg-bark/10 rounded-lg shrink-0" aria-hidden="true"><Share2 size={28} className="text-bark" /></div>
-          <div>
-            <h1 className="text-2xl font-semibold text-ink">Sharing patron data</h1>
-            <p className="text-sm text-archive mt-0.5">
-              Patron data goes to another organization only with the patron&apos;s consent, and every time is logged.
-            </p>
-          </div>
-        </div>
-      </div>
+    <div className="max-w-6xl mx-auto">
+      <PageHeader
+        icon={Share2}
+        title="Sharing patron data"
+        intro="Patron data goes to another organization only with the patron’s consent, and every time is logged."
+      />
       <Recipients orgId={orgId} canManage={hasPermission('library.circulation.manage')}
         canDownload={hasPermission('library.patrons.edit')} />
       <Log orgId={orgId} patronId={params.get('patron')} />

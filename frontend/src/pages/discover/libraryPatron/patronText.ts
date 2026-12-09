@@ -45,9 +45,9 @@ export function takeReturn(orgSlug: string): string | null {
   }
 }
 
-/** Why the patron can't ``doing`` now ("request items", "renew loans or
+/** Why the patron can't ``doing`` now ("request copies", "renew loans or
  * place holds"), if they can't: said to them. */
-export function cannotRequest(patron: LibraryPatronIdentity, doing = 'request items'): string | null {
+export function cannotRequest(patron: LibraryPatronIdentity, doing = 'request copies'): string | null {
   if (!patron.registration_current) {
     return `Your registration ended on ${formatDayShort(patron.registration_ends)}. Ask the library to renew it, then you can ${doing} again.`;
   }
@@ -59,12 +59,12 @@ export function cannotRequest(patron: LibraryPatronIdentity, doing = 'request it
 }
 
 /** What a signed-in patron may do, as said in a sentence: "renew loans,
- * place holds or request items". Empty when nothing. */
+ * place holds or request copies". Empty when nothing. */
 export function patronDoings(features: LibraryPatronFeatures): string {
   const doings = [
     features.renewals && 'renew loans',
     features.holds && 'place holds',
-    features.requests && 'request items',
+    features.requests && 'request copies',
   ].filter((d): d is string => !!d);
   if (doings.length <= 1) return doings[0] ?? '';
   return `${doings.slice(0, -1).join(', ')} or ${doings[doings.length - 1]}`;

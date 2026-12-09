@@ -13,6 +13,7 @@ import { useId, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ClipboardCheck } from 'lucide-react';
+import { PageHeader } from '../../components/ui/PageHeader';
 import { getFriendlyErrorMessage } from '../../lib/apiClient';
 import {
   getLibraryInventories,
@@ -123,17 +124,12 @@ export default function LibraryInventoriesPage() {
   const items = inventories.data?.items ?? [];
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6 min-w-0">
-      <div>
-        <h1 className="text-xl font-semibold text-ink flex items-center gap-2">
-          <ClipboardCheck size={22} aria-hidden="true" className="text-bark" />
-          Inventory
-        </h1>
-        <p className="text-sm text-accessible-gray mt-1">
-          Scan what is on the shelves of a location, then see what wasn&apos;t there, what is shelved in the wrong place
-          or out of order, and what was never checked in.
-        </p>
-      </div>
+    <div className="max-w-6xl mx-auto space-y-6 min-w-0">
+      <PageHeader
+        icon={ClipboardCheck}
+        title="Inventory"
+        intro="Scan what’s on the shelves, and see what’s missing, misplaced or was never checked in."
+      />
 
       {hasPermission('library.edit') && (
         <section aria-labelledby={`${id}-start`} className="bg-parchment rounded-lg border border-lichen shadow-sm">

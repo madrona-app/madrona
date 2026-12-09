@@ -12,6 +12,7 @@
 import { useParams, Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ClipboardList } from 'lucide-react';
+import { PageHeader } from '../../components/ui/PageHeader';
 import { getFriendlyErrorMessage } from '../../lib/apiClient';
 import { getLibraryToCatalog, libraryToCatalogQueryKey, recordTypeLabel } from '../../lib/api/library';
 import { formatDateTime, formatNumber } from '@/lib/formatters';
@@ -31,17 +32,12 @@ export default function LibraryToCatalogPage() {
   const total = waiting.data?.total ?? 0;
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-4 min-w-0">
-      <div>
-        <h1 className="text-xl font-semibold text-ink flex items-center gap-2">
-          <ClipboardList size={22} aria-hidden="true" className="text-bark" />
-          To catalog
-        </h1>
-        <p className="text-sm text-accessible-gray mt-1">
-          Brief records added at the loan desk so a copy could be lent. Each is hidden from the public catalog until it
-          is catalogued: open it, complete it, and mark it catalogued.
-        </p>
-      </div>
+    <div className="max-w-6xl mx-auto space-y-4 min-w-0">
+      <PageHeader
+        icon={ClipboardList}
+        title="To catalog"
+        intro="Added at the desk so a copy could be lent. The public catalog leaves each out until it’s catalogued."
+      />
       {waiting.isLoading ? (
         <MadronaLoader />
       ) : waiting.isError ? (

@@ -45,6 +45,11 @@ database first; migrations run on boot and are not reversible.
   from the app's origin and expose ETag.
 
 ### Changed
+- **Library and interlibrary loan pages look and read alike**: the same header,
+  width and main button on each, shorter text, and tables that fit a phone.
+  Library settings has a list of its sections. In the public catalog, results
+  start on a phone's first screen, and a record says first whether a copy is in.
+  What's on the shelf is a copy everywhere, no longer sometimes an item.
 - The frontend no longer reads `VITE_TUS_ENDPOINT`, and compose no longer
   passes it. Setting it had no working effect: the tus path never completed
   an upload as shipped (see Deprecated).

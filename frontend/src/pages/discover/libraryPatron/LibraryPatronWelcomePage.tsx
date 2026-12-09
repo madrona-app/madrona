@@ -98,7 +98,7 @@ function Exchange({ orgSlug }: { orgSlug: string }) {
         {state.back && (
           <li>
             <Link to={state.back} className={PATRON_LINK_CLASS}>
-              {state.back.includes('/library?') ? 'Back to your search' : 'Back to the item you were looking at'}
+              {state.back.includes('/library?') ? 'Back to your search' : 'Back to what you were looking at'}
             </Link>
           </li>
         )}

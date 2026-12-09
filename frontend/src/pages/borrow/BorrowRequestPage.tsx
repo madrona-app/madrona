@@ -11,35 +11,15 @@ import { useId, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Helmet } from 'react-helmet-async';
-import { Check, Circle } from 'lucide-react';
 import { ApiError } from '../../lib/apiClient';
 import { doToReaderRequest, getReaderRequest, readerKeys, readerMessage, type ReaderRequest } from '../../lib/api/illReaders';
 import { useFocusWhenLost } from '../../lib/focusWhenLost';
 import { formatDayShort } from '@/lib/formatters';
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
+import { IllStages } from '../../components/bridge/IllStages';
 import { Section } from '../../components/bridge/illUi';
 import { button, linkClass } from '../../components/bridge/illStyles';
 import { isOver, readerSentence, readerStatus, STAGES, stageOf } from './readerText';
-
-function Stages({ request }: { request: ReaderRequest }) {
-  const at = stageOf(request);
-  if (at === null) return null;
-  return (
-    <ol aria-label="How far it has got" className="flex flex-col gap-x-6 gap-y-2 mb-4 text-sm sm:flex-row sm:flex-wrap">
-      {STAGES.map((stage, i) => {
-        const reached = i <= at;
-        const Icon = reached ? Check : Circle;
-        return (
-          <li key={stage} aria-current={i === at ? 'step' : undefined}
-            className={`flex items-center gap-1.5 ${i === at ? 'font-semibold text-ink' : 'text-archive'}`}>
-            <Icon size={16} aria-hidden="true" className={reached ? 'text-semantic-success' : ''} />
-            {stage}{reached && i < at && <span className="sr-only"> (done)</span>}
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
 
 function Doings({ slug, request: r, requestKey, onDone }: {
   slug: string;
@@ -134,7 +114,7 @@ export default function BorrowRequestPage() {
           <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-semibold text-ink break-words focus:outline-none">{r.title}</h1>
           <p className="text-archive mb-4">{[r.author, r.format_label, r.year].filter(Boolean).join(' · ')}</p>
           <Section title={readerStatus(r)}>
-            <Stages request={r} />
+            <IllStages stages={STAGES} at={stageOf(r)} />
             <p>{readerSentence(r)} {r.renewal && r.status === 'received' && RENEWAL[r.renewal]}</p>
             {r.needed_by && !isOver(r) && <p className="mt-2 text-sm text-archive">You need it by {formatDayShort(r.needed_by)}.</p>}
             <Doings slug={orgSlug} request={r} requestKey={key} onDone={(now) => {

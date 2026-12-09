@@ -201,7 +201,7 @@ describe('LibraryRecordsPage', () => {
     const { container } = renderAt('/organizations/org-1/library');
 
     const table = await screen.findByRole('table', { name: /library records by title/i });
-    for (const name of ['Title', 'Type', 'Responsibility', 'Publication', 'Call number', 'Items']) {
+    for (const name of ['Title', 'Type', 'Responsibility', 'Publication', 'Call number', 'Copies']) {
       expect(within(table).getByRole('columnheader', { name })).toBeInTheDocument();
     }
     expect(within(table).getByRole('rowheader', { name: /Walking Alone/ })).toBeInTheDocument();
@@ -285,7 +285,7 @@ describe('LibraryRecordPage — create', () => {
 // The whole record workspace renders in each test, and axe checks it: about
 // a second alone, but up to 5 under CI's coverage run, the default limit.
 describe('LibraryRecordPage — existing record', { timeout: 15_000 }, () => {
-  it('shows the record history, including holding and item changes, as readable text', async () => {
+  it('shows the record history, including holding and copy changes, as readable text', async () => {
     lib.getBibRecord.mockResolvedValue(RECORD);
     reports.getRecordAuditHistory.mockResolvedValue({
       entity_type: 'bib_record', entity_id: 'r1', total: 2, limit: 20, offset: 0,
@@ -310,12 +310,12 @@ describe('LibraryRecordPage — existing record', { timeout: 15_000 }, () => {
     await waitFor(() => expect(reports.getRecordAuditHistory).toHaveBeenCalled());
     expect(reports.getRecordAuditHistory).toHaveBeenCalledWith('org-1', 'bib_record', 'r1', expect.anything());
     const list = await screen.findByRole('list', { name: 'Change history, newest first' });
-    expect(within(list).getByText('Item T0002: Status changed from available to checked out.')).toBeInTheDocument();
+    expect(within(list).getByText('Copy T0002: Status changed from available to checked out.')).toBeInTheDocument();
     expect(within(list).getByText('Created bib record')).toBeInTheDocument();
     expect((await checkA11y(container)).violations).toEqual([]);
   });
 
-  it('shows holdings and items in accessible tables with row-named controls', async () => {
+  it('shows holdings and copies in accessible tables with row-named controls', async () => {
     lib.getBibRecord.mockResolvedValue(RECORD);
     const { container } = renderAt('/organizations/org-1/library/r1');
     expect(await screen.findByRole('heading', { level: 1, name: /Walking Alone and Marching Together\s*Braille/ })).toBeInTheDocument();
@@ -325,24 +325,24 @@ describe('LibraryRecordPage — existing record', { timeout: 15_000 }, () => {
     expect(within(holdings).getByRole('button', { name: 'Edit Holding 1: Stacks, TB HV1593' })).toBeInTheDocument();
     expect(within(holdings).getByRole('button', { name: 'Remove Holding 1: Stacks, TB HV1593' })).toBeInTheDocument();
 
-    const items = screen.getByRole('table', { name: '2 items in Holding 1: Stacks, TB HV1593' });
+    const items = screen.getByRole('table', { name: '2 copies in Holding 1: Stacks, TB HV1593' });
     expect(within(items).getByRole('rowheader', { name: 'T0001' })).toBeInTheDocument();
     expect(within(items).getByRole('cell', { name: 'Checked out' })).toBeInTheDocument();
     expect(within(within(items).getByRole('list', { name: 'Flags' })).getByRole('listitem')).toHaveTextContent(
       'Damaged · May 2, 2019 · Water',
     );
-    expect(within(items).getByRole('button', { name: 'Edit item T0001' })).toBeInTheDocument();
-    expect(within(items).getByRole('button', { name: 'Remove item T0002 from Holding 1: Stacks, TB HV1593' })).toBeInTheDocument();
+    expect(within(items).getByRole('button', { name: 'Edit copy T0001' })).toBeInTheDocument();
+    expect(within(items).getByRole('button', { name: 'Remove copy T0002 from Holding 1: Stacks, TB HV1593' })).toBeInTheDocument();
 
     expect(within(items).getAllByRole('cell', { name: 'With the holding' })).toHaveLength(2);
-    expect(within(items).getByRole('button', { name: 'Media for item T0001: 2 files' })).toBeInTheDocument();
+    expect(within(items).getByRole('button', { name: 'Media for copy T0001: 2 files' })).toBeInTheDocument();
     expect(within(items).getByRole('columnheader', { name: 'Media' })).toBeInTheDocument();
     expect(within(items).queryByRole('columnheader', { name: 'Catalogued object' })).not.toBeInTheDocument();
 
     // Each add form waits behind its button.
     expect(screen.queryByRole('form', { name: 'Add a holding' })).not.toBeInTheDocument();
     expect(await openAdd('Add a holding')).toBeInTheDocument();
-    expect(await openAdd('Add an item to Holding 1: Stacks, TB HV1593')).toBeInTheDocument();
+    expect(await openAdd('Add a copy to Holding 1: Stacks, TB HV1593')).toBeInTheDocument();
     expect((await checkA11y(container)).violations).toEqual([]);
   });
 
@@ -378,12 +378,12 @@ describe('LibraryRecordPage — existing record', { timeout: 15_000 }, () => {
     expect((await checkA11y(container)).violations).toEqual([]);
   });
 
-  it('adds an item, announces it, and stays ready for the next copy', async () => {
+  it('adds a copy, announces it, and stays ready for the next copy', async () => {
     lib.getBibRecord.mockResolvedValue(RECORD);
     const newItem = { ...RECORD.holdings![0].items[0], item_id: 'i3', barcode: 'T0003', enumeration: 'v.3' };
     lib.addBibItem.mockResolvedValue(newItem);
     renderAt('/organizations/org-1/library/r1');
-    const form = await openAdd('Add an item to Holding 1: Stacks, TB HV1593');
+    const form = await openAdd('Add a copy to Holding 1: Stacks, TB HV1593');
     await waitFor(() => expect(within(form).getByLabelText(/^Barcode/)).toHaveFocus());
 
     lib.getBibRecord.mockResolvedValue({
@@ -392,61 +392,61 @@ describe('LibraryRecordPage — existing record', { timeout: 15_000 }, () => {
     });
     fireEvent.change(within(form).getByLabelText(/^Barcode/), { target: { value: ' T0003 ' } });
     fireEvent.change(within(form).getByLabelText(/^Volume or part/), { target: { value: 'v.3' } });
-    fireEvent.click(within(form).getByRole('button', { name: 'Add item' }));
+    fireEvent.click(within(form).getByRole('button', { name: 'Add copy' }));
 
     await waitFor(() => expect(lib.addBibItem).toHaveBeenCalledWith('org-1', 'r1', 'h1', expect.objectContaining({ barcode: 'T0003', enumeration: 'v.3', status: 'available' })));
-    expect(await screen.findByRole('button', { name: 'Edit item T0003' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Edit copy T0003' })).toBeInTheDocument();
     await waitFor(() => expect(within(form).getByLabelText(/^Barcode/)).toHaveValue(''));
     expect(within(form).getByLabelText(/^Barcode/)).toHaveFocus();
-    expect(screen.getAllByRole('status').some((s) => s.textContent === 'Added item T0003 to Holding 1: Stacks, TB HV1593.')).toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: 'Done adding items' }));
-    expect(screen.getByRole('button', { name: 'Add an item to Holding 1: Stacks, TB HV1593' })).toHaveFocus();
+    expect(screen.getAllByRole('status').some((s) => s.textContent === 'Added copy T0003 to Holding 1: Stacks, TB HV1593.')).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Done adding copies' }));
+    expect(screen.getByRole('button', { name: 'Add a copy to Holding 1: Stacks, TB HV1593' })).toHaveFocus();
   });
 
-  it('edits an item in a labelled form and returns focus to its Edit button', async () => {
+  it('edits a copy in a labelled form and returns focus to its Edit button', async () => {
     lib.getBibRecord.mockResolvedValue(RECORD);
     lib.updateBibItem.mockResolvedValue({ ...RECORD.holdings![0].items[0], status: 'missing' });
     renderAt('/organizations/org-1/library/r1');
-    fireEvent.click(await screen.findByRole('button', { name: 'Edit item T0001' }));
-    const form = screen.getByRole('form', { name: 'Edit item T0001' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit copy T0001' }));
+    const form = screen.getByRole('form', { name: 'Edit copy T0001' });
     await waitFor(() => expect(within(form).getByLabelText(/^Barcode/)).toHaveFocus());
     fireEvent.change(within(form).getByRole('combobox', { name: 'Status' }), { target: { value: 'missing' } });
-    fireEvent.click(within(form).getByRole('button', { name: 'Save item' }));
+    fireEvent.click(within(form).getByRole('button', { name: 'Save copy' }));
     await waitFor(() => expect(lib.updateBibItem).toHaveBeenCalledWith('org-1', 'r1', 'h1', 'i1', expect.objectContaining({ status: 'missing' })));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Edit item T0001' })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Edit copy T0001' })).toHaveFocus());
   });
 
   it('sets a copy’s replacement cost, checking it is money', async () => {
     lib.getBibRecord.mockResolvedValue(RECORD);
     lib.updateBibItem.mockResolvedValue({ ...RECORD.holdings![0].items[0], replacement_cost: '35.00' });
     renderAt('/organizations/org-1/library/r1');
-    fireEvent.click(await screen.findByRole('button', { name: 'Edit item T0001' }));
-    const form = screen.getByRole('form', { name: 'Edit item T0001' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit copy T0001' }));
+    const form = screen.getByRole('form', { name: 'Edit copy T0001' });
     const cost = within(form).getByLabelText(/^Replacement cost/);
     expect(cost).toHaveAccessibleDescription(/charged if a loan of it is declared lost/);
     fireEvent.change(cost, { target: { value: 'dear' } });
-    fireEvent.click(within(form).getByRole('button', { name: 'Save item' }));
+    fireEvent.click(within(form).getByRole('button', { name: 'Save copy' }));
     expect(await within(form).findByRole('alert')).toHaveTextContent('Enter the replacement cost as an amount');
     expect(lib.updateBibItem).not.toHaveBeenCalled();
     fireEvent.change(cost, { target: { value: '$35' } });
-    fireEvent.click(within(form).getByRole('button', { name: 'Save item' }));
+    fireEvent.click(within(form).getByRole('button', { name: 'Save copy' }));
     await waitFor(() => expect(lib.updateBibItem).toHaveBeenCalledWith('org-1', 'r1', 'h1', 'i1', expect.objectContaining({ replacement_cost: '35.00' })));
   });
 
   it('offers staff only the statuses staff set, and keeps a circulation status until changed', async () => {
     lib.getBibRecord.mockResolvedValue(RECORD);
     renderAt('/organizations/org-1/library/r1');
-    const add = await openAdd('Add an item to Holding 1: Stacks, TB HV1593');
+    const add = await openAdd('Add a copy to Holding 1: Stacks, TB HV1593');
     const options = (form: HTMLElement) => within(within(form).getByRole('combobox', { name: /^Status/ }))
       .getAllByRole('option').map((o) => o.textContent);
     expect(options(add)).toEqual(['Available', 'In processing', 'Missing', 'Lost']);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Edit item T0002' }));
-    const form = screen.getByRole('form', { name: 'Edit item T0002' });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit copy T0002' }));
+    const form = screen.getByRole('form', { name: 'Edit copy T0002' });
     expect(options(form)).toEqual(['Available', 'In processing', 'Missing', 'Lost', 'Checked out (set by circulation)']);
     lib.updateBibItem.mockResolvedValue(RECORD.holdings![0].items[1]);
     fireEvent.change(within(form).getByLabelText(/^Barcode/), { target: { value: 'T0002b' } });
-    fireEvent.click(within(form).getByRole('button', { name: 'Save item' }));
+    fireEvent.click(within(form).getByRole('button', { name: 'Save copy' }));
     await waitFor(() => expect(lib.updateBibItem).toHaveBeenCalledWith(
       'org-1', 'r1', 'h1', 'i2', expect.objectContaining({ barcode: 'T0002b', status: 'checked_out' }),
     ));
@@ -459,27 +459,27 @@ describe('LibraryRecordPage — existing record', { timeout: 15_000 }, () => {
       lib.getBibRecord.mockResolvedValue(RECORD);
       lib.updateBibItem.mockResolvedValue(RECORD.holdings![0].items[1]);
       const { container } = renderAt('/organizations/org-1/library/r1');
-      fireEvent.click(await screen.findByRole('button', { name: 'Edit item T0002' }));
-      const form = screen.getByRole('form', { name: 'Edit item T0002' });
+      fireEvent.click(await screen.findByRole('button', { name: 'Edit copy T0002' }));
+      const form = screen.getByRole('form', { name: 'Edit copy T0002' });
       const flags = within(form).getByRole('group', { name: 'Flags' });
       expect(within(flags).queryByLabelText('Date withdrawn')).not.toBeInTheDocument();
       fireEvent.click(within(flags).getByRole('checkbox', { name: 'Withdrawn' }));
       expect(within(flags).getByLabelText('Date withdrawn')).toHaveValue('2026-11-30');
       fireEvent.change(within(flags).getByLabelText('Reason withdrawn'), { target: { value: ' Duplicate ' } });
       expect((await checkA11y(container)).violations).toEqual([]);
-      fireEvent.click(within(form).getByRole('button', { name: 'Save item' }));
+      fireEvent.click(within(form).getByRole('button', { name: 'Save copy' }));
       await waitFor(() => expect(lib.updateBibItem).toHaveBeenCalledWith('org-1', 'r1', 'h1', 'i2', expect.objectContaining({
         withdrawn: true, withdrawn_on: '2026-11-30', withdrawn_reason: 'Duplicate', damaged: false,
       })));
       expect(lib.updateBibItem.mock.calls[0][4]).not.toHaveProperty('damaged_on');
 
-      fireEvent.click(await screen.findByRole('button', { name: 'Edit item T0001' }));
-      const other = screen.getByRole('form', { name: 'Edit item T0001' });
+      fireEvent.click(await screen.findByRole('button', { name: 'Edit copy T0001' }));
+      const other = screen.getByRole('form', { name: 'Edit copy T0001' });
       const damaged = within(within(other).getByRole('group', { name: 'Flags' })).getByRole('checkbox', { name: 'Damaged' });
       expect(damaged).toBeChecked();
       expect(within(other).getByLabelText('What is damaged')).toHaveValue('Water');
       fireEvent.click(damaged);
-      fireEvent.click(within(other).getByRole('button', { name: 'Save item' }));
+      fireEvent.click(within(other).getByRole('button', { name: 'Save copy' }));
       await waitFor(() => expect(lib.updateBibItem).toHaveBeenLastCalledWith('org-1', 'r1', 'h1', 'i1', expect.objectContaining({ damaged: false })));
       expect(lib.updateBibItem.mock.calls.at(-1)![4]).not.toHaveProperty('damaged_reason');
     } finally {
@@ -506,12 +506,12 @@ describe('LibraryRecordPage — existing record', { timeout: 15_000 }, () => {
     });
     lib.updateBibItem.mockResolvedValue(apart);
     const { container } = renderAt('/organizations/org-1/library/r1');
-    const items = await screen.findByRole('table', { name: '2 items in Holding 1: Stacks, TB HV1593' });
+    const items = await screen.findByRole('table', { name: '2 copies in Holding 1: Stacks, TB HV1593' });
     const row = within(items).getByRole('rowheader', { name: 'T0002' }).closest('tr')!;
     expect(within(row).getByRole('cell', { name: 'Annex · TB HV1593 c.2 For now: Bindery' })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Edit item T0002' }));
-    const form = screen.getByRole('form', { name: 'Edit item T0002' });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit copy T0002' }));
+    const form = screen.getByRole('form', { name: 'Edit copy T0002' });
     const where = within(form).getByRole('group', { name: 'Where it is' });
     const shelvedAt = within(where).getByRole('combobox', { name: 'Shelved at' });
     const temporary = within(where).getByRole('combobox', { name: 'Temporary location' });
@@ -529,7 +529,7 @@ describe('LibraryRecordPage — existing record', { timeout: 15_000 }, () => {
     fireEvent.change(temporary, { target: { value: '' } });
     fireEvent.change(shelvedAt, { target: { value: '' } });
     fireEvent.change(call, { target: { value: ' ' } });
-    fireEvent.click(within(form).getByRole('button', { name: 'Save item' }));
+    fireEvent.click(within(form).getByRole('button', { name: 'Save copy' }));
     await waitFor(() => expect(lib.updateBibItem).toHaveBeenCalledWith('org-1', 'r1', 'h1', 'i2', expect.objectContaining({
       location_id: null, temporary_location_id: null, call_number: null,
     })));
@@ -539,11 +539,11 @@ describe('LibraryRecordPage — existing record', { timeout: 15_000 }, () => {
     lib.getBibRecord.mockResolvedValue(RECORD);
     lib.addBibItem.mockResolvedValue({ ...RECORD.holdings![0].items[0], item_id: 'i3', barcode: 'T0003' });
     renderAt('/organizations/org-1/library/r1');
-    const form = await openAdd('Add an item to Holding 1: Stacks, TB HV1593');
+    const form = await openAdd('Add a copy to Holding 1: Stacks, TB HV1593');
     const temporary = within(form).getByRole('combobox', { name: 'Temporary location' });
     await waitFor(() => expect(within(temporary).getAllByRole('option')).toHaveLength(2));
     fireEvent.change(temporary, { target: { value: 'loc1' } });
-    fireEvent.click(within(form).getByRole('button', { name: 'Add item' }));
+    fireEvent.click(within(form).getByRole('button', { name: 'Add copy' }));
     await waitFor(() => expect(lib.addBibItem).toHaveBeenCalledWith('org-1', 'r1', 'h1', expect.objectContaining({
       location_id: null, temporary_location_id: 'loc1', call_number: null,
     })));
@@ -562,14 +562,14 @@ describe('LibraryRecordPage — existing record', { timeout: 15_000 }, () => {
     });
     lib.updateBibItem.mockResolvedValue(typed);
     const { container } = renderAt('/organizations/org-1/library/r1');
-    const items = await screen.findByRole('table', { name: '2 items in Holding 1: Stacks, TB HV1593' });
+    const items = await screen.findByRole('table', { name: '2 copies in Holding 1: Stacks, TB HV1593' });
     const typeColumn = within(items).getAllByRole('columnheader').findIndex((h) => h.textContent === 'Type');
     const typeCell = (row: number) => within(within(items).getAllByRole('row')[row + 1]).getAllByRole('cell')[typeColumn - 1];
     expect(typeCell(0)).toHaveTextContent(/^—$/);
     expect(typeCell(1)).toHaveAccessibleName('Braille volume · Standard loan For now: Two-hour reserve');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Edit item T0002' }));
-    const form = screen.getByRole('form', { name: 'Edit item T0002' });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit copy T0002' }));
+    const form = screen.getByRole('form', { name: 'Edit copy T0002' });
     const group = within(form).getByRole('group', { name: 'What it is and how it lends' });
     const material = within(group).getByRole('combobox', { name: 'Material type' });
     const loan = within(group).getByRole('combobox', { name: 'Loan type' });
@@ -586,28 +586,28 @@ describe('LibraryRecordPage — existing record', { timeout: 15_000 }, () => {
 
     fireEvent.change(material, { target: { value: 'mt2' } });
     fireEvent.change(forNow, { target: { value: '' } });
-    fireEvent.click(within(form).getByRole('button', { name: 'Save item' }));
+    fireEvent.click(within(form).getByRole('button', { name: 'Save copy' }));
     await waitFor(() => expect(lib.updateBibItem).toHaveBeenCalledWith('org-1', 'r1', 'h1', 'i2', expect.objectContaining({
       material_type_id: 'mt2', loan_type_id: 'lt1', temporary_loan_type_id: null,
     })));
   });
 
-  it('removes an item and moves focus to the items heading', async () => {
+  it('removes a copy and moves focus to the copies heading', async () => {
     lib.getBibRecord.mockResolvedValue(RECORD);
     lib.deleteBibItem.mockResolvedValue({ message: 'ok' });
     renderAt('/organizations/org-1/library/r1');
-    fireEvent.click(await screen.findByRole('button', { name: 'Remove item T0002 from Holding 1: Stacks, TB HV1593' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove copy T0002 from Holding 1: Stacks, TB HV1593' }));
     await waitFor(() => expect(lib.deleteBibItem).toHaveBeenCalledWith('org-1', 'r1', 'h1', 'i2'));
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Items in Holding 1: Stacks, TB HV1593' })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Copies in Holding 1: Stacks, TB HV1593' })).toHaveFocus());
   });
 
-  it('shows a server error (duplicate barcode) in the item form', async () => {
+  it('shows a server error (duplicate barcode) in the copy form', async () => {
     lib.getBibRecord.mockResolvedValue(RECORD);
-    lib.addBibItem.mockRejectedValue(new Error('Another item in this organization already has that barcode'));
+    lib.addBibItem.mockRejectedValue(new Error('Another copy already has that barcode'));
     renderAt('/organizations/org-1/library/r1');
-    const form = await openAdd('Add an item to Holding 1: Stacks, TB HV1593');
+    const form = await openAdd('Add a copy to Holding 1: Stacks, TB HV1593');
     fireEvent.change(within(form).getByLabelText(/^Barcode/), { target: { value: 'T0001' } });
-    fireEvent.click(within(form).getByRole('button', { name: 'Add item' }));
+    fireEvent.click(within(form).getByRole('button', { name: 'Add copy' }));
     expect(await within(form).findByRole('alert')).toHaveTextContent('already has that barcode');
     expect(within(form).getByLabelText(/^Barcode/)).toHaveFocus();
   });
@@ -677,7 +677,7 @@ describe('LibraryRecordPage — existing record', { timeout: 15_000 }, () => {
     await screen.findByRole('heading', { level: 1, name: /Walking Alone/ });
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
     expect(screen.getByText(RECORD.title!, { selector: 'dd' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Edit item/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Edit copy/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add a holding' })).not.toBeInTheDocument();
     expect((await checkA11y(container)).violations).toEqual([]);
   });

@@ -148,8 +148,13 @@ describe('LibraryCatalogPage', () => {
     const first = within(results).getByRole('article', { name: 'A public book: with a subtitle' });
     expect(within(first).getByRole('link', { name: 'A public book: with a subtitle' })).toHaveAttribute('href', '/c/test-museum/library/r1');
     expect(within(first).getByText('Book · 2nd ed. · New York: Example Press, 2001')).toBeInTheDocument();
-    expect(within(first).getByText('2 copies, 1 available')).toBeInTheDocument();
+    expect(within(first).getByText('1 of 2 copies available')).toBeInTheDocument();
     expect(within(results).getByText('No copies listed')).toBeInTheDocument();
+    // On a phone, the filters are folded away.
+    const filters = screen.getByRole('button', { name: 'Filters' });
+    expect(filters).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(filters);
+    expect(filters).toHaveAttribute('aria-expanded', 'true');
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('45 records. Page 1 of 3.'));
     expect((await checkA11y(container)).violations).toEqual([]);
   });
@@ -194,6 +199,8 @@ describe('LibraryRecordPublicPage', () => {
     const copies = screen.getByRole('table', { name: 'Main, Reading Room · QA1 c.1 (v.1-2)' });
     expect(within(copies).getByRole('rowheader', { name: 'v.2, copy 2' })).toBeInTheDocument();
     expect(within(copies).getByText('Checked out · Library use only')).toBeInTheDocument();
+    // Whether there's one to be had comes first.
+    expect(screen.getByText('1 of 2 copies available').compareDocumentPosition(copies)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(screen.getByText('Ask at the desk')).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'A blue cover' })).toHaveAttribute('src', 'https://img/cover-large.jpg');
     expect(screen.getByRole('link', { name: 'Library catalog' })).toHaveAttribute('href', '/c/test-museum/library');

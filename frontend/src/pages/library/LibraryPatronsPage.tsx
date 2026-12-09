@@ -15,6 +15,7 @@ import { useEffect, useId, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Download, FileUp, IdCard, Plus } from 'lucide-react';
+import { PageHeader } from '../../components/ui/PageHeader';
 import { getFriendlyErrorMessage } from '../../lib/apiClient';
 import { exportLibraryPatrons, getLibraryPatrons, getLibraryTypes, type PatronStatus } from '../../lib/api/library';
 import { formatDayShort, formatNumber } from '@/lib/formatters';
@@ -116,29 +117,16 @@ export default function LibraryPatronsPage() {
   if (!orgId) return null;
   return (
     <div className="max-w-6xl mx-auto">
-      <div className="bg-parchment border border-lichen rounded-lg px-6 py-4 mb-4">
-        <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4 mb-3">
-          <div className="flex items-center gap-4 min-w-0">
-            <div className="p-3 bg-bark/10 rounded-lg shrink-0" aria-hidden="true">
-              <IdCard size={28} className="text-bark" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-semibold text-ink">Patrons</h1>
-              <p className="text-sm text-archive mt-0.5">{data ? plural(total, 'patron', 'patrons') : 'Loading…'}</p>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-3 lg:justify-end">
-            <Link to={`${base}/categories`} className={`btn btn-tertiary flex items-center min-h-[44px] ${focusRing}`}>
-              Patron categories
-            </Link>
+      <PageHeader
+        icon={IdCard}
+        title="Patrons"
+        count={data ? plural(total, 'patron', 'patrons') : 'Loading…'}
+        action={(
+          <>
+            <Link to={`${base}/categories`} className={`btn btn-tertiary flex items-center gap-2 min-h-[44px] ${focusRing}`}>Patron categories</Link>
             {canRegister && (
               <>
-                <button
-                  type="button"
-                  onClick={() => void doExport()}
-                  aria-disabled={exporting || undefined}
-                  className={`btn btn-tertiary flex items-center gap-2 min-h-[44px] ${focusRing}`}
-                >
+                <button type="button" onClick={() => void doExport()} aria-disabled={exporting || undefined} className={`btn btn-tertiary flex items-center gap-2 min-h-[44px] ${focusRing}`}>
                   <Download size={18} aria-hidden="true" />
                   {exporting ? 'Preparing…' : filtered ? 'Download these as CSV' : 'Download as CSV'}
                 </button>
@@ -146,19 +134,15 @@ export default function LibraryPatronsPage() {
                   <FileUp size={18} aria-hidden="true" />
                   Load from a file
                 </Link>
-                <Link to={`${base}/new`} className={`btn btn-secondary flex items-center gap-2 min-h-[44px] ${focusRing}`}>
+                <Link to={`${base}/new`} className={`btn btn-primary flex items-center gap-2 min-h-[44px] ${focusRing}`}>
                   <Plus size={18} aria-hidden="true" />
                   Register patron
                 </Link>
               </>
             )}
-          </div>
-        </div>
-        <p className="text-sm text-archive leading-relaxed">
-          The people registered to use the library: researchers in the reading room and borrowers. What they ask
-          for and borrow is kept with their requests and loans, which take their own permissions.
-        </p>
-      </div>
+          </>
+        )}
+      />
 
       <p role="status" aria-live="polite" className="sr-only">{said}</p>
       <p role="status" aria-live="polite" className="sr-only">{exportSaid}</p>

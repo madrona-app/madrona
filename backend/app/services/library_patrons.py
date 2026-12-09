@@ -105,7 +105,7 @@ def in_force_clause(today: date):
     )
 
 
-def problem_told_to_patron(patron: LibraryPatron, today: date, verb: str = "request items") -> str | None:
+def problem_told_to_patron(patron: LibraryPatron, today: date, verb: str = "request copies") -> str | None:
     """Why ``patron`` can't ``verb`` ("renew loans", "borrow") today, said to
     them: in the public catalog, at a self-check machine. Their registration
     has ended, or a block stops them (with what the library tells them,

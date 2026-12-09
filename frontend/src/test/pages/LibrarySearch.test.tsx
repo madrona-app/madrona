@@ -141,7 +141,7 @@ describe('LibraryRecordsPage filters', () => {
   it('years, availability and sort work without the index too', async () => {
     lib.getBibRecords.mockResolvedValue({ ...LIST, facets: null });
     renderAt('/organizations/org-1/library');
-    expect(await screen.findByText(/appear when the search index is running/)).toBeInTheDocument();
+    expect(await screen.findByText(/isn’t available right now/)).toBeInTheDocument();
     fireEvent.change(screen.getByRole('textbox', { name: 'From' }), { target: { value: '1900' } });
     fireEvent.change(screen.getByRole('textbox', { name: 'To' }), { target: { value: '19' } }); // not yet a whole year
     await waitFor(() => expect(lastQuery()).toMatchObject({ year_from: 1900 }));

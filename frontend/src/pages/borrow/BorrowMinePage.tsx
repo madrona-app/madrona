@@ -132,7 +132,7 @@ function Requests({ slug, title, requests, none }: { slug: string; title: string
               <p className="text-sm">
                 <span className={`font-medium ${r.overdue ? 'text-semantic-error' : ''}`}>{readerStatus(r)}.</span> {readerSentence(r)}
               </p>
-              <p className="text-xs text-archive">Asked for on {formatDayShort(r.asked_at)}</p>
+              <p className="text-xs text-archive">Requested on {formatDayShort(r.asked_at)}</p>
             </li>
           ))}
         </ul>

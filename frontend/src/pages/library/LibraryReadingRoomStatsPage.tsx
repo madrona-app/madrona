@@ -11,8 +11,10 @@
  */
 import { useId, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { linkClass } from '../../components/library/libraryStyles';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { ArrowLeft, BarChart3 } from 'lucide-react';
+import { BarChart3 } from 'lucide-react';
+import { PageHeader } from '../../components/ui/PageHeader';
 import { getReadingRoomStatistics, type ReadingRoomStatistics } from '../../lib/api/library';
 import { formatDayShort, formatNumber } from '@/lib/formatters';
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
@@ -274,31 +276,18 @@ export default function LibraryReadingRoomStatsPage() {
 
   return (
     <div className="max-w-6xl mx-auto">
-      <Link to={`/organizations/${orgId}/library/requests`} className={`inline-flex items-center gap-1 text-sm text-copper-dark hover:text-ink mb-3 rounded ${focusRing}`}>
-        <ArrowLeft size={16} aria-hidden="true" />
-        Reading room
-      </Link>
-      <div className="bg-parchment border border-lichen rounded-lg px-6 py-4 mb-4">
-        <div className="flex items-center gap-4 min-w-0 mb-3">
-          <div className="p-3 bg-bark/10 rounded-lg shrink-0" aria-hidden="true">
-            <BarChart3 size={28} className="text-bark" />
-          </div>
-          <div>
-            <h1 className="text-2xl font-semibold text-ink">Reading-room statistics</h1>
-            <p className="text-sm text-archive mt-0.5">
-              {data ? `${formatDayShort(data.start)} to ${formatDayShort(data.end)}` : 'Loading…'}
-            </p>
-          </div>
-        </div>
-        <p className="text-sm text-archive leading-relaxed">
-          Counted as the SAA/ACRL-RBMS standard measures for archives and special collections count them, from the{' '}
-          <Link to={`/organizations/${orgId}/library/visits`} className={`text-copper-dark hover:text-ink underline rounded ${focusRing}`}>
-            sign-in register
-          </Link>{' '}
-          and each time a copy was handed to a researcher. A user day is one patron on one day; a checkout is one hand-out.
-          {data && ` Days run midnight to midnight, ${data.timezone} time.`}
-        </p>
-      </div>
+      <PageHeader
+        icon={BarChart3}
+        title="Reading-room statistics"
+        count={data ? `${formatDayShort(data.start)} to ${formatDayShort(data.end)}, ${data.timezone} time` : 'Loading…'}
+        intro={(
+          <>
+            Counted as the SAA/ACRL-RBMS standard measures count them, from the{' '}
+            <Link to={`/organizations/${orgId}/library/visits`} className={linkClass}>sign-in register</Link> and what was handed out.
+          </>
+        )}
+        back={{ to: `/organizations/${orgId}/library/requests`, label: 'Reading room' }}
+      />
 
       <p role="status" aria-live="polite" className="sr-only">{announcement}</p>
 
@@ -336,7 +325,7 @@ export default function LibraryReadingRoomStatsPage() {
       ) : null}
 
       <p className="text-sm text-archive leading-relaxed">
-        A patron is counted for a day if they signed in or were handed something. User hours run from signing in to
+        A user day is one patron on one day, and a checkout is one hand-out. A patron is counted for a day if they signed in or were handed something. User hours run from signing in to
         signing out, within the day the visit began; someone still signed in is not in them, nor a copy still out in the
         usage hours. Registered users leave out patrons blocked for the whole period, as the standard does. Users are
         counted in their patron category as it is now; a deleted patron’s requests and visits each count as one user.

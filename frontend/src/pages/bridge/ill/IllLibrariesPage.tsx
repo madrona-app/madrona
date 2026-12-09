@@ -50,10 +50,10 @@ export default function IllLibrariesPage() {
     <div className="max-w-6xl mx-auto">
       <PageHeader icon={Building2} title="Libraries" intro="The libraries that lend to one another."
         action={manages && (
-          <div className="flex flex-wrap gap-2">
+          <>
             <Link to={`/organizations/${orgId}/bridge/ill/libraries/new`} className={button.primary}>Add a library</Link>
             <Link to={`/organizations/${orgId}/bridge/ill/libraries/spreadsheet`} className={button.tertiary}>Use a spreadsheet</Link>
-          </div>
+          </>
         )} />
       {isLoading && <MadronaLoader />}
       {error && <p role="alert" className="text-sm text-semantic-error">{getFriendlyErrorMessage(error)}</p>}

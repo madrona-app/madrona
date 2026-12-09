@@ -60,7 +60,7 @@ type Report = { said: (text: string) => void; failed: (text: string) => void };
 function Title({ orgSlug, title, recordId, copy }: {
   orgSlug: string; title: string | null; recordId: string | null; copy: string | null;
 }) {
-  const name = title ?? 'An item no longer in the catalog';
+  const name = title ?? 'A title no longer in the catalog';
   return (
     <>
       {recordId ? (
@@ -92,7 +92,7 @@ function Loans({ orgSlug, features, loans, cannotRenew, explained, report }: {
 
   const renew = async (loan: MyLibraryLoan) => {
     if (renewing) return;
-    const title = loan.title ?? 'the item';
+    const title = loan.title ?? 'the copy';
     setRenewing(loan.loan_id);
     setRenewed(loan.loan_id);
     try {
@@ -132,7 +132,7 @@ function Loans({ orgSlug, features, loans, cannotRenew, explained, report }: {
                 <button
                   type="button"
                   onClick={() => void renew(loan)}
-                  aria-label={`Renew: ${loan.title ?? 'this item'}`}
+                  aria-label={`Renew: ${loan.title ?? 'this copy'}`}
                   aria-disabled={renewing === loan.loan_id || undefined}
                   className={`btn btn-secondary min-h-[44px] ${focusRing}`}
                 >

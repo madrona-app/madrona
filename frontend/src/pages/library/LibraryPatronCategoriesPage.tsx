@@ -9,16 +9,16 @@
  * patrons have cannot be deleted, but it can be marked not in use.
  */
 import { useId, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, IdCard } from 'lucide-react';
+import { IdCard } from 'lucide-react';
+import { PageHeader } from '../../components/ui/PageHeader';
 import type { LibraryType } from '../../lib/api/library';
 import { usePermissions } from '../../hooks/usePermissions';
 import { SlideOver } from '../../components/ui/SlideOver';
 import { ListEntryDetails, ListEntryForm, ListSection } from '../../components/library/LibraryLists';
 import { PATRON_CATEGORIES } from '../../components/library/libraryListKinds';
 
-const focusRing = 'focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2';
 
 export default function LibraryPatronCategoriesPage() {
   const { orgId } = useParams<{ orgId: string }>();
@@ -39,25 +39,13 @@ export default function LibraryPatronCategoriesPage() {
 
   if (!orgId) return null;
   return (
-    <div className="max-w-5xl mx-auto">
-      <Link
-        to={`/organizations/${orgId}/library/patrons`}
-        className={`inline-flex items-center gap-1 text-sm text-copper-dark hover:text-ink mb-3 rounded ${focusRing}`}
-      >
-        <ArrowLeft size={16} aria-hidden="true" />
-        All patrons
-      </Link>
-      <div className="bg-parchment border border-lichen rounded-lg px-6 py-4 mb-4">
-        <div className="flex items-center gap-4 min-w-0 mb-3">
-          <div className="p-3 bg-bark/10 rounded-lg shrink-0" aria-hidden="true">
-            <IdCard size={28} className="text-bark" />
-          </div>
-          <h1 className="text-2xl font-semibold text-ink">Patron categories</h1>
-        </div>
-        <p className="text-sm text-archive leading-relaxed">
-          The library&apos;s own kinds of patron. Each patron may have one, chosen when they register.
-        </p>
-      </div>
+    <div className="max-w-6xl mx-auto">
+      <PageHeader
+        icon={IdCard}
+        title="Patron categories"
+        intro="Your library’s kinds of patron. Rules and fees can depend on them."
+        back={{ to: `/organizations/${orgId}/library/patrons`, label: 'All patrons' }}
+      />
 
       <p role="status" aria-live="polite" className="sr-only">{announcement}</p>
 

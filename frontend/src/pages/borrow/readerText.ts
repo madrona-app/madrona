@@ -5,7 +5,7 @@ import { formatDayShort } from '@/lib/formatters';
 /** Where a reader's request is, in a few words. */
 export function readerStatus(r: ReaderRequest): string {
   switch (r.status) {
-    case 'review': return 'Asked for';
+    case 'review': return 'Requested';
     case 'asking': return 'Asking other libraries';
     case 'unfilled': return 'Not found yet';
     case 'sending': return 'About to be sent';
@@ -42,7 +42,7 @@ export function readerSentence(r: ReaderRequest): string {
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-export const STAGES = ['Asked for', 'A library will lend it', 'On its way', 'At your library', 'Returned'];
+export const STAGES = ['Requested', 'A library will lend it', 'On its way', 'At your library', 'Returned'];
 
 /** How far it has got; null if it stopped. */
 export function stageOf(r: ReaderRequest): number | null {

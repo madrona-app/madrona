@@ -240,7 +240,7 @@ describe('LibraryCirculationRulesPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Add a fine policy' }));
     const form = screen.getByRole('form', { name: 'Add a fine policy' });
     fireEvent.change(within(form).getByLabelText('Name'), { target: { value: 'Fine-free' } });
-    expect(within(form).getByLabelText('Fine (GBP)')).toHaveAccessibleDescription('Empty: never fined for being late.');
+    expect(within(form).getByLabelText('Fine (GBP)')).toHaveAccessibleDescription('Leave empty for no fine.');
     fireEvent.click(within(form).getByLabelText(/Charge a copy.s replacement cost/));
     fireEvent.click(within(form).getByRole('button', { name: 'Save fine policy' }));
     expect(await within(form).findByRole('alert')).toHaveTextContent('This policy would do nothing');

@@ -2,6 +2,7 @@ import { useId, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { BookCopy } from 'lucide-react';
+import { PageHeader } from '../../components/ui/PageHeader';
 import { ApiError, getFriendlyErrorMessage } from '../../lib/apiClient';
 import {
   addCopiedRecord,
@@ -192,19 +193,12 @@ export default function LibraryCopyCatalogPage() {
   const off = sourcesQuery.isSuccess && sources.length === 0;
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-      <div>
-        <h1 className="text-xl font-semibold text-ink flex items-center gap-2">
-          <BookCopy size={22} aria-hidden="true" className="text-bark" />
-          Copy a record
-        </h1>
-        <p className="text-sm text-archive mt-1">
-          Find a book by its ISBN or LCCN in {sources.length > 0 ? sources.map((s) => s.label).join(' and ') : 'other catalogs'},
-          check the record, and add it to the catalog. The copy leaves out the other library&apos;s own holdings and local
-          fields; add your holdings and items once it is in. Names and subjects are matched to the library&apos;s own
-          headings, as on import.
-        </p>
-      </div>
+    <div className="max-w-6xl mx-auto space-y-6">
+      <PageHeader
+        icon={BookCopy}
+        title="Copy a record"
+        intro={`Find a book by its ISBN or LCCN in ${sources.length > 0 ? sources.map((s) => s.label).join(' and ') : 'other catalogs'}, and add its record to yours.`}
+      />
       <div role="status" aria-live="polite" className="sr-only">{status}</div>
 
       {sourcesQuery.isError && (

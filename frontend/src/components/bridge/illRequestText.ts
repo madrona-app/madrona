@@ -11,7 +11,7 @@ export const ILL_STATUSES: IllStatus[] = [
 /** A request's status, to the library that wants it and the one lending it. */
 export const STATUS_LABELS: Record<IllListSide, Record<IllStatus, string>> = {
   borrowing: {
-    review: 'To approve', asking: 'Being asked for', unfilled: 'Nobody could lend it', sending: 'About to be sent',
+    review: 'To approve', asking: 'Asking libraries', unfilled: 'Nobody could lend it', sending: 'About to be sent',
     shipped: 'On its way here', received: 'Here', returned: 'On its way back', done: 'Finished', cancelled: 'Cancelled',
     lost: 'Lost',
   },
@@ -21,6 +21,12 @@ export const STATUS_LABELS: Record<IllListSide, Record<IllStatus, string>> = {
     lost: 'Lost',
   },
 };
+
+/** The steps a request goes through, and which one it's at: null if it stopped. */
+export const ILL_STAGES = ['Requested', 'Accepted', 'Sent', 'Received', 'Returned', 'Finished'] as const;
+export const illStageOf = (status: IllStatus): number | null => ({
+  review: 0, asking: 0, unfilled: 0, sending: 1, shipped: 2, received: 3, returned: 4, done: 5, cancelled: null, lost: null,
+})[status];
 
 /** The statuses each side has requests of. */
 export const statusesOf = (side: IllListSide) =>
@@ -176,7 +182,7 @@ export function eventText(e: IllEvent): string {
   // Readers can do some of it themselves.
   const reader = d.by === 'reader';
   switch (e.what) {
-    case 'placed': return reader ? 'The reader asked for it' : 'Asked for';
+    case 'placed': return reader ? 'The reader asked for it' : 'Requested';
     case 'approved': return 'Approved';
     case 'asked': return `${library} was asked, to answer by ${day(d.respond_by)}`;
     case 'lenders': return 'Libraries to ask changed';

@@ -42,8 +42,9 @@ accounts, not harvesting or searching by other systems.
 Patrons search by title, author, subject, ISBN and other words. They can
 narrow the results with **Available now**, the format, and **Subject**,
 **Author or contributor**, **Language** and **Location**, and sort by **Best
-match**, **Title**, **Newest first** or **Oldest first**. Each result says how
-many copies the library has and how many are available.
+match**, **Title**, **Newest first** or **Oldest first**. On a phone, select
+**Filters** to narrow them. Each result says whether a copy is available, or how
+many of them are.
 
 Where the organization has [pages for readers to borrow from other
 libraries](../interlibrary-loan/running-it.md#readers-pages), **Search other
@@ -56,10 +57,11 @@ who is, with a link to **My account**.
 
 ### A record's page
 
-A record's page shows its description, its names and subjects (each a search
-of the catalog), the copies under **Where to find it** with where each is and
-whether it is available, the public notes about the library's copies, and its
-published images and cover.
+A record's page says first whether a copy is available, and where. Under
+**Where to find it** are the copies, where each is and whether it is available;
+after those, its description, its names and subjects (each a search of the
+catalog), the public notes about the library's copies, and its published images
+and cover.
 
 A copy's place is where it is shelved and, if it is somewhere else for now,
 where it is now. A copy flagged **Not for loan** shows as "Library use only";
@@ -103,7 +105,7 @@ copies.
      the catalog shows. Requests reach the reading-room desk marked as
      requested online.
 4. Optionally fill in **What patrons are told when they request**, such as
-   when requested items are fetched and how long they are kept at the desk.
+   when requested copies are fetched and how long they are kept at the desk.
 5. Select **Save catalog account settings**.
 
 Each switch is off until you turn it on. Changing them takes `library.manage`.

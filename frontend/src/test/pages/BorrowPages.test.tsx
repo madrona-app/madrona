@@ -395,7 +395,7 @@ describe('one request', () => {
     expect(await screen.findByRole('heading', { name: 'Emma', level: 1 })).toBeInTheDocument();
     expect(api.getReaderRequest).toHaveBeenCalledWith('group', 'r1', 'the-key');
     expect(screen.getByRole('region', { name: 'Asking other libraries' })).toHaveTextContent('No library has said yes yet.');
-    expect(screen.getByRole('list', { name: 'How far it has got' }).querySelector('[aria-current]')).toHaveTextContent('Asked for');
+    expect(screen.getByRole('list', { name: 'How far it has got' }).querySelector('[aria-current]')).toHaveTextContent('Requested');
     expect(screen.getByRole('link', { name: '555 0100' })).toHaveAttribute('href', 'tel:5550100');
     expect(screen.getByRole('link', { name: 'ask@example.org' })).toBeInTheDocument();
     expect((await checkA11y(container)).violations).toEqual([]);
@@ -443,7 +443,7 @@ describe('one request', () => {
 
 describe('what readers are told', () => {
   it.each<[IllStatus, Partial<ReaderRequest>, string, string, number | null]>([
-    ['review', {}, 'Asked for', 'Maple Library will look at your request, then ask other libraries for it.', 0],
+    ['review', {}, 'Requested', 'Maple Library will look at your request, then ask other libraries for it.', 0],
     ['unfilled', {}, 'Not found yet', 'No library has been able to lend it so far. Maple Library is seeing what else can be done.', 0],
     ['sending', { lender: 'Oak Library' }, 'About to be sent', 'Oak Library is going to send it to Maple Library.', 1],
     ['shipped', {}, 'On its way', 'The library lending it has sent it to Maple Library. You’ll be told when it comes.', 2],

@@ -16,6 +16,7 @@ import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
+import { PageHeader } from '../../components/ui/PageHeader';
 import {
   createLibraryClosure,
   deleteLibraryClosure,
@@ -168,7 +169,7 @@ function ClosureForm({ closure, onSave, onCancel }: {
         <div>
           <label htmlFor={`${id}-ends`} className="block text-sm font-medium text-ink mb-1">Last day (optional)</label>
           <input id={`${id}-ends`} type="date" min={draft.starts_on || undefined} value={draft.ends_on} onChange={(e) => set('ends_on')(e.target.value)} aria-describedby={`${id}-ends-hint`} className={fieldClass} />
-          <p id={`${id}-ends-hint`} className="text-xs text-archive mt-1">Empty: the one day.</p>
+          <p id={`${id}-ends-hint`} className="text-xs text-archive mt-1">Leave empty for one day.</p>
         </div>
       </div>
       <div className="flex items-start gap-2">
@@ -335,18 +336,13 @@ export default function LibraryCalendarPage() {
   const dayMap = new Map((days.data?.items ?? []).map((d) => [d.date, d]));
 
   return (
-    <div className="max-w-5xl mx-auto">
-      <div className="bg-parchment border border-lichen rounded-lg px-6 py-4 mb-4">
-        <div className="flex items-center gap-4 min-w-0 mb-3">
-          <div className="p-3 bg-bark/10 rounded-lg shrink-0" aria-hidden="true"><CalendarDays size={28} className="text-bark" /></div>
-          <h1 className="text-2xl font-semibold text-ink">Calendar</h1>
-        </div>
-        <p className="text-sm text-archive leading-relaxed">
-          The days the library is closed. A loan due on a closed day moves as its loan policy says, and patrons can&rsquo;t
-          ask in the public catalog for a copy on one.
-          {data && <> Days are the library&rsquo;s own, in {data.time_zone}.</>}
-        </p>
-      </div>
+    <div className="max-w-6xl mx-auto">
+      <PageHeader
+        icon={CalendarDays}
+        title="Calendar"
+        count={data && `${data.time_zone} time`}
+        intro="The days the library is closed. A loan due on one moves as its loan policy says."
+      />
 
       <TimeZoneNotice orgId={orgId} />
       <p role="status" aria-live="polite" className="sr-only">{said}</p>

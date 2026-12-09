@@ -14,7 +14,8 @@
 import { useId, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { ArrowLeft, BarChart3, Download } from 'lucide-react';
+import { BarChart3, Download } from 'lucide-react';
+import { PageHeader } from '../../components/ui/PageHeader';
 import { getFriendlyErrorMessage } from '../../lib/apiClient';
 import {
   downloadCirculationStatistics,
@@ -68,7 +69,7 @@ function Measure({ label, value, note }: { label: string; value: ReactNode; note
 function Section({ title, children }: { title: string; children: ReactNode }) {
   const id = useId();
   return (
-    <section aria-labelledby={id} className="mb-6">
+    <section aria-labelledby={id} className="mb-6 min-w-0">
       <h2 id={id} className="text-lg font-medium text-ink mb-2">{title}</h2>
       {children}
     </section>
@@ -183,7 +184,7 @@ function Report({ orgId, stats }: { orgId: string; stats: CirculationStatistics 
             </div>
           </Section>
 
-          <div className="grid gap-6 lg:grid-cols-2">
+          <div className="grid gap-6 grid-cols-[minmax(0,1fr)] lg:grid-cols-[repeat(2,minmax(0,1fr))]">
             <Groups title="By record type" heading="Record type" groups={stats.by_record_type} />
             <Groups title="By material type" heading="Material type" groups={stats.by_material_type} />
             <Groups title="By loan type" heading="Loan type" groups={stats.by_loan_type} />
@@ -283,28 +284,13 @@ export default function LibraryCirculationStatsPage() {
 
   return (
     <div className="max-w-6xl mx-auto">
-      <Link to={`/organizations/${orgId}/library/loans`} className={`inline-flex items-center gap-1 text-sm text-copper-dark hover:text-ink mb-3 rounded ${focusRing}`}>
-        <ArrowLeft size={16} aria-hidden="true" />
-        Loans
-      </Link>
-      <div className="bg-parchment border border-lichen rounded-lg px-6 py-4 mb-4">
-        <div className="flex items-center gap-4 min-w-0 mb-3">
-          <div className="p-3 bg-bark/10 rounded-lg shrink-0" aria-hidden="true">
-            <BarChart3 size={28} className="text-bark" />
-          </div>
-          <div>
-            <h1 className="text-2xl font-semibold text-ink">Circulation statistics</h1>
-            <p className="text-sm text-archive mt-0.5">
-              {data ? `${formatDayShort(data.start)} to ${formatDayShort(data.end)}` : 'Loading…'}
-            </p>
-          </div>
-        </div>
-        <p className="text-sm text-archive leading-relaxed">
-          What was lent, renewed and returned. Loans are initial circulation, as the IPEDS Academic Libraries survey
-          counts it; with renewals they are total circulation, as the IMLS Public Libraries Survey counts it.
-          {data && ` Days run midnight to midnight, ${data.timezone} time.`}
-        </p>
-      </div>
+      <PageHeader
+        icon={BarChart3}
+        title="Circulation statistics"
+        count={data ? `${formatDayShort(data.start)} to ${formatDayShort(data.end)}, ${data.timezone} time` : 'Loading…'}
+        intro="Counted as IPEDS (loans) and the IMLS Public Libraries Survey (loans and renewals) count them."
+        back={{ to: `/organizations/${orgId}/library/loans`, label: 'Loans' }}
+      />
 
       <p role="status" aria-live="polite" className="sr-only">{announcement}</p>
       <p role="status" aria-live="polite" className="sr-only">{downloadSaid}</p>

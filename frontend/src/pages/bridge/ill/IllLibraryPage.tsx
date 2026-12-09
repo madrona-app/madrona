@@ -127,7 +127,7 @@ export default function IllLibraryPage() {
 
   if (isNew) {
     return (
-      <div className="max-w-4xl mx-auto">
+      <div className="max-w-6xl mx-auto">
         <PageHeader icon={Building2} title="Add a library" />
         {hasPermission('ill.manage')
           ? (
@@ -141,7 +141,7 @@ export default function IllLibraryPage() {
   if (isLoading) return <MadronaLoader />;
   if (!library) {
     return (
-      <div className="max-w-4xl mx-auto text-sm">
+      <div className="max-w-6xl mx-auto text-sm">
         <p role="alert" className="text-semantic-error">{getFriendlyErrorMessage(error)}</p>
         <Link to={list} className={linkClass}>All libraries</Link>
       </div>
@@ -158,19 +158,18 @@ export default function IllLibraryPage() {
     }
   };
   return (
-    <div className="max-w-4xl mx-auto">
-      <p className="mb-2 text-sm"><Link to={list} className={linkClass}>All libraries</Link></p>
-      <PageHeader icon={Building2} title={library.name}
+    <div className="max-w-6xl mx-auto">
+      <PageHeader icon={Building2} title={library.name} back={{ to: list, label: 'All libraries' }}
         intro={[
           library.code, ILL_KIND_LABELS[library.kind], library.outside && 'Outside the group',
           !library.is_active && (library.outside ? 'Not in use now' : 'Not in the group now'),
           library.closed_until && `Closed until ${formatDayShort(library.closed_until)}`,
         ].filter(Boolean).join(' · ')}
         action={library.may_edit && !changing && (
-          <div className="flex flex-wrap gap-2">
+          <>
             <button ref={changeRef} type="button" className={button.primary} onClick={() => { setStatus(''); setChanging(true); }}>Change</button>
             {library.may_manage && <button type="button" className={button.tertiary} onClick={() => setDeleting(true)}>Delete</button>}
-          </div>
+          </>
         )} />
       <p role="status" className="sr-only">{status}</p>
       {problem && <p role="alert" className="text-sm text-semantic-error mb-3">{problem}</p>}
