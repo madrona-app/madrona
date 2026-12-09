@@ -289,9 +289,8 @@ class TestApi:
                 call(ill.admin, "patch", f"{ill.base}/libraries/{oak['library_id']}", change)
                 assert holders() == [["MAPLE"]]
                 call(ill.admin, "patch", f"{ill.base}/libraries/{oak['library_id']}", {"lends": True, "is_active": True})
-            r = ill.admin.patch(f"/api/connector-instances/{connection}", data=json.dumps({"status": "disabled"}),
-                                content_type="application/json")
-            assert r.status_code == 200 and holders() == []
+            call(ill.admin, "patch", f"{ill.base}/connections/{connection}", {"is_active": False})
+            assert holders() == []
 
     def test_streamed(self, ill):  # noqa: F811
         library = Library([marc("Emma", fields=[koha("M")])])

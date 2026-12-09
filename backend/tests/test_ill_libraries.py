@@ -141,8 +141,7 @@ class TestDirectory:
 
     def test_a_connection_gone_leaves_the_library(self, ill):
         made = add_library(ill, connector_instance_id=str(ill.connection.connector_instance_id))
-        r = ill.admin.delete(f"/api/connector-instances/{ill.connection.connector_instance_id}")
-        assert r.status_code == 204
+        call(ill.admin, "delete", f"{ill.base}/connections/{ill.connection.connector_instance_id}")
         ill.db.expire_all()
         found = call(ill.admin, "get", f"{ill.base}/libraries/{made['library_id']}")
         assert (found["connector_instance_id"], found["searched"]) == (None, False)
