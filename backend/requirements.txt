@@ -1,18 +1,18 @@
 # Direct dependencies. Pins live here; there is no separate lockfile.
 sqlalchemy>=2.1.10
 alembic>=1.20.1
-psycopg[binary]>=3.3.9
+psycopg[binary]>=3.3.10
 pydantic[email]>=2.14.4
 pydantic-settings>=2.16.4
 python-dotenv>=1.2.4
 jsonschema>=4.26.0
-fastapi>=0.165.2
+fastapi>=0.167.0
 opentelemetry-api>=1.46.1,<1.47  # FastAPI requires it. Upper bound is REQUIRED: 1.46.0 (2026-12-04) made get_logger's arguments after the first keyword-only, and FastAPI 0.165.1's request telemetry passes them positionally, so every request raised TypeError. Lift when FastAPI supports 1.46.
 python-multipart>=0.0.34
-uvicorn[standard]>=0.55.0
+uvicorn[standard]>=0.56.0
 httpx>=0.29.0
 requests>=2.34.2
-google-auth>=2.63.3
+google-auth>=2.63.5
 bcrypt>=4.3.0
 argon2-cffi>=23.1.0  # For MFA recovery code hashing
 pyjwt>=2.15.1
@@ -33,7 +33,7 @@ gevent>=24.11.1
 gevent-websocket>=0.10.1
 
 # Email sending
-boto3>=1.44.19
+boto3>=1.44.23
 cryptography>=41.0.7  # For SNS signature verification
 
 # QR code generation (visitor labels, ticketing)
@@ -66,7 +66,7 @@ pymysql>=1.2.4                 # For MySQL/MariaDB connections. Replaced
                                # nothing turns on reading an exception schedule.
 pyodbc>=5.5.0                  # For SQL Server connections
 oracledb>=2.5.1                # For Oracle Database connections
-pymongo>=4.20.2                 # For MongoDB connections
+pymongo>=4.20.3                 # For MongoDB connections
 
 # SQL parsing and validation (SQL Explorer)
 sqlparse>=0.6.1
@@ -78,7 +78,7 @@ shapely>=2.2.0
 # Structured logging and observability
 structlog>=24.4.0
 prometheus-client>=0.26.0
-sentry-sdk[fastapi,celery]>=2.77.0
+sentry-sdk[fastapi,celery]>=2.78.0
 
 # DAM AI Features — CLIP Visual Search and Whisper Transcription live in
 # requirements-ml.txt. They pull torch and (on Linux) the NVIDIA CUDA
@@ -95,7 +95,7 @@ pytesseract>=0.3.13
 pgvector>=0.5.1
 
 # DAM — Color extraction
-scikit-learn>=1.9.1
+scikit-learn>=1.10.0
 
 # DAM — Face search (disabled — service exists but is not wired into
 # any router or task. Uncomment when face search is built end-to-end.)
