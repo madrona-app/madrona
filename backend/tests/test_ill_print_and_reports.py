@@ -4,7 +4,9 @@ and reports (routers/ill_reports.py, services/ill_reports.py).
 Invariants under test:
   * straps, labels and lists of what to find say what they should, of the
     requests of one's own libraries and no others;
-  * nothing printed for the library lending something says who it is for;
+  * nothing printed for the library lending something says who it is for,
+    nor for whoever runs interlibrary loan, unless they work for the library
+    borrowing it;
   * each report counts what it says it does, in the period and of the
     libraries asked for, and is the same as a file;
   * a library's staff get reports of their own libraries only; and no report
@@ -25,7 +27,7 @@ import pytest
 from app.models import IllRequest, Organization
 from app.services import ill_print, ill_reports, library_time
 from app.services.ill_print import Place, Slip
-from tests.test_ill_libraries import TODAY, call, ill, person, said  # noqa: F401 - ill is a fixture
+from tests.test_ill_libraries import TODAY, call, ill, person, said, staff_of  # noqa: F401 - ill is a fixture
 from tests.test_ill_requests import act, four, hourly, lid, mail, place, tell_time  # noqa: F401 - fixtures
 
 
@@ -120,6 +122,19 @@ class TestPrinting:
         for kind in ("list", "straps"):
             page = self.pdf(four, "Oak", kind, made, reader=True)
             assert "29999" not in page and "likes trees" not in page
+
+    def test_nor_by_whoever_runs_it_unless_they_work_there(self, four):
+        made, theirs = place(four, "Oak"), place(four, "Elm", who="Oak", title="Barkskins")
+        runs_it, _ = person(four, ["ill.view", "ill.request", "ill.manage"])
+        for who in (four.admin, runs_it):
+            page = self.pdf(four, who, "straps", made, theirs, reader=True)
+            assert "ILL1" in page and "ILL2" in page and "Ada Reader" not in page
+        # Their own library's are named; the other's aren't.
+        both = staff_of(four, four.lib["Maple"], keys=("ill.view", "ill.request", "ill.manage"))
+        page = self.pdf(four, both, "straps", made, theirs, reader=True)
+        assert page.count("For Ada Reader") == 1
+        assert "For Ada Reader" in self.pdf(four, both, "straps", made, reader=True)
+        assert "Ada Reader" not in self.pdf(four, both, "straps", theirs, reader=True)
 
     def test_one_nobody_is_asked_for(self, four):
         made = act(four, "Oak", place(four, "Oak"), "cannot")

@@ -12,7 +12,7 @@ export default function IllForWhomFields({ form, onChange }: { form: ForWhomForm
     <>
       <fieldset>
         <legend className="text-sm font-medium text-ink mb-1">Who it’s for</legend>
-        <p className="text-xs text-archive mb-2">Seen only at your library, and forgotten once the loan is over. All of it can be left out.</p>
+        <p className="text-xs text-archive mb-2">Seen only by the borrowing library’s staff, and forgotten once the loan is over. All of it can be left out.</p>
         <div className="grid gap-3 sm:grid-cols-2">
           <Labelled label="Name">{(ids) => <input {...ids} {...field('patron_name', 200)} autoComplete="off" />}</Labelled>
           <Labelled label="Card number">{(ids) => <input {...ids} {...field('patron_barcode', 80)} autoComplete="off" />}</Labelled>

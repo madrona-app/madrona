@@ -6,8 +6,8 @@ Under /api/organizations/{org_id}/ill:
   POST  /print           a PDF of some requests             ill.view
 
 The list of what to find is for the library lending them; straps and labels
-for either. Printing changes nothing. What each looks like:
-services/ill_print.py.
+for either. A strap names the reader only for the borrowing library's own
+staff. Printing changes nothing. What each looks like: services/ill_print.py.
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ from app.models import IllAttempt, IllRequest
 from app.permissions import Permission
 from app.services import ill_libraries, ill_print, ill_requests, library_time
 from app.services.ill_print import LabelsRefused, Slip
-from app.services.ill_requests import BORROWER, LENDER
+from app.services.ill_requests import LENDER
 from app.services.ill_search import FORMATS
 
 router = APIRouter(tags=["interlibrary loan"])
@@ -71,7 +71,8 @@ def make_pdf(org_id: UUID, body: IllPrint, auth: AuthContext = Depends(_VIEW), d
             due_on=r.due_on or today + timedelta(days=r.lender.loan_days or loan_days),
             respond_by=attempt.respond_by if attempt is not None and attempt.status == "asked" else None,
             note=r.note, back=r.status in ("received", "returned"),
-            reader=r.patron_name if body.reader and BORROWER in mine else None,
+            # Only for its own staff: not for whoever runs interlibrary loan.
+            reader=r.patron_name if body.reader and access.may_see_readers_of(r.borrower_id) else None,
         )
 
     slips = [slip(found[i]) for i in ids]

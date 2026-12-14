@@ -10,7 +10,10 @@ Invariants under test:
     the wrong ones refused; undoing the last;
   * a library sees the requests it makes and those it is asked, and nothing
     of the others; the one lending never learns who a request is for, what
-    its library noted, or who else was asked;
+    its library noted, or who else was asked; and whoever runs interlibrary
+    loan sees and does everything but who a request is for, unless they are
+    on the borrowing library's staff: they can't find it by its reader, nor
+    change them;
   * emails to the right library, saying nothing of who a request is for, to
     those that want them;
   * who it was for is forgotten when it is over;
@@ -506,6 +509,7 @@ class TestWhoSees:
             for secret in ("Ada", "29999", "555 0199", "likes trees", "ELM", "Elm"):
                 assert secret not in said(seen) and secret not in said(rows)
             assert seen["note"] == "Large type if you have it"
+            assert [seen["sees_reader"], *(r["sees_reader"] for r in rows)] == [False, False]
         assert listed(four, "Oak", "lending", q="Ada") == []
         assert listed(four, "Oak", "lending", q="29999") == []
         assert all(secret not in m.text + m.html + m.subject for m in four.mail
@@ -540,6 +544,66 @@ class TestWhoSees:
         assert seen["sides"] == ["borrower", "lender"]
         assert {"cancel", "ship", "message"} <= set(seen["may"])
         assert [r["number"] for r in listed(four, four.admin, "lending")] == [1]
+
+    def test_but_not_who_it_is_for(self, four):
+        made = place(four, "Oak", note="Large type if you have it", needed_by="2027-02-01")
+        url = f"{four.base}/requests/{made['request_id']}"
+        call(four.at["Maple"], "patch", url, {"patron_phone": "555 0199"})
+        runs_it, _ = person(four, ["ill.view", "ill.request", "ill.manage"])
+        for who, needed in ((four.admin, "2027-03-01"), (runs_it, "2027-03-02")):
+            seen = look(four, who, made)
+            assert (seen["sides"], seen["sees_reader"]) == (["borrower", "lender"], False)
+            assert {name: seen[name] for name in ill_requests.READER_FIELDS} == dict.fromkeys(ill_requests.READER_FIELDS)
+            [row] = listed(four, who, "borrowing")
+            assert (row["patron_name"], row["sees_reader"]) == (None, False)
+            for secret in ("Ada", "29999", "ada@", "555 0199", "likes trees"):
+                assert secret not in said(seen) and secret not in said(row)
+            # The rest is as the library sees it, and theirs to do.
+            assert (seen["note"], seen["placed_by"], bool(seen["needed_by"])) == ("Large type if you have it", "staff", True)
+            assert {"cancel", "ship", "message"} <= set(seen["may"])
+            # They can't find it by who it is for: only by what it is.
+            for q in ("Ada", "29999"):
+                assert listed(four, who, "borrowing", q=q) == [], q
+            assert [r["number"] for r in listed(four, who, "borrowing", q="Overstory")] == [1]
+            # Nor change who it is for, even to nothing; what else the library may, they may.
+            for body in ({"patron_name": "Bo"}, {"patron_name": None}, {"staff_note": "x"}, {"patron_barcode": ""},
+                         {"patron_email": "bo@example.org", "needed_by": needed}):
+                assert "Only the staff of the library borrowing it" in said(call(who, "patch", url, body, 403)), body
+            changed = call(who, "patch", url, {"needed_by": needed})
+            assert (changed["needed_by"], changed["patron_name"], changed["sees_reader"]) == (needed, None, False)
+        seen = look(four, "Maple", made)
+        assert [seen[name] for name in (*ill_requests.READER_FIELDS, "sees_reader")] == [
+            "Ada Reader", "29999", "ada@example.org", "555 0199", "Ada likes trees", True]
+        assert [r["patron_name"] for r in listed(four, "Maple", "borrowing", q="29999")] == ["Ada Reader"]
+
+    def test_who_runs_it_says_who_it_is_for_and_is_not_told_again(self, four):
+        made = call(four.admin, "post", f"{four.base}/requests", {
+            "borrower_id": lid(four, "Maple"), "title": "Barkskins", "lenders": has(four, "Oak"),
+            "patron_name": "Bo Reader", "patron_barcode": "31111", "staff_note": "Bo asked twice"}, 201)
+        assert (made["sees_reader"], made["patron_name"], made["patron_barcode"], made["staff_note"]) == (
+            False, None, None, None)
+        assert "31111" not in said(made) and "Bo Reader" not in said(made)
+        seen = look(four, "Maple", made)
+        assert (seen["patron_name"], seen["patron_barcode"], seen["staff_note"]) == ("Bo Reader", "31111", "Bo asked twice")
+
+    def test_who_runs_it_and_works_there_sees_who_it_is_for_there(self, four):
+        made = place(four, "Oak")
+        theirs = place(four, "Elm", who="Oak", title="Barkskins")
+        both = staff_of(four, four.lib["Maple"], keys=("ill.view", "ill.request", "ill.manage"))
+        seen = look(four, both, made)
+        assert [seen[name] for name in (*ill_requests.READER_FIELDS, "sees_reader")] == [
+            "Ada Reader", "29999", "ada@example.org", None, "Ada likes trees", True]
+        url = f"{four.base}/requests/{made['request_id']}"
+        assert call(both, "patch", url, {"patron_phone": "555 0100"})["patron_phone"] == "555 0100"
+        # Not at the other library, whose requests they still see and see to.
+        other = look(four, both, theirs)
+        assert (other["sees_reader"], other["patron_name"], other["staff_note"]) == (False, None, None)
+        assert "cancel" in other["may"]
+        assert [(r["title"], r["patron_name"]) for r in listed(four, both, "borrowing", q="Ada")] == [
+            ("The Overstory", "Ada Reader")]
+        assert [(r["title"], r["sees_reader"]) for r in listed(four, both, "borrowing")] == [
+            ("Barkskins", False), ("The Overstory", True)]
+        call(both, "patch", f"{four.base}/requests/{theirs['request_id']}", {"patron_name": "Bo"}, 403)
 
     def test_listed_and_counted(self, four):
         a, b, c = place(four, "Oak"), place(four, "Oak", title="Barkskins"), place(four, title="Nowhere")

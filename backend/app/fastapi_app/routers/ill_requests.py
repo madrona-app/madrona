@@ -16,8 +16,9 @@ Under /api/organizations/{org_id}/ill:
   PATCH   /settings                                                ill.manage
 
 Someone sees and does only what is for the libraries they work for, unless
-they run interlibrary loan (services/ill_libraries.py Access); the library
-lending something isn't told who it is for. What can be done when:
+they run interlibrary loan (services/ill_libraries.py Access). Who a request is
+for is told only to the borrowing library's own staff: not to the library
+lending it, nor to those who run interlibrary loan. What can be done when:
 services/ill_requests.py ACTIONS.
 """
 
@@ -30,7 +31,7 @@ from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
-from sqlalchemy import func, or_
+from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session, selectinload
 
 from app.database import get_db
@@ -66,7 +67,7 @@ from app.models import (
 from app.permissions import Permission
 from app.services import ill_libraries, ill_links, ill_mail, ill_outside, ill_requests, ill_routing, library_time
 from app.services.ill_libraries import Access
-from app.services.ill_requests import BORROWER, LENDER, PATRON_FIELDS, Problem, Work
+from app.services.ill_requests import BORROWER, LENDER, READER_FIELDS, Problem, Work
 from app.services.ill_search import FORMATS
 from app.services.public_cache import invalidate_org_cache_by_id
 
@@ -134,11 +135,12 @@ def _rows(db: Session, org_id: UUID, requests: list[IllRequest], access: Access)
         working = {side for side, library_id in ((BORROWER, r.borrower_id), (LENDER, r.lender_id))
                    if library_id in access.works_for}
         attempt = asked.get((r.request_id, r.lender_id))
+        readers = access.may_see_readers_of(r.borrower_id)
         out.append({
             "request_id": str(r.request_id), "number": r.number, "status": r.status, "title": r.title,
             "author": r.author, "format": r.format, "format_label": FORMATS.get(r.format, r.format), "year": r.year,
             "borrower": _name(r.borrower), "lender": _name(r.lender),
-            "patron_name": r.patron_name if BORROWER in mine else None, "placed_by": r.placed_by,
+            "patron_name": r.patron_name if readers else None, "sees_reader": readers, "placed_by": r.placed_by,
             "reader_checked": r.reader_checked, "needed_by": r.needed_by,
             "respond_by": attempt.respond_by if attempt is not None and attempt.status == "asked" else None,
             "due_on": r.due_on,
@@ -156,6 +158,8 @@ def _out(db: Session, org_id: UUID, request: IllRequest, access: Access) -> dict
     settings = ill_requests.settings_of(db, org_id)
     mine = ill_requests.sides(request, access)
     borrowing = BORROWER in mine
+    # Who it is for: told to its own staff, not to everyone who acts for it.
+    readers = access.may_see_readers_of(request.borrower_id)
     may = ill_requests.may(db, request, access, settings)
     today = library_time.today(db, org_id)
 
@@ -193,7 +197,7 @@ def _out(db: Session, org_id: UUID, request: IllRequest, access: Access) -> dict
         "oclc": request.oclc, "lccn": request.lccn, "note": request.note, "item_barcode": request.item_barcode,
         "renewals": request.renewals, "collected_at": request.collected_at, "shipped_at": request.shipped_at,
         "received_at": request.received_at, "returned_at": request.returned_at, "closed_at": request.closed_at,
-        **{name: getattr(request, name) if borrowing else None for name in (*PATRON_FIELDS, "staff_note")},
+        **{name: getattr(request, name) if readers else None for name in READER_FIELDS},
         "attempts": [{
             "library": _name(a.library), "status": a.status, "call_number": a.call_number, "location": a.location,
             "asked_at": a.asked_at, "respond_by": a.respond_by, "answered_at": a.answered_at, "reason": a.reason,
@@ -251,7 +255,7 @@ def list_requests(
     library: UUID | None = Query(None, description="Only this library's"),
     show: Literal["todo", "open", "closed", "all"] = Query("open", description="todo: those waiting for your library"),
     status: list[IllStatus] = Query([], description="Only these, whatever else is asked for"),
-    q: str = Query("", max_length=300, description="Its number, title or author, or who it is for"),
+    q: str = Query("", max_length=300, description="Its number, title or author; or who it is for, at your own libraries"),
     limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0),
     auth: AuthContext = Depends(_VIEW), db: Session = Depends(get_db),
 ):
@@ -271,8 +275,10 @@ def list_requests(
         number = _NUMBER.fullmatch(q)
         like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         found = [IllRequest.title.ilike(like), IllRequest.author.ilike(like), IllRequest.item_barcode == q]
-        if which == BORROWER:
-            found += [IllRequest.patron_name.ilike(like), IllRequest.patron_barcode == q]
+        if which == BORROWER and access.works_for:
+            # Who it is for, only of those whose reader they may see (Access.may_see_readers_of).
+            found.append(and_(IllRequest.borrower_id.in_(access.works_for),
+                              or_(IllRequest.patron_name.ilike(like), IllRequest.patron_barcode == q)))
         if number:
             found.append(IllRequest.number == int(number.group(1)))
         query = query.filter(or_(*found))

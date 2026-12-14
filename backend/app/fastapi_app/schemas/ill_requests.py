@@ -224,8 +224,10 @@ class IllRequestRow(BaseModel):
     borrower: IllLibraryName
     # Who is being asked, or is lending it.
     lender: IllLibraryName | None = None
-    # Who it is for: told only to those who act for the library borrowing it.
+    # Who it is for: told only to the staff of the library borrowing it.
     patron_name: str | None = None
+    # Whether whoever asked is told who it is for, and may change it.
+    sees_reader: bool
     placed_by: Literal["staff", "patron"]
     # Its reader placed it, with a card and PIN their library's system knew.
     reader_checked: bool
@@ -331,7 +333,7 @@ class IllRequestOut(IllRequestRow):
     received_at: datetime | None = None
     returned_at: datetime | None = None
     closed_at: datetime | None = None
-    # For those who act for the library borrowing it.
+    # For the staff of the library borrowing it.
     patron_barcode: str | None = None
     patron_email: str | None = None
     patron_phone: str | None = None
@@ -369,7 +371,8 @@ class IllPrint(_In):
     # For labels: which sheet, and the first label of it to print on.
     sheet: str | None = Field(default=None, max_length=40)
     start_at: int = Field(default=1, ge=1, le=100)
-    # For straps: say whose it is, where the library borrowing it prints it.
+    # For straps: say who each is for, of those whose borrowing library the
+    # one printing is on the staff of.
     reader: bool = False
 
 
