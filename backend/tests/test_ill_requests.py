@@ -453,6 +453,8 @@ class TestTime:
         assert lender(look(four, "Maple", made)) == "BIRCH"
 
     def test_too_late_to_ask_another(self, four, monkeypatch):
+        # Placed on TODAY: what is done later must come after it, whenever the test runs.
+        tell_time(monkeypatch, TODAY)
         made = place(four, "Oak", "Elm", needed_by="2026-12-12")
         tell_time(monkeypatch, date(2026, 12, 13))
         act(four, "Oak", made, "cannot")
