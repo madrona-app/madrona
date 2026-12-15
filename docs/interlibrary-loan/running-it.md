@@ -126,6 +126,10 @@ any others are listed, and left out. **Catalog** takes a connection's name.
 
 Someone can be on the staff of several libraries.
 
+Whoever runs interlibrary loan sees every library's requests without being on
+a staff, but not who they are for. To see that at a library, they have to be
+on its staff too.
+
 ## The shared catalog
 
 Without it, every search waits for every library's system. With it, a search
@@ -267,5 +271,6 @@ For whoever runs Madrona:
 | Titles "can't be found", on **Connections** | The records don't say which library has them: check **Where it says which copies are in** |
 | Everything **May be in** | The system isn't saying whether copies are in: the same setting |
 | Someone sees no requests | They aren't on a library's staff: see [People](#people) |
+| Whoever runs it can't see who a request is for | Only the borrowing library's staff see that: see [People](#people) |
 | Requests stay with a library that hasn't answered | `celery-beat` or `celery-worker` isn't running |
 | Nobody gets email | The library's **Email** and how it is told; then the server's email settings |

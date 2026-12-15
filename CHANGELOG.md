@@ -45,6 +45,11 @@ database first; migrations run on boot and are not reversible.
   from the app's origin and expose ETag.
 
 ### Changed
+- **Only the borrowing library's staff see who an interlibrary loan is for.**
+  Interlibrary loan administrators still see and act on every request, but not
+  its reader's name, card, email, phone or the staff note, unless they are on
+  that library's staff: they can't find a request by its reader, change the
+  reader, or have a strap name the reader.
 - **Library and interlibrary loan pages look and read alike**: the same header,
   width and main button on each, shorter text, and tables that fit a phone.
   Library settings has a list of its sections. In the public catalog, results

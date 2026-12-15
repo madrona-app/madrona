@@ -46,9 +46,9 @@ answers stand; **Search again** tries again.
 
 1. Open the title, and select **Request**.
 2. If you work for more than one library, choose **For which library**.
-3. Fill in **Who it's for**. All of it can be left out, and only your library
-   sees it. With an email address, the reader is told when it comes, if your
-   library emails its readers.
+3. Fill in **Who it's for**. All of it can be left out, and only your
+   library's staff see it. With an email address, the reader is told when it
+   comes, if your library emails its readers.
 4. Fill in **Needed by** if it matters: after that day no other library is
    asked.
 5. Look at **Libraries to ask, in this order**. Move them, take them out or
@@ -86,7 +86,7 @@ those you never ask. It puts the rest in order:
 **Requests** has two lists: **Borrowing** and **Lending**, newest first. Under
 **Show**, choose **To do** for only those waiting for you to do something; they
 are marked **To do** among the rest. Find one by its number, its title, its
-author or, if you are borrowing it, its reader. Scanning the barcode on a strap into the box opens its request.
+author or, if your library is borrowing it, its reader. Scanning the barcode on a strap into the box opens its request.
 
 | Borrowing | Lending | What it means |
 | --- | --- | --- |
@@ -163,8 +163,9 @@ Each is done as you scan it, and the page says what it is and whom it is for.
    Untick any you don't want.
 3. Select **Make the PDF**, and print it.
 
-A strap names the reader only if you tick **Say which reader each is for**.
-That is for keeping things on your own shelf: take it off before it goes back.
+A strap names the reader only if you tick **Say which reader each is for**,
+and only for your own library's readers. That is for keeping things on your
+own shelf: take it off before it goes back.
 
 One strap can be printed from its request, with **Print a strap**.
 
@@ -251,8 +252,13 @@ library's. No report says who a request was for.
 
 ## Readers' privacy
 
-- Only the library a loan is for sees who it is for. The library lending it
-  doesn't, nor does any other system a loan is passed to.
+- Only the staff of the library a loan is for see who it is for. The library
+  lending it doesn't, nor does any other system a loan is passed to.
+- Whoever runs interlibrary loan sees every request, but not who it is for,
+  unless they are on the borrowing library's staff. They can't find a request
+  by its reader, change who it is for, or have a strap name the reader. If
+  they ask for something for a library, they can say who it is for, but don't
+  see it again.
 - Some days after a request is closed (30, unless the group has chosen
   otherwise), Madrona forgets whom it was for, with your staff's note about
   it. The request stays, for the reports.

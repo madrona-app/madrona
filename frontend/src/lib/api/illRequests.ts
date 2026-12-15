@@ -48,7 +48,10 @@ export interface IllRequestRow {
   year: number | null;
   borrower: IllLibraryName;
   lender: IllLibraryName | null;
+  /** Who it's for: told only to the staff of the library borrowing it. */
   patron_name: string | null;
+  /** Whether whoever asked is told who it's for, and may change it. */
+  sees_reader: boolean;
   placed_by: 'staff' | 'patron';
   /** Placed by its reader, whose card and PIN their library's system knew. */
   reader_checked: boolean;

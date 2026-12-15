@@ -12,9 +12,10 @@ a while is passed over, and asked when it opens if nobody else could. Who is
 asked, and in what order, is ill_routing.py's.
 
 Who a request is for is the borrowing library's business: nothing here tells
-the lending library. Readers can ask for things themselves, see where they
-are, and change their minds (ill_readers.py): that is ``Work`` too, done
-``as_reader``.
+the lending library, and only the borrowing library's own staff see it, not
+those who run interlibrary loan (Access.may_see_readers_of). Readers can ask
+for things themselves, see where they are, and change their minds
+(ill_readers.py): that is ``Work`` too, done ``as_reader``.
 
 A library outside the group has nobody here. What it does with a request, the
 library at the other end of it says it has (``STAND_IN``); or the system it is
@@ -52,6 +53,9 @@ logger = logging.getLogger(__name__)
 
 BORROWER, LENDER, EITHER = "borrower", "lender", "either"
 PATRON_FIELDS = ("patron_name", "patron_barcode", "patron_email", "patron_phone")
+# Who a request is for, and what its library noted, which may say: seen only
+# by the borrowing library's staff.
+READER_FIELDS = (*PATRON_FIELDS, "staff_note")
 # How soon before it is due back a loan needs seeing to.
 DUE_SOON = timedelta(days=2)
 # How soon before that its reader is reminded.
@@ -562,6 +566,9 @@ class Work:
             raise Problem("That is for the library lending it to change", 403)
         if (set(fields) - theirs) and BORROWER not in mine:
             raise Problem("That is for the library borrowing it to change", 403)
+        if set(fields) & set(READER_FIELDS) and not access.may_see_readers_of(request.borrower_id):
+            # Even to nothing: what it was isn't theirs to know, nor to lose.
+            raise Problem("Only the staff of the library borrowing it can change who it is for", 403)
         if "due_on" in fields and (fields["due_on"] is None or request.status not in ("shipped", "received", "returned")):
             raise Problem("It isn't on loan" if fields["due_on"] else "Say when it is due back", 422)
         changed = [k for k, v in fields.items() if getattr(request, k) != v]
@@ -724,8 +731,8 @@ def forget_patrons(db: Session, org_id: uuid.UUID) -> int:
     return db.query(IllRequest).filter(
         IllRequest.organization_id == org_id, IllRequest.status.in_(ILL_CLOSED),
         IllRequest.closed_at < library_time.now() - timedelta(days=days),
-        or_(*(getattr(IllRequest, name).isnot(None) for name in (*PATRON_FIELDS, "staff_note"))),
-    ).update(dict.fromkeys((*PATRON_FIELDS, "staff_note")), synchronize_session=False)
+        or_(*(getattr(IllRequest, name).isnot(None) for name in READER_FIELDS)),
+    ).update(dict.fromkeys(READER_FIELDS), synchronize_session=False)
 
 
 def email_daily(db: Session, org_id: uuid.UUID) -> int:

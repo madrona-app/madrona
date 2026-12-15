@@ -5,6 +5,9 @@ Someone who runs interlibrary loan (``ill.manage``) acts for every library.
 Anyone else acts for the libraries they are on the staff of
 (models/ill.py IllLibraryStaff), and changes the directory's entry for those
 they manage.
+
+Who a request is for is the borrowing library's own business: only its staff
+see it, whoever else may act for it (``may_see_readers_of``).
 """
 
 from __future__ import annotations
@@ -44,6 +47,12 @@ class Access:
 
     def may_act_for(self, library_id: uuid.UUID | None) -> bool:
         return self.everything or library_id in self.works_for
+
+    def may_see_readers_of(self, library_id: uuid.UUID | None) -> bool:
+        """Whether someone sees, finds, changes or prints who a library's
+        requests are for: only if they are on its staff. Running interlibrary
+        loan isn't enough."""
+        return library_id in self.works_for
 
     def may_change(self, library_id: uuid.UUID | None) -> bool:
         return self.everything or library_id in self.manages

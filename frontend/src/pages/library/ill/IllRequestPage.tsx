@@ -5,7 +5,9 @@
  * Route: /organizations/:orgId/library/ill/requests/:requestId
  *
  * The library lending it sees nothing of who it's for (the server doesn't
- * say). Backend: routers/ill_requests.py.
+ * say). Nor does whoever runs interlibrary loan, unless they're on the staff
+ * of the library borrowing it (``sees_reader``); they're told so. Backend:
+ * routers/ill_requests.py.
  */
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
@@ -127,6 +129,15 @@ function ForWhom({ orgId, request: r, canEdit, onSaved }: {
     ['Collected', r.collected_at && formatDateTime(r.collected_at)],
     ['Note to the lender', r.note], ['Your staff’s note', r.staff_note],
   ];
+  // Whoever runs interlibrary loan, and isn't on the library's staff, sees the
+  // rest: the server doesn't say who, and refuses a change to it.
+  if (!r.sees_reader) {
+    return (
+      <Section title="Who it’s for" intro={`Only the staff of ${r.borrower.name} see who it’s for.`}>
+        {facts.some(([, v]) => v) && <Facts facts={facts} />}
+      </Section>
+    );
+  }
   return (
     <Section title="Who it’s for" action={canEdit && !changing && (
       <button ref={changeRef} type="button" className={button.secondary}

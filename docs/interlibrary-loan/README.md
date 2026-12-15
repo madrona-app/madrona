@@ -64,6 +64,10 @@ library** (see [People](running-it.md#people)). They see and do only what is
 for the libraries they work for. A library's **manager** also keeps its entry
 in the directory.
 
+Administrators see every library's requests, and can do what either library
+can. They don't see who a request is for, unless they are also on the staff of
+the library borrowing it (see [Readers' privacy](borrowing-and-lending.md#readers-privacy)).
+
 | Permission | What it lets you do |
 | --- | --- |
 | `ill.view` | Search the libraries and see the directory; see your libraries' requests and reports, and print them |

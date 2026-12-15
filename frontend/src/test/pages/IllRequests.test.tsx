@@ -55,7 +55,7 @@ const attempt = (library: typeof MAPLE, extra: Partial<IllAttempt> = {}): IllAtt
 });
 const request = (extra: Partial<IllRequest> = {}): IllRequest => ({
   request_id: 'r1', number: 12, status: 'asking', title: 'Emma', author: 'Austen, Jane', format: 'book', format_label: 'Book',
-  year: 1999, borrower: MAPLE, lender: OAK, patron_name: 'Ann Reader', placed_by: 'staff', needed_by: '2027-01-15',
+  year: 1999, borrower: MAPLE, lender: OAK, patron_name: 'Ann Reader', sees_reader: true, placed_by: 'staff', needed_by: '2027-01-15',
   respond_by: '2026-12-14', due_on: null, overdue: false, call_number: 'FIC AUS', location: 'Upstairs', renewal: null,
   unread: false, sides: ['borrower'], to_do: [], created_at: '2026-12-08T09:00:00Z', updated_at: '2026-12-08T09:00:00Z',
   publisher: null, edition: null, isbns: ['9780000000001'], oclc: null, lccn: null, note: 'Any edition', item_barcode: null,
@@ -191,7 +191,7 @@ describe('a request', () => {
   });
 
   it('is answered by the library asked, and sent', async () => {
-    const asked = request({ sides: ['lender'], may: ['will_send', 'ship', 'cannot', 'message'], attempts: [], patron_name: null });
+    const asked = request({ sides: ['lender'], may: ['will_send', 'ship', 'cannot', 'message'], attempts: [], patron_name: null, sees_reader: false });
     api.getIllRequest.mockResolvedValue(asked);
     api.doToIllRequest.mockResolvedValue({ ...asked, status: 'sending', may: ['ship', 'cannot'], updated_at: 'later' });
     renderAt('/requests/r1');
@@ -272,6 +272,30 @@ describe('a request', () => {
     expect(group).toHaveTextContent('Maple LibraryWe’ve sent it backOak LibraryGive more timeCan’t give more timeEither libraryIt’s lost');
     click('It’s lost');
     expect(screen.getByLabelText('What happened (optional)')).toHaveFocus();
+  });
+
+  it('doesn’t say who it’s for to whoever runs it all, unless they’re on its library’s staff', async () => {
+    const hidden = { sees_reader: false, patron_name: null, patron_barcode: null, patron_email: null, patron_phone: null, staff_note: null };
+    api.getIllRequest.mockResolvedValue(request({ ...hidden, sides: ['borrower', 'lender'], placed_by: 'patron' }));
+    const { container, unmount } = renderAt('/requests/r1');
+    const whom = await screen.findByRole('region', { name: 'Who it’s for' });
+    expect(whom).toHaveTextContent('Only the staff of Maple Library see who it’s for.');
+    // What the library lending it is told, they are too.
+    expect(whom).toHaveTextContent('Needed byJan 15, 2027');
+    expect(whom).toHaveTextContent('Note to the lenderAny edition');
+    expect(whom).toHaveTextContent('RequestedBy the reader');
+    expect(whom).not.toHaveTextContent('Not given');
+    expect(within(whom).queryByRole('button', { name: 'Change' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Name')).not.toBeInTheDocument();
+    expect((await checkA11y(container)).violations).toEqual([]);
+    unmount();
+
+    // With nothing else to say, that alone.
+    api.getIllRequest.mockResolvedValue(request({ ...hidden, needed_by: null, note: null }));
+    renderAt('/requests/r1');
+    const bare = await screen.findByRole('region', { name: 'Who it’s for' });
+    expect(bare).toHaveTextContent(/^Who it’s forOnly the staff of Maple Library see who it’s for\.$/);
+    expect(bare.querySelector('dl')).toBeNull();
   });
 
   it('has who it’s for changed', async () => {
