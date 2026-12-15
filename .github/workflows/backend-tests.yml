@@ -129,7 +129,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: '3.12'
+          python-version-file: backend/.python-version
           cache: 'pip'
 
       - name: Install dependencies
@@ -263,7 +263,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: '3.12'
+          python-version-file: backend/.python-version
 
       - name: Install coverage
         run: pip install coverage
@@ -318,7 +318,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: '3.12'
+          python-version-file: backend/.python-version
           cache: 'pip'
 
       - name: Install dependencies
@@ -455,7 +455,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: '3.12'
+          python-version-file: backend/.python-version
           cache: 'pip'
 
       - name: Install dependencies
@@ -629,7 +629,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: '3.12'
+          python-version-file: backend/.python-version
 
       # The script exits 0 unless --fail-on-unused is passed, so its findings
       # are advisory by design. What must NOT be swallowed is the script
