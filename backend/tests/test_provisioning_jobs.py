@@ -263,6 +263,7 @@ class TestProvisioningJobLifecycle:
             "seed_collections_smithsonian",
             "seed_collections_rijks",
             "seed_library",
+            "seed_interlibrary_loan",
         ):
             step = job.steps[step_key]
             assert step["status"] == "completed", f"Step {step_key} not completed"
@@ -282,6 +283,7 @@ class TestProvisioningJobLifecycle:
     @patch("app.search.collections.service.CollectionsSearchService.is_available", return_value=True)
     @patch("app.search.media.service.get_media_search_service")
     @patch("app.search.collections.service.get_collections_search_service")
+    @patch("app.services.sandbox_seeder.seed_interlibrary_loan")
     @patch("app.services.sandbox_seeder.seed_library")
     @patch("app.services.sandbox_seeder.seed_condition_reports")
     @patch("app.services.sandbox_seeder.seed_conservation")
@@ -306,6 +308,7 @@ class TestProvisioningJobLifecycle:
         mock_seed_cons,
         mock_seed_cr,
         mock_seed_library,
+        mock_seed_ill,
         mock_search_collections,
         mock_search_media,
         mock_is_available,
@@ -381,6 +384,9 @@ class TestProvisioningJobLifecycle:
         mock_seed_library.return_value = {
             "skipped": False, "records": 39, "copies": 45, "patrons": 12, "loans_open": 12,
         }
+        mock_seed_ill.return_value = {
+            "skipped": False, "libraries": 8, "records": 100, "requests_open": 25, "requests_over": 70,
+        }
         # index_search step reindexes OpenSearch from the seeded rows. Mock the
         # search-service getters so the saga doesn't reach a live cluster; the
         # returned stats must be JSON-serializable (they persist to job.steps).
@@ -438,6 +444,9 @@ class TestProvisioningJobLifecycle:
         assert mock_seed_library.call_args.kwargs["org_id"] == org.organization_id
         assert mock_seed_library.call_args.kwargs["admin_user_id"] is not None
         assert job.steps["seed_library"]["result"]["records"] == 39
+        # And so does interlibrary loan's, after it.
+        assert mock_seed_ill.call_args.kwargs == mock_seed_library.call_args.kwargs
+        assert job.steps["seed_interlibrary_loan"]["result"]["libraries"] == 8
 
         # Org marked is_demo=True for filtering / cleanup tooling.
         assert org.is_demo is True
@@ -461,6 +470,7 @@ class TestProvisioningJobLifecycle:
     @patch("app.search.collections.service.CollectionsSearchService.is_available", return_value=True)
     @patch("app.search.media.service.get_media_search_service")
     @patch("app.search.collections.service.get_collections_search_service")
+    @patch("app.services.sandbox_seeder.seed_interlibrary_loan", return_value={"skipped": True, "reason": "the Library app is off"})
     @patch("app.services.sandbox_seeder.seed_library", return_value={"skipped": True, "reason": "the Library app is off"})
     @patch("app.services.sandbox_seeder.seed_condition_reports", return_value={"reports_created": 0, "skipped_at_target": False})
     @patch("app.services.sandbox_seeder.seed_conservation", return_value={"treatments_created": 0, "skipped_at_target": False})
@@ -485,6 +495,7 @@ class TestProvisioningJobLifecycle:
         mock_seed_cons,
         mock_seed_cr,
         mock_seed_library,
+        mock_seed_ill,
         mock_search_collections,
         mock_search_media,
         mock_is_available,

@@ -69,6 +69,8 @@ PROVISIONING_STEPS = [
     "seed_procedures_condition_reports",
     # The Library app's own demo library, when the organization has Library.
     "seed_library",
+    # And a group of libraries it lends to and borrows from.
+    "seed_interlibrary_loan",
     # Build the OpenSearch indexes from the rows just seeded. Collections and
     # media list/search views read exclusively from OpenSearch, so without
     # this a freshly provisioned org shows empty lists ("no objects yet")
@@ -427,6 +429,7 @@ class ProvisioningService:
             "seed_procedures_conservation": self._step_seed_procedures_conservation,
             "seed_procedures_condition_reports": self._step_seed_procedures_condition_reports,
             "seed_library": self._step_seed_library,
+            "seed_interlibrary_loan": self._step_seed_interlibrary_loan,
             "index_search": self._step_index_search,
             "activate_organization": self._step_activate_organization,
         }
@@ -1115,6 +1118,19 @@ class ProvisioningService:
 
         # Skips, saying why, when the organization doesn't have Library.
         return seed_library(
+            self.session,
+            org_id=job.organization_id,
+            admin_user_id=job.admin_user_id,
+        )
+
+    def _step_seed_interlibrary_loan(self, job: OrgProvisioningJob) -> dict:
+        if not job.request_payload.get("with_demo_data"):
+            return self._sandbox_skip()
+
+        from app.services.sandbox_seeder import seed_interlibrary_loan
+
+        # Skips, saying why, when the organization doesn't have Library.
+        return seed_interlibrary_loan(
             self.session,
             org_id=job.organization_id,
             admin_user_id=job.admin_user_id,

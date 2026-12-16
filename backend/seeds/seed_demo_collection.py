@@ -6,7 +6,7 @@ vocabularies), cataloged objects drawn from checked-in Met, Smithsonian
 and Rijksmuseum manifests, and worked collections procedures across
 acquisitions, loans, exhibitions, conservation and condition reports. Then
 a small public library in the Library app: records, copies, patrons, loans,
-holds and a fine.
+holds and a fine; and a group of libraries it lends to and borrows from.
 
 Everything comes from fixtures in app/services/sandbox_seeder/fixtures —
 no external API calls, no API keys, works offline.
@@ -54,6 +54,8 @@ STEPS = [
     # Library: its own records, patrons and circulation, apart from the
     # museum collection above.
     ("library",          "library",           "seed_library"),
+    # Its group of libraries: after it, since its copies that are out are.
+    ("interlibrary loan","interlibrary_loan", "seed_interlibrary_loan"),
 ]
 
 
