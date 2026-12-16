@@ -65,6 +65,7 @@ def row_of(record: Record, config: dict) -> dict | None:
         return None
     number, _ = marc_crosswalk.control_number(record)
     copies = library_system.copies_of(record, None, config)
+    as_was = not library_system.is_asked(config)
     isbns = [form for f in record.get_fields("020") for value in f.get_subfields("a")
              for form in library_system.isbn_forms(value.split()[0] if value.split() else "")]
     key = about.pop("key")
@@ -72,7 +73,7 @@ def row_of(record: Record, config: dict) -> dict | None:
         "key": key,
         "plain_title": normal_title(about["title"])[:200],
         "about": json.dumps({**about, "number": number}, ensure_ascii=False),
-        "copies": json.dumps([_kept(c) for c in copies[:MOST_COPIES]], ensure_ascii=False),
+        "copies": json.dumps([_kept(c, as_was) for c in copies[:MOST_COPIES]], ensure_ascii=False),
         "titles": _words([
             *_all(record, ("245",), "abnp"), *_all(record, ("130", "240", "246", "247", "740"), "abnp"),
             *_all(record, ("700", "710"), "t")], MOST_TITLE),
@@ -88,20 +89,28 @@ def row_of(record: Record, config: dict) -> dict | None:
     return {k: v.replace("\x00", "").replace("\\u0000", "") if isinstance(v, str) else v for k, v in row.items()}
 
 
-def _kept(copy: Copy) -> dict:
+def _kept(copy: Copy, as_was: bool = False) -> dict:
+    """``as_was``: with whether it is in, of a system that can't be asked."""
     out = {"library": copy.library, "location": copy.location, "call": copy.call_number}
     out = {k: v for k, v in out.items() if v}
     if copy.status == NOT_LENT:
         out["kept_back"] = True
+    elif as_was and copy.status != UNKNOWN:
+        out["status"] = copy.status
+        if copy.due:
+            out["due"] = copy.due
     if copy.count != 1:
         out["count"] = copy.count
     return out
 
 
-def _copy(kept: dict) -> Copy:
-    """Whether a copy was in when it was copied here says nothing of now."""
+def _copy(kept: dict, as_was: bool) -> Copy:
+    """Whether a copy was in when it was copied here says nothing of now,
+    unless there is nobody to ask (``as_was``)."""
+    said = kept.get("status", UNKNOWN) if as_was else UNKNOWN
     return Copy(library=kept.get("library"), location=kept.get("location"), call_number=kept.get("call"),
-                status=NOT_LENT if kept.get("kept_back") else UNKNOWN, count=kept.get("count", 1))
+                status=NOT_LENT if kept.get("kept_back") else said,
+                due=kept.get("due") if as_was else None, count=kept.get("count", 1))
 
 
 def _vector(name: str, weight: str, *, stems: bool = True) -> str:
@@ -209,8 +218,9 @@ def _hits(db: Session, org_id: uuid.UUID, catalogs: list[Catalog], keys: list[st
         WHERE {_MINE} AND r.key = ANY(:keys) ORDER BY r.connector_instance_id, r.source_id
     """).bindparams(_IDS), {"org": org_id, "ids": [uuid.UUID(i) for i in by_id], "keys": keys}):
         about = dict(about)
+        catalog = by_id[str(connection_id)]
         holdings = ill_search.holdings_of(
-            by_id[str(connection_id)], [_copy(c) for c in copies], about.pop("number", None), checked=False)
+            catalog, [_copy(c, catalog.as_of is not None) for c in copies], about.pop("number", None), checked=False)
         if holdings:
             out.append(Hit(key=key, **about, holdings=holdings, position=place[key]))
     return out

@@ -24,6 +24,8 @@ type CopySubfield = (typeof COPY_SUBFIELDS)[number][0];
 
 export interface LibrarySystemConfig {
   system: string;
+  /** Whether it can be searched from outside. If not, only what was copied is. */
+  asked: boolean;
   host: string;
   port: string;
   database: string;
@@ -104,7 +106,7 @@ export const usualFor = (system: string): Required<Preset> => ({ ...USUAL, ...LI
 const NO_SUBFIELDS = Object.fromEntries(COPY_SUBFIELDS.map(([k]) => [k, ''])) as Record<CopySubfield, string>;
 
 export const NEW_CONFIG: LibrarySystemConfig = {
-  system: 'koha', host: '', tls: false, user: '', password: '', group: '', search_style: 'each_word',
+  system: 'koha', asked: true, host: '', tls: false, user: '', password: '', group: '', search_style: 'each_word',
   copy_tag: '', copy_subfields: NO_SUBFIELDS, available_when: '', seconds: '10', at_once: '4',
   sip_host: '', sip_port: '6001', sip_tls: false, sip_user: '', sip_password: '', sip_location: '', sip_institution: '',
   harvest: 'none', harvest_url: '', harvest_set: '', harvest_user: '', harvest_password: '',
@@ -118,6 +120,7 @@ export function formOf(saved: Record<string, unknown>): LibrarySystemConfig {
   return {
     ...NEW_CONFIG,
     system: text('system', 'other'),
+    asked: saved.asked !== false,
     host: text('host'),
     port: text('port', '210'),
     database: text('database'),
@@ -164,6 +167,7 @@ export function configOf(
   const secret = (change: PasswordChange, typed: string) => (change === 'keep' ? REDACTED : change === 'set' ? typed : null);
   const config: Record<string, unknown> = {
     system: form.system,
+    asked: form.asked,
     host: form.host.trim(),
     port: number(form.port) ?? 0,
     database: form.database.trim(),
@@ -195,8 +199,25 @@ export function configOf(
     harvest_user: isFetched(form.harvest) ? or(form.harvest_user) : null,
     harvest_password: secret(isFetched(form.harvest) ? passwords.harvest_password : 'clear', form.harvest_password),
   };
-  return config;
+  if (form.asked) return config;
+  // Nothing is said of how to search a system that can't be.
+  for (const key of SEARCHING) delete config[key];
+  return { ...config, password: null };
 }
+
+const SEARCHING = [
+  'host', 'port', 'database', 'tls', 'user', 'group', 'record_syntax', 'search_style', 'seconds', 'at_once',
+] as const;
+
+/** A system that can't be searched has to be copied, and OPAC records are
+ *  only ever an answer to a search. */
+const settled = (form: LibrarySystemConfig): LibrarySystemConfig => (form.asked ? form : {
+  ...form,
+  harvest: form.harvest === 'none' ? 'upload' : form.harvest,
+  copies: form.copies === 'opac' ? 'marc' : form.copies,
+});
+
+export const withAsked = (form: LibrarySystemConfig, asked: boolean) => settled({ ...form, asked });
 
 /** Choosing another system fills in what it is usually like, over what the
  *  last one chosen filled in; what was typed stays. */
@@ -208,5 +229,5 @@ export function withSystem(form: LibrarySystemConfig, system: string): LibrarySy
   if (form.database === was.database || !form.database) out.database = next.database;
   if (form.copies === was.copies) out.copies = next.copies;
   if (form.record_syntax === was.record_syntax) out.record_syntax = next.record_syntax;
-  return out;
+  return settled(out);
 }

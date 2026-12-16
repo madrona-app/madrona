@@ -302,6 +302,17 @@ class TestSettings:
         with pytest.raises(ls.LibrarySystemError, match=said):
             ls.check_config({k: v for k, v in self.OK.items() if k != missing})
 
+    def test_one_that_is_not_asked(self):
+        # It needs no address, but has to be copied.
+        ls.check_config({"asked": False, "harvest": "upload", "copies": "koha"})
+        for harvest in ({}, {"harvest": "none"}):
+            with pytest.raises(ls.LibrarySystemError, match="has to be copied"):
+                ls.check_config({"asked": False, **harvest})
+        with pytest.raises(ls.LibrarySystemError, match="address"):
+            ls.check_config({"asked": True, "harvest": "upload"})
+        tried = asyncio.run(ls.try_connection({"asked": False, "harvest": "upload"}))
+        assert tried == {"ok": True, "message": "Its system isn't asked. What was last copied is searched."}
+
     def test_migrations_match(self):
         def migration(revision):
             path = next((pathlib.Path(__file__).parent.parent / "migrations/versions").glob(f"*{revision}*.py"))
@@ -310,11 +321,13 @@ class TestSettings:
             spec.loader.exec_module(module)
             return module
 
-        made, *changes = migration("a41c7e90b2d5").DEFINITION, migration("c94be1d7305f"), migration("e26f9b71d4c8")
+        made, *changes = migration("a41c7e90b2d5").DEFINITION, *(
+            migration(r) for r in ("c94be1d7305f", "e26f9b71d4c8", "b7e4c1f09a63"))
         for change in changes:
             schema = made["config_schema"]
             made = {**made, "version": change.VERSION, "capabilities": {**made["capabilities"], **change.CAPABILITIES},
-                    "config_schema": {**schema, "properties": {**schema["properties"], **change.PROPERTIES}}}
+                    "config_schema": {**schema, "properties": {**schema["properties"], **change.PROPERTIES},
+                                      "required": getattr(change, "REQUIRED", schema["required"])}}
         assert ls.DEFINITION == made
 
 

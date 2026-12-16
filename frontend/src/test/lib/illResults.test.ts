@@ -6,7 +6,7 @@ import { libraryFieldsOf, libraryFormOf, libraryProblem } from '../../components
 
 const holding = (library: string, extra: Partial<IllHolding> = {}): IllHolding => ({
   library_id: library, library, code: library, connection_id: 'c', record_id: '1', call_number: null, location: null,
-  copies: 1, available: 1, status: 'available', due: null, checked: true, ...extra,
+  copies: 1, available: 1, status: 'available', due: null, checked: true, as_of: null, ...extra,
 });
 const title = (name: string, extra: Partial<IllTitle> = {}): IllTitle => ({
   key: name, title: name, subtitle: null, author: 'Austen, Jane', format: 'book', format_label: 'Book', year: 1999,

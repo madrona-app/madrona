@@ -42,6 +42,7 @@ const problem = 'font-medium text-semantic-error';
 
 function Connection({ catalog: c }: { catalog: IllCatalog }) {
   if (!c.is_active) return <>Turned off</>;
+  if (!c.asked && c.works !== false) return <>Not asked: what’s copied from it is searched</>;
   if (c.works == null) return <>Not tried yet</>;
   return (
     <>

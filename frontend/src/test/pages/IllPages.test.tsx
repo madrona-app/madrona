@@ -42,7 +42,7 @@ const grant = (...keys: string[]) => vi.mocked(usePermissionsHook.usePermissions
 
 const holding = (library: string, extra: Partial<IllHolding> = {}): IllHolding => ({
   library_id: library, library, code: library, connection_id: 'c', record_id: '1', call_number: '813 A', location: null,
-  copies: 1, available: 1, status: 'available', due: null, checked: true, ...extra,
+  copies: 1, available: 1, status: 'available', due: null, checked: true, as_of: null, ...extra,
 });
 const title = (name: string, holdings: IllHolding[], extra: Partial<IllTitle> = {}): IllTitle => ({
   key: name, title: name, subtitle: null, author: 'Austen, Jane', format: 'book', format_label: 'Book', year: 1999,
@@ -177,6 +177,27 @@ describe('searching libraries', () => {
     await act(async () => say({ holdings: [holding('Maple', { status: 'out', available: 0 }), holding('Oak', unknown)] }));
     await waitFor(() => expect(table()).toEqual(['Oak813 AMay be in', 'Maple813 AChecked out']));
     expect(ill.lookAtIllTitle).toHaveBeenCalledTimes(1);
+  });
+
+  it('says when a copy was in, if its system can’t be asked', async () => {
+    const as_of = '2026-12-10T15:00:00Z';
+    renderAt('/search?q=emma');
+    await waitFor(() => expect(ill.searchIll).toHaveBeenCalled());
+    act(() => hear({
+      titles: [title('Emma', [
+        holding('Maple', { as_of }), holding('Oak', { as_of, status: 'out', available: 0, due: '2026-12-24' }),
+        holding('Pine', { as_of, status: 'not_lent', available: 0 }), holding('Elm'),
+      ])],
+      total: 1, searching: 0, more: false, done: true, catalogs: [catalog('Maple', 'found', { shared: true })],
+    }));
+    await act(async () => finish());
+    fireEvent.click(screen.getByRole('button', { name: 'Show 4 libraries' }));
+    const row = (name: string) => screen.getByRole('rowheader', { name }).closest('tr')!.textContent;
+    expect(row('Maple')).toMatch(/InAs of Dec 10/);
+    expect(row('Oak')).toMatch(/Checked out, due Dec 24.*As of Dec 10/);
+    expect(row('Pine')).not.toContain('As of');
+    expect(row('Elm')).not.toContain('As of');
+    expect(ill.lookAtIllTitle).not.toHaveBeenCalled();
   });
 
   it('is narrowed by format, library and what is in', async () => {
@@ -409,7 +430,7 @@ describe('a library outside the group', () => {
 describe('the catalogs', () => {
   const CATALOG: IllCatalog = {
     connector_instance_id: 'c1', name: 'Maple Koha', system_label: 'Koha', is_active: true, libraries: ['Maple Library'],
-    divided: false, harvest: 'oai', status: 'done', message: null, read: 0, records: 12000, without_copies: 0, shared: true,
+    divided: false, asked: true, harvest: 'oai', status: 'done', message: null, read: 0, records: 12000, without_copies: 0, shared: true,
     finished_at: '2026-12-01T06:00:00Z', succeeded_at: '2026-12-01T06:00:00Z', next_at: '2099-12-02T06:00:00Z', files: [],
     works: true, check_message: null, checked_at: '2026-12-01T06:00:00Z',
   };
@@ -427,10 +448,11 @@ describe('the catalogs', () => {
       { name: 'Ash', status: 'running', read: 500, shared: false, works: null },
       { name: 'Fir', harvest: 'upload', status: 'off', shared: false },
       { name: 'Yew', status: 'waiting', next_at: '2020-01-01T00:00:00Z' },
+      { name: 'Ivy', asked: false, harvest: 'upload', works: null },
     );
     const { container } = renderAt('/connections');
     await screen.findByRole('table', { name: 'Catalogs' });
-    expect(screen.getByText(/^3 of 7 catalogs are copied into the shared catalog, with 36,000 titles\. 2 have a problem\.$/)).toBeInTheDocument();
+    expect(screen.getByText(/^4 of 8 catalogs are copied into the shared catalog, with 48,000 titles\. 2 have a problem\.$/)).toBeInTheDocument();
     expect(row('Maple Koha')).toHaveTextContent('WorksTried Dec 1, 2026');
     expect(row('Maple Koha')).toHaveTextContent('12,000 titles');
     expect(row('Oak')).toHaveTextContent('Doesn’t workNothing answered');
@@ -443,6 +465,7 @@ describe('the catalogs', () => {
     expect(row('Ash')).toHaveTextContent('Not tried yetBeing copied now: 500 records so far');
     expect(row('Fir')).toHaveTextContent('No file uploaded yet');
     expect(row('Yew')).toHaveTextContent('To be copied in the next few minutes');
+    expect(row('Ivy')).toHaveTextContent('Not asked: what’s copied from it is searched');
     expect((await checkA11y(container)).violations).toEqual([]);
     fireEvent.click(screen.getByLabelText('Only those with a problem'));
     expect(screen.getAllByRole('row')).toHaveLength(3);

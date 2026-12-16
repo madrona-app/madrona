@@ -38,6 +38,9 @@ function Holding({ holding: h, checking }: { holding: IllHolding; checking: bool
         {checking && isUnchecked(h) ? <span className="font-normal text-archive">Checking…</span> : AVAILABILITY_LABELS[h.status]}
         {h.copies > 1 && h.status === 'available' && ` (${formatNumber(h.available)} of ${formatNumber(h.copies)})`}
         {h.status === 'out' && h.due && <span className="font-normal">, due {formatDayShort(h.due)}</span>}
+        {h.as_of && h.status !== 'unknown' && h.status !== 'not_lent' && (
+          <span className="block text-xs font-normal text-archive">As of {formatDayShort(h.as_of)}</span>
+        )}
       </td>
     </tr>
   );

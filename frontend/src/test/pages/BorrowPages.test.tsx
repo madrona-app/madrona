@@ -48,7 +48,7 @@ const request = (extra: Partial<ReaderRequest> = {}): ReaderRequest => ({
 
 const holding = (of: ReaderLibrary, extra: Partial<IllHolding> = {}): IllHolding => ({
   library_id: of.library_id, library: of.name, code: of.library_id, connection_id: 'c', record_id: '1', call_number: 'FIC',
-  location: 'Upstairs', copies: 1, available: 1, status: 'available', due: null, checked: true, ...extra,
+  location: 'Upstairs', copies: 1, available: 1, status: 'available', due: null, checked: true, as_of: null, ...extra,
 });
 const title = (name: string, holdings: IllHolding[]): IllTitle => ({
   key: name, title: name, subtitle: 'a novel', author: 'Austen, Jane', format: 'book', format_label: 'Book', year: 1999,
