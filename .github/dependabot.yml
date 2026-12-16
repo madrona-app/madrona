@@ -60,6 +60,9 @@ updates:
   # but were not watched, so their base images' fixes went unseen. Majors are
   # ignored like everywhere else: node:24 must also match frontend/.nvmrc
   # (src/test/nodeVersion.test.ts), and pg16 is the database's major version.
+  # Python's minors are ignored too: they drop and change things as a major
+  # does, and the image went to 3.15 while CI tested 3.12. Change
+  # backend/.python-version and backend/Dockerfile together instead.
   - package-ecosystem: "docker"
     directories:
       - "/backend"
@@ -75,6 +78,8 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
+      - dependency-name: "python"
+        update-types: ["version-update:semver-minor"]
     labels:
       - "dependencies"
       - "docker"
