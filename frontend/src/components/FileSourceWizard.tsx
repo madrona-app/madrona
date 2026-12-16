@@ -9,7 +9,7 @@
  * through role="alert" tied to the input with aria-describedby; focus moves
  * to the preview heading once a file has been read.
  */
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { createConnectorInstance, previewConnectorFile } from '../lib/api';
 import type { ConnectorFilePreview } from '../lib/api';
@@ -71,7 +71,9 @@ export default function FileSourceWizard({
   const previewHeadingRef = useRef<HTMLHeadingElement>(null);
   const focusPreview = useRef(false);
 
-  useEffect(() => {
+  // Before the preview is on screen, not after: an effect run later could take
+  // the focus from a field someone has reached since.
+  useLayoutEffect(() => {
     if (preview && focusPreview.current) {
       focusPreview.current = false;
       previewHeadingRef.current?.focus();
