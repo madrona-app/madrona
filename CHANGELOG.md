@@ -77,6 +77,9 @@ libraries. No endpoint of 1.0.0's REST API is removed.
   [runbooks](docs/operations/runbooks.md).
 
 ### Fixed
+- **Madrona starts with error reporting turned on.** With `SENTRY_DSN` set,
+  neither the backend nor its workers started: the Sentry library they install
+  (3.x) refuses a setting they passed.
 - **Many people at once no longer stop the server.** When more than 50 requests
   reached one of the backend's workers at the same time, it did nothing for 30
   seconds and then failed some of them. Those beyond 40 now wait their turn, and
@@ -100,6 +103,17 @@ libraries. No endpoint of 1.0.0's REST API is removed.
   from the app's origin and expose ETag.
 
 ### Changed
+- **Error reports carry no patron data**, whoever receives them. A report says
+  what went wrong and where: the kind of error, the stack trace, the route, the
+  request's method and status, the signed-in staff member's id and
+  organization. It carries no values: no request bodies, addresses, query
+  strings or cookies, no variables, no log text, and no error message unless
+  the message is about the code itself. Breadcrumbs say only what kind of step
+  each was, and traces keep each step's timing with database statements as
+  written, placeholders and all. The full error stays in the server's own log.
+  The browser follows the same rule and no longer sends what it logs to the
+  console. Reports go to any service that takes Sentry's: Sentry, or
+  GlitchTip, which is open source and runs on a small server of your own.
 - **Only the borrowing library's staff see who an interlibrary loan is for.**
   Interlibrary loan administrators still see and act on every request, but not
   its reader's name, card, email, phone or the staff note, unless they are on
