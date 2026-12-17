@@ -5,19 +5,17 @@ name: Release
 # the frontend and the Python stack itself, and no two installs are running
 # provably the same bytes.
 #
-# Triggered by a version tag:
-#   git tag -fa v1.0.0 -m "v1.0.0" && git push -f origin v1.0.0
+# Triggered by pushing a version tag:
+#   git tag -a v1.1.0 -m "v1.1.0" && git push origin v1.1.0
 #
-# -f on both, deliberately. Until launch the version is fixed at v1.0.0 and the
-# tag is moved onto the root commit each time that commit is amended, so this
-# runs many times for one version. The release step is create-or-update and the
-# image tags are overwritten; both are safe while nobody is pulling v1.0.0, and
-# both stop being safe the day someone is. At that point the tag stops moving.
+# A published tag never moves and is never re-pushed: people pull its images.
+# A run that failed can be run again from the Actions tab with the same tag;
+# it builds that tag's commit, whichever branch it is started from.
 #
 # Images land in GHCR, which is free for public repositories:
-#   ghcr.io/<owner>/madrona-backend:v1.0.0   (also :latest)
-#   ghcr.io/<owner>/madrona-frontend:v1.0.0
-#   ghcr.io/<owner>/madrona-postgres:v1.0.0
+#   ghcr.io/<owner>/madrona-backend:v1.1.0   (also :latest)
+#   ghcr.io/<owner>/madrona-frontend:v1.1.0
+#   ghcr.io/<owner>/madrona-postgres:v1.1.0
 #
 # The backend image is deliberately the ML-free build (INSTALL_ML=false, the
 # Dockerfile default): requirements-ml.txt pulls torch and friends, which adds
@@ -31,7 +29,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Version to publish (e.g. v1.0.0)'
+        description: 'Version to publish again (e.g. v1.1.0)'
         required: true
 
 permissions:
@@ -60,7 +58,12 @@ jobs:
             dockerfile: ./docker/postgres/Dockerfile
 
     steps:
+      # The tag's commit, also when run from the Actions tab: a manual run
+      # starts on a branch, and would otherwise build that branch's code and
+      # publish it under the tag.
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.inputs.tag && format('refs/tags/{0}', github.event.inputs.tag) || github.ref }}
 
       - name: Resolve the version
         id: version
@@ -114,18 +117,12 @@ jobs:
       - name: Create or update the release
         env:
           GH_TOKEN: ${{ github.token }}
-        # Create-or-update, not create.
+        # Create-or-update, not create, so that running this again for the same
+        # tag (from the Actions tab, after a failed image build) refreshes the
+        # release instead of failing because it already exists.
         #
-        # Before launch the tag is not fixed: v1.0.0 is moved onto the root
-        # commit each time that commit is amended, so this workflow runs
-        # repeatedly for the same version. `gh release create` fails on the
-        # second run because the release already exists, which would leave a
-        # red workflow after every re-tag and train everyone to ignore it.
-        #
-        # Re-pushing an image to the same GHCR tag overwrites it, which is the
-        # intended behaviour here for the same reason: nobody is consuming
-        # v1.0.0 yet. Once it is live and people are pulling it, the tag stops
-        # moving and this becomes an ordinary one-shot release.
+        # A published tag never moves: people pull its images. Re-running
+        # rebuilds them from the same commit and pushes them to the same tags.
         run: |
           VERSION="${{ github.event.inputs.tag }}"
           [ -z "$VERSION" ] && VERSION="${GITHUB_REF#refs/tags/}"

@@ -326,7 +326,7 @@ starts and are not reversible. [UPGRADING.md](UPGRADING.md) has the procedure;
 [CHANGELOG.md](CHANGELOG.md) has what changed.
 
 ```bash
-export MADRONA_VERSION=v1.0.0
+export MADRONA_VERSION=v1.1.0
 docker compose -f docker-compose.yml -f docker-compose.release.yml pull
 docker compose -f docker-compose.yml -f docker-compose.release.yml up -d
 ```
