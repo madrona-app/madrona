@@ -27,6 +27,11 @@ x-worker-environment: &worker-environment
       SES_NOTIFICATIONS_FROM: ${SES_NOTIFICATIONS_FROM:-}
       SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      # Error reports (app/sentry.py), off unless SENTRY_DSN is set. They carry
+      # no patron data: see "Error reporting" in .env.example.
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-}
+      SENTRY_TRACES_SAMPLE_RATE: ${SENTRY_TRACES_SAMPLE_RATE:-0.1}
       # Backup verification (app/tasks/backup.py), which a worker runs once a
       # day: see "Backup verification" in .env.example.
       BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:-}
@@ -166,6 +171,11 @@ services:
       SES_NOTIFICATIONS_FROM: ${SES_NOTIFICATIONS_FROM:-}
       SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      # Error reports (app/sentry.py), off unless SENTRY_DSN is set. They carry
+      # no patron data: see "Error reporting" in .env.example.
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-}
+      SENTRY_TRACES_SAMPLE_RATE: ${SENTRY_TRACES_SAMPLE_RATE:-0.1}
       GOOGLE_OAUTH_CLIENT_ID: ${GOOGLE_OAUTH_CLIENT_ID}
       GOOGLE_OAUTH_CLIENT_SECRET: ${GOOGLE_OAUTH_CLIENT_SECRET}
       # Self-hosted defaults: local password auth, SeaweedFS storage, compose OpenSearch

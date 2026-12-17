@@ -79,7 +79,9 @@ libraries. No endpoint of 1.0.0's REST API is removed.
 ### Fixed
 - **Madrona starts with error reporting turned on.** With `SENTRY_DSN` set,
   neither the backend nor its workers started: the Sentry library they install
-  (3.x) refuses a setting they passed.
+  (3.x) refuses a setting they passed. In a Docker install, compose now passes
+  `SENTRY_DSN`, `SENTRY_ENVIRONMENT` and `SENTRY_TRACES_SAMPLE_RATE` to the
+  backend and its workers; before, setting them did nothing.
 - **Many people at once no longer stop the server.** When more than 50 requests
   reached one of the backend's workers at the same time, it did nothing for 30
   seconds and then failed some of them. Those beyond 40 now wait their turn, and
