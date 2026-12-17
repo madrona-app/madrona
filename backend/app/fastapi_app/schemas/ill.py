@@ -390,6 +390,8 @@ class IllCatalog(BaseModel):
     libraries: list[str]
     # More than one library's, or only the copies marked with one's codes.
     divided: bool
+    # Its system is asked; if not, what was copied is what is searched.
+    asked: bool
     harvest: Literal["none", "oai", "url", "upload"]
     status: Literal["off", "waiting", "running", "done", "failed"]
     message: str | None = None
@@ -487,6 +489,8 @@ class IllHolding(BaseModel):
     due: date | None = None
     # Its library's system was asked. If not, whether it is in isn't known.
     checked: bool
+    # When it was so, if its library's system can't be asked.
+    as_of: datetime | None = None
 
 
 class IllHoldings(BaseModel):

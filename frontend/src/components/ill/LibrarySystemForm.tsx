@@ -1,9 +1,9 @@
 /**
  * LibrarySystemForm — connect to a library's catalog, or change its
- * connection: which library system it is, where its Z39.50 server is, how its
- * records say who has a copy, where its readers' cards can be checked, and
- * where it is copied into the shared catalog from. It can be tried out before
- * it is saved.
+ * connection: which library system it is, where its Z39.50 server is if it has
+ * one, how its records say who has a copy, where its readers' cards can be
+ * checked, and where it is copied into the shared catalog from. It can be
+ * tried out before it is saved.
  *
  * Saved passwords aren't sent back; one is kept unless another is typed or it
  * is removed, and isn't sent to a server it wasn't given for.
@@ -20,7 +20,7 @@ import { formatNumber } from '@/lib/formatters';
 import { Labelled, Tick } from './illUi';
 import { button, fieldClass, focusRing } from './illStyles';
 import {
-  COPY_SUBFIELDS, configOf, formOf, HARVEST_LABELS, isFetched, LIBRARY_SYSTEMS, NEW_CONFIG, withSystem,
+  COPY_SUBFIELDS, configOf, formOf, HARVEST_LABELS, isFetched, LIBRARY_SYSTEMS, NEW_CONFIG, withAsked, withSystem,
   type LibrarySystemConfig,
 } from './librarySystems';
 
@@ -141,7 +141,7 @@ export default function LibrarySystemForm({ orgId, instance, onSaved, onCancel }
           <Labelled label="Name" hint="Such as the library’s, or the group’s that shares it.">
             {(ids) => <input {...ids} value={name} maxLength={200} onChange={(e) => setName(e.target.value)} className={fieldClass} />}
           </Labelled>
-          <Labelled label="Library system" hint={LIBRARY_SYSTEMS[form.system]?.hint}>
+          <Labelled label="Library system" hint={form.asked ? LIBRARY_SYSTEMS[form.system]?.hint : undefined}>
             {(ids) => (
               <select {...ids} value={form.system} className={fieldClass}
                 onChange={(e) => { setForm((f) => withSystem(f, e.target.value)); setTried(null); }}>
@@ -150,36 +150,43 @@ export default function LibrarySystemForm({ orgId, instance, onSaved, onCancel }
             )}
           </Labelled>
         </div>
-        <div className="grid gap-4 sm:grid-cols-[2fr_1fr_1fr]">
-          <Labelled label="Z39.50 address" hint="Like catalog.example.org, with no http://.">
-            {(ids) => <input {...ids} {...text('host')} />}
-          </Labelled>
-          <Labelled label="Port">{(ids) => <input {...ids} inputMode="numeric" {...text('port')} />}</Labelled>
-          <Labelled label="Database">{(ids) => <input {...ids} {...text('database')} />}</Labelled>
-        </div>
+        <Tick label="Its system can be searched from outside (Z39.50)"
+          hint="If it can’t, its copied catalog is searched, and copies show as in or out as they were when it was last copied."
+          checked={form.asked} onChange={(v) => { setForm((f) => withAsked(f, v)); setTried(null); }} />
+        {form.asked && (
+          <div className="grid gap-4 sm:grid-cols-[2fr_1fr_1fr]">
+            <Labelled label="Z39.50 address" hint="Like catalog.example.org, with no http://.">
+              {(ids) => <input {...ids} {...text('host')} />}
+            </Labelled>
+            <Labelled label="Port">{(ids) => <input {...ids} inputMode="numeric" {...text('port')} />}</Labelled>
+            <Labelled label="Database">{(ids) => <input {...ids} {...text('database')} />}</Labelled>
+          </div>
+        )}
 
         <details className="border border-lichen rounded-lg" open={form.copies === 'custom' || undefined}>
           <summary className={`px-4 py-3 text-sm font-medium text-ink cursor-pointer rounded-lg ${focusRing}`}>
-            Signing in, copies and limits
+            {form.asked ? 'Signing in, copies and limits' : 'Copies'}
           </summary>
           <div className="px-4 pb-4 space-y-4">
-            <div className={advanced}>
-              <Labelled label="User name (if it asks for one)">{(ids) => <input {...ids} {...text('user')} />}</Labelled>
-              <Labelled label="Password (if it asks for one)"
-                hint={hasPassword ? 'One is saved. Leave this empty to keep it.' : undefined}>
-                {(ids) => (
-                  <input {...ids} type="password" autoComplete="new-password" value={form.password} className={fieldClass}
-                    onChange={(e) => set('password', e.target.value)} />
-                )}
-              </Labelled>
-              <Labelled label="Group (if it asks for one)">{(ids) => <input {...ids} {...text('group')} />}</Labelled>
-              <div className="space-y-2 self-end pb-2">
-                <Tick label="Connect securely (TLS)" checked={form.tls} onChange={(v) => set('tls', v)} />
-                {hasPassword && !form.password && (
-                  <Tick label="Remove the saved password" checked={dropPassword} onChange={(v) => { setDropPassword(v); setTried(null); }} />
-                )}
+            {form.asked && (
+              <div className={advanced}>
+                <Labelled label="User name (if it asks for one)">{(ids) => <input {...ids} {...text('user')} />}</Labelled>
+                <Labelled label="Password (if it asks for one)"
+                  hint={hasPassword ? 'One is saved. Leave this empty to keep it.' : undefined}>
+                  {(ids) => (
+                    <input {...ids} type="password" autoComplete="new-password" value={form.password} className={fieldClass}
+                      onChange={(e) => set('password', e.target.value)} />
+                  )}
+                </Labelled>
+                <Labelled label="Group (if it asks for one)">{(ids) => <input {...ids} {...text('group')} />}</Labelled>
+                <div className="space-y-2 self-end pb-2">
+                  <Tick label="Connect securely (TLS)" checked={form.tls} onChange={(v) => set('tls', v)} />
+                  {hasPassword && !form.password && (
+                    <Tick label="Remove the saved password" checked={dropPassword} onChange={(v) => { setDropPassword(v); setTried(null); }} />
+                  )}
+                </div>
               </div>
-            </div>
+            )}
             <div className={advanced}>
               <Labelled label="Where it says which copies are in">
                 {(ids) => (
@@ -188,13 +195,13 @@ export default function LibrarySystemForm({ orgId, instance, onSaved, onCancel }
                     <option value="koha">Koha’s copies (952)</option>
                     <option value="alma">Alma’s availability (AVA)</option>
                     <option value="marc">MARC holdings (852): who has it, not whether it’s in</option>
-                    <option value="opac">OPAC records</option>
+                    {form.asked && <option value="opac">OPAC records</option>}
                     <option value="custom">A field of its own</option>
                     <option value="none">It doesn’t say</option>
                   </select>
                 )}
               </Labelled>
-              {form.copies !== 'opac' && (
+              {form.asked && form.copies !== 'opac' && (
                 <Labelled label="Record format">
                   {(ids) => (
                     <select {...ids} value={form.record_syntax} className={fieldClass}
@@ -206,16 +213,18 @@ export default function LibrarySystemForm({ orgId, instance, onSaved, onCancel }
                   )}
                 </Labelled>
               )}
-              <Labelled label="How it is asked for several words" hint="Try another if searches find too much or nothing.">
-                {(ids) => (
-                  <select {...ids} value={form.search_style} className={fieldClass}
-                    onChange={(e) => set('search_style', e.target.value as LibrarySystemConfig['search_style'])}>
-                    <option value="each_word">Each word, all of them found</option>
-                    <option value="word_list">The words together, as a list</option>
-                    <option value="phrase">The words together, as a phrase</option>
-                  </select>
-                )}
-              </Labelled>
+              {form.asked && (
+                <Labelled label="How it is asked for several words" hint="Try another if searches find too much or nothing.">
+                  {(ids) => (
+                    <select {...ids} value={form.search_style} className={fieldClass}
+                      onChange={(e) => set('search_style', e.target.value as LibrarySystemConfig['search_style'])}>
+                      <option value="each_word">Each word, all of them found</option>
+                      <option value="word_list">The words together, as a list</option>
+                      <option value="phrase">The words together, as a phrase</option>
+                    </select>
+                  )}
+                </Labelled>
+              )}
             </div>
             {form.copies === 'custom' && (
               <fieldset className="border border-lichen rounded-lg p-4">
@@ -236,12 +245,14 @@ export default function LibrarySystemForm({ orgId, instance, onSaved, onCancel }
                 </Labelled>
               </fieldset>
             )}
-            <div className={advanced}>
-              <Labelled label="Seconds to wait for an answer">{(ids) => <input {...ids} inputMode="numeric" {...text('seconds')} />}</Labelled>
-              <Labelled label="Searches at once" hint="More wait their turn, so its server isn’t overrun.">
-                {(ids) => <input {...ids} inputMode="numeric" {...text('at_once')} />}
-              </Labelled>
-            </div>
+            {form.asked && (
+              <div className={advanced}>
+                <Labelled label="Seconds to wait for an answer">{(ids) => <input {...ids} inputMode="numeric" {...text('seconds')} />}</Labelled>
+                <Labelled label="Searches at once" hint="More wait their turn, so its server isn’t overrun.">
+                  {(ids) => <input {...ids} inputMode="numeric" {...text('at_once')} />}
+                </Labelled>
+              </div>
+            )}
           </div>
         </details>
 
@@ -278,20 +289,22 @@ export default function LibrarySystemForm({ orgId, instance, onSaved, onCancel }
           </div>
         </details>
 
-        <details className="border border-lichen rounded-lg" open={(!!savedConfig.harvest && savedConfig.harvest !== 'none') || undefined}>
+        <details className="border border-lichen rounded-lg" open={!form.asked || (!!savedConfig.harvest && savedConfig.harvest !== 'none') || undefined}>
           <summary className={`px-4 py-3 text-sm font-medium text-ink cursor-pointer rounded-lg ${focusRing}`}>
-            Copying its catalog every night
+            {form.asked ? 'Copying its catalog every night' : 'Copying its catalog'}
           </summary>
           <div className="px-4 pb-4 space-y-4">
             <p className="text-sm text-archive">
-              A search then finds what it has at once, even while its system isn’t answering, and asks its system only
-              which copies are in.
+              {form.asked
+                ? 'A search then finds what it has at once, even while its system isn’t answering, and asks its system only which copies are in.'
+                : 'What was last copied is what is searched, so the more often it’s copied, the better.'}
             </p>
             <Labelled label="How it’s copied"
-              hint={form.harvest === 'upload' ? 'Upload them under Interlibrary loan, Catalogs, once this is saved.' : undefined}>
+              hint={form.harvest === 'upload' ? 'Upload them on the Connections page, once this is saved.' : undefined}>
               {(ids) => (
                 <select {...ids} value={form.harvest} className={fieldClass} onChange={(e) => set('harvest', e.target.value as IllHarvest)}>
-                  {Object.entries(HARVEST_LABELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                  {Object.entries(HARVEST_LABELS).filter(([key]) => form.asked || key !== 'none')
+                    .map(([key, label]) => <option key={key} value={key}>{label}</option>)}
                 </select>
               )}
             </Labelled>

@@ -281,6 +281,8 @@ export interface IllCatalog {
   libraries: string[];
   /** More than one library's, or only the copies marked with one's codes. */
   divided: boolean;
+  /** Whether its system is searched, or only what was copied from it. */
+  asked: boolean;
   harvest: IllHarvest;
   status: 'off' | 'waiting' | 'running' | 'done' | 'failed';
   message: string | null;
@@ -401,6 +403,8 @@ export interface IllHolding {
   due: string | null;
   /** Whether its system was asked. If not, the copy is in the shared catalog, and may or may not be in. */
   checked: boolean;
+  /** When it was so, if its system can't be asked: when its catalog was last copied. */
+  as_of: string | null;
 }
 
 export interface IllTitle {

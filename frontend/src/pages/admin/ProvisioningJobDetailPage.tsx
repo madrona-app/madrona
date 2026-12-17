@@ -67,6 +67,7 @@ const STEP_LABELS: Record<string, string> = {
   seed_procedures_conservation: 'Seed conservation treatments',
   seed_procedures_condition_reports: 'Seed condition reports',
   seed_library: 'Seed Library records, patrons and loans',
+  seed_interlibrary_loan: 'Seed interlibrary loan libraries and requests',
 };
 
 function StepIcon({ status }: { status: string }) {

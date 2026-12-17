@@ -51,6 +51,17 @@ and to let Madrona's server in.
    need those if libraries share the system.
 6. Save.
 
+### If it can't be searched from outside
+
+Some small systems have no Z39.50 server, or can't open it to anyone else.
+Untick **Its system can be searched from outside**, and choose
+[how its catalog is copied](#the-shared-catalog) instead, such as from files
+exported from it and uploaded here. Its library is then found, asked and lent
+to like any other, and needs no address.
+
+Its copies show as in or out **as of** the day its catalog was last copied, so
+the more often it is copied, the better.
+
 ### Where it says which copies are in
 
 | Choice | For |
@@ -140,7 +151,7 @@ Choose **How it's copied** on a library's connection:
 
 | Choice | What it does |
 | --- | --- |
-| **It isn't** | Its system is searched each time |
+| **It isn't** | Its system is searched each time. Not a choice for one that [can't be](#if-it-cant-be-searched-from-outside) |
 | **From its OAI-PMH server** | Copies what has changed every night, and all of it once a month; or all of it every night, if the server doesn't say what has been deleted |
 | **From a file at a web address** | Copies the file every night: all its records, as MARC or MARCXML |
 | **From files uploaded here** | Copies a file you upload on **Connections**, all of the catalog or part of it |
@@ -270,6 +281,7 @@ For whoever runs Madrona:
 | **Doesn't work**, on **Connections** | The reason is beside it. Usually the library's system is down, or no longer lets Madrona's server in |
 | Titles "can't be found", on **Connections** | The records don't say which library has them: check **Where it says which copies are in** |
 | Everything **May be in** | The system isn't saying whether copies are in: the same setting |
+| Something shown as in is out, **As of** some days ago | That library's system isn't asked: what was last copied is shown. Copy its catalog again |
 | Someone sees no requests | They aren't on a library's staff: see [People](#people) |
 | Whoever runs it can't see who a request is for | Only the borrowing library's staff see that: see [People](#people) |
 | Requests stay with a library that hasn't answered | `celery-beat` or `celery-worker` isn't running |

@@ -17,7 +17,9 @@ on are one title, with who holds it, and whether it is in.
   * A catalog that is copied into the shared catalog (services/ill_shared.py)
     is found there at once, whether or not its system answers. Its system is
     then asked only whether its copies of what comes first are in: what comes
-    after is checked when someone looks at it (``look``).
+    after is checked when someone looks at it (``look``). One whose connection
+    says it can't be asked isn't: its copies are in or out as they were when it
+    was copied (``as_of``).
 
 Whose a copy is comes from the directory: a connection's copies are its one
 library's, or, where libraries share a system, the one the copy's code says.
@@ -118,6 +120,9 @@ class Catalog:
     libraries: tuple[Lender, ...] = ()
     # It is in the shared catalog.
     shared: bool = False
+    # When it was copied there, if its system isn't asked and that is all that
+    # is known of what is in.
+    as_of: str | None = None
 
     def library_of(self, copy: Copy) -> Lender | None:
         """Whose ``copy`` is: the library its code names; or, if it has the
@@ -169,6 +174,8 @@ def catalogs(db: Session, org_id: uuid.UUID, library_ids: set[uuid.UUID] | None 
             ),
             shared=harvest is not None and harvest.succeeded_at is not None
             and (instance.config or {}).get("harvest", "none") != "none",
+            as_of=harvest.succeeded_at.isoformat() if harvest is not None and harvest.succeeded_at is not None
+            and not library_system.is_asked(instance.config) else None,
         ))
     return out
 
@@ -191,13 +198,15 @@ class Holding:
     due: str | None
     # Its system was asked. If not, whether it is in isn't known yet.
     checked: bool = True
+    # When it was so, if its system can't be asked.
+    as_of: str | None = None
 
     def as_dict(self) -> dict:
         return {
             "library_id": self.library.library_id, "library": self.library.name, "code": self.library.code,
             "connection_id": self.connection_id, "record_id": self.record_id, "call_number": self.call_number,
             "location": self.location, "copies": self.copies, "available": self.available, "status": self.status,
-            "due": self.due, "checked": self.checked,
+            "due": self.due, "checked": self.checked, "as_of": self.as_of,
         }
 
 
@@ -381,10 +390,13 @@ def hit_of(catalog: Catalog, found: library_system.CatalogRecord, position: int)
 
 def holdings_of(catalog: Catalog, copies: list[Copy], record_id: str | None, *, checked: bool = True) -> list[Holding]:
     """What each library has, of the copies in a catalog's record."""
+    # There is nobody to check it with.
+    checked = checked or catalog.as_of is not None
     if not copies:
         # The catalog doesn't say what copies there are: it has the title.
         only = catalog.only
-        return [Holding(only, catalog.connection_id, record_id, None, None, 1, 0, UNKNOWN, None, checked)] if only else []
+        return [Holding(only, catalog.connection_id, record_id, None, None, 1, 0, UNKNOWN, None, checked,
+                        catalog.as_of)] if only else []
     by_library: "OrderedDict[str, tuple[Lender, list[Copy]]]" = OrderedDict()
     for copy in copies:
         library = catalog.library_of(copy)
@@ -405,6 +417,7 @@ def holdings_of(catalog: Catalog, copies: list[Copy], record_id: str | None, *, 
         out.append(Holding(
             library, catalog.connection_id, record_id, shown.call_number, shown.location,
             sum(c.count for c in its), available, status, dues[0] if status == OUT and dues else None, checked,
+            catalog.as_of,
         ))
     return out
 
@@ -499,7 +512,7 @@ class Results:
                 holdings[holding.library.library_id] = Holding(
                     first.library, first.connection_id, first.record_id, first.call_number, first.location,
                     first.copies + second.copies, first.available + second.available, first.status, first.due,
-                    first.checked and second.checked,
+                    first.checked and second.checked, first.as_of,
                 )
         listed = sorted(holdings.values(), key=lambda h: (_STATUS_ORDER[h.status], h.library.name.lower()))
         years = sorted({h.year for h in hits if h.year})
@@ -555,6 +568,8 @@ def forget() -> None:
 async def _asked(catalog: Catalog, key: str, what) -> tuple[int, list[Hit]]:
     """What a catalog answers ``what`` (given how long it has), and the titles
     in it that the libraries hold. Z3950Error if it can't say."""
+    if not library_system.is_asked(catalog.config):
+        raise Z3950Error("not_copied", "Its system isn't asked, and its catalog hasn't been copied yet")
     kept = _cache.get(key)
     if kept is not None and time.monotonic() - kept[0] < CACHE_SECONDS:
         return kept[1], kept[2]

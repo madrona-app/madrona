@@ -53,10 +53,14 @@ function makePreview(over: Partial<ConnectorFilePreview> = {}): ConnectorFilePre
   };
 }
 
-function renderWizard(onComplete = vi.fn()) {
-  return render(
+/** Open the wizard, and wait for the dialog to take the focus, as it does just
+ * after opening: nobody can choose and upload a file before that. */
+async function renderWizard(onComplete = vi.fn()) {
+  const view = render(
     <FileSourceWizard definition={definition} organizationId="org-1" onComplete={onComplete} onCancel={vi.fn()} />,
   );
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Close upload dialog' })).toHaveFocus());
+  return view;
 }
 
 function chooseFile(name = 'nfb-sample.xlsx') {
@@ -73,7 +77,7 @@ beforeEach(() => {
 
 describe('FileSourceWizard', () => {
   it('is a labelled dialog whose file input states the accepted types, with no axe violations', async () => {
-    const { container } = renderWizard();
+    const { container } = await renderWizard();
     expect(screen.getByRole('dialog', { name: 'Upload a spreadsheet' })).toBeInTheDocument();
     const input = screen.getByLabelText('Spreadsheet file');
     expect(input).toHaveAttribute('type', 'file');
@@ -91,7 +95,7 @@ describe('FileSourceWizard', () => {
       onProgress?.(0.5);
       return makePreview();
     });
-    const { container } = renderWizard();
+    const { container } = await renderWizard();
     const file = chooseFile();
     fireEvent.click(screen.getByRole('button', { name: 'Upload and preview' }));
 
@@ -126,7 +130,7 @@ describe('FileSourceWizard', () => {
         preview_rows: [{ row_number: 2, values: { Name: 'Jacobus tenBroek' } }],
         suggested_mapping: {},
       }));
-    renderWizard();
+    await renderWizard();
     chooseFile();
     fireEvent.click(screen.getByRole('button', { name: 'Upload and preview' }));
     await screen.findByLabelText('Sheet');
@@ -143,7 +147,7 @@ describe('FileSourceWizard', () => {
 
   it('shows upload errors as an alert tied to the file input', async () => {
     api.previewConnectorFile.mockRejectedValue(new Error('Legacy .xls workbooks are not supported.'));
-    renderWizard();
+    await renderWizard();
     chooseFile('old.xls');
     fireEvent.click(screen.getByRole('button', { name: 'Upload and preview' }));
     const alert = await screen.findByRole('alert');
@@ -157,7 +161,7 @@ describe('FileSourceWizard', () => {
     api.previewConnectorFile.mockResolvedValue(makePreview({ suggested_mapping: { title: 'Title' } }));
     api.createConnectorInstance.mockResolvedValue({ connector_instance_id: 'inst-9', name: 'nfb-sample' });
     const onComplete = vi.fn();
-    renderWizard(onComplete);
+    await renderWizard(onComplete);
     chooseFile();
     fireEvent.click(screen.getByRole('button', { name: 'Upload and preview' }));
     await screen.findByRole('table');
@@ -186,5 +190,23 @@ describe('FileSourceWizard', () => {
         field_mapping: { title: 'Title', object_number: 'Accession No.' },
       },
     });
+  });
+
+  it('keeps focus on the field to put right when Create is pressed as soon as the preview appears', async () => {
+    api.previewConnectorFile.mockResolvedValue(makePreview({ suggested_mapping: { title: 'Title' } }));
+    await renderWizard();
+    chooseFile();
+    // Runs as soon as the preview is in the page, before anything React put off.
+    const create = screen.getByRole<HTMLButtonElement>('button', { name: 'Create source' });
+    const observer = new MutationObserver(() => {
+      if (create.disabled) return;
+      observer.disconnect();
+      create.click();
+    });
+    observer.observe(document.body, { attributes: true, childList: true, subtree: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Upload and preview' }));
+
+    await screen.findByText('Choose the column that holds the object number.');
+    expect(screen.getByRole('combobox', { name: 'Object number (required)' })).toHaveFocus();
   });
 });

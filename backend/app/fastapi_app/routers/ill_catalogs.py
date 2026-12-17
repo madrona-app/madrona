@@ -62,7 +62,7 @@ def _out(db: Session, org_id: UUID, only: ConnectorInstance | None = None) -> li
             "system_label": library_system.SYSTEMS.get(config.get("system") or "other", "Another system"),
             "is_active": c.status == "active", "libraries": [x.name for x in its],
             "divided": len(its) > 1 or any(x.branch_codes for x in its),
-            "harvest": how or "none",
+            "asked": library_system.is_asked(config), "harvest": how or "none",
             # What it will be, once that has been seen to.
             "status": "off" if how is None else "waiting" if h.status == "off" and how != ill_harvest.UPLOAD else h.status,
             "message": h.message if how else None, "read": h.read, "records": h.records if how else 0,

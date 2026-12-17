@@ -651,6 +651,40 @@ class TestSearching:
         assert last["titles"][0]["title"] == "Emma"
         assert self._held(last)["Emma"] == [("ELM", "available", True), ("MAPLE", "unknown", False), ("OAK", "unknown", False)]
 
+    def test_one_that_is_never_asked(self):
+        """Its copies are in or out as they were when it was copied."""
+        self.group.connect(asked=False)
+        # What was copied before didn't say.
+        only, = self._search()
+        assert only["done"] and only["catalogs"][0]["state"] == "found"
+        assert self._held(only)["Emma"] == [("MAPLE", "unknown", True), ("OAK", "unknown", True)]
+        # Nor is it seen to again by itself: there is no file to read.
+        ill_harvest.run(self.group.db)
+        records = [marc("Emma", "Austen, Jane", number="1", fields=[
+            koha("M", q="2026-12-30"), koha("M", q="2026-12-20"), koha("O"), koha("O", q="2026-12-30")])]
+        ill_harvest.add_file(self.group.db, self.group.connection, "all", mrc(*records), whole=True)
+        self.group.db.commit()
+        ill_harvest.run(self.group.db)
+        only, = self._search()
+        assert only["searching"] == 0 and [t["title"] for t in only["titles"]] == ["Emma"]
+        oak, maple = only["titles"][0]["holdings"]
+        assert [(h["code"], h["status"], h["copies"], h["available"], h["due"], h["checked"]) for h in (oak, maple)] == [
+            ("OAK", "available", 2, 1, None, True), ("MAPLE", "out", 2, 0, "2026-12-20", True)]
+        assert {h["as_of"] for h in (oak, maple)} == {NOW.isoformat()}
+        body = call(self.group.admin, "get", f"{self.group.base}/search/title?key={only['titles'][0]['key']}")
+        assert body["holdings"][0]["status"] == "available" and body["holdings"][0]["as_of"]
+        # Asked again, it says itself.
+        self.group.connect(asked=True)
+        *_, last = self._search()
+        assert {(h["status"], h["as_of"]) for h in last["titles"][0]["holdings"]} == {("unknown", None)}
+
+    def test_one_never_asked_nor_copied(self):
+        self.group.db.query(IllHarvest).update({"succeeded_at": None})
+        self.group.connect(asked=False)
+        *_, last = self._search()
+        state, = last["catalogs"]
+        assert last["titles"] == [] and state["state"] == "failed" and "hasn't been copied yet" in state["message"]
+
     def test_what_title(self):
         for key in ("", "x", "z" * 24, "0" * 25, "0" * 24 + "201a", "0" * 24 + "2015 "):
             call(self.group.admin, "get", f"{self.group.base}/search/title?key={key}", status=422)

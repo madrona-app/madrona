@@ -261,4 +261,4 @@ class TestOnlyOnAFreshLibrary:
 def test_the_install_seeds_it_after_the_collection():
     from seeds.seed_demo_collection import STEPS
 
-    assert STEPS[-1][1:3] == ("library", "seed_library")
+    assert [s[2] for s in STEPS].index("seed_library") > [s[2] for s in STEPS].index("seed_condition_reports")

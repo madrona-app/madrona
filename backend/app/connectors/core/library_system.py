@@ -33,6 +33,10 @@ searching needn't wait for it (``harvest``; services/ill_harvest.py):
   oai     over OAI-PMH, at ``harvest_url``: what has changed since last time
   url     from a file of MARC records at ``harvest_url``
   upload  from files of MARC records that staff upload
+
+A system that can't be searched from outside isn't asked (``asked`` is false):
+it needs no address, and what was copied is what is searched. Its copies are
+in or out as they were then.
 """
 
 from __future__ import annotations
@@ -76,6 +80,9 @@ SEARCH_STYLES = ("each_word", "word_list", "phrase")
 HARVESTS = ("none", "oai", "url", "upload")
 COPY_FIELDS = ("library", "location", "call_number", "barcode", "type", "due", "status", "note")
 
+# What says where the system is searched.
+ADDRESS = ("host", "port", "database")
+
 DEFAULT_SECONDS = 10
 DEFAULT_AT_ONCE = 4
 
@@ -87,6 +94,7 @@ CONFIG_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
         "system": {"type": "string", "enum": list(SYSTEMS)},
+        "asked": {"type": "boolean"},
         "host": {"type": "string", "minLength": 1, "maxLength": 255},
         "port": {"type": "integer", "minimum": 1, "maximum": 65535},
         "database": {"type": "string", "minLength": 1, "maxLength": 255},
@@ -122,7 +130,8 @@ CONFIG_SCHEMA: dict[str, Any] = {
         "harvest_user": _TEXT,
         "harvest_password": _TEXT,
     },
-    "required": ["host", "port", "database"],
+    # ADDRESS is, of a system that is asked (check_config).
+    "required": [],
     "additionalProperties": False,
 }
 
@@ -132,7 +141,7 @@ DEFINITION: dict[str, Any] = {
     "direction": "source",
     "implementation_key": "app.connectors.core.library_system:LibrarySystemConnector",
     "source_type": "library_system",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "category": CATEGORY,
     "capabilities": {"search": True, "availability": True, "cards": True, "shared_catalog": True, "incremental": False,
                      "full_refresh": False},
@@ -163,22 +172,32 @@ _FIELD_PROBLEMS = {
 }
 
 
+def is_asked(config: dict[str, Any] | None) -> bool:
+    """Whether a system is searched where it is, or only as it was copied."""
+    return (config or {}).get("asked") is not False
+
+
 def check_config(config: dict[str, Any]) -> None:
     """LibrarySystemError if a connection can't be made from ``config``."""
+    missing = next((f for f in ADDRESS if f not in config), None) if is_asked(config) else None
+    if missing is not None:
+        raise LibrarySystemError(_FIELD_PROBLEMS[missing])
     for error in jsonschema.Draft7Validator(CONFIG_SCHEMA).iter_errors(config):
         if error.validator == "required":
-            missing = next((f for f in CONFIG_SCHEMA["required"] if f not in config), "copy_fields")
-            raise LibrarySystemError(_FIELD_PROBLEMS[missing])
+            raise LibrarySystemError(_FIELD_PROBLEMS["copy_fields"])
         where = str(error.path[0]) if error.path else ""
         raise LibrarySystemError(_FIELD_PROBLEMS.get(where, f"The connection's settings aren't right: {error.message}"))
-    host, sip_host = config["host"], (config.get("sip_host") or "").strip()
-    if not host.strip() or any(re.search(r"[\s/@]|://", h) for h in (host.strip(), sip_host)):
+    host, sip_host = config.get("host"), (config.get("sip_host") or "").strip()
+    if (host is not None and not host.strip()) or any(
+            re.search(r"[\s/@]|://", h) for h in ((host or "").strip(), sip_host)):
         raise LibrarySystemError("Give the server's address alone, such as catalog.example.org, without http:// or a path")
     for key in ("sip_user", "sip_password", "sip_location", "sip_institution"):
         if config.get(key) and not sip2.sendable(config[key]):
             raise LibrarySystemError("What its SIP2 server is told can't have a | in it")
-    if not str(config["database"]).strip():
+    if not str(config.get("database", "-")).strip():
         raise LibrarySystemError(_FIELD_PROBLEMS["database"])
+    if not is_asked(config) and config.get("harvest", "none") == "none":
+        raise LibrarySystemError("A system that isn't asked has to be copied. Choose how its catalog is copied")
     if config.get("harvest") in ("oai", "url"):
         try:
             address = urlsplit((config.get("harvest_url") or "").strip())
@@ -533,6 +552,8 @@ async def _try_cards(config: dict[str, Any]) -> dict[str, Any] | None:
 
 
 async def _try_catalog(config: dict[str, Any]) -> dict[str, Any]:
+    if not is_asked(config):
+        return {"ok": True, "message": "Its system isn't asked. What was last copied is searched."}
     try:
         found = await search_catalog(config, CatalogSearch(anywhere=TRIAL_WORDS), count=5)
     except client.Z3950Error as error:

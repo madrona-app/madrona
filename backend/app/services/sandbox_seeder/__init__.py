@@ -21,6 +21,8 @@ Phase 2 ships incrementally (one sub-step at a time):
 Library (when the organization has the Library app):
     - seed_library (a small public library in use: records, copies,
       patrons, loans, holds and a fine)
+    - seed_interlibrary_loan (a group of libraries that lend to each other:
+      their catalogs, and loans at every stage)
 
 Phase 3 will add:
     - seed_media (synthetic PDFs, DOCX, video/audio for non-image types)
@@ -32,6 +34,7 @@ from app.services.sandbox_seeder.acquisitions import seed_acquisitions
 from app.services.sandbox_seeder.condition_reports import seed_condition_reports
 from app.services.sandbox_seeder.conservation import seed_conservation
 from app.services.sandbox_seeder.exhibitions import seed_exhibitions
+from app.services.sandbox_seeder.interlibrary_loan import seed_interlibrary_loan
 from app.services.sandbox_seeder.library import seed_library
 from app.services.sandbox_seeder.manifest import seed_collections_from_manifest
 from app.services.sandbox_seeder.loans import seed_loans
@@ -51,4 +54,5 @@ __all__ = [
     "seed_conservation",
     "seed_condition_reports",
     "seed_library",
+    "seed_interlibrary_loan",
 ]

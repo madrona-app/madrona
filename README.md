@@ -195,9 +195,12 @@ fixtures in this repository, so it needs no API keys and no network.
 
 If the organization has the Library app, it also gets a small library in use:
 about forty public-domain titles with their copies, patrons in each category,
-loan rules, current and overdue loans, holds and a fine. Its patrons have no
-email addresses, so no notice is ever sent to anyone. The Library part is
-skipped for a library that already has records, patrons or loan rules.
+loan rules, current and overdue loans, holds and a fine. Around it is a made-up
+group of eight libraries that lend to each other: their catalogs to search, and
+interlibrary loans at every stage, with six months of them over. Nobody in it
+has an email address, so nothing is ever sent to anyone. The Library part is
+skipped for a library that already has records, patrons or loan rules, and the
+group for one that already has interlibrary loan libraries.
 
 - It goes into the first organization it finds. Pass `--org-slug <slug>` to
   choose one.

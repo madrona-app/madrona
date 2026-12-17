@@ -74,6 +74,9 @@ def source_of(config: dict) -> str:
     """What a catalog is copied from and how its records are read: if that
     changes, all of it is copied again."""
     said = [config.get(k) for k in ("harvest", "harvest_url", "harvest_set", "copies", "copy_fields")]
+    if not library_system.is_asked(config):
+        # Whether its copies are in is copied too.
+        said.append("as_was")
     return hashlib.sha256(json.dumps(said, sort_keys=True).encode()).hexdigest()
 
 
@@ -303,7 +306,25 @@ def _finish(db: Session, harvest: IllHarvest, config: dict, kind: str) -> None:
 # Reading
 # ---------------------------------------------------------------------------
 
+def load(db: Session, connection: ConnectorInstance, records: list[Record]) -> IllHarvest:
+    """Copy a small catalog that is already to hand, all of it and at once. It
+    is for the caller to save."""
+    config = dict(connection.config or {})
+    harvest = of(db, connection)
+    harvest.source = source_of(config)
+    _begin(harvest, full=True)
+    _keep(db, harvest, config, [(_called(record, config), record) for record in records])
+    _finish(db, harvest, config, UPLOAD)
+    harvest.busy_until = None
+    return harvest
+
+
 def _save(db: Session, harvest: IllHarvest, config: dict, found: list[tuple[str, Record | None]], unread: int = 0) -> None:
+    _keep(db, harvest, config, found, unread)
+    db.commit()
+
+
+def _keep(db: Session, harvest: IllHarvest, config: dict, found: list[tuple[str, Record | None]], unread: int = 0) -> None:
     """Keep some records, by what their catalog calls each; None for one that
     has gone from it."""
     rows, gone = {}, set()
@@ -324,7 +345,6 @@ def _save(db: Session, harvest: IllHarvest, config: dict, found: list[tuple[str,
     harvest.read += len(found) + unread
     harvest.left_out += unread
     harvest.busy_until = library_time.now() + LEASE
-    db.commit()
 
 
 def repository(config: dict) -> catalog_source.Repository:

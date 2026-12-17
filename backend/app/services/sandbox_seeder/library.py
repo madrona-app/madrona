@@ -353,7 +353,8 @@ def _fixed_field(t: _Title) -> str:
     return head + body + "eng d"
 
 
-def _marc(t: _Title, barcodes: list[str]) -> Record:
+def _describe(t: _Title) -> Record:
+    """A title's record, without copies."""
     record = Record(force_utf8=True)
     record.leader = Leader(f"00000na{'s' if t.serial else 'm'} a2200000 a 4500")
     record.add_field(Field(tag="008", data=_fixed_field(t)))
@@ -385,6 +386,11 @@ def _marc(t: _Title, barcodes: list[str]) -> Record:
         record.add_field(Field(tag="561", indicators=["1", " "], subfields=[
             Subfield("3", "Special collections copy"), Subfield("a", t.provenance),
         ]))
+    return record
+
+
+def _marc(t: _Title, barcodes: list[str]) -> Record:
+    record = _describe(t)
     # Each 852 followed by its own copies: the importer puts each 876 on the
     # 852 before it.
     taken = iter(barcodes)

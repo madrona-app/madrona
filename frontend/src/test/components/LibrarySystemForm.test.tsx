@@ -144,6 +144,45 @@ describe('LibrarySystemForm', () => {
     expect(config()).toMatchObject({ harvest: 'upload', harvest_url: null, harvest_password: null });
   });
 
+  it('connects a library whose system can’t be searched', async () => {
+    const update = vi.mocked(illApi.updateIllConnection).mockResolvedValue(SAVED);
+    const onSaved = vi.fn();
+    const { container } = render(<LibrarySystemForm orgId="org" instance={SAVED} onSaved={onSaved} />);
+    const config = () => update.mock.lastCall![2].config as Record<string, unknown>;
+    const searched = screen.getByLabelText('Its system can be searched from outside (Z39.50)');
+    expect(searched).toBeChecked();
+    fireEvent.click(searched);
+    // Nothing is asked about searching it, and it has to be copied.
+    for (const label of ['Z39.50 address', 'Port', 'User name (if it asks for one)', 'Searches at once']) {
+      expect(screen.queryByLabelText(label)).not.toBeInTheDocument();
+    }
+    expect(screen.getByLabelText('How it’s copied')).toHaveValue('upload');
+    expect(screen.queryByRole('option', { name: 'It isn’t' })).not.toBeInTheDocument();
+    expect(screen.getByText(/What was last copied is what is searched/)).toBeVisible();
+    expect((await checkA11y(container)).violations).toEqual([]);
+    // A system whose copies are usually in OPAC records has none to give.
+    fireEvent.change(screen.getByRole('combobox', { name: 'Library system' }), { target: { value: 'sierra' } });
+    expect(screen.getByLabelText('Where it says which copies are in')).toHaveValue('marc');
+    press('Save');
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+    expect(config()).toMatchObject({ system: 'sierra', asked: false, copies: 'marc', harvest: 'upload', password: null });
+    expect(config()).not.toHaveProperty('host');
+    expect(config()).not.toHaveProperty('port');
+    // It can be told to ask again.
+    fireEvent.click(searched);
+    expect(screen.getByLabelText('Z39.50 address')).toHaveValue('maple.example.org');
+    press('Save');
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(2));
+    expect(config()).toMatchObject({ asked: true, host: 'maple.example.org' });
+  });
+
+  it('opens one that isn’t asked as it was saved', () => {
+    const saved = { ...SAVED, config: { system: 'koha', asked: false, copies: 'koha', harvest: 'upload' } };
+    render(<LibrarySystemForm orgId="org" instance={saved} onSaved={vi.fn()} />);
+    expect(screen.getByLabelText('Its system can be searched from outside (Z39.50)')).not.toBeChecked();
+    expect(screen.queryByLabelText('Z39.50 address')).not.toBeInTheDocument();
+  });
+
   it('names the field copies are in, for a system of its own kind', () => {
     render(<LibrarySystemForm orgId="org" instance={SAVED} onSaved={vi.fn()} />);
     expect(screen.queryByLabelText('MARC field')).not.toBeInTheDocument();
