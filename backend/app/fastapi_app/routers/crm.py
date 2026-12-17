@@ -3,8 +3,8 @@ Customer and Visitor API endpoints (FastAPI).
 
   - Customer (6 routes): list datasets, get dataset, list entities, list
     changes, list runs, execute run — the Bridge data API.
-  - Visitor (3 routes): identify, profile, interaction — Guide visitor
-    sessions.
+  - Visitor (6 routes): identify, profile, interaction, visit summary, and
+    stop emails or erase from the link in a summary — Guide visitor sessions.
 
 Prospect/sales-CRM routes were removed (they were vendor-internal, not
 museum-facing).
@@ -40,6 +40,10 @@ from app.fastapi_app.schemas.crm import (
     VisitorProfileResponse,
     RunListResponse,
     VisitorIdentifyResponse,
+    VisitorLinkRequest,
+    VisitorLinkResponse,
+    VisitSummaryRequest,
+    VisitSummaryResponse,
 )
 from app.models import (
     Dataset,
@@ -541,3 +545,138 @@ def record_interaction(
     )
 
     return {"interaction_id": str(interaction.interaction_id), "visit_id": str(visit.visit_id)}
+
+
+# An address can be typed into the summary form by anyone, so asking is
+# limited per client: enough for a family sharing a phone, too few to use the
+# museum to fill someone's inbox.
+_SUMMARY_ASKS_PER_HOUR = 5
+_summary_limiter = None
+
+
+def _check_summary_rate_limit(request: Request) -> None:
+    global _summary_limiter
+    from app.fastapi_app.routers.auth import _get_client_ip
+    from app.services.rate_limiter import RateLimiter
+
+    if _summary_limiter is None:
+        _summary_limiter = RateLimiter(max_requests=_SUMMARY_ASKS_PER_HOUR, window_seconds=3600)
+    if not _summary_limiter.allow(_get_client_ip(request) or "unknown", "visit-summary"):
+        raise HTTPException(status_code=429, detail="Too many requests", headers={"Retry-After": "3600"})
+
+
+@router.post(
+    "/api/guide/{org_slug}/visitor/visit-summary",
+    response_model=VisitSummaryResponse,
+    summary="Ask for a visit summary",
+)
+def ask_for_visit_summary(
+    org_slug: str,
+    body: VisitSummaryRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    """A visitor asks for a summary of this visit by email, and may also ask
+    to be kept posted. The summary is sent when the visit ends; see
+    services/visitor_data.py for what is kept and for how long."""
+    org = _get_org_by_slug(db, org_slug)
+    if not org:
+        raise HTTPException(status_code=404, detail="Organization not found")
+
+    set_rls_context_for_session(db, str(org.organization_id))
+    _require_visitor_widget(db, org.organization_id)
+    _check_summary_rate_limit(request)
+
+    session_id, err = _validate_session_id(body.session_id)
+    if err:
+        raise HTTPException(status_code=400, detail=err)
+    email = body.email.strip()
+    if len(email) > 254 or not _EMAIL_RE.match(email):
+        raise HTTPException(status_code=400, detail="Invalid email format")
+
+    from app.services import visitor_data
+    from app.services.visitor_service import get_visitor_service
+
+    visitor = get_visitor_service(session=db).get_or_create_visitor(
+        organization_id=org.organization_id, session_token=session_id,
+    )
+    ask = visitor_data.ask_for_summary(db, org.organization_id, visitor, email, body.keep_posted)
+    if ask.send_now:
+        # The visit had already ended, so the end-of-visit check won't send it.
+        from app.tasks.visitor import send_visit_recap_task
+
+        send_visit_recap_task.apply_async(args=[str(ask.visit.visit_id)], countdown=60)
+
+    return {"visit_id": str(ask.visit.visit_id), "keep_posted": body.keep_posted}
+
+
+def _visitor_from_link(db: Session, org_slug: str, body: VisitorLinkRequest, request: Request):
+    """The organization and visitor a summary email's link is for.
+
+    Not gated on the widget: a museum switching the guide off must not stop a
+    visitor stopping emails or erasing. A bad key is refused; a good key for a
+    visitor already erased is (None, org), and the caller reports done.
+    """
+    from app.fastapi_app.routers.agent import _check_visitor_rate_limit
+    from app.models.visitor import Visitor
+    from app.services import visitor_data
+
+    _check_visitor_rate_limit(request)
+    org = _get_org_by_slug(db, org_slug)
+    if not org:
+        raise HTTPException(status_code=404, detail="Organization not found")
+    try:
+        visitor_id = UUID(body.visitor_id)
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=403, detail="This link isn't valid")
+    if not visitor_data.is_key(visitor_id, body.key):
+        raise HTTPException(status_code=403, detail="This link isn't valid")
+
+    set_rls_context_for_session(db, str(org.organization_id))
+    visitor = (
+        db.query(Visitor)
+        .filter(Visitor.visitor_id == visitor_id, Visitor.organization_id == org.organization_id)
+        .first()
+    )
+    return org, visitor
+
+
+@router.post(
+    "/api/guide/{org_slug}/visitor/stop-emails",
+    response_model=VisitorLinkResponse,
+    summary="Stop visitor emails",
+)
+def stop_visitor_emails(
+    org_slug: str,
+    body: VisitorLinkRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    """From the link in a summary: withdraw "keep me posted" and forget any
+    summary not yet sent."""
+    from app.services import visitor_data
+
+    _, visitor = _visitor_from_link(db, org_slug, body, request)
+    if visitor is not None:
+        visitor_data.stop_emails(db, visitor)
+    return {"done": True}
+
+
+@router.post(
+    "/api/guide/{org_slug}/visitor/erase",
+    response_model=VisitorLinkResponse,
+    summary="Erase visitor data by link",
+)
+def erase_visitor_by_link(
+    org_slug: str,
+    body: VisitorLinkRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    """From the link in a summary: erase everything kept about the visitor."""
+    from app.services import visitor_data
+
+    org, visitor = _visitor_from_link(db, org_slug, body, request)
+    if visitor is not None:
+        visitor_data.erase(db, org.organization_id, visitor=visitor)
+    return {"done": True}

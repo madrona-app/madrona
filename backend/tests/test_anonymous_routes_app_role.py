@@ -174,3 +174,43 @@ class TestVisitorRoutes:
     def test_unknown_slug_is_404(self, rls_client, owner_session, museum):
         resp = rls_client.get("/api/guide/no-such-museum/visitor/profile?session_id=role-sess")
         assert resp.status_code == 404
+
+    def test_summary_ask_and_both_ways_to_erase(self, rls_client, rls_db_session, owner_session, museum):
+        """The visit summary and erasing, as the app role sees them."""
+        import json
+
+        from app.models.visitor import Visitor
+        from app.services.visitor_data import key_of
+
+        def post(path, body):
+            return rls_client.post(
+                f"/api/guide/{museum.slug}/{path}", data=json.dumps(body), content_type="application/json",
+            )
+
+        looked = post("visitor/interaction", {
+            "session_id": "role-a", "interaction_type": "object_view",
+            "entity_type": "collection_object", "entity_id": str(museum.obj.object_id),
+        })
+        assert looked.status_code == 201, _text(looked)[:200]
+        ask = post("visitor/visit-summary", {"session_id": "role-a", "email": "a@example.com", "keep_posted": True})
+        assert ask.status_code == 200, _text(ask)[:200]
+
+        # From the guide.
+        erased = rls_client.delete(
+            f"/api/guide/{museum.slug}/visitor-data",
+            data=json.dumps({"session_id": "role-a"}), content_type="application/json",
+        )
+        assert erased.status_code == 200, _text(erased)[:200]
+        assert erased.get_json()["deleted_visitors"] == 1
+
+        # From the link in a summary email.
+        assert post("visitor/visit-summary", {"session_id": "role-b", "email": "b@example.com"}).status_code == 200
+        with _as_owner(rls_db_session) as db:
+            visitor = db.query(Visitor).filter_by(session_token="role-b").one()
+            link = {"visitor_id": str(visitor.visitor_id), "key": key_of(visitor.visitor_id)}
+        stopped = post("visitor/stop-emails", link)
+        assert stopped.status_code == 200, _text(stopped)[:200]
+        gone = post("visitor/erase", link)
+        assert gone.status_code == 200, _text(gone)[:200]
+        with _as_owner(rls_db_session) as db:
+            assert db.query(Visitor).filter_by(organization_id=museum.org.organization_id).count() == 0

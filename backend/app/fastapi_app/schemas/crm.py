@@ -126,3 +126,27 @@ class VisitorProfileResponse(BaseModel):
 class InteractionRecordResponse(BaseModel):
     interaction_id: str
     visit_id: str
+
+
+class VisitSummaryRequest(BaseModel):
+    """A visitor's request for a summary of this visit (services/visitor_data)."""
+    session_id: str
+    email: str
+    # "Keep me posted about things I'm interested in": a separate consent,
+    # never pre-ticked, and not needed for the summary.
+    keep_posted: bool = False
+
+
+class VisitSummaryResponse(BaseModel):
+    visit_id: str
+    keep_posted: bool
+
+
+class VisitorLinkRequest(BaseModel):
+    """The visitor id and key from the link in a summary email."""
+    visitor_id: str
+    key: str
+
+
+class VisitorLinkResponse(BaseModel):
+    done: bool

@@ -53,7 +53,7 @@ CSRF_EXEMPT_PATTERNS = (
     re.compile(r"^/api/guide/[^/]+/conversations$"),
     re.compile(r"^/api/guide/[^/]+/conversations/[^/]+/chat$"),
     re.compile(r"^/api/guide/[^/]+/visitor-data$"),
-    re.compile(r"^/api/guide/[^/]+/visitor/(identify|interaction)$"),
+    re.compile(r"^/api/guide/[^/]+/visitor/(identify|interaction|visit-summary|stop-emails|erase)$"),
 )
 
 

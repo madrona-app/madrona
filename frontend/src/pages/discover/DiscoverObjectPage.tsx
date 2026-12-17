@@ -27,6 +27,7 @@ import { useAccessibleModal } from '../../hooks/useAccessibleModal';
 import { SaveToCollection } from './members/SaveToCollection';
 import { MediaDownloads, PublicMediaList } from './components/PublicMediaList';
 import { isImageMedia } from './components/publicMedia';
+import { recordObjectLooked } from '../../lib/visitorSession';
 
 // ============================================================================
 // Lightbox
@@ -256,36 +257,26 @@ export function DiscoverObjectPage() {
     enabled: !!orgSlug && !!objectId,
   });
 
-  // Detect QR scan source — log interaction and auto-open chat (once per object per session)
+  // Note that the visitor looked at this object, for the summary of their
+  // visit: once per object per tab session, and only while the museum has
+  // the guide on (its visitor routes are closed otherwise). The record's own
+  // id, since the address may carry its object number instead.
+  const viaQr = searchParams.get('src') === 'qr';
+  const lookedAt = obj?.object_id;
+  const guideOn = !!info?.widget_enabled;
   useEffect(() => {
-    const src = searchParams.get('src');
-    if (src !== 'qr' || !orgSlug || !objectId) return;
+    if (!orgSlug || !lookedAt || !guideOn) return;
+    recordObjectLooked(orgSlug, lookedAt, viaQr ? 'qr_scan' : 'object_view');
+  }, [orgSlug, lookedAt, guideOn, viaQr]);
 
+  // A scanned label opens the guide, once per object per tab session.
+  useEffect(() => {
+    if (!viaQr || !objectId) return;
     const guardKey = `madrona-qr-logged:${objectId}`;
     if (sessionStorage.getItem(guardKey)) return;
-
-    const sessionId = localStorage.getItem(`madrona-visitor-session:${orgSlug}`);
-    if (!sessionId) return;
-
     sessionStorage.setItem(guardKey, '1');
-
-    // Same-origin by default — see lib/apiClient.ts.
-    const baseUrl = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/api\/?$/, '');
-    fetch(`${baseUrl}/api/guide/${orgSlug}/visitor/interaction`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        session_id: sessionId,
-        interaction_type: 'qr_scan',
-        entity_type: 'collection_object',
-        entity_id: objectId,
-        source: 'qr_scan',
-      }),
-    }).catch(() => { /* non-critical */ });
-
-    // Auto-open the chat widget
     sessionStorage.setItem('madrona-visitor-chat-open', '1');
-  }, [searchParams, orgSlug, objectId]);
+  }, [viaQr, objectId]);
 
   // The results this record was opened from, if any. Carried as router
   // state (not in the record URL, which stays a clean permalink); history

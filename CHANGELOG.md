@@ -11,6 +11,36 @@ database first; migrations run on boot and are not reversible.
 
 ## [Unreleased]
 
+### Added
+- **Visit summaries from the gallery guide.** After the guide's first answer,
+  and at any time from "Email me this visit", a visitor can ask for a summary
+  of their visit by email: the public objects they looked at, linked, and
+  lines from what the guide told them, sent when the visit ends. "Keep me
+  posted about things I'm interested in" is a separate box, never pre-ticked.
+  The address is kept for that visit only and forgotten once the summary is
+  sent, unless the visitor ticks the box. Every summary links to a page where
+  the visitor can stop emails or delete everything, from any device. In all
+  six of the guide's languages.
+- Object pages record what a visitor looked at while the guide is on, not
+  only QR scans, so the summary can list it.
+
+### Changed
+- **"Delete my data" in the guide deletes everything** kept about the
+  visitor: their visits and what they looked at, their conversations, the
+  questions recorded for guide metrics, and their email address. It used to
+  delete conversations only. It works with the guide switched off, and no
+  longer needs the guide's browser cookie, which expires after a day. The
+  response adds `deleted_visitors`.
+
+### Fixed
+- The visit summary was never sent. Nothing in the guide asked for it, it
+  failed on any visit that included an object, its links were relative, and
+  the task that sends it read the visitor tables with no organization set, so
+  under the production database roles it found no visits.
+- A first-time visitor's QR scan of a label wasn't recorded.
+- `/c/{slug}/guide`, where the site QR code leads, answered 404 while showing
+  the guide.
+
 ## [1.1.0] — 2026-12-17
 
 The Library release. Madrona now runs a library as well as a collection: its

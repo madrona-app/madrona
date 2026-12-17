@@ -13,7 +13,6 @@ from typing import Any
 from uuid import UUID
 
 from app.celery_app import celery_app
-from app.database import current_session
 from app.tasks.base import SystemTask
 
 logger = logging.getLogger(__name__)
@@ -30,23 +29,19 @@ logger = logging.getLogger(__name__)
     max_retries=3,
 )
 def send_visit_recap_task(visit_id: str) -> dict[str, Any]:
-    """Send a post-visit email recap for a specific visit."""
-    from app.models.visitor import Visit
+    """Send the summary a visitor asked for, once their visit has ended.
+
+    Runs on the owner session, like check_ended_visits: a system task has no
+    organization, and the visitor tables are under row-level security.
+    It is sent once: the visit's row is locked while sending, and a sent
+    visit has no address left.
+    """
     from app.services.visit_recap_service import get_visit_recap_service
+    from app.tasks.rls_helpers import admin_db_session
 
-    # Idempotency check: skip if recap already sent
-    visit = current_session().query(Visit).filter(
-        Visit.visit_id == UUID(visit_id),
-    ).first()
-    if visit and visit.recap_sent_at:
-        return {"success": True, "visit_id": visit_id, "skipped": "already_sent"}
-
-    service = get_visit_recap_service()
-    success = service.send_recap(UUID(visit_id))
-    return {
-        "success": success,
-        "visit_id": visit_id,
-    }
+    with admin_db_session() as session:
+        sent = get_visit_recap_service().send_recap(session, UUID(visit_id))
+    return {"success": True, "visit_id": visit_id, "sent": sent}
 
 
 @celery_app.task(
@@ -63,9 +58,11 @@ def check_ended_visits_task() -> dict[str, Any]:
     - It has no ended_at timestamp
     - Its last interaction was more than 2 hours ago (or started_at if no interactions)
 
-    For visits with recap email set, queues a recap email task.
+    Queues the summary for each ended visit whose visitor asked for one. Only
+    an address given for that visit counts: "keep me posted" is a separate
+    consent and never asks for a summary of every visit.
     """
-    from app.models.visitor import Visit, VisitInteraction, Visitor
+    from app.models.visitor import Visit, VisitInteraction
     from app.tasks.rls_helpers import admin_db_session
     from sqlalchemy import func
 
@@ -95,20 +92,6 @@ def check_ended_visits_task() -> dict[str, Any]:
                 if last_activity and last_activity < idle_threshold:
                     visit.ended_at = last_activity + timedelta(minutes=5)
                     ended_count += 1
-
-                    # Check if visitor has email for recap
-                    visitor = session.query(Visitor).filter(
-                        Visitor.visitor_id == visit.visitor_id,
-                    ).first()
-
-                    should_recap = (
-                        visitor
-                        and (visit.recap_email or visitor.email)
-                        and (visit.recap_sent_at is None)
-                    )
-                    if should_recap:
-                        if not visit.recap_email and visitor.email:
-                            visit.recap_email = visitor.email
 
             # Commit ended visits before queueing async tasks
             # to avoid inconsistent state if commit fails

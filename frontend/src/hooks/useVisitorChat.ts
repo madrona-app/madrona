@@ -11,27 +11,14 @@
 
 import { useState, useCallback, useRef, useEffect } from 'react';
 import type { AgentMessage } from './useAgentChat';
-
-// Same-origin by default, matching lib/apiClient.ts. The Docker build sets
-// no VITE_* vars, so a localhost fallback pointed the visitor widget at a
-// port nothing serves; Vite proxies /api to the backend in dev.
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api';
-
-// Storage keys are org-scoped so visitors at different museum sites
-// don't share session identity or conversation state.
-function sessionKey(orgSlug: string) { return `madrona-visitor-session:${orgSlug}`; }
-function convKey(orgSlug: string) { return `madrona-visitor-conv:${orgSlug}`; }
-function messagesKey(orgSlug: string) { return `madrona-visitor-messages:${orgSlug}`; }
-
-function getOrCreateSessionId(orgSlug: string): string {
-  const key = sessionKey(orgSlug);
-  let id = localStorage.getItem(key);
-  if (!id) {
-    id = crypto.randomUUID();
-    localStorage.setItem(key, id);
-  }
-  return id;
-}
+import {
+  adoptVisitorSessionId,
+  forgetVisitor,
+  getOrCreateVisitorSessionId,
+  guideApiBase,
+  visitorConversationKey as convKey,
+  visitorMessagesKey as messagesKey,
+} from '../lib/visitorSession';
 
 function loadPersistedMessages(orgSlug: string): AgentMessage[] {
   try {
@@ -77,6 +64,8 @@ interface UseVisitorChatReturn {
   activeTool: ToolEvent | null;
   error: string | null;
   sendMessage: (text: string) => Promise<void>;
+  /** Clear the chat and forget this visitor in this browser (after erasing). */
+  forget: () => void;
 }
 
 export function useVisitorChat({ orgSlug, contextEntityType, contextEntityId, locale, onAssistantDone, inputMode }: UseVisitorChatOptions): UseVisitorChatReturn {
@@ -92,7 +81,7 @@ export function useVisitorChat({ orgSlug, contextEntityType, contextEntityId, lo
   const inputModeRef = useRef(inputMode);
   inputModeRef.current = inputMode;
   const conversationIdRef = useRef<string | null>(sessionStorage.getItem(convKey(orgSlug)));
-  const sessionId = useRef(getOrCreateSessionId(orgSlug));
+  const sessionId = useRef(getOrCreateVisitorSessionId(orgSlug));
   // Track context entity to detect navigation between objects
   const contextRef = useRef<string | undefined>(contextEntityId);
 
@@ -114,8 +103,7 @@ export function useVisitorChat({ orgSlug, contextEntityType, contextEntityId, lo
     }
   }, [contextEntityId, orgSlug]);
 
-  // Strip /api suffix — the guide endpoints are at /api/guide/...
-  const baseUrl = API_BASE_URL.replace(/\/api\/?$/, '');
+  const baseUrl = guideApiBase();
 
   const createConversation = useCallback(async (): Promise<string | null> => {
     try {
@@ -130,6 +118,12 @@ export function useVisitorChat({ orgSlug, contextEntityType, contextEntityId, lo
       });
       if (!res.ok) throw new Error('Failed to create conversation');
       const data = await res.json();
+      // The server keeps the session in its cookie once it has one; chat
+      // checks the two match, so use the one it settled on.
+      if (data.session_id && data.session_id !== sessionId.current) {
+        sessionId.current = data.session_id;
+        adoptVisitorSessionId(orgSlug, data.session_id);
+      }
       const convId = data.conversation_id;
       sessionStorage.setItem(convKey(orgSlug), convId);
       return convId;
@@ -295,11 +289,22 @@ export function useVisitorChat({ orgSlug, contextEntityType, contextEntityId, lo
     };
   }, []);
 
+  const forget = useCallback(() => {
+    abortRef.current?.abort();
+    forgetVisitor(orgSlug);
+    conversationIdRef.current = null;
+    sessionId.current = getOrCreateVisitorSessionId(orgSlug);
+    setMessages([]);
+    setError(null);
+    setActiveTool(null);
+  }, [orgSlug]);
+
   return {
     messages,
     isStreaming,
     activeTool,
     error,
     sendMessage,
+    forget,
   };
 }
