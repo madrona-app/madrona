@@ -271,6 +271,9 @@ async def require_auth(
     ctx.request_user_id.set(str(user_id))
     if active_org_id:
         ctx.current_org_id.set(active_org_id)
+    # For Madrona's error log, whose handler runs outside these context vars.
+    request.state.error_log_user_id = str(user_id)
+    request.state.error_log_org_id = active_org_id
 
     # Set Sentry user context
     try:

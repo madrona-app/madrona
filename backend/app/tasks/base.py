@@ -29,6 +29,10 @@ class _TaskLifecycleMixin:
                 "max_retries": getattr(self, "max_retries", None),
             },
         )
+        # Madrona's own error log; of the arguments, only the organization.
+        from app.services.error_log import record_task_error
+
+        record_task_error(self.name, exc, kwargs)
         super().on_failure(exc, task_id, args, kwargs, einfo)
 
     def on_retry(self, exc, task_id, args, kwargs, einfo):

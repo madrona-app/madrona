@@ -65,6 +65,7 @@ celery_app = Celery(
         'app.tasks.ai_tagging',
         'app.tasks.storage_migration',
         'app.tasks.auth',
+        'app.tasks.error_log',
         'app.tasks.backup',
         'app.tasks.sla',
         'app.tasks.clip',
@@ -140,6 +141,7 @@ celery_app.conf.task_routes = {
     'app.tasks.visitor.*': {'queue': 'default'},
     'app.tasks.library.*': {'queue': 'default'},
     'app.tasks.ill.*': {'queue': 'default'},
+    'app.tasks.error_log.*': {'queue': 'default'},
     # Guide RAG ingestion embeds via remote Voyage too — same reasoning as
     # semantic_search above. Keep it on a queue the deployed worker consumes.
     'app.tasks.guide_documents.*': {'queue': 'search'},
@@ -181,6 +183,12 @@ celery_app.conf.beat_schedule = {
     'cleanup-expired-tokens': {
         'task': 'app.tasks.auth.cleanup_expired_tokens',
         'schedule': crontab(hour=4, minute=0),  # Run daily at 4am UTC
+        'options': {'queue': 'default'},
+    },
+    # Madrona's own error log keeps an error ERROR_LOG_RETENTION_DAYS.
+    'purge-old-errors': {
+        'task': 'app.tasks.error_log.purge_old_errors',
+        'schedule': crontab(hour=4, minute=15),  # Daily at 4:15am UTC
         'options': {'queue': 'default'},
     },
     # Backup verification — check S3 backups and WAL archiving

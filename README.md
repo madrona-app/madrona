@@ -227,6 +227,8 @@ Key variables (see `.env.example` at the repository root for the full list):
 | `AWS_ACCESS_KEY_ID` | No | S3 media storage |
 | `COGNITO_USER_POOL_ID` | No | AWS Cognito SSO |
 | `OPENSEARCH_HOSTS` | No | Full-text search (falls back to ILIKE) |
+| `ERROR_ALERT_EMAILS` | No | Who is emailed when a new kind of error happens; the email names the kind and place, never its message. Every error is on the admin Errors page either way |
+| `ERROR_LOG_RETENTION_DAYS` | No | How many days errors are kept (default 30) |
 | `SENTRY_DSN` | No | Error reports, to Sentry or GlitchTip; they carry no patron data |
 
 ## Authentication

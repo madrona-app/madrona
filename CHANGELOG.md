@@ -75,6 +75,14 @@ libraries. No endpoint of 1.0.0's REST API is removed.
   [backup and restore](docs/operations/backup-and-restore.md) (nightly dumps
   too), [environments](docs/operations/environments.md) and
   [runbooks](docs/operations/runbooks.md).
+- **An error log of its own.** Every error in the server, the background jobs
+  and people's browsers is kept in Madrona's database, with its message and
+  stack, and listed by kind on a new Errors page for platform admins. Errors are
+  deleted after 30 days (`ERROR_LOG_RETENTION_DAYS`). Set `ERROR_ALERT_EMAILS`
+  to be emailed the first time a kind of error happens in an hour; the email
+  says what kind and where in the code, never its message or values. No other
+  service is needed, and nothing about an error leaves the server but that
+  email.
 
 ### Fixed
 - **Madrona starts with error reporting turned on.** With `SENTRY_DSN` set,

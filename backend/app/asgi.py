@@ -196,6 +196,7 @@ def create_app() -> FastAPI:
     from app.fastapi_app.routers.agent import router as agent_router
     from app.fastapi_app.routers.drafts import router as drafts_router
     from app.fastapi_app.routers.platform_admin import router as platform_admin_router
+    from app.fastapi_app.routers.error_log import router as error_log_router
     from app.fastapi_app.routers.departments import router as departments_router
     from app.fastapi_app.routers.exhibit_venues import router as exhibit_venues_router
     from app.fastapi_app.routers.exhibit_exhibitions import router as exhibit_exhibitions_router
@@ -365,6 +366,7 @@ def create_app() -> FastAPI:
     app.include_router(agent_router)
     app.include_router(drafts_router)
     app.include_router(platform_admin_router)
+    app.include_router(error_log_router)
     app.include_router(departments_router)
     app.include_router(exhibit_venues_router)
     app.include_router(exhibit_exhibitions_router)

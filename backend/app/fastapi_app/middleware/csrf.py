@@ -25,6 +25,8 @@ CSRF_EXEMPT_PREFIXES = (
     "/api/auth/sso/discover",
     "/api/webhooks/",
     "/api/discover/",
+    # A browser's crash report: write-only, and sent by pages with no session.
+    "/api/errors/report",
     "/api/gallery/",
     # Other interlibrary loan systems' messages: no session, but a key in the
     # address (routers/ill_systems.py).

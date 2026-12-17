@@ -451,6 +451,9 @@ class TestEveryOrgScopedTableIsCovered:
         # The organization row itself: scoping it to current_org_id() would make
         # an org invisible before its first request establishes context.
         ("public", "organizations"),
+        # Madrona's own error log: organization_id says where an error
+        # happened. Written with no org context, read by platform admins only.
+        ("public", "app_errors"),
     }
 
     def test_no_org_scoped_table_is_missing_rls(self, rls_db_session):
