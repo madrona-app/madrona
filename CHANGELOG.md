@@ -11,7 +11,48 @@ database first; migrations run on boot and are not reversible.
 
 ## [Unreleased]
 
+## [1.1.0] — 2026-12-17
+
+The Library release. Madrona now runs a library as well as a collection: its
+own catalog, loan desk and public catalog, and interlibrary loan for a group of
+libraries. No endpoint of 1.0.0's REST API is removed.
+
+### Before you upgrade
+- **A new service, `celery-beat`, starts with the others.** It sends the
+  scheduled jobs (Library notices, overdue loans, publishing schedules, backup
+  checks, clean-up and the rest) to the workers. 1.0.0 defined those jobs but
+  had nothing to send them, so none of them ran. If you run your own compose
+  file or override, add it as `docker-compose.yml` does. Run exactly one: a
+  second sends every job twice.
+- **PostgreSQL is started with 400 connections** (see Fixed). If you run your
+  own, raise its `max_connections`, or lower `DB_POOL_SIZE` and
+  `DB_MAX_OVERFLOW`.
+- **On AWS S3, the media bucket's CORS rules** must allow PUT from the app's
+  origin and expose ETag, for uploads over 24 MB (see Fixed).
+- **Public pages now close with their app.** The portal, IIIF and the linked
+  data need Discover on; its pages, posts and feed need Content as well;
+  shared media links need Media. Persistent `/org/{slug}/` identifiers keep
+  resolving. If a public page is gone after the upgrade, turn on its app.
+
 ### Added
+- **Library**, a new app with its own records, names, subjects and shelving
+  locations, apart from Collections. See [docs/library](docs/library/README.md).
+  - Cataloging: records, holdings and copies; MARC 21 and MARCXML in and out;
+    copy cataloging from the Library of Congress and Open Library; fast add at
+    the desk; batch editing; spine and barcode labels; covers.
+  - The desk: lending, renewing and returning under the library's own rules and
+    calendar; holds and the hold shelf; a reading room; fines and charges;
+    notices by email or letter, in the library's own words; lost copies;
+    inventories.
+  - A public catalog in the Discover portal, with patron accounts, PINs, and
+    sign-in through the library's own sign-in service.
+  - Self-check machines over SIP2; searches from other systems over Z39.50 and
+    SRU; harvesting over OAI-PMH.
+  - Reports to run, change, save and download; loans and holds that stop naming
+    the patron when the library says; logs of who saw a patron's details and of
+    what was shared.
+  - Moving in from another system: records, patrons, copies, open loans and
+    past loans.
 - **Interlibrary loan**, in the Library app, for a group of libraries that each keep
   their own library system. Staff and readers search every catalog at once over
   Z39.50 (or a shared catalog copied nightly), see who has something in, ask
@@ -25,6 +66,15 @@ database first; migrations run on boot and are not reversible.
   eight libraries that lend to each other, with their catalogs and loans at
   every stage. It comes with the demo collection, for an organization that has
   Library.
+- **Single sign-on for staff.** An organization can let its people sign in with
+  its own OpenID Connect service. Someone new is recognized by an email address
+  on a domain the organization has shown is its own.
+- **Continuous archiving of the database** (`docker-compose.backup.yml`), so it
+  can be restored to any moment, with a daily check by Madrona that the backups
+  are recent and keeping up. New guides for whoever runs an install:
+  [backup and restore](docs/operations/backup-and-restore.md) (nightly dumps
+  too), [environments](docs/operations/environments.md) and
+  [runbooks](docs/operations/runbooks.md).
 
 ### Fixed
 - **Many people at once no longer stop the server.** When more than 50 requests
@@ -63,6 +113,10 @@ database first; migrations run on boot and are not reversible.
 - The frontend no longer reads `VITE_TUS_ENDPOINT`, and compose no longer
   passes it. Setting it had no working effect: the tus path never completed
   an upload as shipped (see Deprecated).
+
+- `reports` is no longer an application key. No organization could turn it
+  on; the role labels and overrides stored under it, which changed nobody's
+  access, are deleted.
 
 ### Deprecated
 - **tus uploads**: the `tusd` compose service and its volume,

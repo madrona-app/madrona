@@ -1,6 +1,6 @@
 # Run a published release instead of building from source.
 #
-#   export MADRONA_VERSION=v1.0.0
+#   export MADRONA_VERSION=v1.1.0
 #   export MADRONA_REGISTRY=ghcr.io/madrona-app
 #   docker compose -f docker-compose.yml -f docker-compose.release.yml pull
 #   docker compose -f docker-compose.yml -f docker-compose.release.yml up -d
