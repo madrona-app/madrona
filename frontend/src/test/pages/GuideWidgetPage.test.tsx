@@ -25,6 +25,7 @@ const defaultSettings = {
   tier: 'core',
   max_widget_queries: 1000,
   widget_queries_this_month: 250,
+  visitor_history_months: 24,
 };
 
 function renderWidgetPage(slug: string | null = 'museum-of-art') {
@@ -138,8 +139,29 @@ describe('GuideWidgetPage', () => {
     fireEvent.click(screen.getByRole('switch', { name: /enable visitor widget/i }));
     fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
     await waitFor(() => {
-      expect(mockUpdateSettings).toHaveBeenCalledWith({ enabled: true, welcome_message: null });
+      expect(mockUpdateSettings).toHaveBeenCalledWith({
+        enabled: true, welcome_message: null, visitor_history_months: 24,
+      });
     });
+  });
+
+  it('chooses how long to keep what visitors looked at', async () => {
+    mockUpdateSettings.mockResolvedValue({ ...defaultSettings, visitor_history_months: 12 });
+    renderWidgetPage();
+    const choice = await screen.findByRole('combobox', { name: /keep what visitors looked at/i });
+    await waitFor(() => expect(choice).toHaveDisplayValue('2 years'));
+    fireEvent.change(choice, { target: { value: '12' } });
+    fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
+    await waitFor(() => {
+      expect(mockUpdateSettings).toHaveBeenCalledWith(expect.objectContaining({ visitor_history_months: 12 }));
+    });
+  });
+
+  it('shows a length set outside the usual choices', async () => {
+    mockGetSettings.mockResolvedValue({ ...defaultSettings, visitor_history_months: 18 });
+    renderWidgetPage();
+    const choice = await screen.findByRole('combobox', { name: /keep what visitors looked at/i });
+    await waitFor(() => expect(choice).toHaveDisplayValue('18 months'));
   });
 
   it('cap reached shows the limit warning', async () => {

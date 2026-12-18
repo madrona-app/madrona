@@ -109,6 +109,45 @@ describe('useVisitorChat', () => {
       expect(result.current.messages).toEqual([]);
       expect(sessionStorage.getItem('madrona-visitor-conv:test-museum')).toBeNull();
     });
+
+    /** A chat under way about obj-1, as another page of the site finds it. */
+    function chattingAboutObj1() {
+      sessionStorage.setItem('madrona-visitor-conv:test-museum', 'conv-1');
+      sessionStorage.setItem('madrona-visitor-about:test-museum', 'obj-1');
+      sessionStorage.setItem('madrona-visitor-messages:test-museum', JSON.stringify([
+        { id: 'msg-1', role: 'user', content: 'Hello', isStreaming: false },
+      ]));
+    }
+
+    it('keeps the conversation when the page is reloaded, before and after the object loads', () => {
+      chattingAboutObj1();
+      const { result, rerender } = renderHook(
+        ({ contextEntityId }) => useVisitorChat({ ...defaultOptions, contextEntityId }),
+        { initialProps: { contextEntityId: undefined as string | undefined } }
+      );
+      expect(result.current.messages).toHaveLength(1);
+      rerender({ contextEntityId: 'obj-1' });
+      expect(result.current.messages).toHaveLength(1);
+      expect(sessionStorage.getItem('madrona-visitor-conv:test-museum')).toBe('conv-1');
+    });
+
+    it('starts afresh on another object, even by way of a page without one', () => {
+      chattingAboutObj1();
+      const { result } = renderHook(() => useVisitorChat({ ...defaultOptions, contextEntityId: 'obj-2' }));
+      expect(result.current.messages).toEqual([]);
+      expect(sessionStorage.getItem('madrona-visitor-conv:test-museum')).toBeNull();
+    });
+
+    it('remembers which object a conversation started on', async () => {
+      mockFetch.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ conversation_id: 'new-conv' }) });
+      const { result } = renderHook(() =>
+        useVisitorChat({ ...defaultOptions, contextEntityType: 'collection_object', contextEntityId: 'obj-1' }));
+      await act(async () => { await result.current.sendMessage('Who made this?'); });
+      expect(JSON.parse(mockFetch.mock.calls[0][1].body)).toMatchObject({
+        context_entity_type: 'collection_object', context_entity_id: 'obj-1',
+      });
+      expect(sessionStorage.getItem('madrona-visitor-about:test-museum')).toBe('obj-1');
+    });
   });
 
   describe('sendMessage', () => {

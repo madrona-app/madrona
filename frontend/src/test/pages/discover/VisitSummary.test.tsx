@@ -125,6 +125,7 @@ describe('the summary in the guide', () => {
     expect(screen.queryByText(en.offerTitle)).not.toBeInTheDocument();
     // The lasting action is always there.
     expect(screen.getByRole('button', { name: en.emailMyVisit })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: en.yourData })).toHaveAttribute('href', '/c/museum/guide/your-data');
   });
 
   it('offers a summary after the first answer, and opens the form', () => {

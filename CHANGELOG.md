@@ -23,6 +23,22 @@ database first; migrations run on boot and are not reversible.
   six of the guide's languages.
 - Object pages record what a visitor looked at while the guide is on, not
   only QR scans, so the summary can list it.
+- **Visitor interests.** What a visitor scanned, opened or asked the guide
+  about becomes a list of the artists, periods, places, subjects, materials
+  and exhibitions in your catalogue, each with the objects it came from. Staff
+  see it under Guide → Visitor Insights, only for visitors who ticked "Keep me
+  posted"; the guide now says so beside the box. Visitors can read the same
+  list about themselves from "See my data" in the guide or from a summary
+  email, and stop emails or delete everything there. Interests are worked out
+  from public records each time they are shown, so correcting a record
+  corrects them, and making an object private removes it. Nothing a visitor
+  writes to the guide is used, and Library patrons and loans are never part
+  of it.
+- **A limit on how long visit history is kept.** What a visitor looked at is
+  deleted two years after their last visit. Each museum can choose from six
+  months to five years under Guide → Widget & Embed. **On an existing
+  install, the first night after upgrading deletes history already past two
+  years**; choose a longer time first if you want to keep it.
 
 ### Changed
 - **"Delete my data" in the guide deletes everything** kept about the
@@ -38,6 +54,10 @@ database first; migrations run on boot and are not reversible.
   the task that sends it read the visitor tables with no organization set, so
   under the production database roles it found no visits.
 - A first-time visitor's QR scan of a label wasn't recorded.
+- The guide failed with "Failed to create conversation" on object pages opened
+  by object number, which is how the public site links to every numbered
+  object. It now opens on the right object, starts a new conversation when the
+  visitor moves to another one, and keeps the conversation over a reload.
 - `/c/{slug}/guide`, where the site QR code leads, answered 404 while showing
   the guide.
 
