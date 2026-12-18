@@ -96,10 +96,9 @@ class Logger {
   warn(message: string, ...args: any[]): void {
     if (this.shouldLog('warn')) {
       console.warn(this.formatMessage('warn', message), ...args);
-      Sentry.captureMessage(message, {
-        level: 'warning',
-        extra: { args },
-      });
+      // The text and the values stay in the console: either may hold patron
+      // data. The report says where it was logged (see lib/sentry.ts).
+      Sentry.captureMessage(message, { level: 'warning' });
     }
   }
 
@@ -109,10 +108,8 @@ class Logger {
   error(message: string, ...args: any[]): void {
     if (this.shouldLog('error')) {
       console.error(this.formatMessage('error', message), ...args);
-      Sentry.captureException(
-        args[0] instanceof Error ? args[0] : new Error(message),
-        { extra: { args } }
-      );
+      // The values stay in the console (see warn).
+      Sentry.captureException(args[0] instanceof Error ? args[0] : new Error(message));
     }
   }
 

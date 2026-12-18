@@ -227,7 +227,7 @@ Key variables (see `.env.example` at the repository root for the full list):
 | `AWS_ACCESS_KEY_ID` | No | S3 media storage |
 | `COGNITO_USER_POOL_ID` | No | AWS Cognito SSO |
 | `OPENSEARCH_HOSTS` | No | Full-text search (falls back to ILIKE) |
-| `SENTRY_DSN` | No | Error tracking |
+| `SENTRY_DSN` | No | Error reports, to Sentry or GlitchTip; they carry no patron data |
 
 ## Authentication
 
