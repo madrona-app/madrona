@@ -32,6 +32,10 @@ x-worker-environment: &worker-environment
       SENTRY_DSN: ${SENTRY_DSN:-}
       SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-}
       SENTRY_TRACES_SAMPLE_RATE: ${SENTRY_TRACES_SAMPLE_RATE:-0.1}
+      # Madrona's own error log (services/error_log.py): who is emailed, and
+      # how many days an error is kept. See .env.example.
+      ERROR_ALERT_EMAILS: ${ERROR_ALERT_EMAILS:-}
+      ERROR_LOG_RETENTION_DAYS: ${ERROR_LOG_RETENTION_DAYS:-30}
       # Backup verification (app/tasks/backup.py), which a worker runs once a
       # day: see "Backup verification" in .env.example.
       BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:-}
@@ -176,6 +180,10 @@ services:
       SENTRY_DSN: ${SENTRY_DSN:-}
       SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-}
       SENTRY_TRACES_SAMPLE_RATE: ${SENTRY_TRACES_SAMPLE_RATE:-0.1}
+      # Madrona's own error log (services/error_log.py): who is emailed, and
+      # how many days an error is kept. See .env.example.
+      ERROR_ALERT_EMAILS: ${ERROR_ALERT_EMAILS:-}
+      ERROR_LOG_RETENTION_DAYS: ${ERROR_LOG_RETENTION_DAYS:-30}
       GOOGLE_OAUTH_CLIENT_ID: ${GOOGLE_OAUTH_CLIENT_ID}
       GOOGLE_OAUTH_CLIENT_SECRET: ${GOOGLE_OAUTH_CLIENT_SECRET}
       # Self-hosted defaults: local password auth, SeaweedFS storage, compose OpenSearch

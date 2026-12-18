@@ -17,6 +17,7 @@
  */
 
 import * as Sentry from '@sentry/react';
+import { reportError } from './errorLog';
 
 type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 
@@ -43,6 +44,14 @@ const defaultConfig: LoggerConfig = {
   timestamps: false,
   prefix: '[Madrona]',
 };
+
+/** The error a log line is about: `logger.error('…', err)` or `logger.error('…', { error })`. */
+function errorIn(args: unknown[]): Error | undefined {
+  const first = args[0];
+  if (first instanceof Error) return first;
+  const nested = (first as { error?: unknown } | null | undefined)?.error;
+  return nested instanceof Error ? nested : undefined;
+}
 
 class Logger {
   private config: LoggerConfig;
@@ -103,13 +112,17 @@ class Logger {
   }
 
   /**
-   * Log error message. Always shown. Reported to Sentry as an exception.
+   * Log error message. Always shown. Reported to Sentry as an exception,
+   * and kept in Madrona's own error log (see lib/errorLog.ts).
    */
   error(message: string, ...args: any[]): void {
     if (this.shouldLog('error')) {
       console.error(this.formatMessage('error', message), ...args);
+      const error = errorIn(args) ?? new Error(message);
       // The values stay in the console (see warn).
-      Sentry.captureException(args[0] instanceof Error ? args[0] : new Error(message));
+      Sentry.captureException(error);
+      // Madrona's own server: the error's message and stack, not the values.
+      reportError(error);
     }
   }
 

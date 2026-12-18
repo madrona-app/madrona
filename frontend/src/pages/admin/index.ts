@@ -4,6 +4,7 @@ export { default as BulkUserImportPage } from './BulkUserImportPage';
 export { default as GuideAnalyticsPage } from './GuideAnalyticsPage';
 export { default as DepartmentManagementPage } from './DepartmentManagementPage';
 export { default as EntityAuditPage } from './EntityAuditPage';
+export { default as ErrorsPage } from './ErrorsPage';
 export { default as LogsPage } from './LogsPage';
 export { default as OrganizationsPage } from './OrganizationsPage';
 export { default as ProvisioningJobDetailPage } from './ProvisioningJobDetailPage';

@@ -91,6 +91,11 @@ class Settings(BaseSettings):
     backup_s3_secret_access_key: str = Field(default="", alias="BACKUP_S3_SECRET_ACCESS_KEY")
     backup_alert_emails: str = Field(default="", alias="BACKUP_ALERT_EMAILS")
 
+    # Madrona's own error log (services/error_log.py): who is emailed when a
+    # new kind of error happens, and how many days an error is kept.
+    error_alert_emails: str = Field(default="", alias="ERROR_ALERT_EMAILS")
+    error_log_retention_days: int = Field(default=30, ge=1, alias="ERROR_LOG_RETENTION_DAYS")
+
     # Redis Cache Settings
     redis_cache_enabled: bool = Field(default=True, alias="REDIS_CACHE_ENABLED")
     redis_connection_pool_size: int = Field(default=10, alias="REDIS_CONNECTION_POOL_SIZE")

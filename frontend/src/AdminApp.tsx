@@ -10,6 +10,7 @@ import { NotFoundPage } from './app/guards';
 import { QueryBoundary } from './components/QueryBoundary';
 import {
   BarChart3,
+  Bug,
   Building2,
   HardDrive,
   MessageSquare,
@@ -28,6 +29,7 @@ import {
 import {
   AppSubscriptionsPage,
   BulkUserImportPage,
+  ErrorsPage,
   GuideAnalyticsPage,
   LogsPage,
   OrganizationsPage,
@@ -64,6 +66,7 @@ const NAV_ITEMS = [
   { to: '/subscriptions', icon: Package, label: 'App Subscriptions' },
 
   { to: '/logs', icon: ScrollText, label: 'Audit Logs' },
+  { to: '/errors', icon: Bug, label: 'Errors' },
   { to: '/bulk-import', icon: Users, label: 'Bulk Import' },
   { to: '/guide-analytics', icon: BarChart3, label: 'Guide Analytics' },
   { to: '/system-prompts', icon: MessageSquare, label: 'System Prompts' },
@@ -311,6 +314,7 @@ function AdminApp() {
                     </Route>
                     <Route path="subscriptions" element={<AppSubscriptionsPage />} />
                     <Route path="logs" element={<LogsPage />} />
+                    <Route path="errors" element={<ErrorsPage />} />
                     <Route path="bulk-import" element={<BulkUserImportPage />} />
                     <Route path="guide-analytics" element={<GuideAnalyticsPage />} />
                     <Route path="system-prompts" element={<SystemPromptsPage />} />

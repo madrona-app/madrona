@@ -51,6 +51,7 @@ from app.models.insurance import *  # noqa: F401,F403
 from app.models.loans import *  # noqa: F401,F403
 from app.models.info_requests import *  # noqa: F401,F403
 from app.models.provisioning import *  # noqa: F401,F403
+from app.models.app_errors import *  # noqa: F401,F403
 from app.models.sla import *  # noqa: F401,F403
 from app.models.uri import *  # noqa: F401,F403
 from app.models.reports import *  # noqa: F401,F403

@@ -36,6 +36,10 @@ EXEMPT_TABLES: dict[str, str] = {
     # f1a2b3c4d5e6 (20260505_1700-disable_rls_on_platform_provisioning_tables).
     "org_provisioning_jobs": "platform saga: organization_id is target, NULL until create_organization step; authz via require_platform_admin",
     "provisioning_audit_logs": "platform saga audit trail; same rationale as org_provisioning_jobs",
+    # Madrona's own error log. organization_id says where an error happened,
+    # not who may read it: only platform admins read it (require_platform_admin),
+    # and it is written with no org context (an error can precede one).
+    "app_errors": "platform error log: organization_id is where it happened; written with no org context; authz via require_platform_admin",
 }
 
 

@@ -217,6 +217,11 @@ def register_exception_handlers(app: FastAPI) -> None:
             exc,
             exc_info=True,
         )
+        # Madrona's own error log (services/error_log.py): written on another
+        # thread, so the answer below doesn't wait on it.
+        from app.services.error_log import record_request_error
+
+        record_request_error(request, exc)
         return JSONResponse(
             status_code=500,
             content={
