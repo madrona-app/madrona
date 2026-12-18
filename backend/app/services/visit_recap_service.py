@@ -1,260 +1,265 @@
-"""
-Post-visit email recap service.
+"""The visit summary: an email a visitor asked for, sent when their visit ends.
 
-Generates and sends a summary email after a visit ends — object thumbnails,
-chat highlights, and suggestions for next time. Uses existing AWS SES via
-email_service.
+It lists the public objects they looked at, with links to them, and a few
+lines from what the guide told them. It goes only to the address given for
+that visit (services/visitor_data.py), and the address is forgotten once it
+has been used. The footer says why the email came and links to the page where
+the visitor can stop emails or erase what is kept.
+
+There are no images: a public image link needs the IIIF image server, which
+not every installation runs, and an email of titles and links works for all.
 """
+
+from __future__ import annotations
 
 import logging
+import re
 from datetime import datetime, timezone
 from html import escape as html_escape
+from urllib.parse import quote
 from uuid import UUID
 
-from app.database import current_session
-from app.models.visitor import Visit, VisitInteraction, Visitor
+from sqlalchemy.orm import Session
+
 from app.models.agent import Conversation, Message
+from app.models.visitor import Visit, VisitInteraction, Visitor
 
 logger = logging.getLogger(__name__)
 
+_MAX_OBJECTS = 12
+_MAX_HIGHLIGHTS = 3
+_SNIPPET = 200
+
+_MD_LINK = re.compile(r"\[([^\]]+)\]\([^)]*\)")
+_MD_MARKS = re.compile(r"[*_`#>]+")
+
+
+def _plain(text: str) -> str:
+    """The guide answers in Markdown; an email quote reads better without it."""
+    text = _MD_LINK.sub(r"\1", text)
+    text = _MD_MARKS.sub("", text)
+    return " ".join(text.split())
+
+
+class SendFailed(RuntimeError):
+    """The email service did not take the summary; the task retries."""
+
 
 class VisitRecapService:
-    """Generates and sends post-visit email recaps."""
+    """Builds and sends visit summaries."""
 
-    def generate_recap(self, visit_id: UUID) -> dict | None:
-        """Generate recap data for a visit.
+    def generate_recap(self, db: Session, visit_id: UUID) -> dict | None:
+        """What goes in a visit's summary, or None if there is nothing to say."""
+        from app.models import Organization
+        from app.services.discovery_service import (
+            get_display_title,
+            get_portal_org_by_id,
+            resolve_discover_object,
+        )
 
-        Returns a dict with viewed objects, chat highlights, and visit stats,
-        or None if the visit has insufficient data.
-        """
-        visit = current_session().query(Visit).filter(
-            Visit.visit_id == visit_id,
-        ).first()
+        visit = db.query(Visit).filter(Visit.visit_id == visit_id).first()
         if not visit:
             return None
-
-        visitor = current_session().query(Visitor).filter(
-            Visitor.visitor_id == visit.visitor_id,
-        ).first()
-
-        # Gather interactions
-        interactions = current_session().query(VisitInteraction).filter(
-            VisitInteraction.visit_id == visit_id,
-        ).order_by(VisitInteraction.created_at).all()
-
-        if not interactions:
+        visitor = db.query(Visitor).filter(Visitor.visitor_id == visit.visitor_id).first()
+        org = (
+            db.query(Organization)
+            .filter(Organization.organization_id == visit.organization_id)
+            .first()
+        )
+        if not visitor or not org:
             return None
 
-        # Collect viewed objects
-        object_ids = []
-        for ix in interactions:
-            if ix.interaction_type in ("object_view", "qr_scan") and ix.entity_id:
-                if ix.entity_id not in object_ids:
-                    object_ids.append(ix.entity_id)
+        from app.config import get_settings
 
-        # Fetch object details for thumbnails
-        viewed_objects = []
-        if object_ids:
-            from app.models import CollectionObject, MediaAsset
-            objects = current_session().query(CollectionObject).filter(
-                CollectionObject.object_id.in_(object_ids[:12]),
-                CollectionObject.organization_id == visit.organization_id,
-            ).all()
+        base = (get_settings().app_base_url or "").rstrip("/")
+        slug = quote(org.slug or "", safe="")
+        # Links only where the public site is on; titles only of public records.
+        portal = get_portal_org_by_id(db, org.organization_id)
 
-            for obj in objects:
-                title = ""
-                if obj.title_links:
-                    title = obj.title_links[0].title or ""
-                elif obj.object_name:
-                    title = obj.object_name
-
-                # Get primary thumbnail
-                thumbnail_url = None
-                if obj.primary_media_id:
-                    media = current_session().query(MediaAsset.thumbnail_url).filter(
-                        MediaAsset.media_id == obj.primary_media_id,
-                    ).first()
-                    if media:
-                        thumbnail_url = media.thumbnail_url
-
-                viewed_objects.append({
-                    "object_id": str(obj.object_id),
-                    "object_number": obj.object_number or "",
-                    "title": title,
-                    "thumbnail_url": thumbnail_url,
+        objects: list[dict] = []
+        if portal is not None:
+            seen: list[UUID] = []
+            interactions = (
+                db.query(VisitInteraction)
+                .filter(
+                    VisitInteraction.visit_id == visit_id,
+                    VisitInteraction.interaction_type.in_(("object_view", "qr_scan")),
+                    VisitInteraction.entity_id.isnot(None),
+                )
+                .order_by(VisitInteraction.created_at)
+                .all()
+            )
+            for ix in interactions:
+                if ix.entity_id not in seen:
+                    seen.append(ix.entity_id)
+            for object_id in seen:
+                obj = resolve_discover_object(db, portal, str(object_id))
+                if obj is None:
+                    continue
+                objects.append({
+                    "title": get_display_title(obj.title_links) or obj.object_name or obj.object_number or "Untitled",
+                    "url": f"{base}/c/{slug}/objects/{obj.object_id}",
                 })
+                if len(objects) >= _MAX_OBJECTS:
+                    break
 
-        # Collect chat highlights (assistant messages from this visit's conversations)
-        chat_highlights = []
-        conversations = current_session().query(Conversation).filter(
-            Conversation.visit_id == visit_id,
-        ).all()
-
+        highlights: list[str] = []
+        conversations = (
+            db.query(Conversation)
+            .filter(Conversation.visit_id == visit_id, Conversation.persona == "visitor")
+            .order_by(Conversation.created_at)
+            .all()
+        )
         for conv in conversations:
-            assistant_msgs = current_session().query(Message).filter(
-                Message.conversation_id == conv.conversation_id,
-                Message.role == "assistant",
-            ).order_by(Message.created_at).limit(3).all()
+            answers = (
+                db.query(Message)
+                .filter(Message.conversation_id == conv.conversation_id, Message.role == "assistant")
+                .order_by(Message.created_at)
+                .limit(_MAX_HIGHLIGHTS)
+                .all()
+            )
+            for msg in answers:
+                text = _plain(msg.content or "")
+                if len(text) <= 30:
+                    continue
+                highlights.append(text if len(text) <= _SNIPPET else text[:_SNIPPET].rstrip() + "…")
+            if len(highlights) >= _MAX_HIGHLIGHTS:
+                break
 
-            for msg in assistant_msgs:
-                if msg.content and len(msg.content) > 30:
-                    # First 200 chars of each response
-                    snippet = msg.content[:200]
-                    if len(msg.content) > 200:
-                        snippet += "..."
-                    chat_highlights.append(snippet)
+        if not objects and not highlights:
+            return None
 
-        # Visit stats
-        duration_minutes = None
+        duration = None
         if visit.ended_at and visit.started_at:
-            delta = visit.ended_at - visit.started_at
-            duration_minutes = int(delta.total_seconds() / 60)
+            duration = max(1, int((visit.ended_at - visit.started_at).total_seconds() // 60))
+
+        from app.services.visitor_data import your_data_link
 
         return {
             "visit_id": str(visit.visit_id),
-            "visitor_name": visitor.display_name if visitor else None,
-            "visitor_email": visit.recap_email or (visitor.email if visitor else None),
-            "started_at": visit.started_at.isoformat() if visit.started_at else None,
-            "duration_minutes": duration_minutes,
-            "objects_viewed": viewed_objects,
-            "chat_highlights": chat_highlights[:5],
-            "interaction_count": len(interactions),
+            "visitor_name": visitor.display_name,
+            "visitor_email": visit.recap_email,
+            "keep_posted": bool(visitor.email_consent and visitor.email),
+            "duration_minutes": duration,
+            "objects_viewed": objects,
+            "chat_highlights": highlights[:_MAX_HIGHLIGHTS],
+            "site_url": f"{base}/c/{slug}" if portal is not None else None,
+            "your_data_url": your_data_link(org.slug or "", visitor.visitor_id),
         }
 
-    def render_recap_html(self, recap: dict, org_name: str, org_slug: str) -> tuple[str, str]:
-        """Render recap into HTML and plain text email content.
-
-        Returns (html, text) tuple.
-        """
-        visitor_name = html_escape(recap.get("visitor_name") or "Visitor")
-        objects = recap.get("objects_viewed", [])
-        highlights = recap.get("chat_highlights", [])
+    def render_recap_html(self, recap: dict, org_name: str) -> tuple[str, str]:
+        """The summary as (html, text)."""
+        name = recap.get("visitor_name")
+        greeting = f"Thanks for visiting, {name}" if name else "Thanks for visiting"
+        objects = recap.get("objects_viewed") or []
+        highlights = recap.get("chat_highlights") or []
         duration = recap.get("duration_minutes")
+        site_url = recap.get("site_url")
+        data_url = recap["your_data_url"]
+        e = html_escape
 
-        # HTML version
-        html_parts = [
+        why = f"You're getting this because you asked the gallery guide at {org_name} for a summary of your visit."
+        if recap.get("keep_posted"):
+            kept = "You also asked to be kept posted about things you're interested in."
+            action = f"Stop emails, or delete what {org_name} keeps about your visits"
+        else:
+            kept = "Your address was used for this email only and isn't kept."
+            action = f"Delete what {org_name} keeps about your visits"
+
+        h = [
             '<div style="font-family: Georgia, serif; max-width: 600px; margin: 0 auto; color: #1C1C1C;">',
-            f'<h2 style="color: #1F3A2E;">Thanks for visiting, {visitor_name}!</h2>',
+            f'<h2 style="color: #1F3A2E;">{e(greeting)}</h2>',
         ]
-
         if duration:
-            html_parts.append(f'<p style="color: #6B7A7E;">You spent about {int(duration)} minutes exploring.</p>')
-
+            h.append(f'<p style="color: #595959;">You spent about {duration} minutes with us.</p>')
         if objects:
-            html_parts.append('<h3 style="color: #1F3A2E;">Objects you explored</h3>')
-            html_parts.append('<div style="display: flex; flex-wrap: wrap; gap: 12px;">')
-            for obj in objects[:8]:
-                thumb = html_escape(obj.get("thumbnail_url") or "")
-                title = html_escape(obj.get("title") or obj.get("object_number", ""))
-                obj_url = html_escape(f"/c/{org_slug}/objects/{obj['object_id']}")
-                html_parts.append(
-                    f'<div style="width: 120px; text-align: center;">'
-                    f'<a href="{obj_url}" style="text-decoration: none; color: #8E3B2F;">'
+            h.append('<h3 style="color: #1F3A2E;">What you looked at</h3><ul style="padding-left: 20px;">')
+            for obj in objects:
+                h.append(
+                    f'<li style="margin-bottom: 6px;"><a href="{e(obj["url"])}" '
+                    f'style="color: #8E3B2F;">{e(obj["title"])}</a></li>'
                 )
-                if thumb:
-                    html_parts.append(
-                        f'<img src="{thumb}" alt="{title}" '
-                        f'style="width: 120px; height: 120px; object-fit: cover; border-radius: 4px;" />'
-                    )
-                html_parts.append(
-                    f'<p style="font-size: 12px; margin-top: 4px;">{title[:50]}</p>'
-                    f'</a></div>'
-                )
-            html_parts.append('</div>')
-
+            h.append("</ul>")
         if highlights:
-            html_parts.append('<h3 style="color: #1F3A2E; margin-top: 24px;">From your conversation with Madrona</h3>')
-            for h in highlights[:3]:
-                html_parts.append(f'<p style="color: #595959; font-style: italic; border-left: 3px solid #B87333; padding-left: 12px;">"{html_escape(h)}"</p>')
-
-        html_parts.append(
-            f'<p style="margin-top: 32px;"><a href="/c/{org_slug}" '
-            f'style="background-color: #8E3B2F; color: #F6F2EC; padding: 10px 24px; '
-            f'text-decoration: none; border-radius: 4px;">Plan your next visit</a></p>'
+            h.append('<h3 style="color: #1F3A2E; margin-top: 24px;">From your conversation with the guide</h3>')
+            for line in highlights:
+                h.append(
+                    '<p style="color: #595959; font-style: italic; border-left: 3px solid #B87333; '
+                    f'padding-left: 12px;">{e(line)}</p>'
+                )
+        if site_url:
+            h.append(
+                f'<p style="margin-top: 32px;"><a href="{e(site_url)}" style="background-color: #8E3B2F; '
+                'color: #F6F2EC; padding: 10px 24px; text-decoration: none; border-radius: 4px;">'
+                "Plan your next visit</a></p>"
+            )
+        h.append(
+            f'<p style="color: #595959; font-size: 12px; margin-top: 32px;">{e(why)} {e(kept)} '
+            f'<a href="{e(data_url)}" style="color: #595959;">{e(action)}</a>.</p>'
         )
-        html_parts.append(f'<p style="color: #6B7A7E; font-size: 12px; margin-top: 32px;">{html_escape(org_name)}</p>')
-        html_parts.append('</div>')
+        h.append(f'<p style="color: #595959; font-size: 12px;">{e(org_name)}</p>')
+        h.append("</div>")
 
-        html = "\n".join(html_parts)
-
-        # Plain text version
-        text_parts = [
-            f"Thanks for visiting, {visitor_name}!",
-            "",
-        ]
+        t = [greeting, ""]
         if duration:
-            text_parts.append(f"You spent about {duration} minutes exploring.")
-            text_parts.append("")
-
+            t += [f"You spent about {duration} minutes with us.", ""]
         if objects:
-            text_parts.append("Objects you explored:")
-            for obj in objects[:8]:
-                text_parts.append(f"  - {obj.get('title') or obj.get('object_number', '')}")
-            text_parts.append("")
-
+            t.append("What you looked at:")
+            t += [f"  - {obj['title']}: {obj['url']}" for obj in objects]
+            t.append("")
         if highlights:
-            text_parts.append("From your conversation with Madrona:")
-            for h in highlights[:3]:
-                text_parts.append(f'  "{h}"')
-            text_parts.append("")
+            t.append("From your conversation with the guide:")
+            t += [f'  "{line}"' for line in highlights]
+            t.append("")
+        if site_url:
+            t += [f"Plan your next visit: {site_url}", ""]
+        t += ["--", why, kept, f"{action}: {data_url}", "", org_name]
+        return "\n".join(h), "\n".join(t)
 
-        text_parts.append(f"Plan your next visit: /c/{org_slug}")
-        text_parts.append(f"\n{org_name}")
+    def send_recap(self, db: Session, visit_id: UUID) -> bool:
+        """Send a visit's summary, if it was asked for and has something in it.
 
-        text = "\n".join(text_parts)
-
-        return html, text
-
-    def send_recap(self, visit_id: UUID) -> bool:
-        """Generate and send a recap email for a visit.
-
-        Returns True if sent successfully.
+        Once sent, or once there is nothing to send, the address is cleared
+        from the visit. Raises SendFailed when the email service refuses, so
+        the task tries again.
         """
-        recap = self.generate_recap(visit_id)
-        if not recap:
-            logger.info("No recap data for visit %s", visit_id)
-            return False
-
-        email = recap.get("visitor_email")
-        if not email:
-            logger.info("No email for visit %s recap", visit_id)
-            return False
-
-        # Get organization info
-        visit = current_session().query(Visit).filter(Visit.visit_id == visit_id).first()
-        if not visit:
-            return False
-
         from app.models import Organization
-        org = current_session().query(Organization).filter(
-            Organization.organization_id == visit.organization_id,
-        ).first()
-        if not org:
+
+        # Locked, so two tasks for one visit can't both send.
+        visit = db.query(Visit).filter(Visit.visit_id == visit_id).with_for_update().first()
+        if not visit or not visit.recap_email or visit.recap_sent_at:
             return False
 
-        html, text = self.render_recap_html(recap, org.name, org.slug)
+        recap = self.generate_recap(db, visit_id)
+        if not recap:
+            visit.recap_email = None
+            db.commit()
+            logger.info("Visit %s: nothing to summarise", visit_id)
+            return False
+
+        org = db.query(Organization).filter(Organization.organization_id == visit.organization_id).first()
+        html, text = self.render_recap_html(recap, org.name)
 
         from app.services.email_service import get_email_service
-        email_service = get_email_service()
-        success = email_service.send_email(
+
+        sent = get_email_service().send_email(
             channel="notifications",
-            to=[email],
-            subject=f"Your visit to {org.name} — a recap",
+            to=[visit.recap_email],
+            subject=f"Your visit to {org.name}",
             html=html,
             text=text,
-            tags={"type": "visit-recap", "visit_id": str(visit_id)},
+            tags={"type": "visit-summary"},
         )
+        if not sent:
+            raise SendFailed(f"visit {visit_id}: the email service did not take the summary")
 
-        if success:
-            visit.recap_sent_at = datetime.now(timezone.utc)
-            visit.recap_email = email
-            current_session().commit()
-            logger.info("Recap sent for visit %s to %s", visit_id, email)
-
-        return success
+        visit.recap_sent_at = datetime.now(timezone.utc)
+        visit.recap_email = None
+        db.commit()
+        logger.info("Visit %s: summary sent", visit_id)
+        return True
 
 
-# Singleton
 _recap_service: VisitRecapService | None = None
 
 

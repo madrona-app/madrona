@@ -922,6 +922,38 @@ def discover_library_record_page(
 # ============================================================================
 
 
+def _noindex(html: str) -> HTMLResponse:
+    noindex = '<meta name="robots" content="noindex">'
+    return HTMLResponse(html.replace("</head>", f"    {noindex}\n  </head>", 1))
+
+
+@router.get("/c/{org_slug}/guide", summary="Discover gallery guide page")
+def discover_guide_page(org_slug: str, db: Session = Depends(get_admin_db)):
+    """The full-page gallery guide, where the site QR code leads: the app,
+    kept out of search engines, while the museum has the guide on."""
+    from app.services.discovery_service import get_portal_org
+    from app.services.guide_usage import get_widget_access
+
+    html = _read_index_html()
+    org = get_portal_org(db, org_slug)
+    if not html or org is None or not get_widget_access(org.organization_id, db).enabled:
+        return _serve_404(html)
+    return _noindex(html)
+
+
+@router.get("/c/{org_slug}/guide/your-data", summary="Discover visitor data page")
+def discover_guide_your_data(org_slug: str, db: Session = Depends(get_admin_db)):
+    """Where the link in a visit summary leads, to stop emails or erase. Served
+    for any active organization, even with the guide or the site off, so a
+    visitor can always take their data back."""
+    from app.services.discovery_service import get_visitor_org
+
+    html = _read_index_html()
+    if not html or get_visitor_org(db, org_slug) is None:
+        return _serve_404(html)
+    return _noindex(html)
+
+
 @router.get("/c/{org_slug}/{rest:path}", summary="Discover catch all")
 def discover_catch_all(
     org_slug: str,

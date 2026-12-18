@@ -14,7 +14,6 @@ from app.services.agent_retention import (
     scrub_echoed_pii,
     serialize_message,
     purge_expired_conversations,
-    gdpr_delete_visitor_data,
 )
 
 
@@ -200,38 +199,7 @@ class TestRetentionPurge:
         assert counts["staff"] == 0
 
 
-# ═══════════════════════════════════════════════════════════════════
-# GDPR Delete
-# ═══════════════════════════════════════════════════════════════════
-
-
-class TestGDPRDelete:
-    """Tests for gdpr_delete_visitor_data."""
-
-    def test_gdpr_delete_cascades(self):
-        """GDPR delete removes all conversations for a session."""
-        org_id = uuid4()
-        session_id = "test-session-token"
-
-        conv1 = MagicMock()
-        conv2 = MagicMock()
-        mock_session = MagicMock()
-        mock_session.query.return_value.filter.return_value.all.return_value = [conv1, conv2]
-
-        count = gdpr_delete_visitor_data(org_id, session_id, session=mock_session)
-        assert count == 2
-        assert mock_session.delete.call_count == 2
-        mock_session.commit.assert_called_once()
-
-    def test_gdpr_idempotent(self):
-        """GDPR delete with no matching data returns 0, no commit."""
-        org_id = uuid4()
-        mock_session = MagicMock()
-        mock_session.query.return_value.filter.return_value.all.return_value = []
-
-        count = gdpr_delete_visitor_data(org_id, "nonexistent-session", session=mock_session)
-        assert count == 0
-        mock_session.commit.assert_not_called()
+# Erasing a visitor's data: tests/test_visit_summary.py.
 
 
 # ═══════════════════════════════════════════════════════════════════

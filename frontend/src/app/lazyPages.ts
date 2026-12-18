@@ -222,6 +222,7 @@ export const BlogPostPage = React.lazy(() => import('../pages/discover/BlogPostP
 export const ContentPage = React.lazy(() => import('../pages/discover/ContentPage'));
 export const DiscoverObjectPage = React.lazy(() => import('../pages/discover/DiscoverObjectPage').then(m => ({ default: m.DiscoverObjectPage })));
 export const GuideStandalonePage = React.lazy(() => import('../pages/discover/GuideStandalonePage'));
+export const GuideYourDataPage = React.lazy(() => import('../pages/discover/GuideYourDataPage'));
 export const DiscoverPage = React.lazy(() => import('../pages/discover/DiscoverPage').then(m => ({ default: m.DiscoverPage })));
 export const MemberSignInPage = React.lazy(() => import('../pages/discover/members/MemberSignInPage'));
 export const MemberWelcomePage = React.lazy(() => import('../pages/discover/members/MemberWelcomePage'));

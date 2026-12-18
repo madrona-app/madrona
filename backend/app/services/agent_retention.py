@@ -4,13 +4,13 @@ Agent data retention and PII scrubbing.
 Provides:
 - PII detection and scrubbing for visitor messages (storage + outbound)
 - Retention purge for conversations beyond configured window
-- GDPR data deletion
+
+Erasing a visitor's data is services/visitor_data.erase.
 """
 
 import re
 import logging
 from datetime import datetime, timezone, timedelta
-from uuid import UUID
 
 from app.config import get_settings
 from app.models.agent import Conversation, Message
@@ -110,39 +110,6 @@ def purge_expired_conversations(
         )
 
     return counts
-
-
-def gdpr_delete_visitor_data(
-    organization_id: UUID,
-    session_id: str,
-    session=None,
-) -> int:
-    """Delete all visitor data associated with a session (GDPR right to erasure).
-
-    Cascading delete: Conversation → Messages.
-    Returns count of deleted conversations.
-    """
-    if session is None:
-        raise ValueError("session is required")
-    sess = session
-    conversations = sess.query(Conversation).filter(
-        Conversation.organization_id == organization_id,
-        Conversation.session_id == session_id,
-        Conversation.persona == "visitor",
-    ).all()
-
-    count = len(conversations)
-    for conv in conversations:
-        sess.delete(conv)
-
-    if count:
-        sess.commit()
-        logger.info(
-            "GDPR delete: %d conversations for session in org %s",
-            count, organization_id,
-        )
-
-    return count
 
 
 def serialize_message(message: Message, requester_role: str = "member") -> dict:

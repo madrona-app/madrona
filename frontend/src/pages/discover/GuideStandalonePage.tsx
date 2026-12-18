@@ -19,6 +19,10 @@ import { AgentToolIndicator } from '../../components/agent/AgentToolIndicator';
 import { useLocale } from '../../lib/i18n/useLocale';
 import { SUPPORTED_LOCALES, LOCALE_LABELS } from '../../lib/i18n/locales';
 import type { SupportedLocale } from '../../lib/i18n/locales';
+import { getVisitStrings } from '../../lib/i18n/visitStrings';
+import { hasAnswer, useVisitSummary } from '../../hooks/useVisitSummary';
+import { GuideVisitFooter, VisitSummaryOffer } from './components/GuideVisitTools';
+import { VisitSummaryPrompt } from './components/VisitSummaryPrompt';
 
 const VOICE_KEY = 'madrona-visitor-chat-voice';
 const VOICE_TOGGLE_LABEL = 'Spoken responses';
@@ -56,7 +60,7 @@ export function GuideStandalonePage() {
   });
   const info = infoQuery.data;
 
-  const { messages, isStreaming, activeTool, error, sendMessage } = useVisitorChat({
+  const { messages, isStreaming, activeTool, error, sendMessage, forget } = useVisitorChat({
     orgSlug: orgSlug ?? '',
     locale,
     inputMode,
@@ -64,6 +68,11 @@ export function GuideStandalonePage() {
       if (voiceMode && ttsSupported) speak(text, locale);
     },
   });
+
+  const visitStrings = getVisitStrings(locale);
+  const summary = useVisitSummary(orgSlug ?? '');
+  const { reset: resetSummary } = summary;
+  const handleErased = useCallback(() => { forget(); resetSummary(); }, [forget, resetSummary]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -220,6 +229,9 @@ export function GuideStandalonePage() {
           {error && (
             <p className="text-sm text-semantic-error">{error}</p>
           )}
+          {!isStreaming && !summary.offerAnswered && hasAnswer(messages) && (
+            <VisitSummaryOffer strings={visitStrings} onYes={summary.openPrompt} onNo={summary.declineOffer} />
+          )}
           <div ref={messagesEndRef} />
         </div>
       </main>
@@ -264,6 +276,12 @@ export function GuideStandalonePage() {
           </button>
         </div>
       </form>
+      <div className="shrink-0 bg-parchment-warm pb-[env(safe-area-inset-bottom)]">
+        <GuideVisitFooter orgSlug={orgSlug ?? ''} strings={visitStrings} onEmail={summary.openPrompt} onErased={handleErased} />
+      </div>
+      {summary.promptOpen && (
+        <VisitSummaryPrompt orgSlug={orgSlug ?? ''} strings={visitStrings} onClose={summary.closePrompt} onSent={summary.markSent} />
+      )}
     </div>
   );
 }

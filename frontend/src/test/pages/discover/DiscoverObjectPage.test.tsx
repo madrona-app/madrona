@@ -5,10 +5,15 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { HelmetProvider } from 'react-helmet-async';
 import { DiscoverObjectPage } from '../../../pages/discover/DiscoverObjectPage';
 import * as api from '../../../lib/api';
+import { recordObjectLooked } from '../../../lib/visitorSession';
 
 vi.mock('../../../lib/api', () => ({
   getDiscoverInfo: vi.fn(),
   getDiscoverObject: vi.fn(),
+}));
+
+vi.mock('../../../lib/visitorSession', () => ({
+  recordObjectLooked: vi.fn(),
 }));
 
 vi.mock('../../../pages/discover/components/CollectionSiteShell', () => ({
@@ -168,5 +173,58 @@ describe('DiscoverObjectPage', () => {
     expect(screen.getByText('Inscriptions').nextSibling).toHaveTextContent('Signed lower left');
     expect(screen.queryByText('Physical Description')).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Provenance' })).not.toBeInTheDocument();
+  });
+});
+
+describe('DiscoverObjectPage — what the visitor looked at', () => {
+  // Storage for the QR scan's open-the-guide flag.
+  beforeEach(() => {
+    const store = new Map<string, string>();
+    Object.defineProperty(window, 'sessionStorage', {
+      configurable: true,
+      writable: true,
+      value: {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => { store.set(k, String(v)); },
+        removeItem: (k: string) => { store.delete(k); },
+      },
+    });
+    vi.clearAllMocks();
+    mockGetDiscoverObject.mockResolvedValue({ ...sampleObj, object_id: 'uuid-1' } as never);
+  });
+
+  function renderAt(path: string) {
+    const qc = createQueryClient();
+    return render(
+      <HelmetProvider>
+        <QueryClientProvider client={qc}>
+          <MemoryRouter initialEntries={[path]}>
+            <Routes>
+              <Route path="/c/:orgSlug/objects/:objectId" element={<DiscoverObjectPage />} />
+            </Routes>
+          </MemoryRouter>
+        </QueryClientProvider>
+      </HelmetProvider>,
+    );
+  }
+
+  it('records a view, by the record’s own id, while the guide is on', async () => {
+    mockGetDiscoverInfo.mockResolvedValue({ organization_name: 'Museum Org', widget_enabled: true } as never);
+    renderAt('/c/museum-org/objects/OBJ-001');
+    await waitFor(() => expect(recordObjectLooked).toHaveBeenCalledWith('museum-org', 'uuid-1', 'object_view'));
+  });
+
+  it('records a scanned label as a scan, and opens the guide', async () => {
+    mockGetDiscoverInfo.mockResolvedValue({ organization_name: 'Museum Org', widget_enabled: true } as never);
+    renderAt('/c/museum-org/objects/uuid-1?src=qr');
+    await waitFor(() => expect(recordObjectLooked).toHaveBeenCalledWith('museum-org', 'uuid-1', 'qr_scan'));
+    expect(window.sessionStorage.getItem('madrona-visitor-chat-open')).toBe('1');
+  });
+
+  it('records nothing while the guide is off', async () => {
+    mockGetDiscoverInfo.mockResolvedValue({ organization_name: 'Museum Org', widget_enabled: false } as never);
+    renderAt('/c/museum-org/objects/uuid-1');
+    await waitFor(() => expect(screen.getByRole('heading', { name: /a beautiful vase/i })).toBeInTheDocument());
+    expect(recordObjectLooked).not.toHaveBeenCalled();
   });
 });

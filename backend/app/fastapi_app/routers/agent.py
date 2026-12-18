@@ -47,7 +47,7 @@ from app.fastapi_app.schemas.common import DeletedResponse
 from app.models import AgentPlan, AgentPlanStep, Conversation, Organization
 from app.permissions import Permission
 from app.services.agent_plan_service import PlanService
-from app.services.agent_retention import gdpr_delete_visitor_data, serialize_message
+from app.services.agent_retention import serialize_message
 from app.services.agent_service import get_agent_service
 from app.services.guide_usage import get_widget_access
 from app.services.rate_limiter import RateLimiter
@@ -1223,20 +1223,27 @@ def visitor_chat(
     )
 
 
-@router.delete("/api/guide/{org_slug}/visitor-data", summary="Gdpr delete")
+@router.delete("/api/guide/{org_slug}/visitor-data", summary="Erase visitor data")
 def gdpr_delete(
     org_slug: str,
     request: Request,
     body: GDPRDeleteBody,
     db: Session = Depends(get_db),
 ):
-    """GDPR right-to-erasure: delete all visitor conversation data for a session.
+    """Erase everything kept about this browser's visitor (services/visitor_data).
 
-    Requires valid session cookie + matching body session_id (double-submit).
-    Idempotent — returns 200 even if nothing was deleted.
+    The visitor, their visits and what they looked at, their conversations
+    and the questions recorded from them. Idempotent: 200 even when nothing
+    was kept.
+
+    The session id in the body is the visitor's secret: it lives only in their
+    browser, and every visitor route takes it from the body (the conversation
+    route sets the cookie from it). So erasure doesn't also demand the cookie,
+    which expires after a day and would only make erasing fail. The cookie's
+    session, if it has one, is this browser's too, and is erased with it.
+    Neither the widget nor the Guide being switched off stops erasure.
     """
     _check_visitor_rate_limit(request)
-    _check_agent_enabled()
 
     org = _get_org_by_slug(db, org_slug)
     if not org:
@@ -1246,22 +1253,24 @@ def gdpr_delete(
         )
 
     session_id = body.session_id.strip()
-    if not session_id:
+    if not session_id or len(session_id) > 100:
         raise HTTPException(
             status_code=400,
             detail={"code": "bad_request", "message": "session_id is required"},
         )
 
-    # Double-submit cookie validation
-    if not _validate_session_cookie(request, session_id):
-        raise HTTPException(
-            status_code=403,
-            detail={"code": "forbidden", "message": "Invalid session"},
-        )
+    from app.services import visitor_data
 
     set_rls_context_for_session(db, str(org.organization_id), None)
-    count = gdpr_delete_visitor_data(org.organization_id, session_id, session=db)
+    counts = visitor_data.erase(
+        db,
+        org.organization_id,
+        session_tokens=(session_id, request.cookies.get(VISITOR_SESSION_COOKIE) or ""),
+    )
 
-    response = JSONResponse(content={"deleted_conversations": count})
+    response = JSONResponse(content={
+        "deleted_conversations": counts["conversations"],
+        "deleted_visitors": counts["visitors"],
+    })
     response.delete_cookie(key=VISITOR_SESSION_COOKIE, path="/api/guide/")
     return response

@@ -16,6 +16,10 @@ import { AgentToolIndicator } from '../../../components/agent/AgentToolIndicator
 import { useLocale } from '../../../lib/i18n/useLocale';
 import { SUPPORTED_LOCALES, LOCALE_LABELS } from '../../../lib/i18n/locales';
 import type { SupportedLocale } from '../../../lib/i18n/locales';
+import { getVisitStrings } from '../../../lib/i18n/visitStrings';
+import { hasAnswer, useVisitSummary } from '../../../hooks/useVisitSummary';
+import { GuideVisitFooter, VisitSummaryOffer } from './GuideVisitTools';
+import { VisitSummaryPrompt } from './VisitSummaryPrompt';
 
 interface VisitorChatWidgetProps {
   orgSlug: string;
@@ -53,7 +57,7 @@ export function VisitorChatWidget({ orgSlug, contextEntityType, contextEntityId,
 
   // Keep voiceMode current inside the onAssistantDone closure without
   // re-subscribing the SSE hook.
-  const { messages, isStreaming, activeTool, error, sendMessage } = useVisitorChat({
+  const { messages, isStreaming, activeTool, error, sendMessage, forget } = useVisitorChat({
     orgSlug,
     contextEntityType,
     contextEntityId,
@@ -63,6 +67,11 @@ export function VisitorChatWidget({ orgSlug, contextEntityType, contextEntityId,
       if (voiceMode && ttsSupported) speak(text, locale);
     },
   });
+
+  const visitStrings = getVisitStrings(locale);
+  const summary = useVisitSummary(orgSlug);
+  const { reset: resetSummary } = summary;
+  const handleErased = useCallback(() => { forget(); resetSummary(); }, [forget, resetSummary]);
 
   // Auto-scroll to bottom on new messages
   useEffect(() => {
@@ -225,6 +234,9 @@ export function VisitorChatWidget({ orgSlug, contextEntityType, contextEntityId,
             {error}
           </div>
         )}
+        {!isStreaming && !summary.offerAnswered && hasAnswer(messages) && (
+          <VisitSummaryOffer strings={visitStrings} onYes={summary.openPrompt} onNo={summary.declineOffer} />
+        )}
         <div ref={messagesEndRef} />
       </div>
 
@@ -264,6 +276,12 @@ export function VisitorChatWidget({ orgSlug, contextEntityType, contextEntityId,
           <Send size={14} className="text-parchment" />
         </button>
       </form>
+      <div className="shrink-0 border-t border-lichen">
+        <GuideVisitFooter orgSlug={orgSlug} strings={visitStrings} onEmail={summary.openPrompt} onErased={handleErased} />
+      </div>
+      {summary.promptOpen && (
+        <VisitSummaryPrompt orgSlug={orgSlug} strings={visitStrings} onClose={summary.closePrompt} onSent={summary.markSent} />
+      )}
     </div>
   );
 }

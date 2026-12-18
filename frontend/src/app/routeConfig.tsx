@@ -286,6 +286,7 @@ import {
   GuideQrKitPage,
   GuideVisitorInsightsPage,
   GuideStandalonePage,
+  GuideYourDataPage,
   // Home
   HomePage,
   RecentActivityPage,
@@ -355,6 +356,7 @@ export function AppRoutes() {
       <Route path="/c/:orgSlug" element={<DiscoverPage />} />
       <Route path="/c/:orgSlug/objects/:objectId" element={<DiscoverObjectPage />} />
       <Route path="/c/:orgSlug/guide" element={<Suspense fallback={<PageLoadingFallback />}><GuideStandalonePage /></Suspense>} />
+      <Route path="/c/:orgSlug/guide/your-data" element={<Suspense fallback={<PageLoadingFallback />}><GuideYourDataPage /></Suspense>} />
       <Route path="/c/:orgSlug/pages/:pageSlug" element={<Suspense fallback={<PageLoadingFallback />}><ContentPage /></Suspense>} />
       <Route path="/c/:orgSlug/blog" element={<Suspense fallback={<PageLoadingFallback />}><BlogListPage /></Suspense>} />
       <Route path="/c/:orgSlug/blog/:postSlug" element={<Suspense fallback={<PageLoadingFallback />}><BlogPostPage /></Suspense>} />

@@ -92,8 +92,7 @@ class TestWidgetGate:
 
     def test_gdpr_delete_not_widget_gated(self, client, db_session, demo_tenant):
         # No widget access at all — the data-rights endpoint must not apply the
-        # widget gate. (It still enforces its own double-submit session check,
-        # so without a session cookie we get ITS 403, never widget_not_enabled.)
+        # widget gate. Nothing is kept for this session, so nothing goes.
         resp = client.delete(
             "/api/guide/demo/visitor-data",
             data=json.dumps({"session_id": "some-session-token"}),
@@ -101,8 +100,8 @@ class TestWidgetGate:
         )
         body = json.dumps(resp.get_json())
         assert "widget_not_enabled" not in body
-        assert resp.status_code == 403
-        assert "Invalid session" in body
+        assert resp.status_code == 200
+        assert resp.get_json() == {"deleted_conversations": 0, "deleted_visitors": 0}
 
 
 class TestWidgetCap:
