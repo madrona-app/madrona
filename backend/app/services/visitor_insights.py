@@ -193,7 +193,7 @@ def _top_objects(db: Session, organization_id: UUID, cutoff, visitor_metrics) ->
         reverse=True,
     )[:10]
 
-    titles = _object_titles(db, organization_id, ranked)
+    titles = object_titles(db, organization_id, ranked)
 
     return [
         {
@@ -206,7 +206,7 @@ def _top_objects(db: Session, organization_id: UUID, cutoff, visitor_metrics) ->
     ]
 
 
-def _object_titles(db: Session, organization_id: UUID, entity_ids: list[str]) -> dict[str, str]:
+def object_titles(db: Session, organization_id: UUID, entity_ids: list[str]) -> dict[str, str]:
     """Map object-id strings to a display title (preferred title, else number)."""
     if not entity_ids:
         return {}

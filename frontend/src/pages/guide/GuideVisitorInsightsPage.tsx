@@ -18,6 +18,7 @@ import {
   Users,
 } from 'lucide-react';
 import { getVisitorInsights, type VisitorInsights } from '../../lib/api/visitorInsights';
+import { KeptPostedVisitors } from './KeptPostedVisitors';
 
 function formatNumber(n: number): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
@@ -322,6 +323,8 @@ export default function GuideVisitorInsightsPage() {
           </div>
         </>
       )}
+
+      <KeptPostedVisitors />
     </div>
   );
 }

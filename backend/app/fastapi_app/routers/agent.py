@@ -1128,11 +1128,15 @@ def create_visitor_conversation(
         visit_id=visit.visit_id,
     )
 
-    # Record agent conversation interaction
+    # Record the conversation, and the page it started on: asking about an
+    # object is an interest in it (services/visitor_interests.py), and the
+    # conversation itself is deleted sooner than the visit.
     visitor_service.record_interaction(
         organization_id=org.organization_id,
         visit_id=visit.visit_id,
         interaction_type="agent_conversation",
+        entity_type=data.context_entity_type if data.context_entity_id else None,
+        entity_id=data.context_entity_id,
         metadata={"conversation_id": str(conv.conversation_id)},
     )
 

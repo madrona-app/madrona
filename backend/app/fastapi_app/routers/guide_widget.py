@@ -2,7 +2,8 @@
 Visitor widget settings (FastAPI).
 
 Org-admin surface for the Visitor Guide product: enable/disable the public
-widget, set the welcome message, and read the usage meter. The widget is off
+widget, set the welcome message, choose how long to keep what visitors looked
+at, and read the usage meter. The widget is off
 by default (config ``widget_enabled`` absent = dark) and turned on per org —
 either here by an org admin or by platform admin when a deal closes.
 
@@ -25,6 +26,7 @@ from app.services.guide_usage import (
     widget_queries_this_month,
 )
 from app.services.public_cache import invalidate_org_cache
+from app.services.visitor_interests import MAX_MONTHS, MIN_MONTHS, MONTHS_KEY, months_from
 
 logger = logging.getLogger(__name__)
 
@@ -39,11 +41,15 @@ class WidgetSettingsOut(BaseModel):
     tier: str | None = None
     max_widget_queries: int | None = None
     widget_queries_this_month: int
+    visitor_history_months: int
 
 
 class WidgetSettingsUpdate(BaseModel):
     enabled: bool
     welcome_message: str | None = Field(default=None, max_length=WELCOME_MESSAGE_MAX_LENGTH)
+    # What a visitor looked at is deleted after this long without a visit.
+    # Left out, the setting stays as it is.
+    visitor_history_months: int | None = Field(default=None, ge=MIN_MONTHS, le=MAX_MONTHS)
 
 
 def _settings_payload(guide_config: dict, organization_id, db: Session) -> dict:
@@ -53,6 +59,7 @@ def _settings_payload(guide_config: dict, organization_id, db: Session) -> dict:
         "tier": guide_config.get("tier"),
         "max_widget_queries": guide_config.get("max_widget_queries"),
         "widget_queries_this_month": widget_queries_this_month(organization_id, db),
+        "visitor_history_months": months_from(guide_config),
     }
 
 
@@ -86,6 +93,8 @@ def update_widget_settings(
         config["widget_welcome_message"] = welcome
     else:
         config.pop("widget_welcome_message", None)
+    if body.visitor_history_months is not None:
+        config[MONTHS_KEY] = body.visitor_history_months
 
     org_app.config = config
     flag_modified(org_app, "config")

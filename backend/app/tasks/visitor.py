@@ -4,6 +4,7 @@ Background tasks for visitor session management.
 Periodic tasks:
 - check_ended_visits: Detect visits that have gone idle and mark them ended
 - purge_expired_agent_conversations: Daily retention purge for agent conversations
+- purge_expired_visitor_history: Daily deletion of what long-absent visitors looked at
 - send_visit_recap_task: Send a post-visit recap email for a specific visit
 """
 
@@ -143,3 +144,24 @@ def purge_expired_agent_conversations_task() -> dict[str, Any]:
     except Exception as e:
         logger.exception("Failed to purge expired agent conversations")
         return {"success": False, "error": "Internal error - see logs"}
+
+
+@celery_app.task(
+    base=SystemTask,
+    name='app.tasks.visitor.purge_expired_visitor_history',
+    soft_time_limit=300,
+    time_limit=600,
+    autoretry_for=(Exception,),
+    retry_backoff=True,
+    max_retries=3,
+)
+def purge_expired_visitor_history_task() -> dict[str, Any]:
+    """Delete what visitors looked at once they have stayed away for as long
+    as their museum keeps it (two years unless it chose otherwise)."""
+    from app.services.visitor_interests import purge_expired
+    from app.tasks.rls_helpers import admin_db_session
+
+    with admin_db_session() as session:
+        deleted = purge_expired(session)
+    logger.info("Visitor history purge: %d interactions deleted", deleted)
+    return {"success": True, "deleted": deleted}

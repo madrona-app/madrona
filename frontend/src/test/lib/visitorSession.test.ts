@@ -5,6 +5,7 @@ import {
   GuideRequestError,
   recordObjectLooked,
   summaryOfferKey,
+  visitorConversationAboutKey,
   visitorConversationKey,
   visitorMessagesKey,
   visitorSessionKey,
@@ -97,6 +98,7 @@ describe('eraseVisitorData', () => {
     localStorage.setItem(visitorSessionKey('museum'), 'session-1');
     localStorage.setItem(visitorSessionKey('other'), 'session-2');
     sessionStorage.setItem(visitorConversationKey('museum'), 'conv');
+    sessionStorage.setItem(visitorConversationAboutKey('museum'), 'obj-1');
     sessionStorage.setItem(visitorMessagesKey('museum'), '[]');
     sessionStorage.setItem(summaryOfferKey('museum'), 'no');
     sessionStorage.setItem('madrona-object-logged:museum:obj-1', '1');
@@ -111,6 +113,7 @@ describe('eraseVisitorData', () => {
     });
     expect(localStorage.getItem(visitorSessionKey('museum'))).toBeNull();
     expect(sessionStorage.getItem(visitorConversationKey('museum'))).toBeNull();
+    expect(sessionStorage.getItem(visitorConversationAboutKey('museum'))).toBeNull();
     expect(sessionStorage.getItem(visitorMessagesKey('museum'))).toBeNull();
     expect(sessionStorage.getItem(summaryOfferKey('museum'))).toBeNull();
     expect(sessionStorage.getItem('madrona-object-logged:museum:obj-1')).toBeNull();
