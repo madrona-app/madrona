@@ -168,7 +168,7 @@ describe('OrganizationSwitcher', () => {
     });
 
     it('opens the organization chosen', async () => {
-      mockUseAuth.mockReturnValue(multiOrgAuth as any);
+      mockUseAuth.mockReturnValue(multiOrgAuth as unknown as ReturnType<typeof useAuthHook.useAuth>);
       render(<OrganizationSwitcher />);
       fireEvent.click(screen.getByRole('button', { name: /user menu/i }));
       fireEvent.click(screen.getByText('Other Org'));
