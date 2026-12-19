@@ -14,6 +14,7 @@ import { AppSidebar } from './AppSidebar';
 import { MinimalTopBar } from './MinimalTopBar';
 import { MobileNavDrawer } from './navigation/MobileNavDrawer';
 import { RoleOverrideBanner } from './RoleOverrideBanner';
+import { OrganizationNotice } from './OrganizationNotice';
 import { Sparkles } from 'lucide-react';
 import { useActiveProduct } from '../hooks/useActiveProduct';
 
@@ -126,6 +127,7 @@ function AppShellContent({ children }: AppShellContentProps) {
       <div className="app-shell-main">
         {/* Role override banner — inside app-shell-main so it appears at top of content */}
         <RoleOverrideBanner mode="banner" />
+        <OrganizationNotice />
 
         {/* Minimal top bar - shows hamburger on mobile */}
         <MinimalTopBar />

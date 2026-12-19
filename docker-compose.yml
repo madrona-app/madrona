@@ -285,6 +285,10 @@ services:
     container_name: madrona-celery-worker
     environment:
       <<: *worker-environment
+    volumes:
+      # As on the backend: this is what fills a new organization with sample
+      # records, and uploads their images the first time.
+      - ./backend/app/services/sandbox_seeder/fixtures/images:/app/app/services/sandbox_seeder/fixtures/images:ro
     depends_on:
       postgres:
         condition: service_healthy

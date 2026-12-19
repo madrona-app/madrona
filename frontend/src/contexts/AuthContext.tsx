@@ -11,6 +11,8 @@ export interface Organization {
   timezone: string;
   role: 'admin' | 'member' | 'owner';
   role_label: string;  // Display label from backend (e.g., "Data Engineer")
+  // Shown across the top of the app; set by a platform administrator.
+  notice?: { text: string; links?: { label: string; url: string }[] } | null;
 }
 
 export interface Application {

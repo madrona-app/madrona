@@ -832,6 +832,8 @@ class ProvisioningService:
             return {"email_sent": True, "skipped_dedupe": True}
 
         data = job.request_payload
+        if not data.get("send_welcome_email", True):
+            return {"email_sent": False, "skipped_not_wanted": True}
         # Use .get(...) chains with `or {}` because step values may be None
         # when the step hasn't run yet or was stored without a result.
         validated = (job.steps.get("validate_input") or {}).get("result") or {}
@@ -971,6 +973,13 @@ class ProvisioningService:
         # at s3://madrona-media-{region}/sandbox-fixtures/met/<id>.jpg
         # and every sandbox's Media row references that shared key.
         from app.services.sandbox_seeder import seed_collections_from_manifest
+        from app.services.sandbox_seeder.fixture_images import ensure_fixture_images
+
+        # For this step and the two after it. A new installation's object
+        # store is empty, and these records would all show broken images.
+        images = ensure_fixture_images()
+        if images["missing"] or images.get("failed"):
+            logger.warning("Sample images are incomplete for org %s: %s", job.organization_id, images)
 
         result = seed_collections_from_manifest(
             self.session,

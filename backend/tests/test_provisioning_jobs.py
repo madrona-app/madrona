@@ -185,6 +185,51 @@ class TestProvisioningJobLifecycle:
     @patch("app.services.provisioning_service.get_email_service")
     @patch("app.services.provisioning_service.cognito_admin_create_user")
     @patch("app.services.provisioning_service.get_settings")
+    def test_no_welcome_email_when_the_caller_sends_its_own(
+        self, mock_settings, mock_cognito, mock_email_svc, session
+    ):
+        """The invitation is still made, and its token is there for the caller's link."""
+        mock_settings.return_value = MagicMock(app_base_url="https://app.madrona.test")
+        mock_email = MagicMock()
+        mock_email_svc.return_value = mock_email
+        _seed_application(session)
+        _seed_role(session)
+        admin = _seed_platform_admin(session)
+        session.commit()
+
+        service = ProvisioningService(session, performer_id=admin.user_id)
+        job = service.create_job({**SAMPLE_PAYLOAD, "send_welcome_email": False})
+        service.run_job(job)
+
+        assert job.status == "completed"
+        mock_email.send_welcome_email.assert_not_called()
+        assert job.welcome_email_sent_at is None
+        assert job.steps["create_admin_user"]["result"]["invitation_token"]
+
+    def test_sample_records_come_with_their_images(self, session):
+        """A new installation's object store has none, so the records showed broken images."""
+        from types import SimpleNamespace
+
+        order = []
+        job = SimpleNamespace(
+            request_payload={"with_demo_data": True}, organization_id="org", admin_user_id="user")
+        with (
+            patch("app.services.sandbox_seeder.fixture_images.ensure_fixture_images",
+                  side_effect=lambda: order.append("images") or {"uploaded": 1, "missing": False}),
+            patch("app.services.sandbox_seeder.seed_collections_from_manifest",
+                  side_effect=lambda *a, **k: order.append("records") or {"created": 1}),
+        ):
+            result = ProvisioningService(session)._step_seed_collections_met(job)
+            assert order == ["images", "records"]
+            assert result == {"skipped": False, "created": 1}
+
+            job.request_payload = {}
+            ProvisioningService(session)._step_seed_collections_met(job)
+            assert order == ["images", "records"], "an ordinary organization gets neither"
+
+    @patch("app.services.provisioning_service.get_email_service")
+    @patch("app.services.provisioning_service.cognito_admin_create_user")
+    @patch("app.services.provisioning_service.get_settings")
     def test_send_welcome_email_skips_when_admin_already_activated(
         self, mock_settings, mock_cognito, mock_email_svc, session
     ):
@@ -280,6 +325,7 @@ class TestProvisioningJobLifecycle:
     # saga step does `from app.services.sandbox_seeder import seed_*` —
     # patching the submodule names would only catch direct callers of
     # the submodule, not the lazy re-import in provisioning_service.
+    @patch("app.services.sandbox_seeder.fixture_images.ensure_fixture_images", new=lambda: {"missing": False})
     @patch("app.search.collections.service.CollectionsSearchService.is_available", return_value=True)
     @patch("app.search.media.service.get_media_search_service")
     @patch("app.search.collections.service.get_collections_search_service")

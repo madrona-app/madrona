@@ -17,6 +17,7 @@ from uuid import UUID
 import requests
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile, File
 from fastapi.responses import JSONResponse
+from sqlalchemy import and_, case, func
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -316,6 +317,42 @@ def get_csrf_token():
 # =============================================================================
 
 
+def _opening_membership(db: Session, user_id: UUID):
+    """The organization a new session opens in, as the person's membership of it.
+
+    The one they last worked in, else the first they joined. Organizations
+    out of service, and memberships that were ended, come last: somebody in
+    two organizations must not be met by the closed one, with no way past it.
+
+    Needs the user's id in the RLS context.
+    """
+    from app.models import Organization, OrganizationMembership, RefreshToken
+
+    last_used = (
+        db.query(
+            RefreshToken.active_organization_id.label("organization_id"),
+            func.max(RefreshToken.created_at).label("at"),
+        )
+        .filter(RefreshToken.user_id == user_id)
+        .group_by(RefreshToken.active_organization_id)
+        .subquery()
+    )
+    usable = and_(OrganizationMembership.status == "active", Organization.status == "active")
+    return (
+        db.query(OrganizationMembership)
+        .outerjoin(Organization, Organization.organization_id == OrganizationMembership.organization_id)
+        .outerjoin(last_used, last_used.c.organization_id == OrganizationMembership.organization_id)
+        .filter(OrganizationMembership.user_id == user_id)
+        .order_by(
+            case((usable, 0), else_=1),
+            last_used.c.at.desc().nulls_last(),
+            OrganizationMembership.created_at,
+            OrganizationMembership.membership_id,
+        )
+        .first()
+    )
+
+
 def _issue_session(db, user, email, client_ip, first_membership, active_org_id):
     """Shared post-authentication tail: rate-limit reset, refresh token,
     RLS re-bootstrap, best-effort audit, access token, cookie. Used by both
@@ -455,13 +492,7 @@ def login(body: LoginRequest, request: Request, db: Session = Depends(get_db)):
 
         warn_local_mfa_once()
         set_rls_context_for_session(db, organization_id=None, user_id=str(user.user_id))
-        memberships = (
-            db.query(OrganizationMembership)
-            .join(Role, OrganizationMembership.role_id == Role.role_id, isouter=True)
-            .filter(OrganizationMembership.user_id == user.user_id)
-            .all()
-        )
-        first_membership = memberships[0] if memberships else None
+        first_membership = _opening_membership(db, user.user_id)
         active_org_id = str(first_membership.organization_id) if first_membership else None
         return _issue_session(db, user, email, client_ip, first_membership, active_org_id)
 
@@ -535,7 +566,7 @@ def login(body: LoginRequest, request: Request, db: Session = Depends(get_db)):
         .filter(OrganizationMembership.user_id == user.user_id)
         .all()
     )
-    first_membership = memberships[0] if memberships else None
+    first_membership = _opening_membership(db, user.user_id)
     active_org_id = str(first_membership.organization_id) if first_membership else None
 
     # Check MFA requirement
@@ -568,7 +599,7 @@ def login(body: LoginRequest, request: Request, db: Session = Depends(get_db)):
 def login_mfa(body: MFAVerifyRequest, request: Request, db: Session = Depends(get_db)):
     """Complete login by verifying MFA code (TOTP, SMS, or email)."""
     _require_cognito_mfa()
-    from app.models import User, OrganizationMembership, RefreshToken
+    from app.models import User, RefreshToken
     from app.services.audit_service import (
         log_mfa_challenge_success,
         log_mfa_challenge_failure,
@@ -642,7 +673,7 @@ def login_mfa(body: MFAVerifyRequest, request: Request, db: Session = Depends(ge
     from app.services.rls import set_rls_context_for_session
     set_rls_context_for_session(db, organization_id=None, user_id=str(user.user_id))
 
-    first_membership = db.query(OrganizationMembership).filter_by(user_id=user.user_id).first()
+    first_membership = _opening_membership(db, user.user_id)
     active_org_id = str(first_membership.organization_id) if first_membership else None
 
     auth_limiter.record_success(f"mfa:{email}")
@@ -1398,7 +1429,12 @@ def activate_account(
 
     membership = db.query(OrganizationMembership).filter_by(user_id=user.user_id, organization_id=invitation.organization_id).first()
 
-    db.add(RefreshToken(user_id=user.user_id, token_hash=refresh_token_hash, expires_at=refresh_expires))
+    # In the organization that invited them, as the response says: without it
+    # the session had none, and the app guessed.
+    db.add(RefreshToken(
+        user_id=user.user_id, token_hash=refresh_token_hash, expires_at=refresh_expires,
+        active_organization_id=invitation.organization_id,
+    ))
     db.commit()
 
     # Send notification
@@ -2042,8 +2078,12 @@ def get_current_user(request: Request, db: Session = Depends(get_db)):
                 "role_label": role.display_name,
                 "role_id": str(role.role_id),
                 "role_type": 'system' if role.is_system else 'custom',
+                "notice": org.notice,
             }
             for membership, org, role in memberships
+            # One that is out of service opens nothing, so it is not offered,
+            # except as the one this session is in.
+            if org.status == "active" or str(org.organization_id) == active_org_id or user_is_platform_admin
         ],
     }
     # Last: it reads in the scope of the organization whose single sign-on it was.

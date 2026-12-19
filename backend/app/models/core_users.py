@@ -34,6 +34,7 @@ __all__ = [
     "EmailVerificationToken",
     "OrganizationInvitation",
     "APIKey",
+    "PlatformApiToken",
     "AuditLog",
     "ProvisioningAuditLog",
     "MfaRecoveryCode",
@@ -318,6 +319,31 @@ class APIKey(Base):
     __table_args__ = (
         Index("idx_api_keys_org_name", "organization_id", "name", unique=True),
         Index("idx_api_keys_org_status", "organization_id", "status"),
+    )
+
+
+class PlatformApiToken(Base):
+    """Lets another system call /api/platform/* as one platform administrator.
+
+    Not an APIKey, which belongs to an organization and opens its data. This
+    belongs to the installation. See services/platform_tokens.py.
+    """
+
+    __tablename__ = "platform_api_tokens"
+
+    token_id: Mapped[uuid.UUID] = uuid_pk()
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    user_id: Mapped[uuid.UUID] = uuid_fk("users.user_id")
+    created_at: Mapped[datetime] = timestamp_now()
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    __table_args__ = (
+        Index(
+            "uq_platform_api_tokens_live_name", "name", unique=True,
+            postgresql_where=text("revoked_at IS NULL"),
+        ),
     )
 
 

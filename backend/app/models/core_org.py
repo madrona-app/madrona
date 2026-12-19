@@ -115,6 +115,12 @@ class Organization(Base):
         Boolean, nullable=False, default=True, server_default="true"
     )
 
+    # A line shown across the top of the app to everyone in the organization,
+    # set by a platform administrator: planned maintenance, where to get help,
+    # what this organization is for.
+    # Shape: {"text": "...", "links": [{"label": "...", "url": "https://..."}]}
+    notice: Mapped[dict[str, Any] | None] = mapped_column(JSONType, nullable=True, default=None)
+
     # Keep deaccessioned objects out of general search: staff search and
     # object lists leave them out unless asked (include_deaccessioned or a
     # status filter), and the public portal never shows them. On by default.

@@ -23,6 +23,17 @@ database first; migrations run on boot and are not reversible.
   six of the guide's languages.
 - Object pages record what a visitor looked at while the guide is on, not
   only QR scans, so the summary can list it.
+- **API tokens for platform administration.** Another system can create,
+  update and suspend organizations through `/api/platform/*` with an
+  `X-API-Key` token, made on the server with
+  `python -m app.commands.platform_tokens`. A token opens those routes only,
+  acts as one platform administrator, and stops when it is revoked or that
+  person loses the role. See
+  [Platform administration from another system](docs/operations/platform-api.md).
+- **A notice across the top of an organization**, with up to three links, set
+  by a platform administrator: planned maintenance, or where to get help.
+- `send_welcome_email: false` when creating an organization, for a system that
+  welcomes its administrator itself.
 
 ### Changed
 - **"Delete my data" in the guide deletes everything** kept about the
@@ -40,6 +51,14 @@ database first; migrations run on boot and are not reversible.
 - A first-time visitor's QR scan of a label wasn't recorded.
 - `/c/{slug}/guide`, where the site QR code leads, answered 404 while showing
   the guide.
+- Signing in opens the organization you last used. With more than one it
+  opened any of them, even one out of service, which left you looking at
+  errors. Organizations out of service are no longer offered in the menu.
+- Accepting an invitation opens the organization it was for.
+- Ending a platform administrator's membership now ends their access to the
+  platform routes.
+- An organization created with sample data shows its images. They were there
+  only if the demo collection had been loaded from the command line first.
 
 ## [1.1.0] — 2026-12-17
 
