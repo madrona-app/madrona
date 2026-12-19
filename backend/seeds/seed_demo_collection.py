@@ -43,9 +43,9 @@ STEPS = [
     ("reference data",   "reference",         "seed_reference_data"),
     # Collections come from checked-in manifests referencing the shared
     # sandbox-fixtures/ keys uploaded above — no museum API calls.
-    ("Met objects",      "manifest",          "seed_collections_from_manifest", {"source": "met"}),
-    ("Smithsonian",      "manifest",          "seed_collections_from_manifest", {"source": "smithsonian"}),
-    ("Rijksmuseum",      "manifest",          "seed_collections_from_manifest", {"source": "rijks"}),
+    ("Met objects",      "manifest",          "seed_collections_from_manifest", {"source": "met", "queue_media": False}),
+    ("Smithsonian",      "manifest",          "seed_collections_from_manifest", {"source": "smithsonian", "queue_media": False}),
+    ("Rijksmuseum",      "manifest",          "seed_collections_from_manifest", {"source": "rijks", "queue_media": False}),
     ("acquisitions",     "acquisitions",      "seed_acquisitions"),
     ("loans",            "loans",             "seed_loans"),
     ("exhibitions",      "exhibitions",       "seed_exhibitions"),
@@ -167,12 +167,6 @@ def seed_demo_collection(session, org, admin_user_id) -> list[str]:
 
     # Media derivatives — thumbnails and previews.
     #
-    # The manifest seeder fires process_upload_task.delay() as soon as it
-    # creates each Media row, but the surrounding step does not commit until
-    # it finishes, so the worker looks the row up before it is visible and
-    # gives up with "Media not found". Everything is committed by now, so
-    # anything still pending needs processing again; the task is idempotent.
-    #
     # Generated here rather than queued. Queuing is only as good as the
     # worker: a self-hosted install with celery-worker stopped, or pointed at
     # a different broker, leaves every seeded object with no thumbnail — a
@@ -181,6 +175,12 @@ def seed_demo_collection(session, org, admin_user_id) -> list[str]:
     # through OrgTask.__call__, so it gets the same session and RLS context a
     # worker would and there is no second implementation to drift.
     _generate_media_derivatives(session, org)
+
+    # Mark it as demo data so the UI and any cleanup tooling can tell.
+    org.is_demo = True
+    session.commit()
+
+    return failed
 
 
 def _generate_media_derivatives(session, org) -> None:
@@ -225,12 +225,6 @@ def _generate_media_derivatives(session, org) -> None:
         logger.warning("    %d generated, %d failed", done, failed)
     else:
         logger.info("    %d generated", done)
-
-    # Mark it as demo data so the UI and any cleanup tooling can tell.
-    org.is_demo = True
-    session.commit()
-
-    return failed
 
 
 def main() -> int:

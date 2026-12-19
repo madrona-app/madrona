@@ -155,6 +155,16 @@ def _mock_media_processing():
         yield m
 
 
+@pytest.fixture(autouse=True)
+def object_store(monkeypatch):
+    """The object store the images are copied in, as the copies made in it."""
+    from unittest.mock import MagicMock
+
+    store = MagicMock()
+    monkeypatch.setattr("app.services.uploads.get_s3_client", lambda *a, **k: store)
+    return store
+
+
 class TestHappyPath:
     def test_creates_all_rows_from_manifest(
         self, db_session, org_id, admin_user_id, monkeypatch, _mock_media_processing
@@ -207,7 +217,7 @@ class TestHappyPath:
         )
         assert len(media) == 3
         for m in media:
-            assert m.s3_key.startswith("sandbox-fixtures/met/")
+            assert m.s3_key.startswith(f"orgs/{org_id}/media/images/samples/met/")
             assert m.mime_type == "image/jpeg"
             assert m.is_published is True
             # Mirrors a real upload: created 'pending' and handed to the
@@ -216,7 +226,111 @@ class TestHappyPath:
             # The seeder writes no derivative rows itself.
             assert m.processing_status == "pending"
         # Each media item was handed to the real processing task.
-        assert _mock_media_processing.delay.call_count == 3
+        assert {c.args for c in _mock_media_processing.delay.call_args_list} == {
+            (str(m.media_id), str(org_id)) for m in media
+        }
+
+    def test_each_organization_gets_its_own_images(
+        self, db_session, org_id, admin_user_id, monkeypatch, object_store
+    ):
+        """One file belongs to one media record, so a second organization could
+        not be given the first one's: no sample organization after the first
+        could be made."""
+        from app.models import Media, Organization
+        from app.services.sandbox_seeder import manifest as mod
+
+        entries = _sample_manifest(n=2)
+        monkeypatch.setattr(mod, "_load_manifest", lambda source: entries)
+        other = Organization(name="Other", slug=f"other-{uuid.uuid4().hex[:8]}", status="active")
+        db_session.add(other)
+        db_session.commit()
+
+        keys = {}
+        for each in (org_id, other.organization_id):
+            result = mod.seed_collections_from_manifest(
+                db_session, org_id=each, admin_user_id=admin_user_id, source="met",
+            )
+            assert result["media_created"] == 2
+            keys[each] = {k for (k,) in db_session.query(Media.s3_key).filter_by(organization_id=each)}
+            assert all(k.startswith(f"orgs/{each}/") for k in keys[each])
+
+        copies = [c.kwargs for c in object_store.copy_object.call_args_list]
+        assert {c["Key"] for c in copies} == keys[org_id] | keys[other.organization_id]
+        assert {c["CopySource"]["Key"] for c in copies} == {e["media"]["s3_key"] for e in entries}
+
+    def test_an_object_whose_image_is_missing_is_made_without_one(
+        self, db_session, org_id, admin_user_id, monkeypatch, object_store
+    ):
+        from app.services.sandbox_seeder import manifest as mod
+
+        entries = _sample_manifest(n=2)
+        monkeypatch.setattr(mod, "_load_manifest", lambda source: entries)
+        missing = entries[0]["media"]["s3_key"]
+
+        def copy(CopySource, **_):
+            if CopySource["Key"] == missing:
+                raise RuntimeError("NoSuchKey")
+
+        object_store.copy_object.side_effect = copy
+        result = mod.seed_collections_from_manifest(
+            db_session, org_id=org_id, admin_user_id=admin_user_id, source="met",
+        )
+        assert result["objects_added_this_run"] == 2
+        assert result["media_created"] == result["media_links_created"] == 1
+
+    def test_images_are_queued_once_a_worker_can_find_them(
+        self, db_session, org_id, admin_user_id, monkeypatch, _mock_media_processing
+    ):
+        """Queued before the commit, every one ended in "Media not found"."""
+        from sqlalchemy import event
+
+        from app.services.sandbox_seeder import manifest as mod
+
+        monkeypatch.setattr(mod, "_load_manifest", lambda source: _sample_manifest(n=2))
+        happened = []
+        _mock_media_processing.delay.side_effect = lambda *a, **k: happened.append("queued")
+        event.listen(db_session, "after_flush", lambda *a: happened.append("written"))
+        event.listen(db_session, "after_commit", lambda *a: happened.append("saved"))
+
+        mod.seed_collections_from_manifest(
+            db_session, org_id=org_id, admin_user_id=admin_user_id, source="met",
+        )
+        assert happened[-3:] == ["saved", "queued", "queued"]
+        assert "queued" not in happened[:-2]
+
+    def test_without_a_queue_the_original_is_shown(
+        self, db_session, org_id, admin_user_id, monkeypatch, _mock_media_processing
+    ):
+        from app.models import Media
+        from app.services.sandbox_seeder import manifest as mod
+
+        monkeypatch.setattr(mod, "_load_manifest", lambda source: _sample_manifest(n=2))
+        _mock_media_processing.delay.side_effect = ConnectionError("no broker")
+        result = mod.seed_collections_from_manifest(
+            db_session, org_id=org_id, admin_user_id=admin_user_id, source="met",
+        )
+        assert result["media_created"] == 2
+        states = db_session.query(Media.processing_status).filter_by(organization_id=org_id).all()
+        assert [s for (s,) in states] == ["completed", "completed"]
+
+    def test_the_demo_command_makes_its_own_and_queues_none(
+        self, db_session, org_id, admin_user_id, monkeypatch, _mock_media_processing
+    ):
+        """And says which steps failed, and marks the organization as a demo."""
+        from app.models import Organization
+        from app.services.sandbox_seeder import fixture_images, manifest as mod
+        from seeds import seed_demo_collection as command
+
+        monkeypatch.setattr(mod, "_load_manifest", lambda source: _sample_manifest(n=2))
+        monkeypatch.setattr(fixture_images, "ensure_fixture_images", lambda: {"missing": True})
+        monkeypatch.setattr(command, "STEPS", [
+            command.STEPS[1], ("broken", "manifest", "_load_manifest"),
+        ])
+        org = db_session.get(Organization, org_id)
+        assert command.seed_demo_collection(db_session, org, admin_user_id) == ["broken"]
+        assert org.is_demo is True
+        assert _mock_media_processing.delay.call_count == 0
+        assert _mock_media_processing.apply.call_count == 2
 
 
 # ---------------------------------------------------------------------------

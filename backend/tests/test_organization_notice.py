@@ -114,13 +114,15 @@ class TestWhichOrganizationASessionOpens:
         self._suspend(db_session, first)
         assert self._sign_in(client) == second
         # And it is not offered as somewhere to go.
-        assert [o["organization_id"] for o in client.get("/api/me").json["organizations"]] == [second]
+        offered = client.get("/api/me").json["organizations"]
+        assert [(o["organization_id"], o["in_service"]) for o in offered] == [(second, True)]
 
     def test_unless_it_is_the_only_one_left(self, client, db_session, two):
         for org_id in two:
             self._suspend(db_session, org_id)
         assert self._sign_in(client) == two[0]
-        assert [o["organization_id"] for o in client.get("/api/me").json["organizations"]] == [two[0]]
+        offered = client.get("/api/me").json["organizations"]
+        assert [(o["organization_id"], o["in_service"]) for o in offered] == [(two[0], False)]
 
 
 def test_accepting_an_invitation_opens_the_organization_it_was_for(client, db_session, local_passwords):

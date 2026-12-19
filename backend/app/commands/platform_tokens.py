@@ -7,7 +7,13 @@
 In a container: docker compose exec backend python -m app.commands.platform_tokens ...
 """
 
+import warnings
+
 import click
+from sqlalchemy.exc import SAWarning
+
+# Notes on the models, printed over the one line that matters here.
+warnings.filterwarnings("ignore", category=SAWarning)
 
 from app.models import PlatformApiToken, User
 from app.services import platform_tokens

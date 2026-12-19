@@ -8,6 +8,7 @@ import { useCommandPaletteShortcut } from '../hooks/useCommandPaletteShortcut';
 import { useGuideActionable } from '../hooks/useGuideActionable';
 import { useOnboardingSeen } from '../hooks/useOnboardingSeen';
 import { useAuth } from '../hooks/useAuth';
+import { useFollowOrganization } from '../hooks/useFollowOrganization';
 import { useWebSocket } from '../contexts/WebSocketContext';
 import { useRecentPageTracker } from '../hooks/useRecentPageTracker';
 import { AppSidebar } from './AppSidebar';
@@ -17,6 +18,8 @@ import { RoleOverrideBanner } from './RoleOverrideBanner';
 import { OrganizationNotice } from './OrganizationNotice';
 import { Sparkles } from 'lucide-react';
 import { useActiveProduct } from '../hooks/useActiveProduct';
+
+const OrganizationOffline = React.lazy(() => import('./OrganizationOffline'));
 
 // AgentChatPanel pulls react-markdown (~200 kB gzipped) via AgentMessage.
 // Keep it off the critical authed boot path — only load when the user
@@ -56,6 +59,7 @@ function AppShellContent({ children }: AppShellContentProps) {
   const { activeOrganizationId, isAuthenticated, hasAppAccess, user } = auth;
   const { connectionLost } = useWebSocket();
   const effectiveOrgId = orgId || activeOrganizationId;
+  useFollowOrganization(orgId);
   const { isOpen: isChatOpen, openChat, closeChat } = useAgentChatContext();
   const hasGuideApp = hasAppAccess('guide');
   const { activeProductId } = useActiveProduct();
@@ -238,6 +242,18 @@ interface AppShellProps {
 }
 
 export function AppShell({ children }: AppShellProps) {
+  const { orgId } = useParams<{ orgId: string }>();
+  const { memberships, activeOrganizationId, isPlatformAdmin } = useAuth();
+  const organization = memberships?.find((org) => org.organization_id === (orgId || activeOrganizationId));
+  // A platform administrator can still work in it, to put it right.
+  if (organization?.in_service === false && !isPlatformAdmin) {
+    return (
+      <Suspense fallback={null}>
+        <OrganizationOffline organization={organization} />
+      </Suspense>
+    );
+  }
+
   return (
     <SidebarProvider>
       <PageContextProvider>

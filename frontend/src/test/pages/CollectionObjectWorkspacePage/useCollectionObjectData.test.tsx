@@ -155,6 +155,24 @@ describe('useCollectionObjectData', () => {
     expect(item.usage_type).toBe('main');
   });
 
+  it('asks again while a picture is being processed, then reads the object again', async () => {
+    const list = (processing_status: string) =>
+      ({ media: [{ media_id: 'm-1', is_primary: true, media: { processing_status } }], total: 1 }) as never;
+    mockGetObject.mockResolvedValue(makeCollectionObject({ object_id: 'obj-1' }));
+    mockListMedia.mockResolvedValueOnce(list('pending')).mockResolvedValue(list('completed'));
+    const { Wrapper } = makeWrapper('org-1', 'obj-1');
+    renderHook(() => useCollectionObjectData(), { wrapper: Wrapper });
+
+    await waitFor(() => expect(mockListMedia).toHaveBeenCalledTimes(1));
+    expect(mockGetObject).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(mockGetObject).toHaveBeenCalledTimes(2), { timeout: 4000 });
+    expect(mockListMedia).toHaveBeenCalledTimes(2);
+
+    // Finished: no more asking.
+    await new Promise((resolve) => setTimeout(resolve, 2300));
+    expect(mockListMedia).toHaveBeenCalledTimes(2);
+  }, 10000);
+
   it('exposes isLoading=true while the object query is pending', () => {
     const { Wrapper } = makeWrapper('org-1', 'obj-1');
     mockGetObject.mockImplementation(() => new Promise(() => {})); // never resolves

@@ -348,6 +348,8 @@ def _seed_rls_policies_for_tests(engine) -> None:
         # Database triggers live in seeds too, outside the models.
         from seeds.seed_library_triggers import seed_library_triggers
         seed_library_triggers()
+        from seeds.seed_storage_trigger import seed_storage_trigger
+        seed_storage_trigger()
     finally:
         if prev is None:
             os.environ.pop("DATABASE_URL", None)

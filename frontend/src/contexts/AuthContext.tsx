@@ -13,6 +13,8 @@ export interface Organization {
   role_label: string;  // Display label from backend (e.g., "Data Engineer")
   // Shown across the top of the app; set by a platform administrator.
   notice?: { text: string; links?: { label: string; url: string }[] } | null;
+  // False while it is suspended: every page of it is refused.
+  in_service?: boolean;
 }
 
 export interface Application {
@@ -94,6 +96,7 @@ export interface AuthContextValue {
   // Actions
   refreshMe: () => Promise<void>;
   setActiveOrganization: (orgId: string) => Promise<void>;
+  switchOrganization: (orgId: string) => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -184,6 +187,21 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   }, [refreshMe]);
 
   /**
+   * Make another organization the active one and open it.
+   *
+   * At its own first page, not this page again: a page's address names the
+   * organization it belongs to, so this one would go on showing the records of
+   * the organization being left, under the other's name.
+   */
+  const switchOrganization = useCallback(async (orgId: string) => {
+    await apiFetch('/me/active-organization', {
+      method: 'POST',
+      body: JSON.stringify({ organization_id: orgId }),
+    });
+    window.location.assign('/');
+  }, []);
+
+  /**
    * Logout user and clear session
    */
   const logout = useCallback(async () => {
@@ -246,6 +264,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     hasAppAccess,
     refreshMe,
     setActiveOrganization,
+    switchOrganization,
     logout,
   };
 

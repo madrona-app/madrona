@@ -1,30 +1,30 @@
 """
 Ensure demo fixture images exist in the configured object store.
 
-The manifest seeder creates Media rows that reference a shared
-``sandbox-fixtures/...`` key and assumes the bytes are already in the media
-bucket. That holds for the hosted sandbox, where the fixtures were uploaded
-once by hand. It does not hold for a self-hosted deployment, whose object store
-starts empty — seeding there would produce a catalog of objects with
-broken images.
+The manifest seeder gives each organization its own copy of the images, from
+shared ones under ``sandbox-fixtures/`` in the media bucket. A new
+installation's object store starts empty, so this puts the shared ones there.
 
 The fixture images ship in the repository under ``fixtures/images/``
 (CC0/public-domain originals from the Met, Rijksmuseum and Smithsonian
-open-access programs, ~250 MB). They are checked in rather than fetched
+open-access programs, ~21 MB). They are checked in rather than fetched
 at run time because this software is published unmaintained: source CDN
 URLs rot, and a demo that depends on three museum CDNs staying stable has
 a built-in expiry date. Checked-in bytes also mean the demo works offline,
 which matters for institutional networks.
 
-This module uploads any missing fixture to the configured bucket. It is
-idempotent and cheap on re-run: existing keys are skipped after a HEAD.
+``ensure_fixture_images`` uploads any missing fixture to the configured
+bucket. It is idempotent and cheap on re-run: existing keys are skipped after
+a HEAD. ``copy_for_organization`` makes an organization's own.
 """
 
 from __future__ import annotations
 
 import logging
 import pathlib
+from collections.abc import Iterable
 from typing import Any
+from uuid import UUID
 
 logger = logging.getLogger(__name__)
 
@@ -104,3 +104,29 @@ def ensure_fixture_images(region: str | None = None) -> dict[str, Any]:
         "missing": False,
         "bucket": bucket,
     }
+
+
+def copy_for_organization(org_id: UUID, shared_keys: Iterable[str]) -> dict[str, str]:
+    """
+    Give an organization its own copy of some of the shared images.
+
+    Its own, because a file belongs to one media record: ``media.s3_key`` is
+    unique across organizations, so a second one could not refer to the shared
+    file, and deleting the record deletes the file.
+
+    Returns each shared key with the organization's. One that could not be
+    copied is left out. The copy happens in the object store, and the same
+    image always gets the same key, so doing it again is harmless.
+    """
+    from app.services.uploads import DEFAULT_REGION, get_media_bucket, get_s3_client
+
+    bucket, client = get_media_bucket(DEFAULT_REGION), get_s3_client(DEFAULT_REGION)
+    own = {}
+    for shared in shared_keys:
+        key = f"orgs/{org_id}/media/images/samples/{shared.removeprefix(f'{KEY_PREFIX}/')}"
+        try:
+            client.copy_object(Bucket=bucket, Key=key, CopySource={"Bucket": bucket, "Key": shared})
+            own[shared] = key
+        except Exception as exc:  # noqa: BLE001 - one image is not worth the rest
+            logger.warning("Failed to copy fixture %s to %s: %s", shared, key, exc)
+    return own

@@ -510,8 +510,10 @@ class TestProvisioningJobLifecycle:
         index_step = job.steps["index_search"]
         assert index_step["result"]["skipped"] is False
         assert index_step["result"]["collections"] == {"total": 71, "indexed": 71, "errors": []}
-        # setup_index() is called (fresh cluster has no index/alias).
-        mock_search_collections.return_value.setup_index.assert_called_once()
+        # A fresh cluster has no indexes: set up before the first record is
+        # written, and by the step that fills them.
+        assert mock_search_collections.return_value.setup_index.call_count == 2
+        assert mock_search_media.return_value.setup_index.call_count == 2
 
     @patch("app.search.collections.service.CollectionsSearchService.is_available", return_value=True)
     @patch("app.search.media.service.get_media_search_service")
@@ -776,6 +778,97 @@ class TestProvisioningJobLifecycle:
 # ---------------------------------------------------------------------------
 # TestProvisioningStepIdempotency
 # ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def outside(monkeypatch):
+    """Everything outside the database: sign-in, email, files, search, the queue."""
+    from types import SimpleNamespace
+
+    email, cognito, search, store = MagicMock(), MagicMock(), MagicMock(), MagicMock()
+    email.return_value.send_welcome_email.return_value = True
+    cognito.return_value = {"Username": "admin"}
+    search.reindex_organization.side_effect = lambda session, org_id: {
+        "total": 1, "indexed": 1, "failed": 0, "errors": []}
+    here = "app.services.provisioning_service"
+    monkeypatch.setattr(f"{here}.get_settings", lambda: MagicMock(app_base_url="https://app.madrona.test"))
+    monkeypatch.setattr(f"{here}.get_email_service", email)
+    monkeypatch.setattr(f"{here}.cognito_admin_create_user", cognito)
+    monkeypatch.setattr("app.services.uploads.get_s3_client", lambda *a, **k: store)
+    collections = "app.search.collections.service"
+    monkeypatch.setattr(f"{collections}.CollectionsSearchService.is_available", lambda *a: True)
+    monkeypatch.setattr(f"{collections}.get_collections_search_service", lambda: search)
+    monkeypatch.setattr("app.search.media.service.get_media_search_service", lambda: search)
+    monkeypatch.setattr("app.tasks.media.process_upload_task", MagicMock())
+    return SimpleNamespace(store=store, search=search)
+
+
+class TestSampleOrganizations:
+    """With the real loaders: the tests above replace them."""
+
+    @staticmethod
+    def _run(session, service, slug):
+        job = service.create_job({
+            **SAMPLE_PAYLOAD, "organization": {"name": slug, "slug": slug},
+            "admin": {"email": f"admin@{slug}.org", "name": "Ada"}, "with_demo_data": True,
+            "applications": [{"key": "collections"}, {"key": "library"}],
+        })
+        service.run_job(job)
+        return job
+
+    def test_there_can_be_more_than_one(self, session, outside):
+        """The second one's images were the first one's files, which are unique."""
+        from app.models import BibRecord, CollectionObject, ConnectorDefinition, IllRequest, Media
+        from app.connectors.core import library_system
+
+        _seed_application(session)
+        session.add(Application(key="library", display_name="Library"))
+        session.add(ConnectorDefinition(**library_system.DEFINITION))
+        _seed_role(session)
+        admin = _seed_platform_admin(session)
+        session.commit()
+        service = ProvisioningService(session, performer_id=admin.user_id)
+        one, two = (self._run(session, service, slug) for slug in ("sample-one", "sample-two"))
+
+        assert (one.status, two.status) == ("completed", "completed")
+        for model, at_least in ((CollectionObject, 150), (Media, 150), (BibRecord, 30), (IllRequest, 50)):
+            counts = [session.query(model).filter_by(organization_id=job.organization_id).count()
+                      for job in (one, two)]
+            assert counts[0] == counts[1] >= at_least, model
+
+    def test_a_step_the_database_refuses_is_a_failure_to_retry(self, session, outside):
+        """It stayed "running", with nothing to say why, and could not be retried."""
+        _seed_application(session)
+        _seed_role(session)
+        admin = _seed_platform_admin(session)
+        session.commit()
+        service = ProvisioningService(session, performer_id=admin.user_id)
+        refused = {"times": 0}
+
+        def refuse(job):
+            refused["times"] += 1
+            if refused["times"] == 1:
+                # A second organization with the first one's slug.
+                session.add(Organization(name="Half done", slug="half-done", status="active"))
+                session.flush()
+                session.add(Organization(name="Copy", slug="half-done", status="active"))
+                session.flush()
+            return {"skipped": False}
+
+        service._step_seed_reference_data = refuse
+        job = service.create_job(SAMPLE_PAYLOAD)
+        with pytest.raises(ProvisioningError):
+            service.run_job(job)
+
+        job_id = job.job_id
+        session.expire_all()
+        job = session.get(OrgProvisioningJob, job_id)
+        assert (job.status, job.error_step) == ("failed", "seed_reference_data")
+        assert "half-done" in job.error_message
+        assert session.query(Organization).filter_by(slug="half-done").count() == 0
+
+        service.run_job(job)
+        assert job.status == "completed"
 
 
 class TestProvisioningStepIdempotency:

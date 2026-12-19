@@ -84,8 +84,7 @@ export function SidebarUserMenu() {
     setIsOpen(false);
 
     try {
-      await auth.setActiveOrganization(orgId);
-      window.location.reload();
+      await auth.switchOrganization(orgId);
     } catch (err) {
       logger.error('Failed to switch organization:', err);
       setIsSwitching(false);

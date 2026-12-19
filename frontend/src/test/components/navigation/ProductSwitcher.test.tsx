@@ -143,7 +143,7 @@ describe('ProductSwitcher', () => {
     expect(guide).toHaveAttribute('aria-selected', 'true');
   });
 
-  it('renders unlicensed products as disabled with an Upgrade label', () => {
+  it('renders unlicensed products as disabled, and as off', () => {
     setup({ appAccess: ['collections'] });
     renderSwitcher();
     fireEvent.click(screen.getByRole('button', { name: /^Switch application/ }));
@@ -151,7 +151,7 @@ describe('ProductSwitcher', () => {
       .getAllByRole('option')
       .find((el) => el.textContent?.includes('Bridge'));
     expect(bridgeOption).toHaveAttribute('aria-disabled', 'true');
-    expect(bridgeOption?.textContent).toContain('Upgrade');
+    expect(bridgeOption?.textContent).toContain('Off');
   });
 
   it('navigates to the chosen product landing page on click', () => {

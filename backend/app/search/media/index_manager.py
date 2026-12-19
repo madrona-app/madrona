@@ -49,8 +49,8 @@ class MediaIndexManager:
 
         # A concrete index sitting on an alias name blocks the alias from
         # ever being created, and OpenSearch will happily create one for
-        # you: index_document() writes to index=WRITE_ALIAS, and a write to
-        # a name that does not exist auto-creates it. The result is a real
+        # you: a write to a name that does not exist auto-creates it, unless
+        # it says `require_alias`, as index_document() does. The result is a real
         # index called "madrona-media-write", holding dynamic mappings, that
         # reads never touch — search asks for the read alias and 404s. Say
         # so plainly rather than failing later on "invalid alias name".
@@ -116,7 +116,8 @@ class MediaIndexManager:
         media_id: str,
     ) -> None:
         """
-        Index a single media document.
+        Index a single media document. Refused before setup(), instead of
+        creating an index under the alias's name, which setup() describes.
 
         Args:
             doc: Document to index
@@ -127,6 +128,7 @@ class MediaIndexManager:
             id=media_id,
             body=doc,
             refresh="false",  # Don't wait for refresh
+            require_alias=True,
         )
 
     def bulk_index(

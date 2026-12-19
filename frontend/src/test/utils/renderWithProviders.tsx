@@ -118,6 +118,7 @@ export function createMockAuthContext(
     hasAppAccess: vi.fn().mockReturnValue(true),
     refreshMe: vi.fn().mockResolvedValue(undefined),
     setActiveOrganization: vi.fn().mockResolvedValue(undefined),
+    switchOrganization: vi.fn().mockResolvedValue(undefined),
     logout: vi.fn().mockResolvedValue(undefined),
     ...overrides,
   };

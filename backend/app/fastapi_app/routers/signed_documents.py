@@ -286,7 +286,7 @@ def create_signed_document(
         except StorageLimitExceeded as e:
             raise HTTPException(status_code=413, detail={
                 "code": "STORAGE_LIMIT_EXCEEDED",
-                "message": sanitize_error_message(e),
+                "message": str(e),
                 "details": {
                     "used_bytes": e.used_bytes,
                     "limit_bytes": e.limit_bytes,

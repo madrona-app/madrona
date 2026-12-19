@@ -8,7 +8,7 @@ materializes:
 
     CollectionObject + ObjectTitle + ObjectPart + Media + CollectionObjectMedia
 
-…rows for the requesting org. No network calls. No per-row mapping
+…rows for the requesting org. No museum API calls. No per-row mapping
 logic — that work was done once during the bootstrap script.
 
 The manifest lives at:
@@ -34,11 +34,9 @@ shaped:
       }
     }
 
-Image bytes live in `s3://madrona-media-{region}/sandbox-fixtures/met/<id>.jpg`,
-shared across every sandbox org. The CDN URL builder is a pure prefix
-concat; the application-layer permission gate keys off
-`Media.organization_id` (= the sandbox's), not the s3_key prefix, so
-sharing is safe.
+The image bytes are copied, within the media bucket, from the shared
+`sandbox-fixtures/met/<id>.jpg` to a key of the organization's own: see
+`fixture_images.py`.
 
 Idempotent: skips any object_number already present in the target org.
 Returns a counter dict for the saga step.
@@ -61,6 +59,7 @@ from app.models import (
 )
 from app.models.objects import ObjectTitle
 from app.services.collections.creation.collection_object import create_collection_object
+from app.services.sandbox_seeder.fixture_images import copy_for_organization
 from app.fastapi_app.serializers.collections_helpers import _index_collection_object
 
 logger = logging.getLogger(__name__)
@@ -112,12 +111,35 @@ def _coerce_object_fields(raw: dict[str, Any]) -> dict[str, Any]:
     return fields
 
 
+def _queue_media(session: Session, org_id: UUID, media: list[Media]) -> None:
+    """Have a worker make the full derivative ladder, through the SAME task a
+    real upload uses (the shared original is already in S3).
+
+    Only once the rows are committed: a worker that looks for one sooner does
+    not find it, gives up, and the image never gets a thumbnail.
+    """
+    from app.tasks.media import process_upload_task
+
+    for media_id in [row.media_id for row in media]:
+        try:
+            process_upload_task.delay(str(media_id), str(org_id), generate_webp=False)
+        except Exception as e:  # noqa: BLE001
+            # Mirror the route: without a queue, a viewable original is better
+            # than an image that waits for ever.
+            logger.warning("media processing enqueue failed for %s: %s", media_id, e)
+            session.query(Media).filter_by(media_id=media_id, organization_id=org_id).update(
+                {"processing_status": "completed"}
+            )
+            session.commit()
+
+
 def seed_collections_from_manifest(
     session: Session,
     *,
     org_id: UUID,
     admin_user_id: UUID,
     source: str = "met",
+    queue_media: bool = True,
 ) -> dict[str, Any]:
     """Materialize the manifest into the sandbox org.
 
@@ -127,6 +149,8 @@ def seed_collections_from_manifest(
         org_id: target sandbox org.
         admin_user_id: created_by/updated_by audit value.
         source: manifest selector. Currently 'met' only.
+        queue_media: send the images to a worker for their thumbnails and
+            previews. A caller that makes them itself turns it off.
 
     Returns:
         Counter dict for the saga step.
@@ -166,22 +190,24 @@ def seed_collections_from_manifest(
     media_created = 0
     media_links_created = 0
     skipped_existing = 0
+    to_process: list[Media] = []
+
+    # Idempotency: skip any MET-<id> that already exists for the org.
+    existing = {number for (number,) in session.query(CollectionObject.object_number).filter(
+        CollectionObject.organization_id == org_id,
+        CollectionObject.object_number.in_([entry["object_number"] for entry in entries]),
+    )}
+    images = copy_for_organization(org_id, [
+        entry["media"]["s3_key"] for entry in entries
+        if entry["object_number"] not in existing and (entry.get("media") or {}).get("s3_key")
+    ])
 
     for entry in entries:
         object_number = entry["object_number"]
-
-        # Idempotency: skip if this MET-<id> already exists for the org.
-        existing = (
-            session.query(CollectionObject)
-            .filter(
-                CollectionObject.organization_id == org_id,
-                CollectionObject.object_number == object_number,
-            )
-            .first()
-        )
-        if existing:
+        if object_number in existing:
             skipped_existing += 1
             continue
+        existing.add(object_number)
 
         # Route through the real create service so a seeded object is treated
         # exactly like a user-created one: field coercion, created_by/updated_by,
@@ -221,13 +247,15 @@ def seed_collections_from_manifest(
         # the backstop that reindexes the whole org.
         _index_collection_object(obj)
 
-        media_meta = entry.get("media")
-        if media_meta and media_meta.get("s3_key"):
+        # Without its image, an object is better than one with a broken image.
+        media_meta = entry.get("media") or {}
+        s3_key = images.get(media_meta.get("s3_key"))
+        if s3_key:
             media_row = Media(
                 organization_id=org_id,
-                s3_key=media_meta["s3_key"],
+                s3_key=s3_key,
                 # Filename used for display + downloads; mirror the s3 key tail.
-                filename=media_meta["s3_key"].rsplit("/", 1)[-1],
+                filename=s3_key.rsplit("/", 1)[-1],
                 file_size=int(media_meta.get("file_size") or 0),
                 mime_type=media_meta.get("mime_type") or "image/jpeg",
                 media_type="image",
@@ -240,7 +268,7 @@ def seed_collections_from_manifest(
                 rights_statement=media_meta.get("rights_statement"),
                 license=media_meta.get("license"),
                 # Mirror the upload route: created 'pending'; the real processing
-                # task owns the full derivative ladder, dimensions,
+                # task, queued once these rows are saved, owns the full derivative ladder, dimensions,
                 # thumbnail_s3_key, search indexing, and the flip to 'completed'.
                 processing_status="pending",
                 is_published=True,
@@ -251,20 +279,7 @@ def seed_collections_from_manifest(
             session.flush()
             media_created += 1
 
-            # Generate the full derivative ladder through the SAME task a real
-            # upload uses (the shared original is already in S3). Mirror the
-            # route's failure handling so a queue/processing hiccup degrades to a
-            # viewable original instead of aborting the seed.
-            try:
-                from app.tasks.media import process_upload_task
-                process_upload_task.delay(
-                    str(media_row.media_id), str(org_id), generate_webp=False
-                )
-            except Exception as e:
-                logger.warning(
-                    "media processing enqueue failed for %s: %s", media_row.media_id, e
-                )
-                media_row.processing_status = "completed"
+            to_process.append(media_row)
 
             # CollectionObjectMedia has a composite PK (object_id, media_id)
             # and no organization_id column — tenancy lives on the linked
@@ -280,6 +295,8 @@ def seed_collections_from_manifest(
             media_links_created += 1
 
     session.commit()
+    if queue_media:
+        _queue_media(session, org_id, to_process)
 
     result = {
         "source": source,

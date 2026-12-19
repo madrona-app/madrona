@@ -86,6 +86,7 @@ function AuthConsumer() {
       <span data-testid="error">{auth.error?.message || 'none'}</span>
       <button onClick={() => auth.logout()}>Logout</button>
       <button onClick={() => auth.setActiveOrganization('org-2')}>Switch Org</button>
+      <button onClick={() => auth.switchOrganization('org-2')}>Open Org</button>
       <button onClick={() => auth.refreshMe()}>Refresh</button>
     </div>
   );
@@ -319,6 +320,41 @@ describe('AuthContext', () => {
           method: 'POST',
           body: JSON.stringify({ organization_id: 'org-2' }),
         });
+      });
+    });
+
+    describe('switchOrganization', () => {
+      it('opens the other organization at its own first page, not this page again', async () => {
+        vi.mocked(apiClient.fetchCsrfToken).mockResolvedValue('csrf-token');
+        vi.mocked(apiClient.apiFetch).mockResolvedValueOnce(mockUser);
+        const original = window.location;
+        const assign = vi.fn();
+        Object.defineProperty(window, 'location', { configurable: true, value: { ...original, assign } });
+        try {
+          render(
+            <AuthProvider>
+              <AuthConsumer />
+            </AuthProvider>
+          );
+          await waitFor(() => {
+            expect(screen.getByTestId('active-org')).toHaveTextContent('org-1');
+          });
+
+          vi.mocked(apiClient.apiFetch).mockResolvedValueOnce(undefined);
+          await act(async () => {
+            screen.getByText('Open Org').click();
+          });
+
+          expect(apiClient.apiFetch).toHaveBeenLastCalledWith('/me/active-organization', {
+            method: 'POST',
+            body: JSON.stringify({ organization_id: 'org-2' }),
+          });
+          expect(assign).toHaveBeenCalledWith('/');
+          // Nothing on the page being left says it is the other one.
+          expect(screen.getByTestId('active-org')).toHaveTextContent('org-1');
+        } finally {
+          Object.defineProperty(window, 'location', { configurable: true, value: original });
+        }
       });
     });
 

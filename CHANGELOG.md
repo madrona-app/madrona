@@ -42,8 +42,23 @@ database first; migrations run on boot and are not reversible.
   delete conversations only. It works with the guide switched off, and no
   longer needs the guide's browser cookie, which expires after a day. The
   response adds `deleted_visitors`.
+- A new object is created with the Create button, as every other record is. It
+  used to be created on leaving its number, and the page then moved on and
+  lost what was being typed next.
+- The members of an organization that is out of service see one page that says
+  so, with its notice and the links in it, instead of the app with an error on
+  every part of it.
 
 ### Fixed
+- **Choosing another organization in the menu opens it.** The menu changed to
+  the new name, but the page stayed on the records of the previous one, where
+  anything added would have gone. And opening a link to a page of another of
+  your organizations makes it the current one.
+- **The storage limit of an organization now holds.** The media it stores was
+  never counted, so its used storage read 0 and no upload was ever refused.
+  What is already stored is counted when the new version first starts. An
+  organization with no limit set has 10 TB, as before. An upload that is
+  refused says how much is used.
 - The visit summary was never sent. Nothing in the guide asked for it, it
   failed on any visit that included an object, its links were relative, and
   the task that sends it read the visitor tables with no organization set, so
@@ -57,8 +72,17 @@ database first; migrations run on boot and are not reversible.
 - Accepting an invitation opens the organization it was for.
 - Ending a platform administrator's membership now ends their access to the
   platform routes.
-- An organization created with sample data shows its images. They were there
-  only if the demo collection had been loaded from the command line first.
+- An organization created with sample data works: its images show, more than
+  one can be created on a server, and one that fails on a database error is
+  marked as failed, so that it can be tried again, where it was left running
+  for ever. The worker could not load the samples at all.
+- A picture added straight onto an object sometimes never got its thumbnail,
+  and the page did not show it until it was reloaded.
+- A picture could not be added to an item of an object entry: every file was
+  refused.
+- A record saved before the search indexes were set up could leave search
+  broken until they were rebuilt by hand. It now waits for them.
+- The menu of applications marks one that is off as "Off", not "Upgrade".
 
 ## [1.1.0] — 2026-12-17
 

@@ -2079,6 +2079,7 @@ def get_current_user(request: Request, db: Session = Depends(get_db)):
                 "role_id": str(role.role_id),
                 "role_type": 'system' if role.is_system else 'custom',
                 "notice": org.notice,
+                "in_service": org.status == "active",
             }
             for membership, org, role in memberships
             # One that is out of service opens nothing, so it is not offered,

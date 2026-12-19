@@ -15,7 +15,15 @@ Queues:
 """
 
 import os
+import sys
 from pathlib import Path
+
+# Tasks import the packages beside `app`, such as `seeds`, when they run. The
+# `celery` command has this folder on its path only while it loads this module,
+# so without this they fail with "No module named 'seeds'" in a worker, and
+# nowhere else. Added even if it is there now, since that is the entry `celery`
+# takes away again; and last, so it hides nothing.
+sys.path.append(str(Path(__file__).resolve().parent.parent))
 
 # Load .env file for local development
 from dotenv import load_dotenv

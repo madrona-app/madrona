@@ -141,6 +141,25 @@ describe('useFormState', () => {
       });
     });
 
+    it('waits for the Create button: leaving a field does not create', async () => {
+      const { Wrapper } = makeWrapper();
+      const { result } = renderHook(
+        () => useFormState(undefined, true, true, 'org-1', undefined, vi.fn()),
+        { wrapper: Wrapper },
+      );
+      await waitFor(() => expect(result.current.formData).not.toBeNull());
+
+      act(() => {
+        result.current.updateField('object_number', '2024.999');
+      });
+      act(() => {
+        result.current.handleFieldBlur();
+      });
+
+      expect(mockCreate).not.toHaveBeenCalled();
+      expect(result.current.saveStatus).toBe('idle');
+    });
+
     it('navigates to the new record on successful create', async () => {
       mockCreate.mockResolvedValue(
         makeCollectionObject({ object_id: 'new-obj-2', object_number: '2024.998' }),
