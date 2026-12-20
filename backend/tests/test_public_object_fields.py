@@ -388,7 +388,7 @@ class TestPublicOutputs:
 
         as_json = format_object_json(obj)
         assert as_json["creators"] == [] and as_json["brief_description"] is None
-        as_ld = format_object_jsonld(obj, "pf-lod")
+        as_ld = format_object_jsonld(obj)
         assert as_ld["creator"] is None and as_ld["description"] is None
 
         org_row = db_session.get(Organization, org.organization_id)

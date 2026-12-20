@@ -127,6 +127,11 @@ class Settings(BaseSettings):
     # emailed link pointed at a dev port that deployment does not serve.
     app_base_url: str = Field(default="http://localhost:5174", alias="APP_BASE_URL")
 
+    # Origin of the permanent addresses in linked data and IIIF manifests
+    # (services/uri_persistence.py). Empty means APP_BASE_URL. Set it to keep
+    # addresses already given out when the site itself moves.
+    lod_base_uri: str = Field(default="", alias="LOD_BASE_URI")
+
     # Security contact (for security.txt - RFC 9116)
     security_contact: str = Field(default="", alias="SECURITY_CONTACT")
 

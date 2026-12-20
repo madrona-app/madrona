@@ -11,7 +11,6 @@ import {
   Eye,
   EyeOff,
   RefreshCw,
-  ExternalLink,
 } from 'lucide-react';
 import { apiFetch } from '../../lib/apiClient';
 import { useOrganization } from '../../contexts/useOrganization';
@@ -674,14 +673,6 @@ export default function StorageConfigPage() {
   }]
 }`}
                 </code>
-                <a
-                  href="https://docs.madrona.io/byob"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-xs text-bark hover:text-copper-dark mt-2"
-                >
-                  View full documentation <ExternalLink className="w-3 h-3" />
-                </a>
               </div>
             )}
 
@@ -697,14 +688,6 @@ export default function StorageConfigPage() {
                   <li>Read, Write, Delete on Blob objects</li>
                   <li>List on Container</li>
                 </ul>
-                <a
-                  href="https://docs.madrona.io/byob/azure"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-xs text-bark hover:text-copper-dark mt-2"
-                >
-                  View full documentation <ExternalLink className="w-3 h-3" />
-                </a>
               </div>
             )}
 
@@ -719,14 +702,6 @@ export default function StorageConfigPage() {
                   <li>Storage Object Admin (roles/storage.objectAdmin)</li>
                   <li>Or custom role with: storage.objects.create, .get, .delete, .list</li>
                 </ul>
-                <a
-                  href="https://docs.madrona.io/byob/gcs"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-xs text-bark hover:text-copper-dark mt-2"
-                >
-                  View full documentation <ExternalLink className="w-3 h-3" />
-                </a>
               </div>
             )}
           </div>

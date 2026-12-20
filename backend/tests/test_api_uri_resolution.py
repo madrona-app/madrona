@@ -21,7 +21,7 @@ from datetime import datetime, timezone
 import pytest
 
 from app.models import Organization, URIRegistry
-from app.services.uri_persistence import BASE_URI, URIStatus
+from app.services.uri_persistence import URIStatus, lod_base_uri
 from tests.conftest import enable_app
 
 
@@ -61,7 +61,7 @@ def _make_uri_record(
 ):
     """Insert a URIRegistry row and return it."""
     entity_id = entity_id or uuid.uuid4()
-    full_uri = f"{BASE_URI}/org/{org.slug}/{URL_SEGMENT}/{public_id}"
+    full_uri = f"{lod_base_uri()}/org/{org.slug}/{URL_SEGMENT}/{public_id}"
     record = URIRegistry(
         organization_id=org.organization_id,
         entity_type=entity_type,
@@ -189,8 +189,9 @@ class TestResolveURI:
         assert "/agent/" in data["@id"]
         assert data["nationality"] == "French"
 
-    def test_active_uri_html_redirects_to_ui(self, client, db_session):
-        """An active URI with Accept: text/html returns 303 redirect to UI."""
+    def test_active_uri_in_a_browser(self, client, db_session):
+        """A person has no public page, so a browser gets the data. It used to
+        be sent to the staff page, which needs an account."""
         org = _make_org(db_session, slug="museum")
         _make_uri_record(
             db_session,
@@ -204,8 +205,8 @@ class TestResolveURI:
             f"/org/museum/{URL_SEGMENT}/html-redirect-test",
             headers={"Accept": "text/html"},
         )
-        assert resp.status_code == 303
-        assert "/organizations/museum/" in resp.headers["Location"]
+        assert resp.status_code == 200
+        assert resp.get_json()["preferred_name"] == "Claude Monet"
 
     def test_tombstoned_uri_returns_410(self, client, db_session):
         """A tombstoned URI returns 410 Gone with reason."""
@@ -232,7 +233,7 @@ class TestResolveURI:
     def test_redirect_uri_returns_301(self, client, db_session):
         """A redirect URI returns 301 with Location header."""
         org = _make_org(db_session, slug="museum")
-        target_uri = f"{BASE_URI}/org/museum/{URL_SEGMENT}/canonical-agent"
+        target_uri = f"{lod_base_uri()}/org/museum/{URL_SEGMENT}/canonical-agent"
         _make_uri_record(
             db_session,
             org,

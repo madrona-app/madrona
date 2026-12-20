@@ -121,6 +121,8 @@ class LOCDigitalCollectionsConnector(BaseSourceConnector):
         Raises:
             ConnectorExecutionError: If request fails after retries
         """
+        from app.services.deployment_identity import outbound_user_agent
+
         delay = self.INITIAL_RETRY_DELAY
 
         for attempt in range(self.MAX_RETRIES):
@@ -133,7 +135,7 @@ class LOCDigitalCollectionsConnector(BaseSourceConnector):
                     timeout=30,
                     headers={
                         "Accept": "application/json",
-                        "User-Agent": "Madrona/1.0 (https://madrona.io; data integration platform)"
+                        "User-Agent": outbound_user_agent(),
                     }
                 )
 

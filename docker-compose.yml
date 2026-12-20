@@ -38,6 +38,9 @@ x-shared-environment: &shared-environment
       UNOSERVER_ENABLED: ${UNOSERVER_ENABLED:-false}
       UNOSERVER_HOST: ${UNOSERVER_HOST:-unoserver}
       UNOSERVER_PORT: ${UNOSERVER_PORT:-2003}
+      # Origin of the permanent addresses of published records. Empty means
+      # APP_BASE_URL. See "Permanent addresses" in .env.example.
+      LOD_BASE_URI: ${LOD_BASE_URI:-}
 
 # Shared worker environment.
 #

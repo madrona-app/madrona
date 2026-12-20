@@ -1,21 +1,23 @@
 """
 Media IIIF API endpoints (FastAPI).
 
-Phase 9i — 11 routes:
-  - IIIF Image API (4 routes): public manifest, collection manifest, media info.json, authenticated manifest
-  - IIIF LOD (7 routes): LOD manifest, manifest.json alias, URI resolution, canvas, collection, activity stream, media LOD
+  - IIIF Image API: public manifest, collection manifest, media info.json and
+    images, authenticated manifest
+  - Permanent addresses: an object (/object/{id}), its manifest, JSON-LD and
+    canvases, and a file (/media/{id}); an organization (/org/{slug}), its
+    collection and activity stream. /org/{slug}/object/... opens an object by
+    its number too. They are built in services/uri_persistence.py;
+    frontend/nginx.conf proxies them here.
 
 Migrated from app/api/iiif.py and app/api/iiif_lod.py.
 """
 
 import logging
-import re
-import unicodedata
 from datetime import datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session, selectinload
 
 from app.database import get_admin_db, get_db
@@ -29,7 +31,14 @@ from app.models import (
 )
 from app.permissions import Permission
 from app.services.api_security import escape_ilike
-from app.services.uri_persistence import URIStatus, BASE_URI
+from app.services.uri_persistence import (
+    URIStatus,
+    find_object_by_address,
+    find_objects_by_address,
+    organization_uri,
+    public_object_page,
+    record_uri,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -48,33 +57,6 @@ JSONLD_CONTENT_TYPE = "application/ld+json"
 # ============================================================================
 # HELPERS
 # ============================================================================
-
-
-def _slugify(text: str) -> str:
-    """Convert text to a URL-safe slug."""
-    text = unicodedata.normalize("NFKD", str(text))
-    text = text.encode("ascii", "ignore").decode("ascii")
-    text = text.lower()
-    text = re.sub(r"[./\\]", "-", text)
-    text = re.sub(r"[^a-z0-9-]", "", text)
-    text = re.sub(r"-+", "-", text)
-    text = text.strip("-")
-    return text or "object"
-
-
-def _find_object_by_public_id(
-    db: Session, org_id: UUID, public_id: str
-) -> CollectionObject | None:
-    """Find an object by its public ID (slugified object_number)."""
-    objects = (
-        db.query(CollectionObject)
-        .filter(CollectionObject.organization_id == org_id)
-        .all()
-    )
-    for obj in objects:
-        if _slugify(obj.object_number) == public_id.lower():
-            return obj
-    return None
 
 
 def _get_preferred_format(request: Request) -> str:
@@ -206,6 +188,7 @@ def get_object_manifest(
 @router.get("/iiif/3/collection/{collection_id}/manifest.json", summary="Get collection manifest")
 def get_collection_manifest(
     collection_id: str,
+    request: Request,
     label: str = Query("Collection"),
     description: str = Query(None),
     object_ids: str = Query(None),
@@ -236,24 +219,23 @@ def get_collection_manifest(
 
     service = get_iiif_presentation_service()
     manifest = service.generate_collection_manifest(
-        collection_id, objects, label, description
+        collection_id, objects, label, description, query=request.url.query,
     )
 
     return _iiif_json_response(manifest, IIIF_PRESENTATION_CT, cache_max_age=300)
 
 
-def _public_iiif_media(db: Session, media_id: UUID):
-    """(media, rendition source) for the anonymous Image API, or 404.
+def _public_iiif_media(db: Session, media_id: UUID) -> Media:
+    """The image the anonymous Image API may serve, or 404.
 
     The Discover gates: published, linked to a public object of its own
     organization, and that organization has the Discover app on.
     Unpublished, unlinked, hidden-object, switched-off and nonexistent media
-    are one indistinguishable 404. A published image with no rendition has no
-    public IIIF source (never the master) and is a 404 too.
+    are one indistinguishable 404. Callers answer 404 for a published image
+    with no rendition as well: it has no public source (never the master).
     """
     from app.services.discover_media import get_public_media
     from app.services.discovery_service import get_portal_org_by_id
-    from app.services.iiif_public_image import public_iiif_source
 
     media = (
         db.query(Media)
@@ -268,17 +250,29 @@ def _public_iiif_media(db: Session, media_id: UUID):
 
     if media.media_type != "image":
         raise HTTPException(status_code=400, detail="Only images support IIIF")
+    return media
 
-    source = public_iiif_source(media)
-    if source is None:
-        raise HTTPException(status_code=404, detail="No public image rendition for this media")
-    return media, source
+
+_NO_RENDITION = "No public image rendition for this media"
+
+
+@router.get("/iiif/3/media/{media_id}", summary="Get media image service")
+def get_media_image_service(media_id: UUID, db: Session = Depends(get_admin_db)):
+    """The image service's own address, which manifests name: its info.json, as
+    the Image API recommends (section 2)."""
+    from app.services.iiif_public_image import public_service_id
+
+    media = _public_iiif_media(db, media_id)
+    return RedirectResponse(
+        url=f"{public_service_id(media)}/info.json",
+        status_code=303,
+        headers={"Access-Control-Allow-Origin": "*"},
+    )
 
 
 @router.get("/iiif/3/media/{media_id}/info.json", summary="Get media info")
 def get_media_info(
     media_id: UUID,
-    request: Request,
     db: Session = Depends(get_admin_db),
 ):
     """Public IIIF Image API 3.0 info.json for a media item.
@@ -291,16 +285,20 @@ def get_media_info(
     It used to redirect to the image server's info.json for the master.
     """
     from app.services.iiif_image import IIIFImageService
-    from app.services.iiif_public_image import info_json
+    from app.services import iiif_public_image as pub
 
-    _, source = _public_iiif_media(db, media_id)
-    service_id = str(request.url).split("?", 1)[0][: -len("/info.json")]
-    info = info_json(service_id, source)
-
-    if not IIIFImageService.is_available():
-        # No image server, so no region or tile requests can be answered.
-        info["profile"] = "level0"
-        info.pop("tiles", None)
+    media = _public_iiif_media(db, media_id)
+    service_id = pub.public_service_id(media)
+    if IIIFImageService.is_available():
+        source = pub.public_iiif_source(media)
+        info = pub.info_json(service_id, source) if source else None
+    else:
+        # No image server, so no region or tile requests can be answered:
+        # the stored sizes only.
+        renditions = pub.static_renditions(media)
+        info = pub.static_info_json(service_id, renditions) if renditions else None
+    if info is None:
+        raise HTTPException(status_code=404, detail=_NO_RENDITION)
 
     return _iiif_json_response(info, IIIF_IMAGE_CT, cache_max_age=3600)
 
@@ -325,16 +323,21 @@ def get_media_image(
     image; any other size beyond maxWidth/maxHeight is a 400. Cantaloupe is
     asked for the rendition by its storage key with an explicit pixel region
     and size, so neither the master nor an uncapped size can come back.
-    """
-    from fastapi.responses import Response
 
+    With no image server, the whole image at a stored size is answered by
+    redirecting to the stored file (compliance level 0).
+    """
     from app.services.iiif_image import IIIFImageService, get_iiif_image_service
     from app.services import iiif_public_image as pub
 
-    _, source = _public_iiif_media(db, media_id)
+    media = _public_iiif_media(db, media_id)
 
     if not IIIFImageService.is_available():
-        raise HTTPException(status_code=404, detail="IIIF image server not configured")
+        return _stored_image_response(db, media, region, size, rotation, quality, fmt)
+
+    source = pub.public_iiif_source(media)
+    if source is None:
+        raise HTTPException(status_code=404, detail=_NO_RENDITION)
 
     try:
         plan = pub.plan_request(source, region, size, rotation, quality, fmt)
@@ -357,6 +360,41 @@ def get_media_image(
         headers={
             "Access-Control-Allow-Origin": "*",
             "Cache-Control": "public, max-age=3600",
+        },
+    )
+
+
+def _stored_image_response(
+    db: Session, media: Media, region: str, size: str, rotation: str, quality: str, fmt: str,
+) -> Response:
+    """Answer an image request from the files already in storage."""
+    from app.services import iiif_public_image as pub
+    from app.services.uploads import get_org_media_url
+
+    renditions = pub.static_renditions(media)
+    if not renditions:
+        raise HTTPException(status_code=404, detail=_NO_RENDITION)
+    try:
+        chosen = pub.pick_static(renditions, region, size, rotation, quality, fmt)
+    except pub.IIIFRequestError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    url = get_org_media_url(
+        chosen.s3_key,
+        organization_id=str(media.organization_id),
+        db_session=db,
+        expiry_seconds=3600,
+    )
+    if not url:
+        raise HTTPException(status_code=502, detail="Image storage unavailable")
+    return RedirectResponse(
+        url=url,
+        status_code=302,
+        headers={
+            "Access-Control-Allow-Origin": "*",
+            # Well inside the signature's hour, so a cached redirect never
+            # leads to an expired one.
+            "Cache-Control": "public, max-age=300",
         },
     )
 
@@ -458,64 +496,11 @@ def _lod_object_is_public(db: Session, obj: CollectionObject | None) -> bool:
     )
 
 
-def _generate_lod_manifest_response(
-    db: Session, obj: CollectionObject, org: Organization, org_slug: str
-) -> JSONResponse:
-    """Generate and return a LOD manifest response.
-
-    These stable-URI routes are anonymous, so they apply the same publish
-    gates as Discover: the object must be discoverable, not deleted and not
-    hidden as deaccessioned, and only published media are included.
-    """
-    if not _lod_object_is_public(db, obj):
-        raise HTTPException(status_code=404, detail="Object not found")
-    media_links = _load_media_links(db, obj.object_id, published_only=True)
-
-    from app.services.iiif_lod import get_iiif_lod_service
-
-    service = get_iiif_lod_service()
-    manifest = service.generate_manifest(
-        obj=obj,
-        media_items=media_links,
-        organization=org,
-        org_slug=org_slug,
-    )
-
-    return _iiif_json_response(manifest, IIIF_PRESENTATION_CT, cache_max_age=3600)
-
-
-@router.get("/org/{org_slug}/object/{public_id}/manifest", summary="Get object manifest lod")
-def get_object_manifest_lod(
-    org_slug: str,
-    public_id: str,
-    db: Session = Depends(_lod_db),
-):
-    """Get IIIF Presentation 3.0 manifest via stable URI (public LOD)."""
-    org = _lod_org(db, org_slug)
-    full_uri = f"{BASE_URI}/org/{org_slug}/object/{public_id}"
-
-    record = (
-        db.query(URIRegistry)
-        .filter(
-            URIRegistry.full_uri == full_uri,
-            URIRegistry.organization_id == org.organization_id,
-            URIRegistry.entity_type == "collection_object",
-        )
-        .first()
-    )
-
-    if not record:
-        obj = _find_object_by_public_id(db, org.organization_id, public_id)
-        if not obj:
-            raise HTTPException(status_code=404, detail="Object not found")
-
-        return _generate_lod_manifest_response(db, obj, org, org_slug)
-
-    # Handle URI registry status
+def _moved_or_gone(record: URIRegistry, suffix: str) -> Response | None:
+    """The answer for a record that was merged into another (redirect) or
+    deleted (410), or None."""
     if record.status == URIStatus.REDIRECT.value:
-        new_manifest_uri = f"{record.redirect_to}/manifest"
-        return RedirectResponse(url=new_manifest_uri, status_code=301)
-
+        return RedirectResponse(url=f"{record.redirect_to}{suffix}", status_code=301)
     if record.status == URIStatus.TOMBSTONE.value:
         return JSONResponse(
             status_code=410,
@@ -525,87 +510,233 @@ def get_object_manifest_lod(
                 "reason": record.tombstone_reason,
             },
         )
+    return None
 
-    # Active URI
-    obj = (
-        db.query(CollectionObject)
+
+# What an address names: (organization, public object, None), or
+# (None, None, response) for one whose record was merged or deleted. Anything
+# else is a 404, an object that is not public included.
+_Found = tuple[Organization | None, CollectionObject | None, Response | None]
+
+
+def _object_by_id(db: Session, object_id: str, suffix: str = "") -> _Found:
+    """What /object/{id} names. The record says whose it is."""
+    from app.services.discovery_service import get_portal_org_by_id
+
+    try:
+        record_id = UUID(object_id)
+    except ValueError:
+        raise HTTPException(status_code=404, detail="Object not found")
+
+    obj = db.query(CollectionObject).filter(CollectionObject.object_id == record_id).first()
+    names = db.query(URIRegistry).filter(
+        URIRegistry.entity_type == "collection_object",
+        URIRegistry.entity_id == record_id,
+    )
+    if obj is not None:
+        names = names.filter(URIRegistry.organization_id == obj.organization_id)
+    records = names.order_by(URIRegistry.updated_at.desc()).all()
+    if records and all(r.status != URIStatus.ACTIVE.value for r in records):
+        elsewhere = _moved_or_gone(records[0], suffix)
+        if elsewhere and get_portal_org_by_id(db, records[0].organization_id):
+            return None, None, elsewhere
+
+    if not _lod_object_is_public(db, obj):
+        raise HTTPException(status_code=404, detail="Object not found")
+    return get_portal_org_by_id(db, obj.organization_id), obj, None
+
+
+def _object_by_name(db: Session, org_slug: str, public_id: str, suffix: str = "") -> _Found:
+    """What /org/{slug}/object/{public_id} names: an object of that
+    organization, by a name from the registry, its id or its number."""
+    org = _lod_org(db, org_slug)
+    record = (
+        db.query(URIRegistry)
         .filter(
-            CollectionObject.object_id == record.entity_id,
-            CollectionObject.organization_id == org.organization_id,
+            URIRegistry.organization_id == org.organization_id,
+            URIRegistry.entity_type == "collection_object",
+            URIRegistry.public_id == public_id,
         )
         .first()
     )
-    if not obj:
-        raise HTTPException(status_code=404, detail="Object not found")
-
-    return _generate_lod_manifest_response(db, obj, org, org_slug)
-
-
-# Plain `def`, not `async def`: these call the blocking DB code above, which
-# must not run on the event loop.
-@router.get("/org/{org_slug}/object/{public_id}/manifest.json", summary="Get object manifest lod json")
-def get_object_manifest_lod_json(
-    org_slug: str,
-    public_id: str,
-    db: Session = Depends(_lod_db),
-):
-    """Get manifest with .json extension (alternative URL pattern)."""
-    return get_object_manifest_lod(org_slug, public_id, db)
-
-
-@router.get("/org/{org_slug}/object/{public_id}", summary="Resolve object uri")
-def resolve_object_uri(
-    org_slug: str,
-    public_id: str,
-    request: Request,
-    db: Session = Depends(_lod_db),
-):
-    """Resolve a stable object URI with content negotiation (public LOD)."""
-    preferred_format = _get_preferred_format(request)
-
-    if preferred_format == "html":
-        return RedirectResponse(
-            url=f"/organizations/{org_slug}/collections/objects/{public_id}",
-            status_code=303,
+    if record:
+        elsewhere = _moved_or_gone(record, suffix)
+        if elsewhere:
+            return None, None, elsewhere
+        obj = (
+            db.query(CollectionObject)
+            .filter(
+                CollectionObject.object_id == record.entity_id,
+                CollectionObject.organization_id == org.organization_id,
+            )
+            .first()
         )
-
-    return get_object_manifest_lod(org_slug, public_id, db)
-
-
-@router.get("/org/{org_slug}/object/{public_id}/canvas/{sequence}", summary="Get canvas")
-def get_canvas(
-    org_slug: str,
-    public_id: str,
-    sequence: int,
-    db: Session = Depends(_lod_db),
-):
-    """Get a specific canvas from an object manifest (public LOD)."""
-    org = _lod_org(db, org_slug)
-
-    obj = _find_object_by_public_id(db, org.organization_id, public_id)
+    else:
+        obj = find_object_by_address(db, org.organization_id, public_id)
     if not _lod_object_is_public(db, obj):
         raise HTTPException(status_code=404, detail="Object not found")
+    return org, obj, None
 
-    # Same published-only list as the manifest, so canvas numbers match it.
+
+def _see_page(url: str) -> RedirectResponse:
+    """303 from what an address names to a page about it, for a browser."""
+    return RedirectResponse(url=url, status_code=303, headers={"Vary": "Accept"})
+
+
+def _manifest_response(db: Session, org: Organization, obj: CollectionObject) -> JSONResponse:
+    """A public object's IIIF manifest, published media only."""
     media_links = _load_media_links(db, obj.object_id, published_only=True)
-
-    if sequence < 1 or sequence > len(media_links):
-        raise HTTPException(status_code=404, detail="Canvas not found")
-
-    link = media_links[sequence - 1]
-
-    if not link.media:
-        raise HTTPException(status_code=404, detail="Media not found")
 
     from app.services.iiif_lod import get_iiif_lod_service
 
     service = get_iiif_lod_service()
-    canvas = service._create_canvas(
-        link.media, sequence, link.caption_override, obj, org_slug
+    manifest = service.generate_manifest(
+        obj=obj,
+        media_items=media_links,
+        organization=org,
+        org_slug=org.slug,
     )
 
+    # Five minutes, as for the /iiif/3/ manifests: an address that names a
+    # record and not the organization is out of reach of services/cdn_purge.py,
+    # so this is how long a record made private can be served from a cache.
+    response = _iiif_json_response(manifest, IIIF_PRESENTATION_CT, cache_max_age=300)
+    # The object's own address answers a browser differently.
+    response.headers["Vary"] = "Accept"
+    return response
+
+
+@router.head("/org/{org_slug}", include_in_schema=False)
+@router.get("/org/{org_slug}", summary="Resolve organization uri")
+def resolve_organization_uri(
+    org_slug: str,
+    request: Request,
+    db: Session = Depends(_lod_db),
+):
+    """The organization: its public site for a browser, JSON-LD otherwise."""
+    from app.config import get_settings
+
+    org = _lod_org(db, org_slug)
+    site = f"{get_settings().app_base_url.rstrip('/')}/c/{org.slug}"
+    if _get_preferred_format(request) == "html":
+        return _see_page(site)
     return JSONResponse(
-        content=canvas,
+        content={
+            "@context": "https://schema.org/",
+            "@type": "Organization",
+            "@id": organization_uri(org.slug),
+            "name": org.name,
+            "url": site,
+        },
+        headers={
+            "Content-Type": JSONLD_CONTENT_TYPE,
+            "Access-Control-Allow-Origin": "*",
+            "Vary": "Accept",
+        },
+    )
+
+
+# An object, at its permanent address and by name under its organization.
+#
+# Plain `def`, not `async def`: these call blocking DB code, which FastAPI
+# runs in its threadpool only for non-async endpoints.
+#
+# The .jsonld routes come before the plain ones, which would otherwise take
+# "<id>.jsonld" as an id.
+
+
+@router.head("/object/{object_id}/manifest", include_in_schema=False)
+@router.get("/object/{object_id}/manifest", summary="Get object manifest")
+def get_record_manifest(object_id: str, db: Session = Depends(_lod_db)):
+    """An object's IIIF Presentation 3.0 manifest."""
+    org, obj, elsewhere = _object_by_id(db, object_id, "/manifest")
+    return elsewhere or _manifest_response(db, org, obj)
+
+
+@router.head("/org/{org_slug}/object/{public_id}/manifest", include_in_schema=False)
+@router.get("/org/{org_slug}/object/{public_id}/manifest", summary="Get object manifest lod")
+@router.get("/org/{org_slug}/object/{public_id}/manifest.json", summary="Get object manifest lod json")
+def get_object_manifest_lod(org_slug: str, public_id: str, db: Session = Depends(_lod_db)):
+    """An object's IIIF Presentation 3.0 manifest, by the object's number."""
+    org, obj, elsewhere = _object_by_name(db, org_slug, public_id, "/manifest")
+    return elsewhere or _manifest_response(db, org, obj)
+
+
+def _object_jsonld_response(db: Session, found: _Found) -> Response:
+    from app.fastapi_app.routers.lod_exports import public_object_jsonld_response
+
+    org, obj, elsewhere = found
+    return elsewhere or public_object_jsonld_response(db, org, obj)
+
+
+@router.head("/object/{object_id}.jsonld", include_in_schema=False)
+@router.get("/object/{object_id}.jsonld", summary="Get object jsonld")
+def get_record_jsonld(object_id: str, db: Session = Depends(_lod_db)):
+    """An object as Schema.org JSON-LD."""
+    return _object_jsonld_response(db, _object_by_id(db, object_id, ".jsonld"))
+
+
+@router.head("/org/{org_slug}/object/{public_id}.jsonld", include_in_schema=False)
+@router.get("/org/{org_slug}/object/{public_id}.jsonld", summary="Get object jsonld lod")
+def get_object_jsonld_lod(org_slug: str, public_id: str, db: Session = Depends(_lod_db)):
+    """An object as Schema.org JSON-LD, by the object's number."""
+    return _object_jsonld_response(db, _object_by_name(db, org_slug, public_id, ".jsonld"))
+
+
+def _object_response(db: Session, request: Request, found: _Found) -> Response:
+    """An object's own address: its public page for a browser, its IIIF
+    manifest otherwise."""
+    org, obj, elsewhere = found
+    if elsewhere:
+        return elsewhere
+    if _get_preferred_format(request) == "html":
+        return _see_page(public_object_page(org.slug, obj.object_id))
+    return _manifest_response(db, org, obj)
+
+
+@router.head("/object/{object_id}", include_in_schema=False)
+@router.get("/object/{object_id}", summary="Resolve object address")
+def resolve_record_uri(object_id: str, request: Request, db: Session = Depends(_lod_db)):
+    """An object's permanent address: its public page for a browser, its IIIF
+    manifest otherwise."""
+    return _object_response(db, request, _object_by_id(db, object_id))
+
+
+@router.head("/org/{org_slug}/object/{public_id}", include_in_schema=False)
+@router.get("/org/{org_slug}/object/{public_id}", summary="Resolve object uri")
+def resolve_object_uri(
+    org_slug: str, public_id: str, request: Request, db: Session = Depends(_lod_db),
+):
+    """An object by its number: its public page for a browser, its IIIF
+    manifest otherwise."""
+    return _object_response(db, request, _object_by_name(db, org_slug, public_id))
+
+
+def _canvas_response(db: Session, canvas: str, found: _Found) -> Response:
+    """One canvas. ``canvas`` is the id of the file it shows, or its place in
+    the manifest counting from 1."""
+    _, obj, elsewhere = found
+    if elsewhere:
+        return elsewhere
+
+    # Same published-only list as the manifest, so canvas numbers match it.
+    media_links = _load_media_links(db, obj.object_id, published_only=True)
+    position, link = next(
+        (
+            (n, link) for n, link in enumerate(media_links, 1)
+            if link.media and canvas.lower() in (str(n), str(link.media_id))
+        ),
+        (None, None),
+    )
+    if link is None:
+        raise HTTPException(status_code=404, detail="Canvas not found")
+
+    from app.services.iiif_lod import get_iiif_lod_service
+
+    return JSONResponse(
+        content=get_iiif_lod_service()._create_canvas(
+            link.media, position, link.caption_override, obj,
+        ),
         headers={
             "Content-Type": IIIF_PRESENTATION_CT,
             "Access-Control-Allow-Origin": "*",
@@ -613,10 +744,43 @@ def get_canvas(
     )
 
 
+@router.get("/object/{object_id}/canvas/{canvas}", summary="Get object canvas")
+def get_record_canvas(object_id: str, canvas: str, db: Session = Depends(_lod_db)):
+    """One canvas of an object's manifest."""
+    return _canvas_response(db, canvas, _object_by_id(db, object_id, f"/canvas/{canvas}"))
+
+
+@router.get("/org/{org_slug}/object/{public_id}/canvas/{canvas}", summary="Get canvas")
+def get_canvas(org_slug: str, public_id: str, canvas: str, db: Session = Depends(_lod_db)):
+    """One canvas of an object's manifest, by the object's number."""
+    return _canvas_response(db, canvas, _object_by_name(db, org_slug, public_id, f"/canvas/{canvas}"))
+
+
+@router.get("/org/{org_slug}/collection", summary="Get lod public collection")
+def get_lod_public_collection(
+    org_slug: str,
+    request: Request,
+    limit: int = Query(100, le=1000),
+    db: Session = Depends(_lod_db),
+):
+    """The organization's public collection: its site for a browser, a IIIF
+    Collection of its objects otherwise."""
+    from app.config import get_settings
+
+    org = _lod_org(db, org_slug)
+    if _get_preferred_format(request) == "html":
+        return _see_page(f"{get_settings().app_base_url.rstrip('/')}/c/{org.slug}")
+    return get_lod_collection_manifest(
+        org_slug, None, request, label=org.name or "Collection", description=None,
+        object_ids=None, classification=None, limit=limit, db=db,
+    )
+
+
 @router.get("/org/{org_slug}/collection/{collection_id}", summary="Get lod collection manifest")
 def get_lod_collection_manifest(
     org_slug: str,
     collection_id: str,
+    request: Request,
     label: str = Query("Collection"),
     description: str = Query(None),
     object_ids: str = Query(None),
@@ -629,12 +793,12 @@ def get_lod_collection_manifest(
 
     if object_ids:
         public_ids = [pid.strip() for pid in object_ids.split(",")]
-        objects = []
-        for pid in public_ids:
-            obj = _find_object_by_public_id(db, org.organization_id, pid)
+        found = find_objects_by_address(db, org.organization_id, public_ids)
+        objects = [
+            found[pid] for pid in public_ids
             # Named IDs get the same gates as the listing below.
-            if _lod_object_is_public(db, obj):
-                objects.append(obj)
+            if pid in found and _lod_object_is_public(db, found[pid])
+        ]
     else:
         from app.models import ObjectClassification, LookupValue
 
@@ -670,7 +834,8 @@ def get_lod_collection_manifest(
         label=label,
         description=description,
         organization=org,
-        org_slug=org_slug,
+        org_slug=org.slug,
+        query=request.url.query,
     )
 
     return JSONResponse(
@@ -678,6 +843,7 @@ def get_lod_collection_manifest(
         headers={
             "Content-Type": IIIF_PRESENTATION_CT,
             "Access-Control-Allow-Origin": "*",
+            "Vary": "Accept",
         },
     )
 
@@ -711,8 +877,7 @@ def get_activity_stream(
 
     activities = []
     for obj in objects:
-        public_id = _slugify(obj.object_number)
-        manifest_uri = f"{BASE_URI}/org/{org_slug}/object/{public_id}/manifest"
+        manifest_uri = f"{record_uri('collection_object', obj.object_id)}/manifest"
         activities.append(
             {
                 "type": "Update",
@@ -723,7 +888,7 @@ def get_activity_stream(
 
     stream = {
         "@context": "http://iiif.io/api/discovery/1/context.json",
-        "id": f"{BASE_URI}/org/{org_slug}/activity",
+        "id": f"{organization_uri(org.slug)}/activity",
         "type": "OrderedCollection",
         "totalItems": len(activities),
         "orderedItems": activities,
@@ -738,39 +903,48 @@ def get_activity_stream(
     )
 
 
+@router.head("/media/{media_id}", include_in_schema=False)
+@router.get("/media/{media_id}", summary="Get media record")
+def get_media_record(media_id: str, db: Session = Depends(_lod_db)):
+    """A published file's permanent address: its description as JSON-LD."""
+    from app.services.discovery_service import get_portal_org_by_id
+
+    try:
+        record_id = UUID(media_id)
+    except ValueError:
+        raise HTTPException(status_code=404, detail="Media not found")
+    # The record says whose it is.
+    org = get_portal_org_by_id(
+        db, db.query(Media.organization_id).filter(Media.media_id == record_id).scalar(),
+    )
+    if not org:
+        raise HTTPException(status_code=404, detail="Media not found")
+    return _media_response(db, org, record_id)
+
+
+@router.head("/org/{org_slug}/media/{public_id}", include_in_schema=False)
 @router.get("/org/{org_slug}/media/{public_id}", summary="Get media lod")
-def get_media_lod(
-    org_slug: str,
-    public_id: str,
-    db: Session = Depends(_lod_db),
-):
-    """Get LOD representation of a media item (public).
+def get_media_lod(org_slug: str, public_id: str, db: Session = Depends(_lod_db)):
+    """A published file of the organization, as JSON-LD."""
+    org = _lod_org(db, org_slug)
+    try:
+        record_id = UUID(public_id)
+    except ValueError:
+        raise HTTPException(status_code=404, detail="Media not found")
+    return _media_response(db, org, record_id)
 
-    Three things were wrong with the original lookup and all three only stayed
-    harmless because this route runs on an RLS-enforced session with no org
-    context, so every query returned nothing and it 404'd unconditionally:
 
-      * it matched `Media.media_id::text LIKE :public_id || '%'` — a PREFIX,
-        so a few hex characters resolved to whatever media sorted first;
-      * it ignored `org_slug` completely, so the org in the URL was decoration;
-      * it had no `is_published` filter, unlike every other public IIIF route.
+def _media_response(db: Session, org: Organization, media_id: UUID) -> JSONResponse:
+    """A file as JSON-LD, if it passes the Discover gates: published, and
+    linked to a public object of ``org``.
 
-    Repairing the 404 by handing this an admin session without fixing those
-    would have turned it into a cross-org media enumerator. It now runs on
-    the owner session (see _lod_db) with all three fixed: the org comes from
-    the slug, the id must match in full, and the media must pass the Discover
-    gates (published, linked to a public object of this org).
+    This runs on the owner session (see _lod_db), so these checks are the
+    access control: the id matches in full, never by prefix, and only within
+    the organization.
     """
     from app.services.discover_media import get_public_media
 
-    org = _lod_org(db, org_slug)
-
-    try:
-        media_uuid = UUID(public_id)
-    except (ValueError, AttributeError):
-        raise HTTPException(status_code=404, detail="Media not found")
-
-    media = get_public_media(db, org, media_uuid)
+    media = get_public_media(db, org, media_id)
     if not media:
         raise HTTPException(status_code=404, detail="Media not found")
 
@@ -794,10 +968,9 @@ def get_media_lod(
         # A published file can be linked to a private record; name only the
         # public ones.
         if _lod_object_is_public(db, obj):
-            obj_public_id = _slugify(obj.object_number)
             parent_objects.append(
                 {
-                    "@id": f"{BASE_URI}/org/{org_slug}/object/{obj_public_id}",
+                    "@id": record_uri("collection_object", obj.object_id),
                     "@type": "VisualArtwork",
                     "name": obj.title_links[0].title
                     if obj.title_links
@@ -805,12 +978,10 @@ def get_media_lod(
                 }
             )
 
-    media_uri = f"{BASE_URI}/org/{org_slug}/media/{public_id}"
-
     jsonld = {
         "@context": "https://schema.org/",
         "@type": "ImageObject",
-        "@id": media_uri,
+        "@id": record_uri("media", media.media_id),
         "name": media.title or media.filename,
         "description": media.description,
         "encodingFormat": media.mime_type,
@@ -829,16 +1000,15 @@ def get_media_lod(
     if parent_objects:
         jsonld["isPartOf"] = parent_objects
 
-    from app.services.iiif_image import get_iiif_image_service
+    # The public Image API (rendition, capped), never the master.
+    from app.services.iiif_image import IIIFImageService
+    from app.services.iiif_public_image import public_iiif_source, public_service_id, static_renditions
 
-    image_service = get_iiif_image_service()
-    if image_service.is_available():
-        # The public Image API (rendition, capped), never the image server's
-        # own identifier for the master.
-        from app.services.iiif_public_image import public_iiif_source, public_service_id
-
-        if public_iiif_source(media) is not None:
-            jsonld["url"] = f"{public_service_id(media)}/info.json"
+    served = public_iiif_source if IIIFImageService.is_available() else static_renditions
+    if served(media):
+        service_id = public_service_id(media)
+        jsonld["url"] = f"{service_id}/info.json"
+        jsonld["contentUrl"] = f"{service_id}/full/max/0/default.jpg"
 
     return JSONResponse(
         content=jsonld,

@@ -56,9 +56,11 @@ from app.fastapi_app.routers.collections_export import (
     resolve_object_scope,
 )
 from app.services.uri_persistence import (
+    URL_SEGMENT_TO_ENTITY,
     URIStatus,
     build_uri,
-    BASE_URI,
+    lod_base_uri,
+    record_uri,
 )
 from app.services.api_security import escape_ilike
 from app.services.rls import set_rls_context_for_session
@@ -414,7 +416,6 @@ def compare_profile_exports(
 @router.post("/api/export-profiles/compare", response_model=ProfileComparisonOut, summary="Compare profile exports post")
 def compare_profile_exports_post(
     body: dict,
-    request: Request,
     auth: AuthContext = Depends(require_permission(Permission.COLLECTIONS_VIEW)),
     db: Session = Depends(get_db),
 ):
@@ -425,7 +426,7 @@ def compare_profile_exports_post(
     if not object_data:
         raise HTTPException(status_code=400, detail="objectData required")
 
-    base_url = str(request.base_url).rstrip("/")
+    base_url = lod_base_uri()
     comparisons = {}
     field_coverage = {}
 
@@ -463,7 +464,6 @@ def get_export_profile(
 def preview_profile_export(
     profile_id: str,
     body: dict,
-    request: Request,
     auth: AuthContext = Depends(require_permission(Permission.COLLECTIONS_VIEW)),
     db: Session = Depends(get_db),
 ):
@@ -475,7 +475,7 @@ def preview_profile_export(
     if not body:
         raise HTTPException(status_code=400, detail="Request body required")
 
-    base_url = str(request.base_url).rstrip("/")
+    base_url = lod_base_uri()
     exported_data = apply_export_profile(body, profile, base_url)
 
     original_fields = set(body.keys())
@@ -496,7 +496,6 @@ def preview_profile_export(
 def export_object_with_profile(
     org_id: str,
     object_id: str,
-    request: Request,
     profile: str = Query("public"),
     format: str = Query(None),
     auth: AuthContext = Depends(require_permission(Permission.COLLECTIONS_VIEW)),
@@ -514,9 +513,9 @@ def export_object_with_profile(
         raise HTTPException(status_code=404, detail="Object not found")
 
     obj_data = _strip_restricted(_object_to_dict(obj), _restricted_object_fields(db, auth, org_uuid))
-    base_url = str(request.base_url).rstrip("/")
+    base_url = lod_base_uri()
     exported = apply_export_profile(obj_data, export_profile, base_url)
-    exported["@id"] = f"{base_url}/org/{org_id}/object/{obj.object_number or object_id}"
+    exported["@id"] = record_uri("collection_object", obj.object_id)
     exported["@type"] = "VisualArtwork"
 
     return exported
@@ -526,7 +525,6 @@ def export_object_with_profile(
 def export_objects_batch(
     org_id: str,
     body: dict,
-    request: Request,
     auth: AuthContext = Depends(require_permission(Permission.COLLECTIONS_VIEW)),
     db: Session = Depends(get_db),
 ):
@@ -550,12 +548,12 @@ def export_objects_batch(
         CollectionObject.organization_id == org_uuid,
     ).all()
 
-    base_url = str(request.base_url).rstrip("/")
+    base_url = lod_base_uri()
     exported_objects = []
     for obj in objects:
         obj_data = _strip_restricted(_object_to_dict(obj), _restricted_object_fields(db, auth, org_uuid))
         exported = apply_export_profile(obj_data, export_profile, base_url)
-        exported["@id"] = f"{base_url}/org/{org_id}/object/{obj.object_number or str(obj.object_id)}"
+        exported["@id"] = record_uri("collection_object", obj.object_id)
         exported["@type"] = "VisualArtwork"
         exported_objects.append(exported)
 
@@ -565,7 +563,6 @@ def export_objects_batch(
 @router.get("/api/organizations/{org_id}/collections/export", summary="Export collection with profile")
 def export_collection_with_profile(
     org_id: str,
-    request: Request,
     profile: str = Query("public"),
     limit: int = Query(100, ge=1, le=500),
     offset: int = Query(0, ge=0),
@@ -585,12 +582,12 @@ def export_collection_with_profile(
         CollectionObject.organization_id == org_uuid,
     ).offset(offset).limit(limit).all()
 
-    base_url = str(request.base_url).rstrip("/")
+    base_url = lod_base_uri()
     exported_objects = []
     for obj in objects:
         obj_data = _strip_restricted(_object_to_dict(obj), _restricted_object_fields(db, auth, org_uuid))
         exported = apply_export_profile(obj_data, export_profile, base_url)
-        exported["@id"] = f"{base_url}/org/{org_id}/object/{obj.object_number or str(obj.object_id)}"
+        exported["@id"] = record_uri("collection_object", obj.object_id)
         exported["@type"] = "VisualArtwork"
         exported_objects.append(exported)
 
@@ -644,10 +641,9 @@ def export_object_jsonld(
             link.media = db.query(Media).filter(Media.media_id == link.media_id).first()
         obj.media_links = media_links
 
-    org_slug = org.slug or str(org_uuid)[:8]
     hidden = _restricted_object_fields(db, auth, org_uuid)
     view = _RestrictedObjectView(obj, hidden) if hidden else obj
-    jsonld = map_object_to_jsonld(obj=view, org_slug=org_slug, include_media=include_media, include_context=include_context)
+    jsonld = map_object_to_jsonld(obj=view, include_media=include_media, include_context=include_context)
 
     return JSONResponse(content=jsonld, headers={"Content-Type": "application/ld+json"})
 
@@ -880,6 +876,11 @@ def export_object_jsonld_public(
     if not obj:
         raise HTTPException(status_code=404, detail="Object not found or not published")
 
+    return public_object_jsonld_response(db, org, obj)
+
+
+def public_object_jsonld_response(db: Session, org: Organization, obj: CollectionObject) -> JSONResponse:
+    """A public object as JSON-LD. The caller has applied the publish gates."""
     # Published media of this organization only. The list is handed to the
     # mapper through a view: assigning it to obj.media_links (as this did)
     # orphans the unpublished links, and that relationship cascades
@@ -888,17 +889,16 @@ def export_object_jsonld_public(
         db.query(CollectionObjectMedia)
         .join(Media, Media.media_id == CollectionObjectMedia.media_id)
         .filter(
-            CollectionObjectMedia.object_id == obj_uuid,
-            Media.organization_id == org_uuid,
+            CollectionObjectMedia.object_id == obj.object_id,
+            Media.organization_id == org.organization_id,
             Media.is_published == True,  # noqa: E712
         )
         .order_by(CollectionObjectMedia.is_primary.desc(), CollectionObjectMedia.sort_order)
         .all()
     )
 
-    org_slug = org.slug or str(org_uuid)[:8]
     view = _public_jsonld_view(db, obj, published_links)
-    jsonld = map_object_to_jsonld(obj=view, org_slug=org_slug, include_media=True, include_context=True)
+    jsonld = map_object_to_jsonld(obj=view, include_media=True, include_context=True)
 
     return JSONResponse(
         content=jsonld,
@@ -932,24 +932,18 @@ def _find_uri_record(db: Session, org_slug: str, entity_type: str, public_id: st
     organization's record.
     """
     from app.services.discovery_service import get_portal_org
-    from app.services.uri_persistence import URL_SEGMENT_TO_ENTITY
 
     org = get_portal_org(db, org_slug)
     if not org:
         return None, None
 
-    full_uri = f"{BASE_URI}/org/{org_slug}/{entity_type}/{public_id}"
+    # By name, not by the full address it was stored with: the install's own
+    # address is a setting, and changing it must not lose every record.
     record = db.query(URIRegistry).filter(
-        URIRegistry.full_uri == full_uri,
+        URIRegistry.public_id == public_id,
+        URIRegistry.entity_type == URL_SEGMENT_TO_ENTITY.get(entity_type, entity_type),
         URIRegistry.organization_id == org.organization_id,
     ).first()
-    if not record:
-        internal_type = URL_SEGMENT_TO_ENTITY.get(entity_type, entity_type)
-        record = db.query(URIRegistry).filter(
-            URIRegistry.public_id == public_id,
-            URIRegistry.entity_type == internal_type,
-            URIRegistry.organization_id == org.organization_id,
-        ).first()
     return org, record
 
 
@@ -964,7 +958,11 @@ def _public_entity(db: Session, org, record, content_type: str = "application/js
     loader = ENTITY_LOADERS.get(record.entity_type)
     if loader is None:
         return None
-    return loader(record.entity_id, content_type, org.slug, db=db, organization_id=org.organization_id)
+    data = loader(record.entity_id, content_type, org.slug, db=db, organization_id=org.organization_id)
+    if data and content_type == "application/ld+json":
+        # The address that was asked for, which is one that opens.
+        data["@id"] = build_uri(org.slug, record.entity_type, record.public_id)
+    return data
 
 
 @router.get("/org/{org_slug}/{entity_type}/{public_id}", summary="Resolve uri")
@@ -996,25 +994,23 @@ def resolve_uri(
                 },
             )
 
+        # A browser gets the data too. Objects have a public page and are
+        # answered in media_iiif.py; nothing reached here has one, and the
+        # staff page this used to redirect to needs an account.
         content_type = _get_preferred_content_type(request)
+        if content_type == "text/html":
+            content_type = "application/json"
 
-        # Gate before any representation, the HTML redirect included: it
-        # names the internal id.
-        entity_data = _public_entity(
-            db, org, record, "application/json" if content_type == "text/html" else content_type,
-        )
+        entity_data = _public_entity(db, org, record, content_type)
         if not entity_data:
             raise HTTPException(status_code=404, detail="Entity not found")
-
-        if content_type == "text/html":
-            ui_url = f"/organizations/{org_slug}/collections/{entity_type}s/{record.entity_id}"
-            return RedirectResponse(url=ui_url, status_code=303)
 
         return JSONResponse(
             content=entity_data,
             headers={
                 "Content-Type": content_type,
                 "Access-Control-Allow-Origin": "*",
+                "Vary": "Accept",
             },
         )
     except HTTPException:
@@ -1065,7 +1061,6 @@ def get_uri_history(
 ):
     """Get the history of a URI (this organization's, for a public entity)."""
     try:
-        from app.services.uri_persistence import URL_SEGMENT_TO_ENTITY
         internal_type = URL_SEGMENT_TO_ENTITY.get(entity_type, entity_type)
 
         org, record = _find_uri_record(db, org_slug, entity_type, public_id)
@@ -1097,7 +1092,7 @@ def get_uri_history(
             history.append(entry)
 
         return {
-            "uri": f"{BASE_URI}/org/{org_slug}/{entity_type}/{public_id}",
+            "uri": build_uri(org.slug, internal_type, public_id),
             "entity_id": str(record.entity_id),
             "entity_type": record.entity_type,
             "history": history,
