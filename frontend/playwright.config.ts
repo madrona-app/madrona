@@ -36,12 +36,6 @@ if (fs.existsSync(envPath)) {
  * Run specific test file:
  *   npx playwright test tests/e2e/specs/pages/all-buttons.spec.ts
  *
- * Run visual regression tests:
- *   npx playwright test --project=visual-chromium
- *
- * Update snapshots:
- *   npx playwright test --project=visual-chromium --update-snapshots
- *
  * Debug mode:
  *   npm run test:e2e:debug
  *
@@ -84,15 +78,6 @@ export default defineConfig({
     ['list'],
   ],
 
-  // Visual regression settings
-  expect: {
-    toHaveScreenshot: {
-      maxDiffPixels: 100,
-      animations: 'disabled',
-      caret: 'hide',
-    },
-  },
-
   // Shared settings for all projects
   use: {
     // Base URL to use in actions like `await page.goto('/')`
@@ -124,34 +109,19 @@ export default defineConfig({
       name: 'setup',
       testMatch: /.*\.setup\.ts/,
     },
-    // Main tests - use authenticated state from setup. Exclude visual specs;
-    // those run only in the `visual-chromium` project (a separate, non-gating
-    // job with a pinned viewport and managed baselines) — otherwise every
-    // intentional UI change would break the functional gating run.
+    // Main tests - use authenticated state from setup.
     {
       name: 'chromium',
-      // Visual baselines run in their own project. The marketing screenshot
-      // spec is excluded for a different reason: it is an asset generator, not
-      // a test. It overwrites 47 tracked PNGs against whatever organization
-      // happens to be seeded, so a contributor who runs the suite ends up with
-      // a working tree full of modified marketing images taken from their own
-      // local data. Run it deliberately with --grep or --project when the
-      // assets actually need regenerating.
-      testIgnore: [/.*\.visual\.spec\.ts/, /marketing-screenshots\.spec\.ts/],
+      // The marketing screenshot spec is excluded because it is an asset
+      // generator, not a test. It overwrites 47 tracked PNGs against whatever
+      // organization happens to be seeded, so a contributor who runs the suite
+      // ends up with a working tree full of modified marketing images taken
+      // from their own local data. Run it deliberately with --grep or
+      // --project when the assets actually need regenerating.
+      testIgnore: [/marketing-screenshots\.spec\.ts/],
       use: {
         ...devices['Desktop Chrome'],
         storageState: 'tests/.auth/user.json',
-      },
-      dependencies: ['setup'],
-    },
-    // Visual regression tests - specific viewport for consistent screenshots
-    {
-      name: 'visual-chromium',
-      testMatch: /.*\.visual\.spec\.ts/,
-      use: {
-        ...devices['Desktop Chrome'],
-        storageState: 'tests/.auth/user.json',
-        viewport: { width: 1280, height: 720 },
       },
       dependencies: ['setup'],
     },
