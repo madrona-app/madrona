@@ -1,42 +1,49 @@
 """
-URI Persistence Service
+Permanent addresses for published records.
 
-Provides stable, dereferenceable URIs for all core entities.
-Implements the Linked Data principle that URIs should never change.
+Every address Madrona gives out for a record, in linked data (JSON-LD) and in
+IIIF manifests, is built here, so one record has one address wherever it is
+named:
 
-Key guarantees:
-- URIs are immutable once assigned
-- Deletions create tombstones (410 Gone), not hard deletes
-- Merges preserve previous URIs via redirects (301/303)
-- All URI assignments are logged for audit
+    {LOD_BASE_URI, else APP_BASE_URL}/org/{org_slug}/{segment}/{id}
 
-URI Pattern:
-    https://data.madrona.io/org/{org_slug}/{entity_type}/{public_id}
+    https://collections.example.org/org/city-museum/object/6f0c...  (an object)
+    https://collections.example.org/org/city-museum/media/91ab...   (a file)
 
-Example:
-    https://data.madrona.io/org/moma/object/2024-001
-    https://data.madrona.io/org/moma/agent/monet-claude
-    https://data.madrona.io/org/moma/place/paris-france
+* The host is the install's own. It used to default to a domain that no
+  install controls, so nothing published under it could ever be opened.
+* The last part is the record's id. Object numbers get corrected, and two
+  can reduce to the same address ("1941.4" and "1941/4"), so they cannot name
+  a record permanently. Addresses that end in an object number still open the
+  record (see find_object_by_address); they are just not given out.
+
+The registry (uri_registry) holds addresses that were assigned by name, and
+records that were merged or deleted: those answer with a redirect or 410 Gone.
 """
 
 import hashlib
-import os
 import re
 import secrets
 from datetime import datetime, timezone
 from enum import Enum
 from typing import Optional, Tuple
+from urllib.parse import quote, unquote
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, Field
+
+from app.config import get_settings
 
 
 # ============================================================================
 # CONFIGURATION
 # ============================================================================
 
-# Base URI for all public identifiers (configurable via environment variable)
-BASE_URI = os.environ.get("LOD_BASE_URI", "https://data.madrona.io")
+def lod_base_uri() -> str:
+    """Origin of every permanent address: LOD_BASE_URI, else APP_BASE_URL."""
+    settings = get_settings()
+    return (settings.lod_base_uri or settings.app_base_url).rstrip("/")
+
 
 # Entity type URL segments (singular, lowercase, URL-safe)
 ENTITY_TYPES = {
@@ -223,25 +230,113 @@ def generate_memorable_id() -> str:
 # URI BUILDING
 # ============================================================================
 
+def organization_uri(organization_slug: str) -> str:
+    """The permanent address of an organization."""
+    return f"{lod_base_uri()}/org/{quote(organization_slug, safe='')}"
+
+
 def build_uri(
     organization_slug: str,
     entity_type: str,
-    public_id: str,
-    base_uri: str = BASE_URI
+    public_id: str | UUID,
+    base_uri: Optional[str] = None,
 ) -> str:
     """
-    Build a full dereferenceable URI.
+    The permanent address of a record.
 
     Args:
         organization_slug: URL-safe organization identifier
         entity_type: Internal entity type name
-        public_id: Public identifier for the entity
+        public_id: The record's id (or an identifier from the registry)
+        base_uri: Origin, when not this install's own
 
     Returns:
         Full URI string
     """
+    base = base_uri.rstrip("/") if base_uri else lod_base_uri()
     url_segment = ENTITY_TYPES.get(entity_type, entity_type)
-    return f"{base_uri}/org/{organization_slug}/{url_segment}/{public_id}"
+    return (
+        f"{base}/org/{quote(organization_slug, safe='')}"
+        f"/{url_segment}/{quote(str(public_id), safe='')}"
+    )
+
+
+def public_object_page(organization_slug: str, object_id: UUID) -> str:
+    """The page about an object on the organization's public site.
+
+    A page, not an identifier: it is on APP_BASE_URL wherever the permanent
+    addresses are.
+    """
+    base = get_settings().app_base_url.rstrip("/")
+    return f"{base}/c/{quote(organization_slug, safe='')}/objects/{object_id}"
+
+
+def find_objects_by_address(db, organization_id: UUID, public_ids: list[str]) -> dict:
+    """The organization's objects that the last parts of addresses name.
+
+    Each may be an id, an object number, or an object number in the hyphenated
+    form that addresses used to carry ("1941.4.1" as "1941-4-1"). Returns
+    ``{public_id: object}`` with the ones that name nothing left out. Nothing
+    about visibility is decided here: callers apply the publish gates.
+
+    The hyphenated form is matched in the database, in one pass however many
+    are asked for. It is not unique, and a permanent address that opens
+    somebody else's record is worse than one that opens nothing, so an
+    ambiguous one finds nothing.
+    """
+    from sqlalchemy import func, literal_column
+    from app.models import CollectionObject
+
+    objects = db.query(CollectionObject).filter(
+        CollectionObject.organization_id == organization_id
+    )
+    found: dict = {}
+    # PostgreSQL text cannot hold a NUL, so no number contains one.
+    public_ids = [p for p in public_ids if "\x00" not in p]
+
+    ids = {}
+    for public_id in public_ids:
+        try:
+            ids[public_id] = UUID(public_id)
+        except ValueError:
+            pass
+    if ids:
+        by_id = {
+            o.object_id: o
+            for o in objects.filter(CollectionObject.object_id.in_(ids.values()))
+        }
+        found.update({p: by_id[i] for p, i in ids.items() if i in by_id})
+
+    left = [p for p in public_ids if p not in found]
+    if left:
+        found.update({
+            o.object_number: o
+            for o in objects.filter(CollectionObject.object_number.in_(left))
+        })
+
+    wanted = {
+        p: p.lower() for p in public_ids
+        if p not in found and re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", p.lower())
+    }
+    if wanted:
+        # slugify(), in SQL.
+        slug = func.normalize(CollectionObject.object_number, literal_column("NFKD"))
+        slug = func.lower(slug)
+        slug = func.regexp_replace(slug, r"[./\\]", "-", "g")
+        slug = func.regexp_replace(slug, "[^a-z0-9-]", "", "g")
+        slug = func.btrim(func.regexp_replace(slug, "-+", "-", "g"), "-")
+        matches: dict = {}
+        for obj, value in objects.add_columns(slug).filter(slug.in_(set(wanted.values()))):
+            matches.setdefault(value, []).append(obj)
+        for public_id, value in wanted.items():
+            if len(matches.get(value, [])) == 1:
+                found[public_id] = matches[value][0]
+    return found
+
+
+def find_object_by_address(db, organization_id: UUID, public_id: str):
+    """The object one address names, or None. See find_objects_by_address."""
+    return find_objects_by_address(db, organization_id, [public_id]).get(public_id)
 
 
 def parse_uri(uri: str) -> Optional[Tuple[str, str, str]]:
@@ -266,7 +361,7 @@ def parse_uri(uri: str) -> Optional[Tuple[str, str, str]]:
     if not match:
         return None
 
-    org_slug, url_segment, public_id = match.groups()
+    org_slug, url_segment, public_id = (unquote(part) for part in match.groups())
 
     # Convert URL segment back to entity type
     entity_type = URL_SEGMENT_TO_ENTITY.get(url_segment, url_segment)

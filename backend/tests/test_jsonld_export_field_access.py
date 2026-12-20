@@ -69,7 +69,7 @@ class TestJsonLdFieldAccess:
         assert r.status_code == 200, r.status_code
         assert r.headers["content-type"].startswith("application/ld+json")
         doc = _body(r)
-        assert doc["@id"].endswith(obj.object_number)
+        assert doc["@id"].endswith(f"/object/{obj.object_id}")
         assert SECRET not in json.dumps(doc)
         assert "Gift of the Federation" in json.dumps(doc)
         assert SECRET in json.dumps(_body(admin.get(url)))

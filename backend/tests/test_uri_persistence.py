@@ -24,7 +24,7 @@ from app.services.uri_persistence import (
     build_uri,
     parse_uri,
     get_http_response_for_resolution,
-    BASE_URI,
+    lod_base_uri,
     ENTITY_TYPES,
     URL_SEGMENT_TO_ENTITY,
 )
@@ -169,22 +169,22 @@ class TestBuildUri:
     def test_basic_uri(self):
         """Build URI for collection object."""
         uri = build_uri("moma", "collection_object", "1941-4-1")
-        assert uri == f"{BASE_URI}/org/moma/object/1941-4-1"
+        assert uri == f"{lod_base_uri()}/org/moma/object/1941-4-1"
 
     def test_agent_uri(self):
         """Build URI for person authority."""
         uri = build_uri("moma", "person_authority", "monet-claude")
-        assert uri == f"{BASE_URI}/org/moma/agent/monet-claude"
+        assert uri == f"{lod_base_uri()}/org/moma/agent/monet-claude"
 
     def test_place_uri(self):
         """Build URI for place."""
         uri = build_uri("moma", "place", "paris-france")
-        assert uri == f"{BASE_URI}/org/moma/place/paris-france"
+        assert uri == f"{lod_base_uri()}/org/moma/place/paris-france"
 
     def test_media_uri(self):
         """Build URI for media."""
         uri = build_uri("moma", "media", "starry-night-001")
-        assert uri == f"{BASE_URI}/org/moma/media/starry-night-001"
+        assert uri == f"{lod_base_uri()}/org/moma/media/starry-night-001"
 
     def test_custom_base_uri(self):
         """Build URI with custom base."""
@@ -212,7 +212,7 @@ class TestParseUri:
 
     def test_full_uri(self):
         """Parse a full URI with scheme and host."""
-        uri = f"{BASE_URI}/org/moma/object/1941-4-1"
+        uri = f"{lod_base_uri()}/org/moma/object/1941-4-1"
         result = parse_uri(uri)
         assert result == ("moma", "collection_object", "1941-4-1")
 
@@ -363,7 +363,7 @@ class TestEnumsAndModels:
     def test_public_uri_path_property(self):
         """PublicURI.path returns the path portion."""
         uri = PublicURI(
-            uri="https://data.madrona.io/org/moma/object/1941-4-1",
+            uri="https://collections.example.org/org/moma/object/1941-4-1",
             entity_type="object",
             public_id="1941-4-1",
             organization_slug="moma",

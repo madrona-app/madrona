@@ -13,10 +13,8 @@ Endpoints under test:
 All endpoints are public (no auth required). Tests use the plain `client`
 fixture rather than `auth_setup`.
 
-NOTE: The source API references CollectionObject.is_published and
-obj.copyright_status, which do not exist on the CollectionObject model.
-Tests mock _generate_manifest_response and the is_published filter
-to work around these issues in the source code.
+What the addresses are, and that every one given out opens, is in
+test_permanent_addresses.py.
 """
 
 import uuid
@@ -34,22 +32,13 @@ from app.models import (
     ObjectTitle,
     URIRegistry,
 )
-from app.services.uri_persistence import BASE_URI, URIStatus
+from app.services.uri_persistence import URIStatus, lod_base_uri
 from tests.conftest import enable_app
 
 
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
-
-STUB_MANIFEST = {
-    "@context": "http://iiif.io/api/presentation/3/context.json",
-    "id": "https://data.madrona.io/org/museum/object/2024-001/manifest",
-    "type": "Manifest",
-    "label": {"en": ["Test Painting"]},
-    "items": [],
-}
-
 
 def _make_org(session, slug="test-museum"):
     """Create and return an Organization."""
@@ -73,6 +62,7 @@ def _make_object(session, org, *, object_number="2024-001", object_name="Test Pa
         object_number=object_number,
         object_name=object_name,
         object_type="painting",
+        is_discoverable=True,
     )
     session.add(obj)
     session.flush()
@@ -127,7 +117,7 @@ def _make_uri_record(session, org, *, entity_type="collection_object",
                      redirect_to=None, tombstone_reason=None):
     """Insert a URIRegistry row and return it."""
     entity_id = entity_id or uuid.uuid4()
-    full_uri = f"{BASE_URI}/org/{org.slug}/object/{public_id}"
+    full_uri = f"{lod_base_uri()}/org/{org.slug}/object/{public_id}"
     record = URIRegistry(
         organization_id=org.organization_id,
         entity_type=entity_type,
@@ -149,7 +139,7 @@ def _stub_manifest_response(db, obj, org, org_slug):
     """Stub for _generate_lod_manifest_response that avoids accessing missing CollectionObject fields."""
     manifest = {
         "@context": "http://iiif.io/api/presentation/3/context.json",
-        "id": f"{BASE_URI}/org/{org_slug}/object/{obj.object_number}/manifest",
+        "id": f"{lod_base_uri()}/org/{org_slug}/object/{obj.object_number}/manifest",
         "type": "Manifest",
         "label": {"en": [obj.object_name or "Untitled"]},
         "items": [],
@@ -267,7 +257,7 @@ class TestURIRegistryManifest:
     def test_manifest_via_uri_registry_redirect(self, client, db_session):
         """A redirect URI in the registry returns 301."""
         org = _make_org(db_session, slug="museum")
-        target_uri = f"{BASE_URI}/org/museum/object/canonical-001"
+        target_uri = f"{lod_base_uri()}/org/museum/object/canonical-001"
         _make_uri_record(
             db_session,
             org,
@@ -291,9 +281,9 @@ class TestResolveObjectURI:
     """Tests for GET /org/<slug>/object/<public_id> (content negotiation)."""
 
     def test_html_accept_redirects_to_ui(self, client, db_session):
-        """Accept: text/html redirects to the web UI with 303."""
+        """A browser goes to the object's public page."""
         org = _make_org(db_session, slug="museum")
-        _make_object(db_session, org, object_number="2024-001")
+        obj = _make_object(db_session, org, object_number="2024-001")
         db_session.commit()
 
         resp = client.get(
@@ -301,7 +291,7 @@ class TestResolveObjectURI:
             headers={"Accept": "text/html"},
         )
         assert resp.status_code == 303
-        assert "/organizations/museum/" in resp.headers["Location"]
+        assert resp.headers["Location"].endswith(f"/c/museum/objects/{obj.object_id}")
 
     @patch("app.fastapi_app.routers.media_iiif._generate_lod_manifest_response", side_effect=_stub_manifest_response)
     def test_jsonld_accept_returns_manifest(self, mock_gen, client, db_session):

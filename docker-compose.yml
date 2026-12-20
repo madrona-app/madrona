@@ -20,6 +20,9 @@ x-worker-environment: &worker-environment
       # in this stack; without this the code default (a Vite dev port) would be
       # emailed to users.
       APP_BASE_URL: ${APP_BASE_URL:-http://localhost}
+      # Origin of the permanent addresses of published records. Empty means
+      # APP_BASE_URL. See "Permanent addresses" in .env.example.
+      LOD_BASE_URI: ${LOD_BASE_URI:-}
       # Interlibrary loan: whether the systems loans are passed to may be on this network.
       ILL_PRIVATE_ADDRESSES: ${ILL_PRIVATE_ADDRESSES:-false}
       # Sender and support addresses. Empty means <name>@<APP_BASE_URL host>.
@@ -170,6 +173,9 @@ services:
       # in this stack; without this the code default (a Vite dev port) would be
       # emailed to users.
       APP_BASE_URL: ${APP_BASE_URL:-http://localhost}
+      # Origin of the permanent addresses of published records. Empty means
+      # APP_BASE_URL. See "Permanent addresses" in .env.example.
+      LOD_BASE_URI: ${LOD_BASE_URI:-}
       # Sender and support addresses. Empty means <name>@<APP_BASE_URL host>.
       SES_ACCOUNTS_FROM: ${SES_ACCOUNTS_FROM:-}
       SES_NOTIFICATIONS_FROM: ${SES_NOTIFICATIONS_FROM:-}

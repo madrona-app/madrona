@@ -81,8 +81,10 @@ export default defineConfig({
         target: 'http://localhost:8000',
         changeOrigin: true,
       },
-      // Proxy /org to backend (LOD routes)
-      '/org': {
+      // Proxy /org/ to backend (permanent addresses). With the slash: this is
+      // a prefix, and without it reloading any /organizations page in the app
+      // was answered by the backend.
+      '/org/': {
         target: 'http://localhost:8000',
         changeOrigin: true,
       },

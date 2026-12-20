@@ -306,17 +306,14 @@ class TestManifests:
 
     def test_lod_manifest_and_canvas(self, client, db_session, org):
         obj, m = _public(db_session, org)
-        from app.services.iiif_lod import IIIFLODService
-
-        public_id = IIIFLODService._slugify(obj.object_number)
-        resp = client.get(f"/org/{org.slug}/object/{public_id}/manifest")
+        resp = client.get(f"/org/{org.slug}/object/{obj.object_id}/manifest")
         assert resp.status_code == 200
         text = _body(resp).decode()
         assert "iiif.example.com" not in text
         assert MASTER not in text
         self._assert_public_image(_json(resp)["items"][0], m)
 
-        canvas = _json(client.get(f"/org/{org.slug}/object/{public_id}/canvas/1"))
+        canvas = _json(client.get(f"/org/{org.slug}/object/{obj.object_id}/canvas/1"))
         self._assert_public_image(canvas, m)
 
     def test_media_lod_url_is_the_public_service(self, client, db_session, org):

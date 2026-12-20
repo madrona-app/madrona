@@ -13,6 +13,7 @@ The service generates:
 import os
 import logging
 from typing import Any, Optional
+from urllib.parse import quote
 
 from app.models import CollectionObject, Media, CollectionObjectMedia
 from app.services.iiif_image import get_iiif_image_service, IIIFImageService
@@ -20,11 +21,17 @@ from app.services.uploads import get_org_media_url
 
 logger = logging.getLogger(__name__)
 
-# IIIF Presentation configuration
-IIIF_PRESENTATION_BASE_URL = os.environ.get(
-    'IIIF_PRESENTATION_BASE_URL',
-    'https://api.example.com/iiif/3/'
-)
+
+def presentation_base_url() -> str:
+    """Where this install's /iiif/3/ routes are reached, with a trailing slash.
+
+    The same origin as every other published address (services/uri_persistence),
+    unless IIIF_PRESENTATION_BASE_URL names another.
+    """
+    from app.services.uri_persistence import lod_base_uri
+
+    base = os.environ.get('IIIF_PRESENTATION_BASE_URL') or f"{lod_base_uri()}/iiif/3/"
+    return base if base.endswith('/') else base + '/'
 
 
 class IIIFPresentationService:
@@ -49,7 +56,7 @@ class IIIFPresentationService:
         # public download level allows originals. A file with neither is
         # left out rather than served from its master.
         self.public = public
-        self.base_url = base_url or IIIF_PRESENTATION_BASE_URL
+        self.base_url = base_url or presentation_base_url()
         if not self.base_url.endswith('/'):
             self.base_url += '/'
         self.image_service = image_service or get_iiif_image_service()
@@ -241,6 +248,7 @@ class IIIFPresentationService:
         objects: list[CollectionObject],
         label: str,
         description: str = None,
+        query: str = "",
     ) -> dict[str, Any]:
         """
         Generate a IIIF Collection manifest for a group of objects.
@@ -250,13 +258,16 @@ class IIIFPresentationService:
             objects: List of CollectionObject models
             label: Collection label/title
             description: Optional description
+            query: The request's query string. It names the objects, so the
+                collection's id is not its address without it.
 
         Returns:
             IIIF Presentation 3.0 collection manifest
         """
         collection = {
             "@context": "http://iiif.io/api/presentation/3/context.json",
-            "id": f"{self.base_url}collection/{collection_id}/manifest.json",
+            "id": f"{self.base_url}collection/{quote(collection_id, safe='')}/manifest.json"
+                  + (f"?{query}" if query else ""),
             "type": "Collection",
             "label": self._create_language_map(label),
             "items": [],
@@ -382,8 +393,8 @@ class IIIFPresentationService:
                 s3_key_override=display_key if using_derivative else None,
             )
             if not image_url:
-                # Last resort fallback
-                image_url = f"{self.base_url}media/{media.media_id}/full.jpg"
+                # Nothing to point at. The canvas is skipped.
+                raise ValueError("No image source")
 
             image_body = {
                 "id": image_url,
@@ -425,8 +436,7 @@ class IIIFPresentationService:
             if not thumbnail_url:
                 thumbnail_url = self._get_presigned_url(media, use_thumbnail=False)
             if not thumbnail_url:
-                # Last resort fallback
-                thumbnail_url = f"{self.base_url}media/{media.media_id}/thumbnail.jpg"
+                return None
 
         return {
             "id": thumbnail_url,
@@ -441,13 +451,6 @@ class IIIFPresentationService:
         return {lang: [text]}
 
 
-# Module-level singleton
-_iiif_presentation_service: Optional[IIIFPresentationService] = None
-
-
 def get_iiif_presentation_service() -> IIIFPresentationService:
-    """Get or create the IIIF presentation service singleton."""
-    global _iiif_presentation_service
-    if _iiif_presentation_service is None:
-        _iiif_presentation_service = IIIFPresentationService()
-    return _iiif_presentation_service
+    """An IIIF presentation service for this install's address."""
+    return IIIFPresentationService()

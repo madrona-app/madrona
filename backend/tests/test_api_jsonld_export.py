@@ -43,7 +43,7 @@ def _stub_jsonld(obj, org_slug, **kwargs):
     include_context = kwargs.get("include_context", True)
     doc = {
         "@type": "Painting",
-        "@id": f"https://data.madrona.io/org/{org_slug}/object/{obj.object_number}",
+        "@id": f"https://collections.example.org/org/{org_slug}/object/{obj.object_number}",
         "identifier": obj.object_number,
     }
     if include_context:
@@ -56,7 +56,7 @@ def _stub_jsonld_collection(objects, org_slug, **kwargs):
     items = [
         {
             "@type": "Painting",
-            "@id": f"https://data.madrona.io/org/{org_slug}/object/{o.object_number}",
+            "@id": f"https://collections.example.org/org/{org_slug}/object/{o.object_number}",
             "identifier": o.object_number,
         }
         for o in objects
