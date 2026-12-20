@@ -49,13 +49,18 @@ def test_frontend_package_matches_app_version():
 
 @pytest.mark.parametrize(
     "relative_path",
-    ["app/asgi.py", "app/fastapi_app/routers/health.py"],
+    [
+        "app/asgi.py",
+        "app/fastapi_app/routers/health.py",
+        "app/fastapi_app/routers/server_management.py",
+    ],
 )
 def test_user_visible_version_is_not_a_literal(relative_path):
     """
-    These two report the version outward — the OpenAPI document and GET /.
-    Both must derive it from app.__version__, so neither may carry a version
-    literal of its own.
+    These report the version outward — the OpenAPI document, GET / and the
+    Server page for platform administrators, which said 1.0.0 in 1.1.0. Each
+    must derive it from app.__version__, so none may carry a version literal
+    of its own.
     """
     source = (BACKEND / relative_path).read_text()
     found = SEMVER_LITERAL.findall(source)
