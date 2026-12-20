@@ -395,7 +395,7 @@ class TestUpdateMediaValidation:
         auth_client, org, _ = auth_setup
         media = _make_media(db_session, org.organization_id)
         url = f"/api/organizations/{org.organization_id}/media/{media.media_id}"
-        citation = "Jacobus tenBroek papers, Box 4, Folder 2. National Federation of the Blind."
+        citation = "Eleanor Whitfield papers, Box 4, Folder 2. National Association of Handweavers."
 
         resp = auth_client.put(url, data=json.dumps({"preferred_citation": citation}), content_type="application/json")
         assert resp.status_code == 200

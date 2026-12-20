@@ -260,7 +260,7 @@ function LibraryRecordWorkspace() {
             {field('title', 'Title', { required: true, className: 'md:col-span-2' })}
             {field('subtitle', 'Subtitle', { className: 'md:col-span-3' })}
             {field('statement_of_responsibility', 'Statement of responsibility', {
-              helpText: 'As printed on it, for example “by Floyd Matson; narrated by …”.', className: 'md:col-span-2',
+              helpText: 'As printed on it, for example “by Eleanor Whitfield; narrated by …”.', className: 'md:col-span-2',
             })}
             {field('edition', 'Edition')}
           </div>
@@ -290,7 +290,7 @@ function LibraryRecordWorkspace() {
             {field('issn', 'ISSN')}
             {field('lccn', 'LC control number (LCCN)')}
             {field('oclc_number', 'OCLC number')}
-            {field('call_number', 'Call number', { helpText: 'Classification, for example HV1593 .M38 1990.', className: 'md:col-span-2' })}
+            {field('call_number', 'Call number', { helpText: 'Classification, for example TT848 .W55 1990.', className: 'md:col-span-2' })}
           </div>
         ))}
         {!hidden.has('notes') && section('notes', 'Notes', <StickyNote size={18} />, field('notes', 'Notes', { multiline: true }))}

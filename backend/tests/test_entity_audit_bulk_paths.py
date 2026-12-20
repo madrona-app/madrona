@@ -247,9 +247,9 @@ class TestLoanReturnMovements:
 
 class TestConstituentMerge:
     def _people(self, db, org):
-        keep = Constituent(organization_id=org.organization_id, name="Jacobus tenBroek", display_name="Jacobus tenBroek",
+        keep = Constituent(organization_id=org.organization_id, name="Eleanor Whitfield", display_name="Eleanor Whitfield",
                            constituent_type="person")
-        dup = Constituent(organization_id=org.organization_id, name="J. tenBroek", display_name="J. tenBroek",
+        dup = Constituent(organization_id=org.organization_id, name="E. Whitfield", display_name="E. Whitfield",
                           constituent_type="person")
         db.add_all([keep, dup])
         db.flush()
@@ -273,7 +273,7 @@ class TestConstituentMerge:
             ev = [e for e in _events(db_session, org.organization_id, "object_entry", entry.entry_id, "updated")
                   if "depositor_id" in (e.changed_fields or [])]
             assert len(ev) == 1
-            assert _diffs(ev[0]) == {"depositor_id": ("J. tenBroek", "Jacobus tenBroek")}
+            assert _diffs(ev[0]) == {"depositor_id": ("E. Whitfield", "Eleanor Whitfield")}
             assert ev[0].changed_by == user.user_id
             assert ev[0].entity_display_key == entry.entry_number
 
@@ -293,7 +293,7 @@ class TestConstituentMerge:
 
         ev = _events(db_session, org.organization_id, "collection_object", obj.object_id, "link_updated")
         assert len(ev) == 1
-        assert _diffs(ev[0])["constituent"] == ("J. tenBroek", "Jacobus tenBroek")
+        assert _diffs(ev[0])["constituent"] == ("E. Whitfield", "Eleanor Whitfield")
         assert ev[0].changed_by == user.user_id
         items = _history(client, org, "collection_object", obj.object_id)
         assert any(e["change_type"] == "link_updated" and e["changed_by_email"] == user.email for e in items)

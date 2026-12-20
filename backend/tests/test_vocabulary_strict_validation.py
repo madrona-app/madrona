@@ -179,11 +179,11 @@ class TestStrictObjectWrites:
         from app.models.contacts import Constituent
 
         client, org, _ = auth_setup
-        db_session.add(Constituent(organization_id=org.organization_id, name="Jacobus tenBroek", constituent_type="person"))
+        db_session.add(Constituent(organization_id=org.organization_id, name="Eleanor Whitfield", constituent_type="person"))
         db_session.commit()
         self._strict(client, org, creators=True)
         ok = _post(client, _objects(org), {"object_number": "V.12", "creators": [
-            {"name": "jacobus tenbroek"}, {"name": "Claude Monet", "ulan_id": "500019484"},
+            {"name": "eleanor whitfield"}, {"name": "Claude Monet", "ulan_id": "500019484"},
         ]})
         assert ok.status_code == 201, ok.get_json()
         bad = _post(client, _objects(org), {"object_number": "V.13", "creators": [{"name": "Nobody Known"}]})

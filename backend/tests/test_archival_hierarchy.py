@@ -29,23 +29,23 @@ def _put(c, org, oid, body):
 @pytest.fixture
 def tree(auth_setup):
     c, org, _ = auth_setup
-    coll = _make(c, org, "NFB.1", "collection", titles=[{"title": "tenBroek papers", "is_preferred": True}])
-    series = _make(c, org, "NFB.1.1", "series", coll)
-    box = _make(c, org, "NFB.1.1.B1", "box", series)
-    f1 = _make(c, org, "NFB.1.1.B1.F1", "folder", box)
-    f2 = _make(c, org, "NFB.1.1.B1.F2", "folder", box)
-    item = _make(c, org, "NFB.1.1.B1.F1.1", "item", f1)
+    coll = _make(c, org, "ARC.1", "collection", titles=[{"title": "Whitfield papers", "is_preferred": True}])
+    series = _make(c, org, "ARC.1.1", "series", coll)
+    box = _make(c, org, "ARC.1.1.B1", "box", series)
+    f1 = _make(c, org, "ARC.1.1.B1.F1", "folder", box)
+    f2 = _make(c, org, "ARC.1.1.B1.F2", "folder", box)
+    item = _make(c, org, "ARC.1.1.B1.F1.1", "item", f1)
     return c, org, dict(coll=coll, series=series, box=box, f1=f1, f2=f2, item=item)
 
 
 def test_hierarchy_navigation(tree):
     c, org, t = tree
     h = c.get(f"{_base(org)}/{t['f1']}/hierarchy").get_json()
-    assert [a["object_number"] for a in h["ancestors"]] == ["NFB.1", "NFB.1.1", "NFB.1.1.B1"]
-    assert h["ancestors"][0]["title"] == "tenBroek papers"
+    assert [a["object_number"] for a in h["ancestors"]] == ["ARC.1", "ARC.1.1", "ARC.1.1.B1"]
+    assert h["ancestors"][0]["title"] == "Whitfield papers"
     assert h["node"]["child_count"] == 1 and h["node"]["level_label"] == "Folder"
     box = c.get(f"{_base(org)}/{t['box']}/hierarchy").get_json()
-    assert [k["object_number"] for k in box["children"]] == ["NFB.1.1.B1.F1", "NFB.1.1.B1.F2"]
+    assert [k["object_number"] for k in box["children"]] == ["ARC.1.1.B1.F1", "ARC.1.1.B1.F2"]
     assert [k["sibling_order"] for k in box["children"]] == [1, 2]
     assert box["children"][0]["child_count"] == 1 and box["children_total"] == 2
     assert c.get(f"{_base(org)}/{t['item']}").get_json()["parent_object_id"] == t["f1"]
@@ -110,7 +110,7 @@ def test_ead3_export(tree, db_session):
     db_session.add(ObjectSubject(organization_id=org.organization_id, object_id=_uuid.UUID(t["coll"]),
                                  subject_authority_id=sa.authority_id))
     db_session.commit()
-    _put(c, org, t["coll"], {"full_description": "Papers of Jacobus tenBroek.\n\nIncludes correspondence."})
+    _put(c, org, t["coll"], {"full_description": "Papers of Eleanor Whitfield.\n\nIncludes correspondence."})
 
     resp = c.get(f"{_base(org)}/{t['coll']}/ead")
     assert resp.status_code == 200
@@ -128,8 +128,8 @@ def test_ead3_export(tree, db_session):
         assert root.find(path, ns) is not None, path
     arch = root.find("e:archdesc", ns)
     assert arch.get("level") == "collection"
-    assert arch.find("e:did/e:unittitle", ns).text == "tenBroek papers"
-    assert [p.text for p in arch.findall("e:scopecontent/e:p", ns)] == ["Papers of Jacobus tenBroek.", "Includes correspondence."]
+    assert arch.find("e:did/e:unittitle", ns).text == "Whitfield papers"
+    assert [p.text for p in arch.findall("e:scopecontent/e:p", ns)] == ["Papers of Eleanor Whitfield.", "Includes correspondence."]
     subj = arch.find("e:controlaccess/e:subject", ns)
     assert subj.get("source") == "lcsh" and subj.get("identifier").endswith("sh85014896")
     series = arch.find("e:dsc/e:c", ns)
@@ -137,11 +137,11 @@ def test_ead3_export(tree, db_session):
     box = series.find("e:c", ns)
     assert (box.get("level"), box.get("otherlevel")) == ("otherlevel", "box")
     folder = box.find("e:c", ns)
-    assert [(x.get("localtype"), x.text) for x in folder.findall("e:did/e:container", ns)] == [("box", "NFB.1.1.B1")]
+    assert [(x.get("localtype"), x.text) for x in folder.findall("e:did/e:container", ns)] == [("box", "ARC.1.1.B1")]
     item = folder.find("e:c", ns)
     assert item.get("level") == "item"
     assert [(x.get("localtype"), x.text) for x in item.findall("e:did/e:container", ns)] == [
-        ("box", "NFB.1.1.B1"), ("folder", "NFB.1.1.B1.F1")]
+        ("box", "ARC.1.1.B1"), ("folder", "ARC.1.1.B1.F1")]
 
 
 def test_ead3_export_with_every_mapped_field_is_schema_valid(tree, db_session):
@@ -159,12 +159,12 @@ def test_ead3_export_with_every_mapped_field_is_schema_valid(tree, db_session):
         "provenance": "Gift of the family.",
         "credit_line": "Gift, 1990.",
         "creation_date_display": "1940-1968",
-        "external_links": [{"url": "https://en.wikipedia.org/wiki/Jacobus_tenBroek", "label": "Wikipedia"}],
+        "external_links": [{"url": "https://en.wikipedia.org/wiki/Eleanor_Whitfield", "label": "Wikipedia"}],
     })
     for i, (name, ctype, role, extra) in enumerate([
-        ("tenBroek, Jacobus", "person", "creator", {"loc_id": "n50047520"}),
-        ("National Federation of the Blind", "organization", "subject", {"ulan_id": "500000000"}),
-        ("tenBroek family", "family", "associated", {}),
+        ("Whitfield, Eleanor", "person", "creator", {"loc_id": "n50000002"}),
+        ("National Association of Handweavers", "organization", "subject", {"ulan_id": "500000000"}),
+        ("Whitfield family", "family", "associated", {}),
     ]):
         con = Constituent(constituent_id=_uuid.uuid4(), organization_id=org.organization_id, constituent_type=ctype,
                           name=name, display_name=name, **extra)

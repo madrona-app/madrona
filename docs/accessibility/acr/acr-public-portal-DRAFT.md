@@ -7,7 +7,7 @@ Every "Conformance Level" below is **Not evaluated** until the manual test pass
 Fill each level only from recorded results, and record failures as failures.
 
 - **Product:** Madrona, public portal (Discover) and member collections
-- **Version:** branch nfb-gaps, November 2026 (record the exact commit tested)
+- **Version:** (record the exact commit tested)
 - **Report date:** (date of the manual evaluation)
 - **Contact:** (accessibility contact)
 - **Evaluation methods:** automated checks (eslint-plugin-jsx-a11y recommended rules as build errors;

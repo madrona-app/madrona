@@ -64,11 +64,11 @@ def _set_cached_values(data: bytes, cached: dict[str, str]) -> bytes:
 
 class TestCsv:
     def test_utf8_bom_is_stripped_from_first_header(self):
-        data = "﻿Object Number,Title\nNFB.1,Braille slate\n".encode("utf-8")
+        data = "﻿Object Number,Title\nARC.1,Braille slate\n".encode("utf-8")
         t = parse_file(data, "a.csv")
         assert t.encoding == "utf-8-sig"
         assert t.columns == ["Object Number", "Title"]
-        assert _rows(t) == [{"Object Number": "NFB.1", "Title": "Braille slate"}]
+        assert _rows(t) == [{"Object Number": "ARC.1", "Title": "Braille slate"}]
 
     def test_cp1252_fallback(self):
         data = "Title,Note\nCafé ’s,€5\n".encode("cp1252")
@@ -79,14 +79,14 @@ class TestCsv:
     def test_semicolon_delimiter_and_quoted_newlines(self):
         data = (
             'Object number;Title;Notes\n'
-            'NFB.1;"Slate; pocket";"line one\nline two"\n'
-            'NFB.2;Stylus;\n'
+            'ARC.1;"Slate; pocket";"line one\nline two"\n'
+            'ARC.2;Stylus;\n'
         ).encode()
         t = parse_file(data, "export.csv")
         assert t.delimiter == ";"
         assert _rows(t) == [
-            {"Object number": "NFB.1", "Title": "Slate; pocket", "Notes": "line one\nline two"},
-            {"Object number": "NFB.2", "Title": "Stylus", "Notes": None},
+            {"Object number": "ARC.1", "Title": "Slate; pocket", "Notes": "line one\nline two"},
+            {"Object number": "ARC.2", "Title": "Stylus", "Notes": None},
         ]
         # Row numbers are record numbers, stable under quoted newlines.
         assert [r.row_number for r in t.rows] == [2, 3]
@@ -96,7 +96,7 @@ class TestCsv:
         assert t.delimiter == "\t" and _rows(t) == [{"a": "1", "b": "2"}]
 
     def test_title_row_above_header_is_skipped(self):
-        data = b"NFB archive export 2024\n\nObject number,Title,Date\nNFB.1,Slate,1950\n"
+        data = b"Archive export 2024\n\nObject number,Title,Date\nARC.1,Slate,1950\n"
         t = parse_file(data, "x.csv")
         assert t.header_row == 3
         assert t.columns == ["Object number", "Title", "Date"]
@@ -125,15 +125,15 @@ class TestXlsx:
             ws = wb.active
             ws.title = "Objects"
             ws.append(["Object number", "Title", "Acquired", "Count", "Weight", "Total"])
-            ws.append(["NFB.1", "Slate", date(1950, 3, 1), 3.0, 2.5, "=D2*2"])
-            ws.append(["NFB.2", "Stylus", datetime(2024, 3, 1, 14, 30), 7, None, "=D3*2"])
+            ws.append(["ARC.1", "Slate", date(1950, 3, 1), 3.0, 2.5, "=D2*2"])
+            ws.append(["ARC.2", "Stylus", datetime(2024, 3, 1, 14, 30), 7, None, "=D3*2"])
             other = wb.create_sheet("People")
             other.append(["Name", "Role"])
-            other.append(["Jacobus tenBroek", "Founder"])
+            other.append(["Eleanor Whitfield", "Founder"])
         return _set_cached_values(_xlsx(build), {"D2*2": "6"})
 
     def test_dates_numbers_and_cached_formula_values(self):
-        t = parse_file(self._workbook(), "nfb.xlsx")
+        t = parse_file(self._workbook(), "museum.xlsx")
         assert t.file_format == "xlsx"
         assert t.sheets == ["Objects", "People"]
         assert t.sheet_name == "Objects"
@@ -148,19 +148,19 @@ class TestXlsx:
         assert r2["Total"] is None
 
     def test_choose_sheet(self):
-        t = parse_file(self._workbook(), "nfb.xlsx", sheet_name="People")
+        t = parse_file(self._workbook(), "museum.xlsx", sheet_name="People")
         assert t.sheet_name == "People"
-        assert _rows(t) == [{"Name": "Jacobus tenBroek", "Role": "Founder"}]
+        assert _rows(t) == [{"Name": "Eleanor Whitfield", "Role": "Founder"}]
 
     def test_unknown_sheet(self):
         with pytest.raises(FileSourceError) as e:
-            parse_file(self._workbook(), "nfb.xlsx", sheet_name="Nope")
+            parse_file(self._workbook(), "museum.xlsx", sheet_name="Nope")
         assert e.value.code == "sheet_not_found"
 
     def test_header_detection_skips_title_cell(self):
         def build(wb):
             ws = wb.active
-            ws.append(["National Federation of the Blind — archive sample"])
+            ws.append(["Example museum — archive sample"])
             ws.append([])
             ws.append(["Accession number", "Title"])
             ws.append(["1985.4.1", "Perkins brailler"])
@@ -320,7 +320,7 @@ class TestConnector:
             FileSourceConnector({"storage_key": f"orgs/{self.ORG}/bridge/uploads/../../x"}, self.ORG)
 
     def test_stable_row_ids_and_normalize(self):
-        c = self._conn(b"Object number,Title\nNFB.1,Slate\nNFB.2,\n")
+        c = self._conn(b"Object number,Title\nARC.1,Slate\nARC.2,\n")
         recs = list(c.extract())
         assert [r["row_id"] for r in recs] == ["csv:row-2", "csv:row-3"]
         out = c.normalize(recs[0])
@@ -328,10 +328,10 @@ class TestConnector:
         assert ok, errors
         assert out["entity_key"] == "file:csv:row-2"
         assert out["payload"]["label"] == "Slate"
-        assert out["payload"]["properties"]["object_number"] == "NFB.1"
-        assert out["payload"]["extensions"][0]["data"]["values"] == {"Object number": "NFB.1", "Title": "Slate"}
+        assert out["payload"]["properties"]["object_number"] == "ARC.1"
+        assert out["payload"]["extensions"][0]["data"]["values"] == {"Object number": "ARC.1", "Title": "Slate"}
         # No title: label falls back to the object number.
-        assert c.normalize(recs[1])["payload"]["label"] == "NFB.2"
+        assert c.normalize(recs[1])["payload"]["label"] == "ARC.2"
 
     def test_id_column_keys_rows_and_dedupes(self):
         c = self._conn(b"ID,Title\nA,x\nA,y\n,z\n", id_column="ID")
@@ -397,17 +397,17 @@ def _upload(client, org, data: bytes, filename: str, **form):
     )
 
 
-NFB_CSV = (
+SAMPLE_CSV = (
     "﻿Accession No.;Title;Creator;Date;Notes\n"
-    'NFB.2024.001;"Perkins brailler, model 1951";David Abraham;1951;"Gift of the estate;\nsee file"\n'
-    "NFB.2024.002;Slate and stylus;;c. 1900;\n"
+    'ARC.2024.001;"Perkins brailler, model 1951";David Abraham;1951;"Gift of the estate;\nsee file"\n'
+    "ARC.2024.002;Slate and stylus;;c. 1900;\n"
 ).encode("utf-8")
 
 
 class TestApi:
     def test_upload_preview_csv(self, auth_setup, memory_storage):
         client, org, _ = auth_setup
-        resp = _upload(client, org, NFB_CSV, "nfb.csv")
+        resp = _upload(client, org, SAMPLE_CSV, "museum.csv")
         assert resp.status_code == 200, resp.get_json()
         body = resp.get_json()
         assert body["columns"] == ["Accession No.", "Title", "Creator", "Date", "Notes"]
@@ -418,12 +418,12 @@ class TestApi:
         assert body["suggested_mapping"]["title"] == "Title"
         key = body["storage_key"]
         assert key.startswith(f"orgs/{org.organization_id}/bridge/uploads/") and key.endswith(".csv")
-        assert memory_storage.objects[key][0] == NFB_CSV
+        assert memory_storage.objects[key][0] == SAMPLE_CSV
 
     def test_re_preview_xlsx_sheet_by_storage_key(self, auth_setup, memory_storage):
         client, org, _ = auth_setup
         data = TestXlsx()._workbook()
-        first = _upload(client, org, data, "nfb.xlsx").get_json()
+        first = _upload(client, org, data, "museum.xlsx").get_json()
         assert first["sheets"] == ["Objects", "People"] and first["sheet_name"] == "Objects"
         resp = client.post(
             "/api/connector-files/preview",
@@ -432,7 +432,7 @@ class TestApi:
         )
         assert resp.status_code == 200, resp.get_json()
         assert resp.get_json()["columns"] == ["Name", "Role"]
-        assert resp.get_json()["filename"] == "nfb.xlsx"
+        assert resp.get_json()["filename"] == "museum.xlsx"
         assert len(memory_storage.objects) == 1
 
     def test_other_orgs_storage_key_is_404(self, auth_setup, memory_storage):
@@ -449,10 +449,10 @@ class TestApi:
         resp = _upload(client, org, b"\xd0\xcf\x11\xe0", "legacy.xls")
         assert resp.status_code == 422 and resp.get_json()["error"]["code"] == "unsupported_format"
         monkeypatch.setattr(fs, "MAX_ROWS", 1)
-        resp = _upload(client, org, NFB_CSV, "nfb.csv")
+        resp = _upload(client, org, SAMPLE_CSV, "museum.csv")
         assert resp.status_code == 413 and resp.get_json()["error"]["code"] == "too_many_rows"
         monkeypatch.setattr(fs, "MAX_FILE_BYTES", 10)
-        resp = _upload(client, org, NFB_CSV, "nfb.csv")
+        resp = _upload(client, org, SAMPLE_CSV, "museum.csv")
         assert resp.status_code == 413
         assert memory_storage.objects == {}
 
@@ -476,12 +476,12 @@ class TestApi:
         from app.services.pipeline import execute_run
 
         client, org, _ = auth_setup
-        preview = _upload(client, org, NFB_CSV, "nfb.csv").get_json()
+        preview = _upload(client, org, SAMPLE_CSV, "museum.csv").get_json()
 
         resp = client.post("/api/connector-instances", data=json.dumps({
             "organization_id": str(org.organization_id),
             "connector_definition_id": str(definitions[fs.FILE_SOURCE_KEY].connector_definition_id),
-            "name": "NFB sample",
+            "name": "Museum sample",
             "config": {
                 "storage_key": preview["storage_key"],
                 "filename": preview["filename"],
@@ -532,9 +532,9 @@ class TestApi:
             o.object_number: o for o in db_session.query(CollectionObject)
             .filter_by(organization_id=org.organization_id).all()
         }
-        assert set(objs) == {"NFB.2024.001", "NFB.2024.002"}
+        assert set(objs) == {"ARC.2024.001", "ARC.2024.002"}
         titles = {
             t.title for t in db_session.query(ObjectTitle)
-            .filter(ObjectTitle.object_id == objs["NFB.2024.001"].object_id).all()
+            .filter(ObjectTitle.object_id == objs["ARC.2024.001"].object_id).all()
         }
         assert titles == {"Perkins brailler, model 1951"}
