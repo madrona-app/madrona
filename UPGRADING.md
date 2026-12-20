@@ -51,11 +51,16 @@ in order — but the notes are where breaking changes are called out.
 ### Running published images (recommended)
 
 ```bash
-export MADRONA_VERSION=v1.1.0
+git fetch --tags && git checkout v1.2.0
+export MADRONA_VERSION=v1.2.0
 
 docker compose -f docker-compose.yml -f docker-compose.release.yml pull
 docker compose -f docker-compose.yml -f docker-compose.release.yml up -d
 ```
+
+The checkout brings the compose files of that version: they gain services and
+settings between versions, and the images alone don't. If you keep your own
+copy of them, compare it with the new ones.
 
 Do not pass `--build`. The base compose file still carries `build:` stanzas, so
 `--build` would compile from your working tree and ignore the version you
@@ -65,7 +70,7 @@ just pulled.
 
 ```bash
 git fetch --tags
-git checkout v1.1.0
+git checkout v1.2.0
 docker compose up -d --build
 ```
 

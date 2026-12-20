@@ -6,16 +6,16 @@ name: Release
 # provably the same bytes.
 #
 # Triggered by pushing a version tag:
-#   git tag -a v1.1.0 -m "v1.1.0" && git push origin v1.1.0
+#   git tag -a v1.2.0 -m "v1.2.0" && git push origin v1.2.0
 #
 # A published tag never moves and is never re-pushed: people pull its images.
 # A run that failed can be run again from the Actions tab with the same tag;
 # it builds that tag's commit, whichever branch it is started from.
 #
 # Images land in GHCR, which is free for public repositories:
-#   ghcr.io/<owner>/madrona-backend:v1.1.0   (also :latest)
-#   ghcr.io/<owner>/madrona-frontend:v1.1.0
-#   ghcr.io/<owner>/madrona-postgres:v1.1.0
+#   ghcr.io/<owner>/madrona-backend:v1.2.0   (also :latest)
+#   ghcr.io/<owner>/madrona-frontend:v1.2.0
+#   ghcr.io/<owner>/madrona-postgres:v1.2.0
 #
 # The backend image is deliberately the ML-free build (INSTALL_ML=false, the
 # Dockerfile default): requirements-ml.txt pulls torch and friends, which adds
@@ -29,7 +29,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Version to publish again (e.g. v1.1.0)'
+        description: 'Version to publish again (e.g. v1.2.0)'
         required: true
 
 permissions:

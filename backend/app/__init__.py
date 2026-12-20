@@ -13,4 +13,4 @@ version appears are pyproject.toml and frontend/package.json, which cannot
 import this; tests/test_version_consistency.py asserts all three agree.
 """
 
-__version__ = "1.1.0"
+__version__ = "1.2.0"

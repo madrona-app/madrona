@@ -11,6 +11,35 @@ database first; migrations run on boot and are not reversible.
 
 ## [Unreleased]
 
+## [1.2.0] — 2026-12-20
+
+The gallery guide remembers a visit: it can email the visitor a summary, and
+shows staff what people who asked to hear more are interested in. The guide can
+now be turned on in a Docker install, and live updates work behind HTTPS. No
+endpoint of 1.1.0's REST API is removed.
+
+### Before you upgrade
+- **Visit history older than two years is deleted** at the first 02:45 UTC
+  after upgrading. To keep it, choose a longer time for each organization
+  before then, under Guide → Widget & Embed (see Added).
+- **Storage limits take effect.** Stored media is counted when the new version
+  first starts, so an organization already over its limit can't upload until
+  the limit is raised or something is deleted. With no limit set it is 10 TB.
+- **Update the compose files along with the images**
+  ([UPGRADING.md](UPGRADING.md#upgrading)). If you keep your own copy, take the
+  settings both the API and the workers now share, and the workers' folder of
+  sample images, without which an organization created with sample data has no
+  images.
+- **Settings in `.env` that did nothing now work** (see Fixed). Look for these
+  before you start:
+  - `COGNITO_USER_POOL_ID`: if it is set and `AUTH_PROVIDER` is `auto`, people
+    sign in through Cognito from now on, not with their Madrona passwords. Set
+    `AUTH_PROVIDER=local` to keep things as they are.
+  - `AGENT_ENABLED`, `WHISPER_ENABLED`, `CLIP_ENABLED`, `OCR_ENABLED`: what
+    they turn on now shows in the app.
+- If you set `CORS_ALLOWED_ORIGINS` to the app's own address to get live
+  updates behind HTTPS, you no longer need to.
+
 ### Added
 - **Visit summaries from the gallery guide.** After the guide's first answer,
   and at any time from "Email me this visit", a visitor can ask for a summary
@@ -36,9 +65,7 @@ database first; migrations run on boot and are not reversible.
   of it.
 - **A limit on how long visit history is kept.** What a visitor looked at is
   deleted two years after their last visit. Each museum can choose from six
-  months to five years under Guide → Widget & Embed. **On an existing
-  install, the first night after upgrading deletes history already past two
-  years**; choose a longer time first if you want to keep it.
+  months to five years under Guide → Widget & Embed.
 - **API tokens for platform administration.** Another system can create,
   update and suspend organizations through `/api/platform/*` with an
   `X-API-Key` token, made on the server with
@@ -50,6 +77,9 @@ database first; migrations run on boot and are not reversible.
   by a platform administrator: planned maintenance, or where to get help.
 - `send_welcome_email: false` when creating an organization, for a system that
   welcomes its administrator itself.
+- `MADRONA_TRUSTED_PROXIES` in `.env`, for an install behind a proxy. Without
+  it every visitor seems to come from the proxy's address, and they share one
+  rate limit.
 
 ### Changed
 - **"Delete my data" in the guide deletes everything** kept about the
@@ -66,6 +96,16 @@ database first; migrations run on boot and are not reversible.
   every part of it.
 
 ### Fixed
+- **The guide can be turned on in a Docker install.** The setting for it,
+  `AGENT_ENABLED`, was not passed to the containers, nor documented. Nor were
+  the AWS Cognito settings, the key for an organization's own storage bucket,
+  or `CORS_ALLOWED_ORIGINS` passed, and the API wasn't told that transcription,
+  image search or text recognition was on. See "The guide" in `.env.example`.
+- **Live updates work behind HTTPS.** Behind a proxy that serves HTTPS, the
+  server refused every live connection as coming from another site, so
+  notifications and the progress of jobs didn't appear as they happened.
+- The Server page for platform administrators said it was version 1.0.0,
+  whichever it was.
 - **Choosing another organization in the menu opens it.** The menu changed to
   the new name, but the page stayed on the records of the previous one, where
   anything added would have gone. And opening a link to a page of another of
