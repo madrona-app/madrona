@@ -10,7 +10,7 @@ from uuid import UUID
 
 from app.database import current_session
 from app.models import CollectionObject, Media
-from app.services.uri_persistence import build_uri
+from app.services.uri_persistence import record_uri
 
 
 # ============================================================================
@@ -40,7 +40,7 @@ def load_collection_object(
         return None
 
     if content_type == "application/ld+json":
-        return format_object_jsonld(obj, org_slug)
+        return format_object_jsonld(obj)
 
     return format_object_json(obj)
 
@@ -94,7 +94,7 @@ def load_person_authority(
         return None
 
     if content_type == "application/ld+json":
-        return format_person_jsonld(person, org_slug)
+        return format_person_jsonld(person)
 
     return format_person_json(person)
 
@@ -128,7 +128,7 @@ def load_media(
         return None
 
     if content_type == "application/ld+json":
-        return format_media_jsonld(media, org_slug)
+        return format_media_jsonld(media)
 
     return format_media_json(media)
 
@@ -200,7 +200,7 @@ def format_media_json(media: Media) -> dict:
 # JSON-LD FORMATTERS
 # ============================================================================
 
-def format_object_jsonld(obj: CollectionObject, org_slug: str) -> dict:
+def format_object_jsonld(obj: CollectionObject) -> dict:
     """Format collection object as JSON-LD (public fields only)."""
     from app.services import public_object_fields as pof
 
@@ -236,7 +236,7 @@ def format_object_jsonld(obj: CollectionObject, org_slug: str) -> dict:
             "ulan": "http://vocab.getty.edu/ulan/",
         },
         "@type": "VisualArtwork",
-        "@id": build_uri(org_slug, "collection_object", obj.object_id),
+        "@id": record_uri("collection_object", obj.object_id),
         "identifier": obj.object_number,
         "name": title,
         "description": obj.brief_description if "brief_description" in keys else None,
@@ -248,7 +248,7 @@ def format_object_jsonld(obj: CollectionObject, org_slug: str) -> dict:
     }
 
 
-def format_person_jsonld(person, org_slug: str) -> dict:
+def format_person_jsonld(person) -> dict:
     """Format person authority (now Constituent) as JSON-LD.
 
     No ``@id``: a person's address is the registered one that was asked for,
@@ -276,12 +276,12 @@ def format_person_jsonld(person, org_slug: str) -> dict:
     }
 
 
-def format_media_jsonld(media: Media, org_slug: str) -> dict:
+def format_media_jsonld(media: Media) -> dict:
     """Format media as JSON-LD."""
     return {
         "@context": "https://schema.org/",
         "@type": "ImageObject",
-        "@id": build_uri(org_slug, "media", media.media_id),
+        "@id": record_uri("media", media.media_id),
         "name": media.title or media.filename,
         "description": media.description,
         "encodingFormat": media.mime_type,

@@ -17,7 +17,7 @@ from urllib.parse import urlsplit
 import pytest
 
 from app.config import get_settings
-from app.services.uri_persistence import build_uri, find_object_by_address, lod_base_uri, slugify
+from app.services.uri_persistence import find_object_by_address, lod_base_uri, record_uri, slugify
 from tests.conftest import enable_app
 
 MASTER = "MASTER-DO-NOT-SERVE"
@@ -124,7 +124,7 @@ class TestEveryAddressOpens:
         db_session.commit()
 
         queue = [
-            build_uri(org.slug, "collection_object", obj.object_id),
+            record_uri("collection_object", obj.object_id),
             f"{SITE}/org/{org.slug}/activity",
             f"{SITE}/org/{org.slug}/collection",
             f"{SITE}/org/{org.slug}/collection/picks?object_ids={obj.object_id}",
@@ -159,8 +159,8 @@ class TestEveryAddressOpens:
 
         kinds = {re.sub(r"[0-9a-f-]{36}", "ID", urlsplit(a).path).replace(org.slug, "SLUG") for a in seen}
         assert kinds >= {
-            "/org/SLUG", "/org/SLUG/object/ID", "/org/SLUG/object/ID/manifest", "/org/SLUG/object/ID.jsonld",
-            "/org/SLUG/object/ID/canvas/ID", "/org/SLUG/media/ID", "/org/SLUG/collection",
+            "/object/ID", "/object/ID/manifest", "/object/ID.jsonld", "/object/ID/canvas/ID", "/media/ID",
+            "/org/SLUG", "/org/SLUG/collection",
             "/iiif/3/media/ID", "/iiif/3/media/ID/info.json", "/iiif/3/media/ID/full/max/0/default.jpg",
             "/c/SLUG", "/c/SLUG/objects/ID",
         }
@@ -171,9 +171,9 @@ class TestEveryAddressOpens:
         db_session.commit()
         base = f"{SITE}/org/{org.slug}"
         for address in (
-            f"{base}/object/{obj.object_id}/manifest",
-            f"{base}/object/{obj.object_id}/canvas/{m.media_id}",
-            f"{base}/media/{m.media_id}",
+            f"{SITE}/object/{obj.object_id}/manifest",
+            f"{SITE}/object/{obj.object_id}/canvas/{m.media_id}",
+            f"{SITE}/media/{m.media_id}",
             f"{base}/collection",
             f"{base}/collection/picks?object_ids={obj.object_id}&label=Picks",
             f"{base}/activity",
@@ -188,12 +188,12 @@ class TestEveryAddressOpens:
         obj = _object(db_session, org, "1941.4.1")
         m = _image(db_session, org, obj)
         db_session.commit()
-        address = f"{SITE}/org/{org.slug}/object/{obj.object_id}"
+        address = f"{SITE}/object/{obj.object_id}"
         for url in (f"{address}.jsonld",
                     f"/api/public/v1/organizations/{org.organization_id}/objects/{obj.object_id}/jsonld"):
             doc = _json(_get(client, url))
             assert doc["@id"] == address
-            assert doc["image"]["@id"] == f"{SITE}/org/{org.slug}/media/{m.media_id}"
+            assert doc["image"]["@id"] == f"{SITE}/media/{m.media_id}"
 
     def test_head_answers_like_get(self, client, db_session, org):
         """Link checkers use HEAD. It knew only the registry, which is empty."""
@@ -201,26 +201,43 @@ class TestEveryAddressOpens:
         hidden = _object(db_session, org, "1941.4.2", is_discoverable=False)
         m = _image(db_session, org, obj)
         db_session.commit()
-        base = f"/org/{org.slug}"
-        for path in ("", f"/object/{obj.object_id}", f"/object/{obj.object_id}/manifest",
-                     f"/object/{obj.object_id}.jsonld", f"/media/{m.media_id}"):
-            assert client.head(base + path).status_code == 200, path
-        assert client.head(f"{base}/object/{hidden.object_id}").status_code == 404
-        assert client.head(f"{base}/media/{uuid.uuid4()}").status_code == 404
+        assert client.head(f"/org/{org.slug}").status_code == 200
+        for base in ("", f"/org/{org.slug}"):
+            for path in (f"/object/{obj.object_id}", f"/object/{obj.object_id}/manifest",
+                         f"/object/{obj.object_id}.jsonld", f"/media/{m.media_id}"):
+                assert client.head(base + path).status_code == 200, base + path
+            assert client.head(f"{base}/object/{hidden.object_id}").status_code == 404
+            assert client.head(f"{base}/media/{uuid.uuid4()}").status_code == 404
 
 
 class TestWhoseAddress:
     def test_the_installs_own(self):
-        assert build_uri("city", "collection_object", "x") == f"{SITE}/org/city/object/x"
+        record_id = uuid.uuid4()
+        assert record_uri("collection_object", record_id) == f"{SITE}/object/{record_id}"
+        assert record_uri("media", record_id) == f"{SITE}/media/{record_id}"
+
+    def test_renaming_the_organization_changes_no_record(self, client, db_session, org):
+        obj = _object(db_session, org, "1941.4.1")
+        m = _image(db_session, org, obj)
+        db_session.commit()
+        manifest = f"/object/{obj.object_id}/manifest"
+        before = _json(client.get(manifest))
+        org.slug = f"renamed-{uuid.uuid4().hex[:8]}"
+        db_session.commit()
+        after = _json(client.get(manifest))
+        assert after["id"] == before["id"]
+        assert [c["id"] for c in after["items"]] == [c["id"] for c in before["items"]]
+        assert client.get(f"/media/{m.media_id}").status_code == 200
+        # What it says about the organization follows the name.
+        assert after["homepage"][0]["id"] == f"{SITE}/c/{org.slug}/objects/{obj.object_id}"
 
     def test_a_museum_that_moved_keeps_the_old_one(self, client, db_session, org, monkeypatch):
         monkeypatch.setattr(get_settings(), "lod_base_uri", "https://old.example.org/")
         obj = _object(db_session, org, "1941.4.1")
         _image(db_session, org, obj)
         db_session.commit()
-        resp = client.get(f"/org/{org.slug}/object/{obj.object_id}/manifest")
-        manifest = _json(resp)
-        assert manifest["id"] == f"https://old.example.org/org/{org.slug}/object/{obj.object_id}/manifest"
+        manifest = _json(client.get(f"/object/{obj.object_id}/manifest"))
+        assert manifest["id"] == f"https://old.example.org/object/{obj.object_id}/manifest"
         body = manifest["items"][0]["items"][0]["items"][0]["body"]
         assert body["id"].startswith("https://old.example.org/iiif/3/media/")
         # The page about it is where the site is now.
@@ -287,9 +304,11 @@ class TestBrowser:
     def test_object_goes_to_its_public_page(self, client, db_session, org):
         obj = _object(db_session, org, "1941.4.1")
         db_session.commit()
-        for name in (obj.object_id, "1941.4.1", "1941-4-1"):
-            resp = client.get(f"/org/{org.slug}/object/{name}", headers={"Accept": self.HTML})
-            assert resp.status_code == 303
+        by_name = f"/org/{org.slug}/object"
+        for path in (f"/object/{obj.object_id}", f"{by_name}/{obj.object_id}",
+                     f"{by_name}/1941.4.1", f"{by_name}/1941-4-1"):
+            resp = client.get(path, headers={"Accept": self.HTML})
+            assert resp.status_code == 303, path
             assert resp.headers["Location"] == f"{SITE}/c/{org.slug}/objects/{obj.object_id}"
             # A cache must not hand a program's answer to a browser.
             assert "Accept" in resp.headers["Vary"].split(", ")
@@ -298,9 +317,11 @@ class TestBrowser:
         """The redirect used to answer before anything was checked."""
         obj = _object(db_session, org, "1941.4.1", is_discoverable=False)
         db_session.commit()
-        for name in (obj.object_id, "1941.4.1", "never-existed"):
-            resp = client.get(f"/org/{org.slug}/object/{name}", headers={"Accept": self.HTML})
-            assert resp.status_code == 404, name
+        by_name = f"/org/{org.slug}/object"
+        for path in (f"/object/{obj.object_id}", f"/object/{uuid.uuid4()}", "/object/1941.4.1",
+                     f"{by_name}/{obj.object_id}", f"{by_name}/1941.4.1", f"{by_name}/never-existed"):
+            resp = client.get(path, headers={"Accept": self.HTML})
+            assert resp.status_code == 404, path
 
     def test_organization_and_collection_go_to_the_site(self, client, db_session, org):
         db_session.commit()
@@ -402,7 +423,7 @@ class TestStaffExports:
         org = db.get(Organization, member_of.organization_id)
         obj = _object(db, org, f"P.{uuid.uuid4().hex[:6]}")
         db.commit()
-        address = f"{SITE}/org/{org.slug}/object/{obj.object_id}"
+        address = f"{SITE}/object/{obj.object_id}"
         base = f"/api/organizations/{org.organization_id}/collections"
 
         one = auth_client.get(f"{base}/objects/{obj.object_id}/export?profile=aggregator")
@@ -431,10 +452,77 @@ class TestStaffExports:
             assert _get(client, ref["@id"] + "/info.json").status_code == 200
 
 
+class TestMergedAndDeleted:
+    """The registry's answers, at the record's own address."""
+
+    def _register(self, db, org, obj, name, **kw):
+        from app.models import URIRegistry
+        from app.services.uri_persistence import build_uri
+
+        db.add(URIRegistry(
+            organization_id=org.organization_id, entity_type="collection_object", entity_id=obj.object_id,
+            public_id=name, full_uri=build_uri(org.slug, "collection_object", name),
+            **{"status": "active", **kw}))
+        db.flush()
+
+    def test_merged(self, client, db_session, org):
+        kept, merged = _object(db_session, org, "1"), _object(db_session, org, "2", is_deleted=True)
+        target = record_uri("collection_object", kept.object_id)
+        self._register(db_session, org, merged, "old", status="redirect", redirect_to=target, redirect_type="303")
+        db_session.commit()
+        for suffix in ("", "/manifest", ".jsonld"):
+            resp = client.get(f"/object/{merged.object_id}{suffix}", headers={"Accept": "application/ld+json"})
+            assert resp.status_code == 301
+            assert resp.headers["Location"] == target + suffix
+
+    def test_deleted(self, client, db_session, org):
+        obj = _object(db_session, org, "1", is_deleted=True)
+        self._register(db_session, org, obj, "old", status="tombstone", tombstone_reason="Duplicate record")
+        db_session.commit()
+        resp = client.get(f"/object/{obj.object_id}")
+        assert resp.status_code == 410
+        assert _json(resp)["reason"] == "Duplicate record"
+
+    def test_one_name_retired_does_not_retire_the_object(self, client, db_session, org):
+        obj = _object(db_session, org, "1")
+        self._register(db_session, org, obj, "old", status="tombstone", tombstone_reason="Renamed")
+        self._register(db_session, org, obj, "new")
+        db_session.commit()
+        assert client.get(f"/object/{obj.object_id}").status_code == 200
+
+    def test_says_nothing_with_discover_off(self, client, db_session, org):
+        obj = _object(db_session, org, "1", is_deleted=True)
+        self._register(db_session, org, obj, "old", status="tombstone", tombstone_reason="Duplicate record")
+        enable_app(db_session, org.organization_id, "discover", enabled=False)
+        db_session.commit()
+        resp = client.get(f"/object/{obj.object_id}")
+        assert resp.status_code == 404
+        assert "Duplicate" not in _text(resp)
+
+
+def test_a_manifest_is_not_cached_for_long(client, db_session, org):
+    """A CDN is cleared by the organization's slug, which these addresses do
+    not carry, so this bounds how long a record made private stays in one."""
+    obj = _object(db_session, org, "1")
+    db_session.commit()
+    resp = client.get(f"/object/{obj.object_id}/manifest")
+    assert resp.headers["Cache-Control"] == "public, max-age=300"
+
+
 def test_the_web_server_passes_them_on():
-    """Without these the app's own page answers an address, and the rule for
-    static files answers an image with a 404. ^~ puts them ahead of that rule."""
+    """Without the rule the app's own page answers an address. It has to be
+    the first regex location: nginx takes the first that matches, and the ones
+    for static files and object storage match some of these too."""
     conf = (Path(__file__).resolve().parents[2] / "frontend" / "nginx.conf").read_text()
-    for prefix in ("/org/", "/iiif/"):
-        block = conf.split(f"location ^~ {prefix} {{", 1)[1].split("\n    }", 1)[0]
-        assert "proxy_pass http://$backend_upstream$request_uri;" in block, prefix
+    first, body = re.search(r"^    location ~\*? (\S+) \{\n(.*?)^    \}", conf, re.M | re.S).groups()
+    assert "proxy_pass http://$backend_upstream$request_uri;" in body
+    rule = re.compile(first.strip('"'))
+    record = uuid.uuid4()
+    for path in (f"/object/{record}", f"/object/{record}/manifest", f"/object/{record}.jsonld",
+                 f"/media/{str(record).upper()}", "/org/city", "/org/city/object/1941.4.1",
+                 f"/iiif/3/media/{record}/full/max/0/default.jpg"):
+        assert rule.match(path), path
+    for path in ("/organizations/1", "/objects", "/object/", "/assets/media/a.js",
+                 # A bucket named "media".
+                 f"/media/orgs/{record}/media/derivatives/{record}/large.jpeg"):
+        assert not rule.match(path), path

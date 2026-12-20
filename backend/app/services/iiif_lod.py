@@ -33,6 +33,7 @@ from app.services.uri_persistence import (
     build_uri,
     organization_uri,
     public_object_page,
+    record_uri,
 )
 
 logger = logging.getLogger(__name__)
@@ -186,7 +187,7 @@ class IIIFLODService:
 
         # Build stable URI for manifest @id
         # The manifest IS the LOD representation of the object
-        manifest_uri = self._get_stable_manifest_uri(obj, org_slug)
+        manifest_uri = self._get_stable_manifest_uri(obj)
 
         manifest = {
             "@context": [
@@ -200,7 +201,7 @@ class IIIFLODService:
 
             # IIIF 3.0 metadata array with complete CDWA mapping
             "metadata": [
-                entry for entry in self._build_cdwa_metadata(obj, org_slug)
+                entry for entry in self._build_cdwa_metadata(obj)
                 if pof.iiif_label_public(_entry_label(entry), public_keys)
             ],
 
@@ -208,7 +209,7 @@ class IIIFLODService:
             "items": [],
 
             # LOD Links
-            "seeAlso": self._build_see_also(obj, org_slug),
+            "seeAlso": self._build_see_also(obj),
             "homepage": self._build_homepage(obj, org_slug),
         }
 
@@ -248,7 +249,6 @@ class IIIFLODService:
                     idx + 1,
                     link.caption_override,
                     obj,
-                    org_slug
                 )
                 manifest["items"].append(canvas)
 
@@ -307,7 +307,7 @@ class IIIFLODService:
 
         # Add references to object manifests with stable URIs
         for obj in objects:
-            manifest_uri = self._get_stable_manifest_uri(obj, org_slug)
+            manifest_uri = self._get_stable_manifest_uri(obj)
             collection["items"].append({
                 "id": manifest_uri,
                 "type": "Manifest",
@@ -320,25 +320,18 @@ class IIIFLODService:
     # PERMANENT ADDRESSES
     # ========================================================================
 
-    def _object_uri(self, obj: CollectionObject, org_slug: str) -> str:
-        return build_uri(org_slug, "collection_object", obj.object_id)
-
-    def _get_stable_manifest_uri(self, obj: CollectionObject, org_slug: str) -> str:
+    def _get_stable_manifest_uri(self, obj: CollectionObject) -> str:
         """The address of an object's manifest."""
-        return f"{self._object_uri(obj, org_slug)}/manifest"
+        return f"{record_uri('collection_object', obj.object_id)}/manifest"
 
-    def _get_stable_canvas_uri(self, media: Media, obj: CollectionObject, org_slug: str) -> str:
+    def _get_stable_canvas_uri(self, media: Media, obj: CollectionObject) -> str:
         """The address of a canvas (an image in the context of an object).
 
         Named by the file, not by its place in the list: annotations elsewhere
         point at a canvas, and reordering an object's images would move them
         all onto the wrong picture.
         """
-        return f"{self._object_uri(obj, org_slug)}/canvas/{media.media_id}"
-
-    def _get_stable_media_uri(self, media: Media, org_slug: str) -> str:
-        """The address of a file's own description."""
-        return build_uri(org_slug, "media", media.media_id)
+        return f"{record_uri('collection_object', obj.object_id)}/canvas/{media.media_id}"
 
     # ========================================================================
     # CDWA METADATA BUILDING
@@ -347,7 +340,6 @@ class IIIFLODService:
     def _build_cdwa_metadata(
         self,
         obj: CollectionObject,
-        org_slug: str
     ) -> List[Dict[str, Any]]:
         """
         Build IIIF metadata array from CDWA-aligned fields.
@@ -619,7 +611,6 @@ class IIIFLODService:
     def _build_see_also(
         self,
         obj: CollectionObject,
-        org_slug: str
     ) -> List[Dict[str, Any]]:
         """
         Build seeAlso references to related LOD resources.
@@ -628,7 +619,7 @@ class IIIFLODService:
         - JSON-LD export of the object
         - Schema.org representation
         """
-        uri = self._object_uri(obj, org_slug)
+        uri = record_uri('collection_object', obj.object_id)
 
         see_also = [
             # JSON-LD export
@@ -731,7 +722,6 @@ class IIIFLODService:
         sequence: int,
         caption: Optional[str],
         obj: CollectionObject,
-        org_slug: str,
     ) -> Dict[str, Any]:
         """
         Create a IIIF Canvas for a media item.
@@ -741,7 +731,7 @@ class IIIFLODService:
         - Image annotation with IIIF Image service
         - Link back to parent object via partOf
         """
-        canvas_id = self._get_stable_canvas_uri(media, obj, org_slug)
+        canvas_id = self._get_stable_canvas_uri(media, obj)
 
         # These manifests are anonymous. Images come through the public Image
         # API, which serves renditions only, so the canvas uses the
@@ -789,13 +779,13 @@ class IIIFLODService:
 
         # Link back to parent object
         canvas["partOf"] = [{
-            "id": self._get_stable_manifest_uri(obj, org_slug),
+            "id": self._get_stable_manifest_uri(obj),
             "type": "Manifest"
         }]
 
         # Add seeAlso to media's own LOD representation
         canvas["seeAlso"] = [{
-            "id": self._get_stable_media_uri(media, org_slug),
+            "id": record_uri('media', media.media_id),
             "type": "Dataset",
             "format": "application/ld+json"
         }]

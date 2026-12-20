@@ -5,17 +5,24 @@ Every address Madrona gives out for a record, in linked data (JSON-LD) and in
 IIIF manifests, is built here, so one record has one address wherever it is
 named:
 
-    {LOD_BASE_URI, else APP_BASE_URL}/org/{org_slug}/{segment}/{id}
+    {LOD_BASE_URI, else APP_BASE_URL}/object/{id}
+    {LOD_BASE_URI, else APP_BASE_URL}/media/{id}
 
-    https://collections.example.org/org/city-museum/object/6f0c...  (an object)
-    https://collections.example.org/org/city-museum/media/91ab...   (a file)
+    https://collections.example.org/object/6f0c...
 
 * The host is the install's own. It used to default to a domain that no
   install controls, so nothing published under it could ever be opened.
 * The last part is the record's id. Object numbers get corrected, and two
   can reduce to the same address ("1941.4" and "1941/4"), so they cannot name
-  a record permanently. Addresses that end in an object number still open the
-  record (see find_object_by_address); they are just not given out.
+  a record permanently.
+* The organization is not part of it. An id is unique across the install, and
+  an organization's slug can be changed, which would change every address it
+  had given out.
+
+Addresses under /org/{slug}/ are for what belongs to an organization rather
+than to one record: the organization itself, its collection, and names
+assigned in the registry. /org/{slug}/object/{number} still opens an object by
+its number (see find_object_by_address); it is just not given out.
 
 The registry (uri_registry) holds addresses that were assigned by name, and
 records that were merged or deleted: those answer with a redirect or 410 Gone.
@@ -235,6 +242,13 @@ def organization_uri(organization_slug: str) -> str:
     return f"{lod_base_uri()}/org/{quote(organization_slug, safe='')}"
 
 
+def record_uri(entity_type: str, record_id: UUID) -> str:
+    """The permanent address of an object or a media file."""
+    if entity_type not in ("collection_object", "media"):
+        raise ValueError(f"{entity_type} records have no address of their own")
+    return f"{lod_base_uri()}/{ENTITY_TYPES[entity_type]}/{record_id}"
+
+
 def build_uri(
     organization_slug: str,
     entity_type: str,
@@ -242,12 +256,13 @@ def build_uri(
     base_uri: Optional[str] = None,
 ) -> str:
     """
-    The permanent address of a record.
+    An address under an organization: a name from the registry, or a
+    collection. Objects and media files have record_uri().
 
     Args:
         organization_slug: URL-safe organization identifier
         entity_type: Internal entity type name
-        public_id: The record's id (or an identifier from the registry)
+        public_id: The name
         base_uri: Origin, when not this install's own
 
     Returns:

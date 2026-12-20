@@ -60,6 +60,7 @@ from app.services.uri_persistence import (
     URIStatus,
     build_uri,
     lod_base_uri,
+    record_uri,
 )
 from app.services.api_security import escape_ilike
 from app.services.rls import set_rls_context_for_session
@@ -205,14 +206,6 @@ def _strip_restricted(data: dict, hidden: set[str]) -> dict:
         data.pop(path, None)
         data.pop(_FIELD_PATH_TO_ATTR.get(path, path), None)
     return data
-
-
-def _org_slug(db: Session, org_uuid: UUID) -> str:
-    """The name the organization has in its permanent addresses."""
-    slug = db.query(Organization.slug).filter(Organization.organization_id == org_uuid).scalar()
-    if slug is None:
-        raise HTTPException(status_code=404, detail="Organization not found")
-    return slug
 
 
 def _get_org_and_object(db: Session, org_id: str, object_id: str):
@@ -522,7 +515,7 @@ def export_object_with_profile(
     obj_data = _strip_restricted(_object_to_dict(obj), _restricted_object_fields(db, auth, org_uuid))
     base_url = lod_base_uri()
     exported = apply_export_profile(obj_data, export_profile, base_url)
-    exported["@id"] = build_uri(_org_slug(db, org_uuid), "collection_object", obj.object_id)
+    exported["@id"] = record_uri("collection_object", obj.object_id)
     exported["@type"] = "VisualArtwork"
 
     return exported
@@ -556,12 +549,11 @@ def export_objects_batch(
     ).all()
 
     base_url = lod_base_uri()
-    org_slug = _org_slug(db, org_uuid)
     exported_objects = []
     for obj in objects:
         obj_data = _strip_restricted(_object_to_dict(obj), _restricted_object_fields(db, auth, org_uuid))
         exported = apply_export_profile(obj_data, export_profile, base_url)
-        exported["@id"] = build_uri(org_slug, "collection_object", obj.object_id)
+        exported["@id"] = record_uri("collection_object", obj.object_id)
         exported["@type"] = "VisualArtwork"
         exported_objects.append(exported)
 
@@ -591,12 +583,11 @@ def export_collection_with_profile(
     ).offset(offset).limit(limit).all()
 
     base_url = lod_base_uri()
-    org_slug = _org_slug(db, org_uuid)
     exported_objects = []
     for obj in objects:
         obj_data = _strip_restricted(_object_to_dict(obj), _restricted_object_fields(db, auth, org_uuid))
         exported = apply_export_profile(obj_data, export_profile, base_url)
-        exported["@id"] = build_uri(org_slug, "collection_object", obj.object_id)
+        exported["@id"] = record_uri("collection_object", obj.object_id)
         exported["@type"] = "VisualArtwork"
         exported_objects.append(exported)
 
@@ -650,10 +641,9 @@ def export_object_jsonld(
             link.media = db.query(Media).filter(Media.media_id == link.media_id).first()
         obj.media_links = media_links
 
-    org_slug = org.slug or str(org_uuid)[:8]
     hidden = _restricted_object_fields(db, auth, org_uuid)
     view = _RestrictedObjectView(obj, hidden) if hidden else obj
-    jsonld = map_object_to_jsonld(obj=view, org_slug=org_slug, include_media=include_media, include_context=include_context)
+    jsonld = map_object_to_jsonld(obj=view, include_media=include_media, include_context=include_context)
 
     return JSONResponse(content=jsonld, headers={"Content-Type": "application/ld+json"})
 
@@ -908,7 +898,7 @@ def public_object_jsonld_response(db: Session, org: Organization, obj: Collectio
     )
 
     view = _public_jsonld_view(db, obj, published_links)
-    jsonld = map_object_to_jsonld(obj=view, org_slug=org.slug, include_media=True, include_context=True)
+    jsonld = map_object_to_jsonld(obj=view, include_media=True, include_context=True)
 
     return JSONResponse(
         content=jsonld,

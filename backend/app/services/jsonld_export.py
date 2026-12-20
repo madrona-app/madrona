@@ -23,7 +23,7 @@ from typing import Any, Optional
 from uuid import UUID
 
 from app.models import CollectionObject, PersonAuthority, Media
-from app.services.uri_persistence import build_uri, organization_uri
+from app.services.uri_persistence import organization_uri, record_uri
 
 
 # ============================================================================
@@ -106,7 +106,6 @@ DEFAULT_OBJECT_TYPE = "VisualArtwork"
 
 def map_object_to_jsonld(
     obj: CollectionObject,
-    org_slug: str,
     include_media: bool = True,
     include_context: bool = True,
 ) -> dict:
@@ -115,14 +114,13 @@ def map_object_to_jsonld(
 
     Args:
         obj: The CollectionObject to export
-        org_slug: URL slug for the organization
         include_media: Whether to include linked media
         include_context: Whether to include @context (False for embedding)
 
     Returns:
         JSON-LD document as Python dict
     """
-    object_uri = build_uri(org_slug, "collection_object", obj.object_id)
+    object_uri = record_uri("collection_object", obj.object_id)
 
     # Determine schema.org type
     schema_type = OBJECT_TYPE_MAP.get(obj.object_type, DEFAULT_OBJECT_TYPE)
@@ -205,7 +203,7 @@ def map_object_to_jsonld(
     if obj.creators:
         creators = []
         for c in obj.creators:
-            creator = map_creator_to_jsonld(c, org_slug)
+            creator = map_creator_to_jsonld(c)
             if creator:
                 creators.append(creator)
 
@@ -264,7 +262,7 @@ def map_object_to_jsonld(
 
         # Add authority links if present
         if obj.creation_place_details:
-            place = map_place_to_jsonld(obj.creation_place_details, org_slug)
+            place = map_place_to_jsonld(obj.creation_place_details)
             if not place.get("name"):
                 place["name"] = obj.creation_place
 
@@ -273,7 +271,7 @@ def map_object_to_jsonld(
     # Depicted places
     if obj.depicted_places:
         doc["contentLocation"] = [
-            map_place_to_jsonld(p, org_slug)
+            map_place_to_jsonld(p)
             for p in obj.depicted_places
             if p.get("value") or p.get("name")
         ]
@@ -329,7 +327,7 @@ def map_object_to_jsonld(
         for link in obj.media_links:
             media = link.media if hasattr(link, 'media') else None
             if media:
-                image_obj = map_media_to_jsonld(media, org_slug, link.is_primary)
+                image_obj = map_media_to_jsonld(media, link.is_primary)
                 if image_obj:
                     images.append(image_obj)
 
@@ -399,7 +397,6 @@ def map_object_to_jsonld(
 
 def map_creator_to_jsonld(
     creator: dict,
-    org_slug: str,
 ) -> Optional[dict]:
     """
     Map a creator entry to JSON-LD Person/Organization.
@@ -502,7 +499,6 @@ def map_term_to_jsonld(
 
 def map_place_to_jsonld(
     place: dict,
-    org_slug: str,
 ) -> dict:
     """
     Map a place entry to JSON-LD Place.
@@ -544,7 +540,6 @@ def map_place_to_jsonld(
 
 def map_media_to_jsonld(
     media: Media,
-    org_slug: str,
     is_primary: bool = False,
 ) -> Optional[dict]:
     """
@@ -564,7 +559,7 @@ def map_media_to_jsonld(
     else:
         media_type = "MediaObject"
 
-    media_uri = build_uri(org_slug, "media", media.media_id)
+    media_uri = record_uri("media", media.media_id)
 
     result = {
         "@type": media_type,
@@ -698,7 +693,7 @@ def map_objects_to_jsonld_collection(
     collection_uri = f"{organization_uri(org_slug)}/collection"
 
     items = [
-        map_object_to_jsonld(obj, org_slug, include_context=False)
+        map_object_to_jsonld(obj, include_context=False)
         for obj in objects
     ]
 

@@ -177,6 +177,17 @@ class TestPublicRecordsRender:
         assert rls_client.get(f"/org/{a.slug}/object/{b.public.object_id}/manifest").status_code == 404
         assert rls_client.get(f"/org/{a.slug}/object/{a.private.object_id}/manifest").status_code == 404
 
+    def test_permanent_addresses(self, rls_client, tenants):
+        """No organization in them: the record says whose it is."""
+        for t in tenants:
+            manifest = rls_client.get(f"/object/{t.public.object_id}/manifest")
+            assert manifest.status_code == 200, _text(manifest)[:200]
+            assert f"{t.label} title 2024.1" in _text(manifest)
+            assert _json(manifest)["id"] == f"{lod_base_uri()}/object/{t.public.object_id}/manifest"
+            media = rls_client.get(f"/media/{t.shown.media_id}")
+            assert media.status_code == 200, _text(media)[:200]
+            assert _json(media)["@id"] == f"{lod_base_uri()}/media/{t.shown.media_id}"
+
     def test_canvas(self, rls_client, tenants):
         a, _ = tenants
         resp = rls_client.get(f"/org/{a.slug}/object/2024-1/canvas/1")
@@ -201,7 +212,7 @@ class TestPublicRecordsRender:
         assert resp.status_code == 200, _text(resp)[:200]
         data = _json(resp)
         assert data["@type"] == "ImageObject"
-        assert [p["@id"] for p in data["isPartOf"]] == [f"{lod_base_uri()}/org/{a.slug}/object/{a.public.object_id}"]
+        assert [p["@id"] for p in data["isPartOf"]] == [f"{lod_base_uri()}/object/{a.public.object_id}"]
 
     def test_public_jsonld(self, rls_client, tenants):
         a, _ = tenants
@@ -292,6 +303,8 @@ class TestHiddenStaysHidden:
         a, _ = tenants
         for path in ("2024-2/manifest", "2024-2/canvas/1"):
             assert rls_client.get(f"/org/{a.slug}/object/{path}").status_code == 404, path
+        for path in ("", "/manifest", ".jsonld", "/canvas/1", f"/canvas/{a.private_media.media_id}"):
+            assert rls_client.get(f"/object/{a.private.object_id}{path}").status_code == 404, path
         resp = rls_client.get(
             f"/api/public/v1/organizations/{a.org.organization_id}/objects/{a.private.object_id}/jsonld")
         assert resp.status_code == 404
@@ -299,6 +312,8 @@ class TestHiddenStaysHidden:
     def test_unpublished_media(self, rls_client, tenants):
         a, _ = tenants
         assert rls_client.get(f"/org/{a.slug}/media/{a.hidden_media.media_id}").status_code == 404
+        assert rls_client.get(f"/media/{a.hidden_media.media_id}").status_code == 404
+        assert rls_client.get(f"/object/{a.public.object_id}/canvas/{a.hidden_media.media_id}").status_code == 404
         assert rls_client.get(f"/iiif/3/media/{a.hidden_media.media_id}/info.json").status_code == 404
         manifest = _text(rls_client.get(f"/org/{a.slug}/object/2024-1/manifest"))
         assert str(a.hidden_media.media_id) not in manifest
@@ -307,6 +322,7 @@ class TestHiddenStaysHidden:
         """Published, but only linked to a non-discoverable object."""
         a, _ = tenants
         assert rls_client.get(f"/org/{a.slug}/media/{a.private_media.media_id}").status_code == 404
+        assert rls_client.get(f"/media/{a.private_media.media_id}").status_code == 404
         assert rls_client.get(f"/iiif/3/media/{a.private_media.media_id}/info.json").status_code == 404
 
     @pytest.mark.parametrize("pid", ["donor-alpha", "hidden-alpha"])
@@ -360,6 +376,11 @@ def _public_urls(t):
         f"/org/{t.slug}/object/2024-1",
         f"/org/{t.slug}/object/2024-1/canvas/1",
         f"/org/{t.slug}",
+        f"/object/{obj_id}",
+        f"/object/{obj_id}/manifest",
+        f"/object/{obj_id}.jsonld",
+        f"/object/{obj_id}/canvas/{media_id}",
+        f"/media/{media_id}",
         f"/org/{t.slug}/object/{obj_id}",
         f"/org/{t.slug}/object/{obj_id}/manifest",
         f"/org/{t.slug}/object/{obj_id}.jsonld",

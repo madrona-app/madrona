@@ -7,14 +7,15 @@ Open Data document; JSON-LD is offered beside them.
 ## Addresses
 
 ```
-{LOD_BASE_URI, else APP_BASE_URL}/org/{org_slug}/{kind}/{id}
+{LOD_BASE_URI, else APP_BASE_URL}/object/{id}
+{LOD_BASE_URI, else APP_BASE_URL}/media/{id}
 
-https://collections.example.org/org/city-museum/object/6f0c3c1e-...
-https://collections.example.org/org/city-museum/object/6f0c3c1e-.../manifest
-https://collections.example.org/org/city-museum/media/91ab77d0-...
+https://collections.example.org/object/6f0c3c1e-...
+https://collections.example.org/object/6f0c3c1e-.../manifest
+https://collections.example.org/media/91ab77d0-...
 ```
 
-They are built in one place, `uri_persistence.py`. Use `build_uri()` rather
+They are built in one place, `uri_persistence.py`. Use `record_uri()` rather
 than writing one out, so that a record has the same address in every document.
 
 - **The host is the install's own.** `LOD_BASE_URI` is for a museum whose site
@@ -22,14 +23,19 @@ than writing one out, so that a record has the same address in every document.
   has to reach this server.
 - **The id is the record's id.** Object numbers are corrected, reused and
   written in other scripts, and "1941.4" and "1941/4" reduce to the same
-  hyphenated form. An address ending in an object number (`1941.4.1`, or
-  `1941-4-1`) still opens the object, unless two objects share that form. It is
-  not given out.
+  hyphenated form.
+- **The organization isn't in it.** The id is unique across the install, and an
+  organization's slug can be changed.
 - **A canvas is named by its file**, not by its place in the manifest, so
   reordering an object's images doesn't move other people's annotations to the
   wrong picture. `/canvas/1` still works.
-- **Changing an organization's slug changes its addresses.** Nothing redirects
-  the old ones.
+
+What belongs to an organization rather than to one record is under
+`/org/{slug}/`, and does change with the slug: the organization, its collection
+and activity stream, and names assigned in the registry.
+`/org/{slug}/object/{name}` also opens an object, by its number (`1941.4.1`, or
+`1941-4-1` unless two objects share that form) or its id. It isn't given out;
+the document it returns names the object by its permanent address.
 
 Every address in a manifest or a JSON-LD document must open.
 `tests/test_permanent_addresses.py` follows them all.
@@ -43,18 +49,25 @@ linked to such an object. Anything else is a 404.
 
 | Address | A browser | Anything else |
 |---------|-----------|---------------|
+| `/object/{id}` | 303 to the object's public page | IIIF manifest |
+| `/object/{id}/manifest` | IIIF manifest | IIIF manifest |
+| `/object/{id}.jsonld` | Schema.org JSON-LD | Schema.org JSON-LD |
+| `/object/{id}/canvas/{media_id}` | IIIF canvas | IIIF canvas |
+| `/media/{id}` | JSON-LD | JSON-LD |
 | `/org/{slug}` | 303 to the public site | JSON-LD `Organization` |
-| `/org/{slug}/object/{id}` | 303 to the object's public page | IIIF manifest |
-| `/org/{slug}/object/{id}/manifest` | IIIF manifest | IIIF manifest |
-| `/org/{slug}/object/{id}.jsonld` | Schema.org JSON-LD | Schema.org JSON-LD |
-| `/org/{slug}/object/{id}/canvas/{media_id}` | IIIF canvas | IIIF canvas |
-| `/org/{slug}/media/{id}` | JSON-LD | JSON-LD |
 | `/org/{slug}/collection` | 303 to the public site | IIIF collection of public objects |
 | `/org/{slug}/collection/{name}?object_ids=` | IIIF collection | IIIF collection |
 | `/org/{slug}/activity` | IIIF Change Discovery stream | the same |
 
-`frontend/nginx.conf` proxies `/org/` and `/iiif/` to the API. A proxy of your
-own in front of it needs nothing extra.
+`/org/{slug}/object/{name}` and `/org/{slug}/media/{id}` answer like the first
+five.
+
+`frontend/nginx.conf` proxies `/object/`, `/media/`, `/org/` and `/iiif/` to the
+API. A proxy of your own in front of it needs nothing extra.
+
+A manifest may be cached for five minutes. `cdn_purge.py` clears a CDN by the
+organization's slug, which these addresses don't carry, so that is how long a
+record made private can still be served from one.
 
 ## Images
 
@@ -102,7 +115,7 @@ metadata, limited to the fields the organization shows publicly
 | File | Purpose |
 |------|---------|
 | `services/uri_persistence.py` | Builds and looks up addresses; the registry |
-| `services/iiif_lod.py` | Manifests and collections at `/org/...` |
+| `services/iiif_lod.py` | Manifests, canvases and collections |
 | `services/iiif_public_image.py` | The public Image API |
 | `services/jsonld_export.py` | Schema.org JSON-LD |
 | `fastapi_app/routers/media_iiif.py` | Routes for objects, media, collections, images |

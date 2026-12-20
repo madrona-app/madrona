@@ -3,9 +3,11 @@ Media IIIF API endpoints (FastAPI).
 
   - IIIF Image API: public manifest, collection manifest, media info.json and
     images, authenticated manifest
-  - Permanent addresses (/org/...): organization, object, its manifest,
-    JSON-LD and canvases, collection, activity stream, media. They are built in
-    services/uri_persistence.py; frontend/nginx.conf proxies them here.
+  - Permanent addresses: an object (/object/{id}), its manifest, JSON-LD and
+    canvases, and a file (/media/{id}); an organization (/org/{slug}), its
+    collection and activity stream. /org/{slug}/object/... opens an object by
+    its number too. They are built in services/uri_persistence.py;
+    frontend/nginx.conf proxies them here.
 
 Migrated from app/api/iiif.py and app/api/iiif_lod.py.
 """
@@ -31,11 +33,11 @@ from app.permissions import Permission
 from app.services.api_security import escape_ilike
 from app.services.uri_persistence import (
     URIStatus,
-    build_uri,
     find_object_by_address,
     find_objects_by_address,
     organization_uri,
     public_object_page,
+    record_uri,
 )
 
 logger = logging.getLogger(__name__)
@@ -494,14 +496,60 @@ def _lod_object_is_public(db: Session, obj: CollectionObject | None) -> bool:
     )
 
 
-def _resolve_lod_object(
-    db: Session, org: Organization, public_id: str, suffix: str = "",
-) -> tuple[CollectionObject | None, Response | None]:
-    """(object, None) for a public object, or (None, response) for an address
-    whose record was merged into another (redirect) or deleted (410).
+def _moved_or_gone(record: URIRegistry, suffix: str) -> Response | None:
+    """The answer for a record that was merged into another (redirect) or
+    deleted (410), or None."""
+    if record.status == URIStatus.REDIRECT.value:
+        return RedirectResponse(url=f"{record.redirect_to}{suffix}", status_code=301)
+    if record.status == URIStatus.TOMBSTONE.value:
+        return JSONResponse(
+            status_code=410,
+            content={
+                "error": "Gone",
+                "message": "This resource has been deleted",
+                "reason": record.tombstone_reason,
+            },
+        )
+    return None
 
-    Anything else is a 404, an object that is not public included.
-    """
+
+# What an address names: (organization, public object, None), or
+# (None, None, response) for one whose record was merged or deleted. Anything
+# else is a 404, an object that is not public included.
+_Found = tuple[Organization | None, CollectionObject | None, Response | None]
+
+
+def _object_by_id(db: Session, object_id: str, suffix: str = "") -> _Found:
+    """What /object/{id} names. The record says whose it is."""
+    from app.services.discovery_service import get_portal_org_by_id
+
+    try:
+        record_id = UUID(object_id)
+    except ValueError:
+        raise HTTPException(status_code=404, detail="Object not found")
+
+    obj = db.query(CollectionObject).filter(CollectionObject.object_id == record_id).first()
+    names = db.query(URIRegistry).filter(
+        URIRegistry.entity_type == "collection_object",
+        URIRegistry.entity_id == record_id,
+    )
+    if obj is not None:
+        names = names.filter(URIRegistry.organization_id == obj.organization_id)
+    records = names.order_by(URIRegistry.updated_at.desc()).all()
+    if records and all(r.status != URIStatus.ACTIVE.value for r in records):
+        elsewhere = _moved_or_gone(records[0], suffix)
+        if elsewhere and get_portal_org_by_id(db, records[0].organization_id):
+            return None, None, elsewhere
+
+    if not _lod_object_is_public(db, obj):
+        raise HTTPException(status_code=404, detail="Object not found")
+    return get_portal_org_by_id(db, obj.organization_id), obj, None
+
+
+def _object_by_name(db: Session, org_slug: str, public_id: str, suffix: str = "") -> _Found:
+    """What /org/{slug}/object/{public_id} names: an object of that
+    organization, by a name from the registry, its id or its number."""
+    org = _lod_org(db, org_slug)
     record = (
         db.query(URIRegistry)
         .filter(
@@ -511,19 +559,10 @@ def _resolve_lod_object(
         )
         .first()
     )
-    if record and record.status == URIStatus.REDIRECT.value:
-        return None, RedirectResponse(url=f"{record.redirect_to}{suffix}", status_code=301)
-    if record and record.status == URIStatus.TOMBSTONE.value:
-        return None, JSONResponse(
-            status_code=410,
-            content={
-                "error": "Gone",
-                "message": "This resource has been deleted",
-                "reason": record.tombstone_reason,
-            },
-        )
-
     if record:
+        elsewhere = _moved_or_gone(record, suffix)
+        if elsewhere:
+            return None, None, elsewhere
         obj = (
             db.query(CollectionObject)
             .filter(
@@ -536,7 +575,7 @@ def _resolve_lod_object(
         obj = find_object_by_address(db, org.organization_id, public_id)
     if not _lod_object_is_public(db, obj):
         raise HTTPException(status_code=404, detail="Object not found")
-    return obj, None
+    return org, obj, None
 
 
 def _see_page(url: str) -> RedirectResponse:
@@ -544,13 +583,8 @@ def _see_page(url: str) -> RedirectResponse:
     return RedirectResponse(url=url, status_code=303, headers={"Vary": "Accept"})
 
 
-def _generate_lod_manifest_response(
-    db: Session, obj: CollectionObject, org: Organization, org_slug: str
-) -> JSONResponse:
-    """Generate and return a LOD manifest response, published media only.
-
-    The object is one _resolve_lod_object returned, so it is public.
-    """
+def _manifest_response(db: Session, org: Organization, obj: CollectionObject) -> JSONResponse:
+    """A public object's IIIF manifest, published media only."""
     media_links = _load_media_links(db, obj.object_id, published_only=True)
 
     from app.services.iiif_lod import get_iiif_lod_service
@@ -560,10 +594,13 @@ def _generate_lod_manifest_response(
         obj=obj,
         media_items=media_links,
         organization=org,
-        org_slug=org_slug,
+        org_slug=org.slug,
     )
 
-    response = _iiif_json_response(manifest, IIIF_PRESENTATION_CT, cache_max_age=3600)
+    # Five minutes, as for the /iiif/3/ manifests: an address that names a
+    # record and not the organization is out of reach of services/cdn_purge.py,
+    # so this is how long a record made private can be served from a cache.
+    response = _iiif_json_response(manifest, IIIF_PRESENTATION_CT, cache_max_age=300)
     # The object's own address answers a browser differently.
     response.headers["Vary"] = "Accept"
     return response
@@ -599,79 +636,86 @@ def resolve_organization_uri(
     )
 
 
+# An object, at its permanent address and by name under its organization.
+#
+# Plain `def`, not `async def`: these call blocking DB code, which FastAPI
+# runs in its threadpool only for non-async endpoints.
+#
+# The .jsonld routes come before the plain ones, which would otherwise take
+# "<id>.jsonld" as an id.
+
+
+@router.head("/object/{object_id}/manifest", include_in_schema=False)
+@router.get("/object/{object_id}/manifest", summary="Get object manifest")
+def get_record_manifest(object_id: str, db: Session = Depends(_lod_db)):
+    """An object's IIIF Presentation 3.0 manifest."""
+    org, obj, elsewhere = _object_by_id(db, object_id, "/manifest")
+    return elsewhere or _manifest_response(db, org, obj)
+
+
 @router.head("/org/{org_slug}/object/{public_id}/manifest", include_in_schema=False)
 @router.get("/org/{org_slug}/object/{public_id}/manifest", summary="Get object manifest lod")
-def get_object_manifest_lod(
-    org_slug: str,
-    public_id: str,
-    db: Session = Depends(_lod_db),
-):
-    """Get an object's IIIF Presentation 3.0 manifest (public LOD)."""
-    org = _lod_org(db, org_slug)
-    obj, elsewhere = _resolve_lod_object(db, org, public_id, suffix="/manifest")
-    return elsewhere or _generate_lod_manifest_response(db, obj, org, org.slug)
-
-
-# Plain `def`, not `async def`: these call the blocking DB code above, which
-# must not run on the event loop.
 @router.get("/org/{org_slug}/object/{public_id}/manifest.json", summary="Get object manifest lod json")
-def get_object_manifest_lod_json(
-    org_slug: str,
-    public_id: str,
-    db: Session = Depends(_lod_db),
-):
-    """Get manifest with .json extension (alternative URL pattern)."""
-    return get_object_manifest_lod(org_slug, public_id, db)
+def get_object_manifest_lod(org_slug: str, public_id: str, db: Session = Depends(_lod_db)):
+    """An object's IIIF Presentation 3.0 manifest, by the object's number."""
+    org, obj, elsewhere = _object_by_name(db, org_slug, public_id, "/manifest")
+    return elsewhere or _manifest_response(db, org, obj)
 
 
-# Before the plain address below, which would take "<id>.jsonld" as an id.
-@router.head("/org/{org_slug}/object/{public_id}.jsonld", include_in_schema=False)
-@router.get("/org/{org_slug}/object/{public_id}.jsonld", summary="Get object jsonld lod")
-def get_object_jsonld_lod(
-    org_slug: str,
-    public_id: str,
-    db: Session = Depends(_lod_db),
-):
-    """Get an object as Schema.org JSON-LD (public LOD)."""
+def _object_jsonld_response(db: Session, found: _Found) -> Response:
     from app.fastapi_app.routers.lod_exports import public_object_jsonld_response
 
-    org = _lod_org(db, org_slug)
-    obj, elsewhere = _resolve_lod_object(db, org, public_id, suffix=".jsonld")
+    org, obj, elsewhere = found
     return elsewhere or public_object_jsonld_response(db, org, obj)
+
+
+@router.head("/object/{object_id}.jsonld", include_in_schema=False)
+@router.get("/object/{object_id}.jsonld", summary="Get object jsonld")
+def get_record_jsonld(object_id: str, db: Session = Depends(_lod_db)):
+    """An object as Schema.org JSON-LD."""
+    return _object_jsonld_response(db, _object_by_id(db, object_id, ".jsonld"))
+
+
+@router.head("/org/{org_slug}/object/{public_id}.jsonld", include_in_schema=False)
+@router.get("/org/{org_slug}/object/{public_id}.jsonld", summary="Get object jsonld lod")
+def get_object_jsonld_lod(org_slug: str, public_id: str, db: Session = Depends(_lod_db)):
+    """An object as Schema.org JSON-LD, by the object's number."""
+    return _object_jsonld_response(db, _object_by_name(db, org_slug, public_id, ".jsonld"))
+
+
+def _object_response(db: Session, request: Request, found: _Found) -> Response:
+    """An object's own address: its public page for a browser, its IIIF
+    manifest otherwise."""
+    org, obj, elsewhere = found
+    if elsewhere:
+        return elsewhere
+    if _get_preferred_format(request) == "html":
+        return _see_page(public_object_page(org.slug, obj.object_id))
+    return _manifest_response(db, org, obj)
+
+
+@router.head("/object/{object_id}", include_in_schema=False)
+@router.get("/object/{object_id}", summary="Resolve object address")
+def resolve_record_uri(object_id: str, request: Request, db: Session = Depends(_lod_db)):
+    """An object's permanent address: its public page for a browser, its IIIF
+    manifest otherwise."""
+    return _object_response(db, request, _object_by_id(db, object_id))
 
 
 @router.head("/org/{org_slug}/object/{public_id}", include_in_schema=False)
 @router.get("/org/{org_slug}/object/{public_id}", summary="Resolve object uri")
 def resolve_object_uri(
-    org_slug: str,
-    public_id: str,
-    request: Request,
-    db: Session = Depends(_lod_db),
+    org_slug: str, public_id: str, request: Request, db: Session = Depends(_lod_db),
 ):
-    """An object's permanent address: its public page for a browser, its IIIF
+    """An object by its number: its public page for a browser, its IIIF
     manifest otherwise."""
-    if _get_preferred_format(request) != "html":
-        return get_object_manifest_lod(org_slug, public_id, db)
-
-    org = _lod_org(db, org_slug)
-    obj, elsewhere = _resolve_lod_object(db, org, public_id)
-    return elsewhere or _see_page(public_object_page(org.slug, obj.object_id))
+    return _object_response(db, request, _object_by_name(db, org_slug, public_id))
 
 
-@router.get("/org/{org_slug}/object/{public_id}/canvas/{canvas}", summary="Get canvas")
-def get_canvas(
-    org_slug: str,
-    public_id: str,
-    canvas: str,
-    db: Session = Depends(_lod_db),
-):
-    """Get one canvas of an object's manifest (public LOD).
-
-    ``canvas`` is the id of the file it shows, or its place in the manifest
-    counting from 1.
-    """
-    org = _lod_org(db, org_slug)
-    obj, elsewhere = _resolve_lod_object(db, org, public_id, suffix=f"/canvas/{canvas}")
+def _canvas_response(db: Session, canvas: str, found: _Found) -> Response:
+    """One canvas. ``canvas`` is the id of the file it shows, or its place in
+    the manifest counting from 1."""
+    _, obj, elsewhere = found
     if elsewhere:
         return elsewhere
 
@@ -689,18 +733,27 @@ def get_canvas(
 
     from app.services.iiif_lod import get_iiif_lod_service
 
-    service = get_iiif_lod_service()
-    content = service._create_canvas(
-        link.media, position, link.caption_override, obj, org.slug
-    )
-
     return JSONResponse(
-        content=content,
+        content=get_iiif_lod_service()._create_canvas(
+            link.media, position, link.caption_override, obj,
+        ),
         headers={
             "Content-Type": IIIF_PRESENTATION_CT,
             "Access-Control-Allow-Origin": "*",
         },
     )
+
+
+@router.get("/object/{object_id}/canvas/{canvas}", summary="Get object canvas")
+def get_record_canvas(object_id: str, canvas: str, db: Session = Depends(_lod_db)):
+    """One canvas of an object's manifest."""
+    return _canvas_response(db, canvas, _object_by_id(db, object_id, f"/canvas/{canvas}"))
+
+
+@router.get("/org/{org_slug}/object/{public_id}/canvas/{canvas}", summary="Get canvas")
+def get_canvas(org_slug: str, public_id: str, canvas: str, db: Session = Depends(_lod_db)):
+    """One canvas of an object's manifest, by the object's number."""
+    return _canvas_response(db, canvas, _object_by_name(db, org_slug, public_id, f"/canvas/{canvas}"))
 
 
 @router.get("/org/{org_slug}/collection", summary="Get lod public collection")
@@ -824,7 +877,7 @@ def get_activity_stream(
 
     activities = []
     for obj in objects:
-        manifest_uri = f"{build_uri(org.slug, 'collection_object', obj.object_id)}/manifest"
+        manifest_uri = f"{record_uri('collection_object', obj.object_id)}/manifest"
         activities.append(
             {
                 "type": "Update",
@@ -850,40 +903,48 @@ def get_activity_stream(
     )
 
 
+@router.head("/media/{media_id}", include_in_schema=False)
+@router.get("/media/{media_id}", summary="Get media record")
+def get_media_record(media_id: str, db: Session = Depends(_lod_db)):
+    """A published file's permanent address: its description as JSON-LD."""
+    from app.services.discovery_service import get_portal_org_by_id
+
+    try:
+        record_id = UUID(media_id)
+    except ValueError:
+        raise HTTPException(status_code=404, detail="Media not found")
+    # The record says whose it is.
+    org = get_portal_org_by_id(
+        db, db.query(Media.organization_id).filter(Media.media_id == record_id).scalar(),
+    )
+    if not org:
+        raise HTTPException(status_code=404, detail="Media not found")
+    return _media_response(db, org, record_id)
+
+
 @router.head("/org/{org_slug}/media/{public_id}", include_in_schema=False)
 @router.get("/org/{org_slug}/media/{public_id}", summary="Get media lod")
-def get_media_lod(
-    org_slug: str,
-    public_id: str,
-    db: Session = Depends(_lod_db),
-):
-    """Get LOD representation of a media item (public).
+def get_media_lod(org_slug: str, public_id: str, db: Session = Depends(_lod_db)):
+    """A published file of the organization, as JSON-LD."""
+    org = _lod_org(db, org_slug)
+    try:
+        record_id = UUID(public_id)
+    except ValueError:
+        raise HTTPException(status_code=404, detail="Media not found")
+    return _media_response(db, org, record_id)
 
-    Three things were wrong with the original lookup and all three only stayed
-    harmless because this route runs on an RLS-enforced session with no org
-    context, so every query returned nothing and it 404'd unconditionally:
 
-      * it matched `Media.media_id::text LIKE :public_id || '%'` — a PREFIX,
-        so a few hex characters resolved to whatever media sorted first;
-      * it ignored `org_slug` completely, so the org in the URL was decoration;
-      * it had no `is_published` filter, unlike every other public IIIF route.
+def _media_response(db: Session, org: Organization, media_id: UUID) -> JSONResponse:
+    """A file as JSON-LD, if it passes the Discover gates: published, and
+    linked to a public object of ``org``.
 
-    Repairing the 404 by handing this an admin session without fixing those
-    would have turned it into a cross-org media enumerator. It now runs on
-    the owner session (see _lod_db) with all three fixed: the org comes from
-    the slug, the id must match in full, and the media must pass the Discover
-    gates (published, linked to a public object of this org).
+    This runs on the owner session (see _lod_db), so these checks are the
+    access control: the id matches in full, never by prefix, and only within
+    the organization.
     """
     from app.services.discover_media import get_public_media
 
-    org = _lod_org(db, org_slug)
-
-    try:
-        media_uuid = UUID(public_id)
-    except (ValueError, AttributeError):
-        raise HTTPException(status_code=404, detail="Media not found")
-
-    media = get_public_media(db, org, media_uuid)
+    media = get_public_media(db, org, media_id)
     if not media:
         raise HTTPException(status_code=404, detail="Media not found")
 
@@ -909,7 +970,7 @@ def get_media_lod(
         if _lod_object_is_public(db, obj):
             parent_objects.append(
                 {
-                    "@id": build_uri(org.slug, "collection_object", obj.object_id),
+                    "@id": record_uri("collection_object", obj.object_id),
                     "@type": "VisualArtwork",
                     "name": obj.title_links[0].title
                     if obj.title_links
@@ -920,7 +981,7 @@ def get_media_lod(
     jsonld = {
         "@context": "https://schema.org/",
         "@type": "ImageObject",
-        "@id": build_uri(org.slug, "media", media.media_id),
+        "@id": record_uri("media", media.media_id),
         "name": media.title or media.filename,
         "description": media.description,
         "encodingFormat": media.mime_type,

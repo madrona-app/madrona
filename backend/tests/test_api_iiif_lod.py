@@ -21,8 +21,6 @@ import uuid
 from datetime import datetime, timezone
 from unittest.mock import patch, MagicMock
 
-import pytest
-from fastapi.responses import JSONResponse
 
 from app.models import (
     Organization,
@@ -135,26 +133,6 @@ def _make_uri_record(session, org, *, entity_type="collection_object",
     return record
 
 
-def _stub_manifest_response(db, obj, org, org_slug):
-    """Stub for _generate_lod_manifest_response that avoids accessing missing CollectionObject fields."""
-    manifest = {
-        "@context": "http://iiif.io/api/presentation/3/context.json",
-        "id": f"{lod_base_uri()}/org/{org_slug}/object/{obj.object_number}/manifest",
-        "type": "Manifest",
-        "label": {"en": [obj.object_name or "Untitled"]},
-        "items": [],
-    }
-    response = JSONResponse(
-        content=manifest,
-        headers={
-            'Content-Type': 'application/ld+json;profile="http://iiif.io/api/presentation/3/context.json"',
-            'Access-Control-Allow-Origin': '*',
-            'Cache-Control': 'public, max-age=3600',
-        },
-    )
-    return response
-
-
 # ---------------------------------------------------------------------------
 # Tests: Object Manifest - 404 cases (no mock needed)
 # ---------------------------------------------------------------------------
@@ -185,10 +163,9 @@ class TestObjectManifestNotFound:
 # ---------------------------------------------------------------------------
 
 class TestObjectManifestSuccess:
-    """Tests for successful manifest responses (mock _generate_manifest_response)."""
+    """Tests for successful manifest responses."""
 
-    @patch("app.fastapi_app.routers.media_iiif._generate_lod_manifest_response", side_effect=_stub_manifest_response)
-    def test_manifest_direct_lookup(self, mock_gen, client, db_session):
+    def test_manifest_direct_lookup(self, client, db_session):
         """A manifest is returned when the object exists (direct lookup, no URI registry)."""
         org = _make_org(db_session, slug="museum")
         _make_object(db_session, org, object_number="2024-001")
@@ -203,8 +180,7 @@ class TestObjectManifestSuccess:
         # Verify CORS header
         assert resp.headers.get("Access-Control-Allow-Origin") == "*"
 
-    @patch("app.fastapi_app.routers.media_iiif._generate_lod_manifest_response", side_effect=_stub_manifest_response)
-    def test_manifest_json_extension(self, mock_gen, client, db_session):
+    def test_manifest_json_extension(self, client, db_session):
         """The .json extension also returns the manifest."""
         org = _make_org(db_session, slug="museum")
         _make_object(db_session, org, object_number="2024-001")
@@ -215,8 +191,7 @@ class TestObjectManifestSuccess:
         data = resp.get_json()
         assert data["type"] == "Manifest"
 
-    @patch("app.fastapi_app.routers.media_iiif._generate_lod_manifest_response", side_effect=_stub_manifest_response)
-    def test_manifest_content_type_is_iiif_jsonld(self, mock_gen, client, db_session):
+    def test_manifest_content_type_is_iiif_jsonld(self, client, db_session):
         """Manifest response uses the IIIF Presentation JSON-LD content type."""
         org = _make_org(db_session, slug="museum")
         _make_object(db_session, org, object_number="2024-001")
@@ -293,8 +268,7 @@ class TestResolveObjectURI:
         assert resp.status_code == 303
         assert resp.headers["Location"].endswith(f"/c/museum/objects/{obj.object_id}")
 
-    @patch("app.fastapi_app.routers.media_iiif._generate_lod_manifest_response", side_effect=_stub_manifest_response)
-    def test_jsonld_accept_returns_manifest(self, mock_gen, client, db_session):
+    def test_jsonld_accept_returns_manifest(self, client, db_session):
         """Accept: application/ld+json returns the IIIF manifest."""
         org = _make_org(db_session, slug="museum")
         _make_object(db_session, org, object_number="2024-001")

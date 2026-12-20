@@ -15,8 +15,8 @@ database first; migrations run on boot and are not reversible.
 - **Set `APP_BASE_URL` to your public address, if it isn't already.** The
   permanent addresses of published records now start with it (see Changed).
 - **If you run your own web server configuration** in place of the one in the
-  frontend image, pass `/org/` and `/iiif/` to the API as
-  `frontend/nginx.conf` now does.
+  frontend image, pass `/object/`, `/media/`, `/org/` and `/iiif/` to the API
+  as `frontend/nginx.conf` now does.
 
 ### Added
 - **Visit summaries from the gallery guide.** After the guide's first answer,
@@ -61,13 +61,14 @@ database first; migrations run on boot and are not reversible.
 ### Changed
 - **The permanent addresses of published records are your own, and they open.**
   Linked data and IIIF manifests named every record under a domain that isn't
-  yours, and in a standard install the addresses led nowhere. They now start
-  with your `APP_BASE_URL` and end in the record's ID, which stays the same
-  when an object number is corrected. Opened in a browser, one goes to the
-  object's public page; a program gets the IIIF manifest, or JSON-LD at
-  `.jsonld`. An address ending in an object number still opens the object. If
-  your site moves, `LOD_BASE_URI` keeps the addresses you have already given
-  out.
+  yours, and in a standard install the addresses led nowhere. An object is now
+  at `/object/<ID>` on your own site (`APP_BASE_URL`), and a file at
+  `/media/<ID>`. The record's ID stays the same when an object number is
+  corrected or the organization's short name changes. Opened in a browser, an
+  object's address goes to its public page; a program gets the IIIF manifest,
+  or JSON-LD at `.jsonld`. `/org/<organization>/object/<object number>` still
+  opens the object. If your site moves, `LOD_BASE_URI` keeps the addresses you
+  have already given out.
 
   **The identifiers in JSON-LD exports and IIIF manifests therefore change
   once, with this version.** A system that stored the old ones has to read the
