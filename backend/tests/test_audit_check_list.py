@@ -365,12 +365,12 @@ class TestRecordCheck:
         _generate(s["client"], org, camp)
         obj = s["objs_b"][0]
         db_session.add(BarcodeLabel(organization_id=org.organization_id, entity_type="collection_object",
-                                    entity_id=obj.object_id, barcode_value="NFB-SCAN-1", label_format="code128",
+                                    entity_id=obj.object_id, barcode_value="ARC-SCAN-1", label_format="code128",
                                     status="active"))
         db_session.commit()
         resp = s["client"].post(
             f"/api/organizations/{org.organization_id}/collections/barcodes/scan",
-            data=json.dumps({"barcode_value": "NFB-SCAN-1", "action_type": "audit",
+            data=json.dumps({"barcode_value": "ARC-SCAN-1", "action_type": "audit",
                              "campaign_id": str(camp.campaign_id),
                              "scan_location_id": str(s["elsewhere"].location_id)}),
             content_type="application/json",

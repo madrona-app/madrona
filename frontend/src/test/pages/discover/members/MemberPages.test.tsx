@@ -67,7 +67,7 @@ describe('Member sign-in page', () => {
   it('asks for an email and announces the same confirmation for any address', async () => {
     api.getMemberSession.mockResolvedValue({ enabled: true, member: null });
     api.requestMemberSignInLink.mockResolvedValue(SIGN_IN_CONFIRMATION);
-    const { container } = renderAt('/c/nfb/member/sign-in', '/c/:orgSlug/member/sign-in', <MemberSignInPage />);
+    const { container } = renderAt('/c/example/member/sign-in', '/c/:orgSlug/member/sign-in', <MemberSignInPage />);
 
     const input = await screen.findByLabelText('Email address');
     expect(screen.getByRole('heading', { level: 1, name: /sign in to your saved collections/i })).toBeInTheDocument();
@@ -78,13 +78,13 @@ describe('Member sign-in page', () => {
 
     const status = screen.getByRole('status');
     await waitFor(() => expect(status).toHaveTextContent(SIGN_IN_CONFIRMATION));
-    expect(api.requestMemberSignInLink).toHaveBeenCalledWith('nfb', 'someone@example.org');
+    expect(api.requestMemberSignInLink).toHaveBeenCalledWith('example', 'someone@example.org');
     expect((await checkA11y(container)).violations).toEqual([]);
   });
 
   it('marks an empty address invalid and describes the error', async () => {
     api.getMemberSession.mockResolvedValue({ enabled: true, member: null });
-    renderAt('/c/nfb/member/sign-in', '/c/:orgSlug/member/sign-in', <MemberSignInPage />);
+    renderAt('/c/example/member/sign-in', '/c/:orgSlug/member/sign-in', <MemberSignInPage />);
     const input = await screen.findByLabelText('Email address');
     await userEvent.click(screen.getByRole('button', { name: 'Email me a sign-in link' }));
     expect(input).toHaveAttribute('aria-invalid', 'true');
@@ -95,7 +95,7 @@ describe('Member sign-in page', () => {
 
   it('says the feature is unavailable when the portal has it off', async () => {
     api.getMemberSession.mockResolvedValue({ enabled: false, member: null });
-    renderAt('/c/nfb/member/sign-in', '/c/:orgSlug/member/sign-in', <MemberSignInPage />);
+    renderAt('/c/example/member/sign-in', '/c/:orgSlug/member/sign-in', <MemberSignInPage />);
     expect(await screen.findByRole('heading', { name: /saved collections are not available/i })).toBeInTheDocument();
     expect(screen.queryByLabelText('Email address')).not.toBeInTheDocument();
   });
@@ -105,10 +105,10 @@ describe('Sign-in link landing page', () => {
   it('exchanges the token from the fragment and removes it from the address bar', async () => {
     api.getMemberSession.mockResolvedValue({ enabled: true, member: null });
     api.exchangeMemberSignInLink.mockResolvedValue(MEMBER);
-    window.history.replaceState(null, '', '/c/nfb/member/welcome#token=abc123');
-    renderAt('/c/nfb/member/welcome', '/c/:orgSlug/member/welcome', <MemberWelcomePage />);
+    window.history.replaceState(null, '', '/c/example/member/welcome#token=abc123');
+    renderAt('/c/example/member/welcome', '/c/:orgSlug/member/welcome', <MemberWelcomePage />);
     const heading = await screen.findByRole('heading', { name: 'You are signed in' });
-    expect(api.exchangeMemberSignInLink).toHaveBeenCalledWith('nfb', 'abc123');
+    expect(api.exchangeMemberSignInLink).toHaveBeenCalledWith('example', 'abc123');
     expect(window.location.hash).toBe('');
     await waitFor(() => expect(heading).toHaveFocus());
     expect(screen.getByRole('link', { name: 'Go to my collections' })).toBeInTheDocument();
@@ -117,8 +117,8 @@ describe('Sign-in link landing page', () => {
   it('explains a used or expired link', async () => {
     api.getMemberSession.mockResolvedValue({ enabled: true, member: null });
     api.exchangeMemberSignInLink.mockRejectedValue(new Error('invalid'));
-    window.history.replaceState(null, '', '/c/nfb/member/welcome#token=used');
-    const { container } = renderAt('/c/nfb/member/welcome', '/c/:orgSlug/member/welcome', <MemberWelcomePage />);
+    window.history.replaceState(null, '', '/c/example/member/welcome#token=used');
+    const { container } = renderAt('/c/example/member/welcome', '/c/:orgSlug/member/welcome', <MemberWelcomePage />);
     expect(await screen.findByRole('heading', { name: 'Sign-in link not accepted' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Request a new sign-in link' })).toBeInTheDocument();
     expect((await checkA11y(container)).violations).toEqual([]);
@@ -132,7 +132,7 @@ describe('My collections page', () => {
   });
 
   it('lists collections with named rename and delete controls', async () => {
-    const { container } = renderAt('/c/nfb/member/collections', '/c/:orgSlug/member/collections', <MyCollectionsPage />);
+    const { container } = renderAt('/c/example/member/collections', '/c/:orgSlug/member/collections', <MyCollectionsPage />);
     expect(await screen.findByRole('link', { name: 'Braille history' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: /your collections \(2\)/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Rename Braille history' })).toBeInTheDocument();
@@ -143,16 +143,16 @@ describe('My collections page', () => {
 
   it('creates a collection and announces it', async () => {
     api.createMemberCollection.mockResolvedValue({ collection_id: 'c3', name: 'Tools', item_count: 0 });
-    renderAt('/c/nfb/member/collections', '/c/:orgSlug/member/collections', <MyCollectionsPage />);
+    renderAt('/c/example/member/collections', '/c/:orgSlug/member/collections', <MyCollectionsPage />);
     await userEvent.type(await screen.findByLabelText('Collection name'), 'Tools');
     await userEvent.click(screen.getByRole('button', { name: 'Create collection' }));
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Created collection Tools.'));
-    expect(api.createMemberCollection).toHaveBeenCalledWith('nfb', { name: 'Tools', description: null });
+    expect(api.createMemberCollection).toHaveBeenCalledWith('example', { name: 'Tools', description: null });
   });
 
   it('renames in place and returns focus to the Rename button', async () => {
     api.updateMemberCollection.mockResolvedValue({ ...collections[0], name: 'Braille' });
-    renderAt('/c/nfb/member/collections', '/c/:orgSlug/member/collections', <MyCollectionsPage />);
+    renderAt('/c/example/member/collections', '/c/:orgSlug/member/collections', <MyCollectionsPage />);
     await userEvent.click(await screen.findByRole('button', { name: 'Rename Braille history' }));
     const field = screen.getByLabelText('New name for Braille history');
     expect(field).toHaveFocus();
@@ -160,25 +160,25 @@ describe('My collections page', () => {
     await userEvent.type(field, 'Braille');
     await userEvent.click(screen.getByRole('button', { name: 'Save name' }));
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Renamed Braille history to Braille.'));
-    expect(api.updateMemberCollection).toHaveBeenCalledWith('nfb', 'c1', { name: 'Braille' });
+    expect(api.updateMemberCollection).toHaveBeenCalledWith('example', 'c1', { name: 'Braille' });
     await waitFor(() => expect(screen.getByRole('button', { name: 'Rename Braille history' })).toHaveFocus());
   });
 
   it('confirms before deleting, then announces and focuses the list heading', async () => {
     api.deleteMemberCollection.mockResolvedValue(undefined);
-    renderAt('/c/nfb/member/collections', '/c/:orgSlug/member/collections', <MyCollectionsPage />);
+    renderAt('/c/example/member/collections', '/c/:orgSlug/member/collections', <MyCollectionsPage />);
     await userEvent.click(await screen.findByRole('button', { name: 'Delete Letters' }));
     const dialog = screen.getByRole('dialog', { name: 'Delete Letters?' });
     expect(api.deleteMemberCollection).not.toHaveBeenCalled();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete collection' }));
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Deleted collection Letters.'));
-    expect(api.deleteMemberCollection).toHaveBeenCalledWith('nfb', 'c2');
+    expect(api.deleteMemberCollection).toHaveBeenCalledWith('example', 'c2');
     await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: /your collections/i })).toHaveFocus());
   });
 
   it('offers a sign-in link when signed out', async () => {
     api.getMemberSession.mockResolvedValue({ enabled: true, member: null });
-    renderAt('/c/nfb/member/collections', '/c/:orgSlug/member/collections', <MyCollectionsPage />);
+    renderAt('/c/example/member/collections', '/c/:orgSlug/member/collections', <MyCollectionsPage />);
     expect(await screen.findByRole('link', { name: 'Sign in' })).toBeInTheDocument();
     expect(api.listMemberCollections).not.toHaveBeenCalled();
   });
@@ -191,8 +191,8 @@ describe('Collection page', () => {
     description: 'For my talk',
     item_count: 2,
     items: [
-      { object_id: 'o1', note: 'chapter 2', object: { object_id: 'o1', object_number: 'NFB.1', title: 'Perkins Brailler', creators: ['Perkins'], creation_date_display: '1951' } },
-      { object_id: 'o2', note: null, object: { object_id: 'o2', object_number: 'NFB.2', title: 'Slate and stylus', creators: [], creation_date_display: null } },
+      { object_id: 'o1', note: 'chapter 2', object: { object_id: 'o1', object_number: 'ARC.1', title: 'Perkins Brailler', creators: ['Perkins'], creation_date_display: '1951' } },
+      { object_id: 'o2', note: null, object: { object_id: 'o2', object_number: 'ARC.2', title: 'Slate and stylus', creators: [], creation_date_display: null } },
     ],
   };
 
@@ -202,24 +202,24 @@ describe('Collection page', () => {
   });
 
   it('shows the objects with Remove buttons named for each object, and export links', async () => {
-    const { container } = renderAt('/c/nfb/member/collections/c1', '/c/:orgSlug/member/collections/:collectionId', <MemberCollectionPage />);
+    const { container } = renderAt('/c/example/member/collections/c1', '/c/:orgSlug/member/collections/:collectionId', <MemberCollectionPage />);
     expect(await screen.findByRole('heading', { level: 1, name: 'Braille history' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Remove Perkins Brailler from this collection' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Remove Slate and stylus from this collection' })).toBeInTheDocument();
     const csv = screen.getByRole('link', { name: /download these 2 objects as csv/i });
-    expect(csv).toHaveAttribute('href', '/api/discover/nfb/member/collections/c1/export?format=csv');
+    expect(csv).toHaveAttribute('href', '/api/discover/example/member/collections/c1/export?format=csv');
     expect(screen.getByRole('link', { name: /download these 2 objects as json/i })).toBeInTheDocument();
     expect((await checkA11y(container)).violations).toEqual([]);
   });
 
   it('removes an object, announces it, and moves focus to the next Remove button', async () => {
     api.removeObjectFromMemberCollection.mockResolvedValue(undefined);
-    renderAt('/c/nfb/member/collections/c1', '/c/:orgSlug/member/collections/:collectionId', <MemberCollectionPage />);
+    renderAt('/c/example/member/collections/c1', '/c/:orgSlug/member/collections/:collectionId', <MemberCollectionPage />);
     await userEvent.click(await screen.findByRole('button', { name: 'Remove Perkins Brailler from this collection' }));
     await waitFor(() =>
       expect(screen.getAllByRole('status').some((s) => s.textContent === 'Removed Perkins Brailler from Braille history.')).toBe(true),
     );
-    expect(api.removeObjectFromMemberCollection).toHaveBeenCalledWith('nfb', 'c1', 'o1');
+    expect(api.removeObjectFromMemberCollection).toHaveBeenCalledWith('example', 'c1', 'o1');
     expect(screen.queryByRole('button', { name: 'Remove Perkins Brailler from this collection' })).not.toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Remove Slate and stylus from this collection' })).toHaveFocus());
   });
@@ -228,11 +228,11 @@ describe('Collection page', () => {
 describe('Save to collection', () => {
   function renderSave() {
     return renderAt(
-      '/c/nfb/objects/o1',
+      '/c/example/objects/o1',
       '/c/:orgSlug/objects/:objectId',
       <main>
         <h1>Perkins Brailler</h1>
-        <SaveToCollection orgSlug="nfb" objectId="o1" objectTitle="Perkins Brailler" />
+        <SaveToCollection orgSlug="example" objectId="o1" objectTitle="Perkins Brailler" />
       </main>,
     );
   }
@@ -250,7 +250,7 @@ describe('Save to collection', () => {
     api.getMemberSession.mockResolvedValue({ enabled: true, member: null });
     renderSave();
     const link = await screen.findByRole('link', { name: 'Sign in to save this object to a collection' });
-    expect(link).toHaveAttribute('href', '/c/nfb/member/sign-in');
+    expect(link).toHaveAttribute('href', '/c/example/member/sign-in');
     expect(screen.queryByRole('button', { name: /save to collection/i })).not.toBeInTheDocument();
   });
 
@@ -273,9 +273,9 @@ describe('Save to collection', () => {
 
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(api.addObjectToMemberCollection).toHaveBeenCalledWith('nfb', 'c1', 'o1');
+    expect(api.addObjectToMemberCollection).toHaveBeenCalledWith('example', 'c1', 'o1');
     expect(screen.getByRole('status')).toHaveTextContent('Saved Perkins Brailler to Braille history.');
-    expect(screen.getByRole('link', { name: 'View Braille history' })).toHaveAttribute('href', '/c/nfb/member/collections/c1');
+    expect(screen.getByRole('link', { name: 'View Braille history' })).toHaveAttribute('href', '/c/example/member/collections/c1');
     await waitFor(() => expect(open).toHaveFocus());
   });
 
@@ -295,7 +295,7 @@ describe('Save to collection', () => {
     expect(nameField).toHaveFocus();
     await userEvent.type(nameField, 'Research');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(api.addObjectToMemberCollection).toHaveBeenCalledWith('nfb', 'c9', 'o1'));
-    expect(api.createMemberCollection).toHaveBeenCalledWith('nfb', { name: 'Research' });
+    await waitFor(() => expect(api.addObjectToMemberCollection).toHaveBeenCalledWith('example', 'c9', 'o1'));
+    expect(api.createMemberCollection).toHaveBeenCalledWith('example', { name: 'Research' });
   });
 });

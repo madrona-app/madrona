@@ -51,7 +51,7 @@ class TestNames:
         assert keller["name_type"] == "personal"
         assert keller["variant_forms"] == ["Keller, Helen Adams"]
         assert keller["record_count"] == 0
-        assert _post(client, f"{_lib(org)}/names", {"heading": "National Federation of the Blind",
+        assert _post(client, f"{_lib(org)}/names", {"heading": "National Association of Handweavers",
                                                     "name_type": "corporate"}).status_code == 201
 
         # The LC identifier identifies one name in this library.
@@ -64,8 +64,8 @@ class TestNames:
         assert headings("?q=keller") == ["Keller, Helen, 1880-1968"]
         assert headings("?q=Adams") == ["Keller, Helen, 1880-1968"]
         assert headings("?q=n79005614") == ["Keller, Helen, 1880-1968"]
-        assert headings("?name_type=corporate") == ["National Federation of the Blind"]
-        assert headings("") == ["Keller, Helen, 1880-1968", "National Federation of the Blind"]
+        assert headings("?name_type=corporate") == ["National Association of Handweavers"]
+        assert headings("") == ["Keller, Helen, 1880-1968", "National Association of Handweavers"]
 
         nid = keller["name_id"]
         r = _patch(client, f"{_lib(org)}/names/{nid}", {"viaf_id": "34459744"})
@@ -77,7 +77,7 @@ class TestNames:
 
     def test_delete_is_refused_while_a_record_uses_it(self, auth_setup):
         client, org, _ = auth_setup
-        nid = _post(client, f"{_lib(org)}/names", {"heading": "Matson, Floyd W."}).get_json()["name_id"]
+        nid = _post(client, f"{_lib(org)}/names", {"heading": "Whitfield, Eleanor R."}).get_json()["name_id"]
         rid = _record(client, org)
         link = _post(client, f"{_lib(org)}/records/{rid}/names", {"name_id": nid}).get_json()["link_id"]
         assert client.get(f"{_lib(org)}/names/{nid}").get_json()["record_count"] == 1

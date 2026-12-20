@@ -57,8 +57,8 @@ const KELLER: LibraryName = {
   variant_forms: ['Keller, Helen Adams'], lcnaf_id: 'n79005614', viaf_id: null, notes: null,
   record_count: 3, created_at: null, updated_at: null,
 };
-const NFB: LibraryName = {
-  ...KELLER, name_id: 'n2', name_type: 'corporate', heading: 'National Federation of the Blind',
+const WEAVERS: LibraryName = {
+  ...KELLER, name_id: 'n2', name_type: 'corporate', heading: 'National Association of Handweavers',
   dates: null, variant_forms: null, lcnaf_id: null, record_count: 0,
 };
 const BLIND: LibrarySubject = {
@@ -96,7 +96,7 @@ function renderAt(path: string) {
 beforeEach(() => {
   vi.clearAllMocks();
   grant('all');
-  lib.getLibraryNames.mockResolvedValue({ items: [KELLER, NFB], total: 2, limit: 25, offset: 0 });
+  lib.getLibraryNames.mockResolvedValue({ items: [KELLER, WEAVERS], total: 2, limit: 25, offset: 0 });
   lib.getLibrarySubjects.mockResolvedValue({ items: [BLIND], total: 1, limit: 25, offset: 0 });
   lib.getShelvingLocations.mockResolvedValue({ items: LOCATIONS, total: LOCATIONS.length });
   lib.getLibraryTypes.mockResolvedValue({ items: [], total: 0 });

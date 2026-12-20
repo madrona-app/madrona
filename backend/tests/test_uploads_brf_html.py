@@ -1,6 +1,6 @@
 """Braille-ready (.brf) and HTML uploads.
 
-NFB holds braille files and HTML finding aids. Both must be accepted, and HTML
+Libraries hold braille files and HTML finding aids. Both are accepted, and HTML
 must never be served for inline rendering: it is stored with
 ``Content-Disposition: attachment`` on every storage backend.
 """
@@ -26,7 +26,7 @@ HTML_SAMPLE = b"<!doctype html><html><body><h1>Finding aid</h1><script>alert(1)<
 class TestNormalizeContentType:
     @pytest.mark.parametrize("reported", ["", None, "application/octet-stream", "text/plain"])
     def test_brf_from_generic_type(self, reported):
-        assert normalize_upload_content_type(reported, "Kernel Book.BRF") == "application/x-brf"
+        assert normalize_upload_content_type(reported, "Kitchen Book.BRF") == "application/x-brf"
 
     def test_html_from_text_plain(self):
         assert normalize_upload_content_type("text/plain", "guide.htm") == "text/html"
@@ -49,8 +49,7 @@ class TestAllowlist:
         assert detect_media_type("application/x-brf") == MediaType.DOCUMENT
         assert detect_media_type("text/html") == MediaType.DOCUMENT
 
-    def test_rfp_formats_all_allowed(self):
-        # Every format in NFB's attachment requirement.
+    def test_the_usual_attachment_formats_are_allowed(self):
         types = {t for allowed in ALLOWED_TYPES.values() for t in allowed}
         for t in [
             "application/pdf", "application/msword",
@@ -115,7 +114,7 @@ class TestAttachmentOnly:
                 organization_id="00000000-0000-0000-0000-000000000001",
                 file_data=io.BytesIO(BRF_SAMPLE),
                 content_type="application/octet-stream",
-                filename="kernel.brf",
+                filename="kitchen.brf",
             )
         kwargs = s3.put_object.call_args.kwargs
         assert kwargs["ContentType"] == "application/x-brf"

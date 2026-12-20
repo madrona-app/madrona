@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <ead xmlns="urn:isbn:1-931666-22-9" xmlns:xlink="http://www.w3.org/1999/xlink">
   <eadheader>
-    <eadid>nfb-test-001</eadid>
+    <eadid>test-001</eadid>
     <filedesc><titlestmt><titleproper>Guide to the Test Papers</titleproper></titlestmt></filedesc>
   </eadheader>
   <archdesc level="collection">
@@ -17,7 +17,7 @@
     <scopecontent><p>First paragraph.</p><p>Second paragraph.</p></scopecontent>
     <controlaccess>
       <subject source="lcsh" authfilenumber="sh85014896">Blind -- Civil rights</subject>
-      <corpname role="subject">National Federation of the Blind</corpname>
+      <corpname role="subject">National Association of Handweavers</corpname>
     </controlaccess>
     <otherfindaid><p>A card index exists.</p></otherfindaid>
     <dsc>

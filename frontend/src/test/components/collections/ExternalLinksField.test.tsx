@@ -23,14 +23,14 @@ describe('ExternalLinksField', () => {
   it('read mode renders labelled links that announce a new tab', () => {
     render(
       <ExternalLinksField
-        links={[{ url: 'https://en.wikipedia.org/wiki/NFB', label: 'Wikipedia' }]}
+        links={[{ url: 'https://en.wikipedia.org/wiki/Handweaving', label: 'Wikipedia' }]}
         isEditing={false}
         onChange={() => {}}
         onSave={() => {}}
       />,
     );
     const link = screen.getByRole('link', { name: "Wikipedia, opens in a new tab" });
-    expect(link).toHaveAttribute('href', 'https://en.wikipedia.org/wiki/NFB');
+    expect(link).toHaveAttribute('href', 'https://en.wikipedia.org/wiki/Handweaving');
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
   });
 

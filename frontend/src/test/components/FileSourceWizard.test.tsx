@@ -32,7 +32,7 @@ const targets = [
 function makePreview(over: Partial<ConnectorFilePreview> = {}): ConnectorFilePreview {
   return {
     storage_key: 'orgs/org-1/bridge/uploads/20261113_abc.xlsx',
-    filename: 'nfb-sample.xlsx',
+    filename: 'museum-sample.xlsx',
     file_format: 'xlsx',
     size_bytes: 20480,
     sheets: ['Objects', 'People'],
@@ -43,8 +43,8 @@ function makePreview(over: Partial<ConnectorFilePreview> = {}): ConnectorFilePre
     columns: ['Accession No.', 'Title', 'Notes'],
     total_rows: 2,
     preview_rows: [
-      { row_number: 2, values: { 'Accession No.': 'NFB.1', Title: 'Perkins brailler', Notes: null } },
-      { row_number: 3, values: { 'Accession No.': 'NFB.2', Title: 'Slate', Notes: 'Gift' } },
+      { row_number: 2, values: { 'Accession No.': 'ARC.1', Title: 'Perkins brailler', Notes: null } },
+      { row_number: 3, values: { 'Accession No.': 'ARC.2', Title: 'Slate', Notes: 'Gift' } },
     ],
     suggested_mapping: { object_number: 'Accession No.', title: 'Title', notes: 'Notes' },
     mapping_targets: targets,
@@ -63,7 +63,7 @@ async function renderWizard(onComplete = vi.fn()) {
   return view;
 }
 
-function chooseFile(name = 'nfb-sample.xlsx') {
+function chooseFile(name = 'museum-sample.xlsx') {
   const input = screen.getByLabelText('Spreadsheet file');
   const file = new File(['x'], name, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
   fireEvent.change(input, { target: { files: [file] } });
@@ -99,11 +99,11 @@ describe('FileSourceWizard', () => {
     const file = chooseFile();
     fireEvent.click(screen.getByRole('button', { name: 'Upload and preview' }));
 
-    const heading = await screen.findByRole('heading', { name: 'Preview of nfb-sample.xlsx' });
+    const heading = await screen.findByRole('heading', { name: 'Preview of museum-sample.xlsx' });
     expect(api.previewConnectorFile).toHaveBeenCalledWith({ organizationId: 'org-1', file }, expect.any(Function));
     await waitFor(() => expect(heading).toHaveFocus());
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Read nfb-sample.xlsx, sheet Objects: 2 rows and 3 columns. Preview below.',
+      'Read museum-sample.xlsx, sheet Objects: 2 rows and 3 columns. Preview below.',
     );
 
     const table = screen.getByRole('table', { name: 'First 2 of 2 rows from sheet Objects' });
@@ -116,7 +116,7 @@ describe('FileSourceWizard', () => {
     expect(screen.getByLabelText('Sheet')).toHaveValue('Objects');
     expect(screen.getByRole('combobox', { name: 'Object number (required)' })).toHaveValue('Accession No.');
     expect(screen.getByRole('combobox', { name: 'Title' })).toHaveValue('Title');
-    expect(screen.getByLabelText('Source name')).toHaveValue('nfb-sample');
+    expect(screen.getByLabelText('Source name')).toHaveValue('museum-sample');
 
     const results = await checkA11y(container);
     expect(results.violations).toEqual([]);
@@ -127,7 +127,7 @@ describe('FileSourceWizard', () => {
       .mockResolvedValueOnce(makePreview())
       .mockResolvedValueOnce(makePreview({
         sheet_name: 'People', columns: ['Name'], total_rows: 1,
-        preview_rows: [{ row_number: 2, values: { Name: 'Jacobus tenBroek' } }],
+        preview_rows: [{ row_number: 2, values: { Name: 'Eleanor Whitfield' } }],
         suggested_mapping: {},
       }));
     await renderWizard();
@@ -159,7 +159,7 @@ describe('FileSourceWizard', () => {
 
   it('requires an object number column, then creates the source with the chosen mapping', async () => {
     api.previewConnectorFile.mockResolvedValue(makePreview({ suggested_mapping: { title: 'Title' } }));
-    api.createConnectorInstance.mockResolvedValue({ connector_instance_id: 'inst-9', name: 'nfb-sample' });
+    api.createConnectorInstance.mockResolvedValue({ connector_instance_id: 'inst-9', name: 'museum-sample' });
     const onComplete = vi.fn();
     await renderWizard(onComplete);
     chooseFile();
@@ -179,10 +179,10 @@ describe('FileSourceWizard', () => {
     expect(api.createConnectorInstance).toHaveBeenCalledWith({
       organization_id: 'org-1',
       connector_definition_id: 'def-1',
-      name: 'nfb-sample',
+      name: 'museum-sample',
       config: {
         storage_key: 'orgs/org-1/bridge/uploads/20261113_abc.xlsx',
-        filename: 'nfb-sample.xlsx',
+        filename: 'museum-sample.xlsx',
         file_format: 'xlsx',
         sheet_name: 'Objects',
         header_row: 1,

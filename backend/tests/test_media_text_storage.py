@@ -35,12 +35,12 @@ def test_extracted_text_saved_alongside_existing_metadata(db_session):
 
     m = _media(db_session, "text/plain")
     storage = MagicMock()
-    storage.get_object_sync.return_value = (b"Dear Dr. Jernigan", None)
+    storage.get_object_sync.return_value = (b"Dear Dr. Whitfield", None)
     with patch.object(text_extraction, "current_session", return_value=db_session), \
             patch("app.services.storage.get_storage_backend", return_value=storage):
         text_extraction.process_text_extraction(m.media_id, m.organization_id)
     meta = _reloaded(db_session, m.media_id)
-    assert meta["extracted_text"] == "Dear Dr. Jernigan"
+    assert meta["extracted_text"] == "Dear Dr. Whitfield"
     assert meta["source"] == "donor scan"
 
 

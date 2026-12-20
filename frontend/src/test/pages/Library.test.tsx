@@ -74,13 +74,13 @@ function grant(keys: string[] | 'all') {
   } as never);
 }
 
-/** A copy where its holding is (Stacks, TB HV1593). */
+/** A copy where its holding is (Stacks, EW TT848). */
 const WITH_HOLDING = {
   location_id: null, location_name: null, location_code: null,
   temporary_location_id: null, temporary_location_name: null, temporary_location_code: null,
   call_number: null,
   effective_location_id: 'loc1', effective_location_name: 'Stacks', effective_location_code: 'ST',
-  effective_call_number: 'TB HV1593',
+  effective_call_number: 'EW TT848',
   material_type_id: null, material_type_name: null, loan_type_id: null, loan_type_name: null,
   temporary_loan_type_id: null, temporary_loan_type_name: null,
   effective_loan_type_id: null, effective_loan_type_name: null,
@@ -106,12 +106,12 @@ const RECORD: BibRecord = {
   bib_record_id: 'r1',
   organization_id: 'org-1',
   record_type: 'braille',
-  title: 'Walking Alone and Marching Together',
-  subtitle: 'A history of the organized blind movement',
-  statement_of_responsibility: 'Floyd Matson',
+  title: 'Working Alone and Weaving Together',
+  subtitle: 'A history of the handweaving revival',
+  statement_of_responsibility: 'Eleanor Whitfield',
   edition: null,
   place: 'Baltimore',
-  publisher: 'National Federation of the Blind',
+  publisher: 'National Association of Handweavers',
   date_display: '1990',
   date_earliest: 1990,
   date_latest: 1990,
@@ -122,14 +122,14 @@ const RECORD: BibRecord = {
   issn: null,
   lccn: null,
   oclc_number: null,
-  call_number: 'HV1593 .M38 1990',
+  call_number: 'TT848 .W55 1990',
   format_notes: null,
   notes: null,
   holding_count: 1,
   item_count: 2,
   holdings: [{
     holding_id: 'h1', bib_record_id: 'r1', location_id: 'loc1', location_name: 'Stacks', location_code: 'ST',
-    call_number: 'TB HV1593', holdings_statement: 'v.1-12', shelving_notes: null,
+    call_number: 'EW TT848', holdings_statement: 'v.1-12', shelving_notes: null,
     public_note: null, staff_note: null, created_at: null, updated_at: null,
     items: [
       { item_id: 'i1', holding_id: 'h1', barcode: 'T0001', copy_number: '1', enumeration: 'v.1', chronology: null,
@@ -146,7 +146,7 @@ const RECORD: BibRecord = {
     vocabulary: 'lcsh', authority_id: 'sh85014899', display_order: 1,
   }],
   names: [{
-    link_id: 'n1', name_id: 'name1', heading: 'Matson, Floyd W.', name_type: 'personal', dates: '1921-1993',
+    link_id: 'n1', name_id: 'name1', heading: 'Whitfield, Eleanor R.', name_type: 'personal', dates: '1921-1993',
     role: 'author', display_order: 1,
   }],
   _restricted_fields: [],
@@ -204,8 +204,8 @@ describe('LibraryRecordsPage', () => {
     for (const name of ['Title', 'Type', 'Responsibility', 'Publication', 'Call number', 'Copies']) {
       expect(within(table).getByRole('columnheader', { name })).toBeInTheDocument();
     }
-    expect(within(table).getByRole('rowheader', { name: /Walking Alone/ })).toBeInTheDocument();
-    expect(within(table).getByRole('link', { name: 'Walking Alone and Marching Together' })).toHaveAttribute(
+    expect(within(table).getByRole('rowheader', { name: /Working Alone/ })).toBeInTheDocument();
+    expect(within(table).getByRole('link', { name: 'Working Alone and Weaving Together' })).toHaveAttribute(
       'href', '/organizations/org-1/library/r1',
     );
     expect(screen.getByRole('searchbox', { name: 'Search library records' })).toBeInTheDocument();
@@ -273,12 +273,12 @@ describe('LibraryRecordPage — create', () => {
     renderAt('/organizations/org-1/library/create');
     await screen.findByRole('heading', { level: 1, name: /New library record/ });
     fireEvent.change(screen.getByRole('combobox', { name: /Record type/ }), { target: { value: 'audio' } });
-    fireEvent.change(screen.getByRole('textbox', { name: /^Title/ }), { target: { value: '  Kernel Book  ' } });
+    fireEvent.change(screen.getByRole('textbox', { name: /^Title/ }), { target: { value: '  Kitchen Book  ' } });
     fireEvent.change(screen.getByLabelText(/Earliest year/), { target: { value: '1991' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create record' }));
     await waitFor(() => expect(lib.createBibRecord).toHaveBeenCalled());
     const body = lib.createBibRecord.mock.calls[0][1];
-    expect(body).toMatchObject({ record_type: 'audio', title: 'Kernel Book', date_earliest: 1991, date_latest: null, subtitle: null });
+    expect(body).toMatchObject({ record_type: 'audio', title: 'Kitchen Book', date_earliest: 1991, date_latest: null, subtitle: null });
   });
 });
 
@@ -318,21 +318,21 @@ describe('LibraryRecordPage — existing record', { timeout: 15_000 }, () => {
   it('shows holdings and copies in accessible tables with row-named controls', async () => {
     lib.getBibRecord.mockResolvedValue(RECORD);
     const { container } = renderAt('/organizations/org-1/library/r1');
-    expect(await screen.findByRole('heading', { level: 1, name: /Walking Alone and Marching Together\s*Braille/ })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: /Working Alone and Weaving Together\s*Braille/ })).toBeInTheDocument();
 
     const holdings = screen.getByRole('table', { name: '1 holding' });
-    expect(within(holdings).getByRole('rowheader', { name: 'Holding 1: Stacks, TB HV1593' })).toBeInTheDocument();
-    expect(within(holdings).getByRole('button', { name: 'Edit Holding 1: Stacks, TB HV1593' })).toBeInTheDocument();
-    expect(within(holdings).getByRole('button', { name: 'Remove Holding 1: Stacks, TB HV1593' })).toBeInTheDocument();
+    expect(within(holdings).getByRole('rowheader', { name: 'Holding 1: Stacks, EW TT848' })).toBeInTheDocument();
+    expect(within(holdings).getByRole('button', { name: 'Edit Holding 1: Stacks, EW TT848' })).toBeInTheDocument();
+    expect(within(holdings).getByRole('button', { name: 'Remove Holding 1: Stacks, EW TT848' })).toBeInTheDocument();
 
-    const items = screen.getByRole('table', { name: '2 copies in Holding 1: Stacks, TB HV1593' });
+    const items = screen.getByRole('table', { name: '2 copies in Holding 1: Stacks, EW TT848' });
     expect(within(items).getByRole('rowheader', { name: 'T0001' })).toBeInTheDocument();
     expect(within(items).getByRole('cell', { name: 'Checked out' })).toBeInTheDocument();
     expect(within(within(items).getByRole('list', { name: 'Flags' })).getByRole('listitem')).toHaveTextContent(
       'Damaged · May 2, 2019 · Water',
     );
     expect(within(items).getByRole('button', { name: 'Edit copy T0001' })).toBeInTheDocument();
-    expect(within(items).getByRole('button', { name: 'Remove copy T0002 from Holding 1: Stacks, TB HV1593' })).toBeInTheDocument();
+    expect(within(items).getByRole('button', { name: 'Remove copy T0002 from Holding 1: Stacks, EW TT848' })).toBeInTheDocument();
 
     expect(within(items).getAllByRole('cell', { name: 'With the holding' })).toHaveLength(2);
     expect(within(items).getByRole('button', { name: 'Media for copy T0001: 2 files' })).toBeInTheDocument();
@@ -342,7 +342,7 @@ describe('LibraryRecordPage — existing record', { timeout: 15_000 }, () => {
     // Each add form waits behind its button.
     expect(screen.queryByRole('form', { name: 'Add a holding' })).not.toBeInTheDocument();
     expect(await openAdd('Add a holding')).toBeInTheDocument();
-    expect(await openAdd('Add a copy to Holding 1: Stacks, TB HV1593')).toBeInTheDocument();
+    expect(await openAdd('Add a copy to Holding 1: Stacks, EW TT848')).toBeInTheDocument();
     expect((await checkA11y(container)).violations).toEqual([]);
   });
 
@@ -351,12 +351,12 @@ describe('LibraryRecordPage — existing record', { timeout: 15_000 }, () => {
   it('shows names, subjects and media in sections of their own', async () => {
     lib.getBibRecord.mockResolvedValue(RECORD);
     const { container } = renderAt('/organizations/org-1/library/r1');
-    expect(await screen.findByRole('heading', { level: 1, name: /Walking Alone and Marching Together\s*Braille/ })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: /Working Alone and Weaving Together\s*Braille/ })).toBeInTheDocument();
     expect(screen.getByRole('table', { name: '1 holding' })).toBeInTheDocument();
 
     openSection('names');
-    expect(screen.getByRole('button', { name: 'Remove Matson, Floyd W., author' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Matson, Floyd W.' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Remove Whitfield, Eleanor R., author' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Whitfield, Eleanor R.' })).toHaveAttribute(
       'href', '/organizations/org-1/library/names?edit=name1',
     );
     expect(screen.queryByRole('searchbox', { name: 'Find a name heading' })).not.toBeInTheDocument();
@@ -383,7 +383,7 @@ describe('LibraryRecordPage — existing record', { timeout: 15_000 }, () => {
     const newItem = { ...RECORD.holdings![0].items[0], item_id: 'i3', barcode: 'T0003', enumeration: 'v.3' };
     lib.addBibItem.mockResolvedValue(newItem);
     renderAt('/organizations/org-1/library/r1');
-    const form = await openAdd('Add a copy to Holding 1: Stacks, TB HV1593');
+    const form = await openAdd('Add a copy to Holding 1: Stacks, EW TT848');
     await waitFor(() => expect(within(form).getByLabelText(/^Barcode/)).toHaveFocus());
 
     lib.getBibRecord.mockResolvedValue({
@@ -398,9 +398,9 @@ describe('LibraryRecordPage — existing record', { timeout: 15_000 }, () => {
     expect(await screen.findByRole('button', { name: 'Edit copy T0003' })).toBeInTheDocument();
     await waitFor(() => expect(within(form).getByLabelText(/^Barcode/)).toHaveValue(''));
     expect(within(form).getByLabelText(/^Barcode/)).toHaveFocus();
-    expect(screen.getAllByRole('status').some((s) => s.textContent === 'Added copy T0003 to Holding 1: Stacks, TB HV1593.')).toBe(true);
+    expect(screen.getAllByRole('status').some((s) => s.textContent === 'Added copy T0003 to Holding 1: Stacks, EW TT848.')).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Done adding copies' }));
-    expect(screen.getByRole('button', { name: 'Add a copy to Holding 1: Stacks, TB HV1593' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Add a copy to Holding 1: Stacks, EW TT848' })).toHaveFocus();
   });
 
   it('edits a copy in a labelled form and returns focus to its Edit button', async () => {
@@ -436,7 +436,7 @@ describe('LibraryRecordPage — existing record', { timeout: 15_000 }, () => {
   it('offers staff only the statuses staff set, and keeps a circulation status until changed', async () => {
     lib.getBibRecord.mockResolvedValue(RECORD);
     renderAt('/organizations/org-1/library/r1');
-    const add = await openAdd('Add a copy to Holding 1: Stacks, TB HV1593');
+    const add = await openAdd('Add a copy to Holding 1: Stacks, EW TT848');
     const options = (form: HTMLElement) => within(within(form).getByRole('combobox', { name: /^Status/ }))
       .getAllByRole('option').map((o) => o.textContent);
     expect(options(add)).toEqual(['Available', 'In processing', 'Missing', 'Lost']);
@@ -496,19 +496,19 @@ describe('LibraryRecordPage — existing record', { timeout: 15_000 }, () => {
     } as never);
     const apart = {
       ...RECORD.holdings![0].items[1],
-      location_id: 'loc2', location_name: 'Annex', call_number: 'TB HV1593 c.2',
+      location_id: 'loc2', location_name: 'Annex', call_number: 'EW TT848 c.2',
       // No longer in use, so not in the list: it stays an option while the copy is there.
       temporary_location_id: 'loc3', temporary_location_name: 'Bindery',
-      effective_location_id: 'loc3', effective_location_name: 'Bindery', effective_call_number: 'TB HV1593 c.2',
+      effective_location_id: 'loc3', effective_location_name: 'Bindery', effective_call_number: 'EW TT848 c.2',
     };
     lib.getBibRecord.mockResolvedValue({
       ...RECORD, holdings: [{ ...RECORD.holdings![0], items: [RECORD.holdings![0].items[0], apart] }],
     });
     lib.updateBibItem.mockResolvedValue(apart);
     const { container } = renderAt('/organizations/org-1/library/r1');
-    const items = await screen.findByRole('table', { name: '2 copies in Holding 1: Stacks, TB HV1593' });
+    const items = await screen.findByRole('table', { name: '2 copies in Holding 1: Stacks, EW TT848' });
     const row = within(items).getByRole('rowheader', { name: 'T0002' }).closest('tr')!;
-    expect(within(row).getByRole('cell', { name: 'Annex · TB HV1593 c.2 For now: Bindery' })).toBeInTheDocument();
+    expect(within(row).getByRole('cell', { name: 'Annex · EW TT848 c.2 For now: Bindery' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit copy T0002' }));
     const form = screen.getByRole('form', { name: 'Edit copy T0002' });
@@ -521,8 +521,8 @@ describe('LibraryRecordPage — existing record', { timeout: 15_000 }, () => {
     expect(options(temporary)).toEqual(['None', 'Bindery', 'Stacks (ST)', 'Annex']);
     expect(temporary).toHaveValue('loc3');
     const call = within(where).getByRole('textbox', { name: 'Call number' });
-    expect(call).toHaveValue('TB HV1593 c.2');
-    expect(call).toHaveAccessibleDescription("Leave empty to use the holding's: TB HV1593.");
+    expect(call).toHaveValue('EW TT848 c.2');
+    expect(call).toHaveAccessibleDescription("Leave empty to use the holding's: EW TT848.");
     expect((await checkA11y(container)).violations).toEqual([]);
 
     // Back on the shelf with the rest of its holding.
@@ -539,7 +539,7 @@ describe('LibraryRecordPage — existing record', { timeout: 15_000 }, () => {
     lib.getBibRecord.mockResolvedValue(RECORD);
     lib.addBibItem.mockResolvedValue({ ...RECORD.holdings![0].items[0], item_id: 'i3', barcode: 'T0003' });
     renderAt('/organizations/org-1/library/r1');
-    const form = await openAdd('Add a copy to Holding 1: Stacks, TB HV1593');
+    const form = await openAdd('Add a copy to Holding 1: Stacks, EW TT848');
     const temporary = within(form).getByRole('combobox', { name: 'Temporary location' });
     await waitFor(() => expect(within(temporary).getAllByRole('option')).toHaveLength(2));
     fireEvent.change(temporary, { target: { value: 'loc1' } });
@@ -562,7 +562,7 @@ describe('LibraryRecordPage — existing record', { timeout: 15_000 }, () => {
     });
     lib.updateBibItem.mockResolvedValue(typed);
     const { container } = renderAt('/organizations/org-1/library/r1');
-    const items = await screen.findByRole('table', { name: '2 copies in Holding 1: Stacks, TB HV1593' });
+    const items = await screen.findByRole('table', { name: '2 copies in Holding 1: Stacks, EW TT848' });
     const typeColumn = within(items).getAllByRole('columnheader').findIndex((h) => h.textContent === 'Type');
     const typeCell = (row: number) => within(within(items).getAllByRole('row')[row + 1]).getAllByRole('cell')[typeColumn - 1];
     expect(typeCell(0)).toHaveTextContent(/^—$/);
@@ -596,16 +596,16 @@ describe('LibraryRecordPage — existing record', { timeout: 15_000 }, () => {
     lib.getBibRecord.mockResolvedValue(RECORD);
     lib.deleteBibItem.mockResolvedValue({ message: 'ok' });
     renderAt('/organizations/org-1/library/r1');
-    fireEvent.click(await screen.findByRole('button', { name: 'Remove copy T0002 from Holding 1: Stacks, TB HV1593' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove copy T0002 from Holding 1: Stacks, EW TT848' }));
     await waitFor(() => expect(lib.deleteBibItem).toHaveBeenCalledWith('org-1', 'r1', 'h1', 'i2'));
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Copies in Holding 1: Stacks, TB HV1593' })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Copies in Holding 1: Stacks, EW TT848' })).toHaveFocus());
   });
 
   it('shows a server error (duplicate barcode) in the copy form', async () => {
     lib.getBibRecord.mockResolvedValue(RECORD);
     lib.addBibItem.mockRejectedValue(new Error('Another copy already has that barcode'));
     renderAt('/organizations/org-1/library/r1');
-    const form = await openAdd('Add a copy to Holding 1: Stacks, TB HV1593');
+    const form = await openAdd('Add a copy to Holding 1: Stacks, EW TT848');
     fireEvent.change(within(form).getByLabelText(/^Barcode/), { target: { value: 'T0001' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Add copy' }));
     expect(await within(form).findByRole('alert')).toHaveTextContent('already has that barcode');
@@ -629,7 +629,7 @@ describe('LibraryRecordPage — existing record', { timeout: 15_000 }, () => {
     lib.getBibRecord.mockResolvedValue({ ...RECORD, notes: undefined, _restricted_fields: ['notes'] });
     lib.updateBibRecord.mockResolvedValue(RECORD);
     renderAt('/organizations/org-1/library/r1');
-    await screen.findByRole('heading', { level: 1, name: /Walking Alone/ });
+    await screen.findByRole('heading', { level: 1, name: /Working Alone/ });
     expect(screen.queryByRole('button', { name: /^Notes/ })).not.toBeInTheDocument();
     const edition = screen.getByRole('textbox', { name: 'Edition' });
     fireEvent.change(edition, { target: { value: '2nd ed.' } });
@@ -665,16 +665,16 @@ describe('LibraryRecordPage — existing record', { timeout: 15_000 }, () => {
     fireEvent.blur(title);
     await waitFor(() => expect(screen.queryByText(/Not saved yet/)).not.toBeInTheDocument());
     expect(lib.updateBibRecord).not.toHaveBeenCalled();
-    fireEvent.change(title, { target: { value: 'Walking Alone' } });
+    fireEvent.change(title, { target: { value: 'Working Alone' } });
     fireEvent.blur(title);
-    await waitFor(() => expect(lib.updateBibRecord).toHaveBeenCalledWith('org-1', 'r1', expect.objectContaining({ title: 'Walking Alone' })));
+    await waitFor(() => expect(lib.updateBibRecord).toHaveBeenCalledWith('org-1', 'r1', expect.objectContaining({ title: 'Working Alone' })));
   });
 
   it('is read-only without edit permission', async () => {
     grant(['library.view']);
     lib.getBibRecord.mockResolvedValue(RECORD);
     const { container } = renderAt('/organizations/org-1/library/r1');
-    await screen.findByRole('heading', { level: 1, name: /Walking Alone/ });
+    await screen.findByRole('heading', { level: 1, name: /Working Alone/ });
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
     expect(screen.getByText(RECORD.title!, { selector: 'dd' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Edit copy/ })).not.toBeInTheDocument();

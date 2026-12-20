@@ -66,7 +66,7 @@ describe('PortalMembersSection', () => {
 
   it('creates a sign-in link, shows it in a labelled field and focuses it', async () => {
     api.generatePortalMemberSignInLink.mockResolvedValue({
-      url: 'https://example.org/c/nfb/member/welcome#token=t',
+      url: 'https://example.org/c/example/member/welcome#token=t',
       expires_at: '2026-11-13T12:15:00Z',
       expires_in_minutes: 15,
       emailed: false,
@@ -75,7 +75,7 @@ describe('PortalMembersSection', () => {
     const { container } = renderSection();
     await userEvent.click(await screen.findByRole('button', { name: 'Create link for ada@example.org' }));
     const field = await screen.findByLabelText(/one-time sign-in link for ada@example.org/i);
-    expect(field).toHaveValue('https://example.org/c/nfb/member/welcome#token=t');
+    expect(field).toHaveValue('https://example.org/c/example/member/welcome#token=t');
     await waitFor(() => expect(field).toHaveFocus());
     expect(api.generatePortalMemberSignInLink).toHaveBeenCalledWith('org-1', 'm1', false);
     expect((await checkA11y(container)).violations).toEqual([]);

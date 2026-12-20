@@ -2,8 +2,8 @@
 
 - collection_objects.parent_object_id (self reference, ON DELETE RESTRICT)
 - collection_objects.sibling_order
-- catalog_level gains subcollection, subseries, file, box, folder (NFB's
-  levels: collection, series, box, folder, item).
+- catalog_level gains subcollection, subseries, file, box, folder, for
+  collections arranged by collection, series, box, folder and item.
 
 Existing part_of / component_of relationships are left as relationships.
 

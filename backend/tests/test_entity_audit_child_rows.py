@@ -258,17 +258,17 @@ class TestBibRecords:
     def test_record_holding_item_lifecycle(self, db_session, acting_user):
         org, user = acting_user
         org_id = org.organization_id
-        rec = BibRecord(organization_id=org_id, title="Braille Monitor 1960")
+        rec = BibRecord(organization_id=org_id, title="Braille Review 1960")
         db_session.add(rec)
         db_session.commit()
         created = _events(db_session, org_id, "bib_record", rec.bib_record_id, "created")
         assert len(created) == 1 and created[0].changed_by == user.user_id
-        assert _diffs(created[0])["title"] == (None, "Braille Monitor 1960")
+        assert _diffs(created[0])["title"] == (None, "Braille Review 1960")
 
-        rec.publisher = "NFB"
+        rec.publisher = "Guild Press"
         db_session.commit()
         upd = _events(db_session, org_id, "bib_record", rec.bib_record_id, "updated")
-        assert len(upd) == 1 and _diffs(upd[0]) == {"publisher": (None, "NFB")}
+        assert len(upd) == 1 and _diffs(upd[0]) == {"publisher": (None, "Guild Press")}
 
         holding = BibHolding(organization_id=org_id, bib_record_id=rec.bib_record_id, call_number="HV1701 .B7")
         db_session.add(holding)
@@ -309,7 +309,7 @@ class TestBibRecords:
         db_session.delete(rec)
         db_session.commit()
         deleted = _events(db_session, org_id, "bib_record", rid, "deleted")
-        assert len(deleted) == 1 and _diffs(deleted[0])["publisher"] == ("NFB", None)
+        assert len(deleted) == 1 and _diffs(deleted[0])["publisher"] == ("Guild Press", None)
 
 
 # ---------------------------------------------------------------------------

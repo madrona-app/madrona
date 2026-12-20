@@ -4,7 +4,7 @@
   each <c> / <c01>..<c12> becomes a child record, in document order.
 - <did><container type="box|folder"> on a component creates (once per
   parent) Box and Folder records between the parent and the component, so
-  NFB's collection > series > box > folder > item structure is rebuilt.
+  the collection > series > box > folder > item structure is rebuilt.
 - Text elements map to object fields (scopecontent -> full description,
   bioghist/custodhist -> history and provenance, arrangement, acqinfo ->
   credit line, physdesc -> physical description).

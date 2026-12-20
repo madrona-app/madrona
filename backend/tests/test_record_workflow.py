@@ -1,6 +1,6 @@
 """Record flags, completeness rules, publication gate and the intern review workflow.
 
-These follow NFB's description of what they need: administrator-defined flags
+They cover how an archive reviews its records: administrator-defined flags
 (on view, access restricted, heavy); records that meet the organization's
 completeness rules are flagged automatically; publication restricted by role;
 and when an intern sets a record to review, the assigned reviewer is notified
@@ -133,7 +133,7 @@ class TestCompleteness:
         rule = self._rule(admin, org)
         assert rule["flag_label"] == "Ready to publish"
 
-        oid = _make_object(intern, org, "CMP.1", titles=[{"title": "NFB convention banner", "is_preferred": True}],
+        oid = _make_object(intern, org, "CMP.1", titles=[{"title": "Convention banner", "is_preferred": True}],
                            object_type="Banner")
         flags = _j(intern.get(f"{_base(org)}/objects/{oid}/flags"))["items"]
         assert flags == []

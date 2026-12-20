@@ -127,15 +127,15 @@ describe('ObjectListExportControls', () => {
       return 'blob:jsonld';
     });
 
-    render(<ObjectListExportControls organizationId="org-1" searchQuery="tenBroek" resultCount={1500} />);
+    render(<ObjectListExportControls organizationId="org-1" searchQuery="Whitfield" resultCount={1500} />);
     fireEvent.change(screen.getByLabelText('Format'), { target: { value: 'jsonld' } });
     fireEvent.click(screen.getByRole('button', { name: 'Export' }));
 
     await screen.findByRole('link', { name: /\.jsonld \(JSON-LD/ });
     expect(apiFetchMock).toHaveBeenCalledTimes(2);
     expect(apiFetchMock.mock.calls[0][0]).toBe('/organizations/org-1/collections/export/jsonld');
-    expect(lastBody(0)).toEqual({ search: { query: { q: 'tenBroek' } }, limit: 1000, offset: 0 });
-    expect(lastBody(1)).toEqual({ search: { query: { q: 'tenBroek' } }, limit: 1000, offset: 1000 });
+    expect(lastBody(0)).toEqual({ search: { query: { q: 'Whitfield' } }, limit: 1000, offset: 0 });
+    expect(lastBody(1)).toEqual({ search: { query: { q: 'Whitfield' } }, limit: 1000, offset: 1000 });
     const merged = JSON.parse(await new Promise<string>((resolve) => { const r = new FileReader(); r.onload = () => resolve(r.result as string); r.readAsText(blobs[0]); }));
     expect(merged.numberOfItems).toBe(1500);
     expect(merged.hasPart).toHaveLength(1500);

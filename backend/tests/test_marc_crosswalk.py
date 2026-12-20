@@ -212,13 +212,13 @@ class TestFieldMap:
 
     def test_name_kinds_and_relators(self):
         record = _record("00000cam a2200000 i 4500", None, _f("245", "00", ("a", "T")),
-                         _f("110", "2 ", ("a", "National Federation of the Blind."), ("b", "Research Division.")),
+                         _f("110", "2 ", ("a", "National Association of Handweavers."), ("b", "Research Division.")),
                          _f("700", "3 ", ("a", "Keller family."), ("e", "editor.")),
                          _f("711", "2 ", ("a", "Example Conference"), ("n", "(3rd :"), ("d", "1990)")),
                          _f("700", "1 ", ("a", "Smith, Jo."), ("0", "(DLC)n  86012345")))
         names = [(n.heading, n.name_type, n.role, n.lcnaf_id) for n in mc.to_library(record).names]
         assert names == [
-            ("National Federation of the Blind. Research Division", "corporate", "author", None),
+            ("National Association of Handweavers. Research Division", "corporate", "author", None),
             ("Keller family", "family", "editor", None),
             ("Example Conference (3rd : 1990)", "meeting", "contributor", None),
             ("Smith, Jo", "personal", "contributor", "n86012345"),
@@ -312,7 +312,7 @@ class TestWriting:
 
     def test_a_record_made_in_madrona(self):
         bib = NS(bib_record_id=uuid.uuid4(), marc_json=None, record_type="braille", title="Hand made",
-                 subtitle=None, statement_of_responsibility="By me", edition=None, place="Baltimore", publisher="NFB",
+                 subtitle=None, statement_of_responsibility="By me", edition=None, place="Baltimore", publisher="Guild Press",
                  date_display="1990", date_earliest=1990, date_latest=None, extent="3 v.", series_statement=None,
                  language="English", isbn=None, issn=None, lccn=None, oclc_number=None, call_number="HV1",
                  format_notes=None, notes=None, created_at=None, updated_at=None)
@@ -321,7 +321,7 @@ class TestWriting:
         assert out["001"].data == str(bib.bib_record_id)
         assert out["008"].data[6:11] == "s1990" and out["008"].data[23] == "f" and out["008"].data[35:38] == "eng"
         assert out["245"]["a"] == "Hand made /" and out["245"]["c"] == "By me."
-        assert str(out["264"]) == "=264  \\1$aBaltimore :$bNFB,$c1990."
+        assert str(out["264"]) == "=264  \\1$aBaltimore :$bGuild Press,$c1990."
         assert out["090"]["a"] == "HV1"
 
     def test_round_trip_through_both_formats(self):

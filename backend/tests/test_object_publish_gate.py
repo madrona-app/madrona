@@ -2,7 +2,7 @@
 
 The generic object create/update must not change is_discoverable: otherwise any
 editor could publish a record (and skip the NAGPRA display-consent gate) by
-sending the field. NFB's requirement: publishing restricted by role.
+sending the field. Publishing is restricted by role.
 """
 import json
 from unittest.mock import patch

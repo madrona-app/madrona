@@ -31,7 +31,7 @@ def _patch(client, url, body):
 
 
 def _record(client, org, **fields):
-    body = {"title": "Walking Alone and Marching Together", **fields}
+    body = {"title": "Working Alone and Weaving Together", **fields}
     resp = _post(client, _base(org), body)
     assert resp.status_code == 201, resp.get_json()
     return resp.get_json()
@@ -72,7 +72,7 @@ class TestRoundTrip:
 
         stacks = _location(db_session, org, name="Stacks")
         loc = _location(db_session, org, name="Range 4", parent=stacks)
-        author = _name(db_session, org, "Matson, Floyd W.", lcnaf_id="n50028155")
+        author = _name(db_session, org, "Whitfield, Eleanor R.", lcnaf_id="n50000001")
         narrator = _name(db_session, org, "Reader, Ray")
         subject = _subject(db_session, org, "Blind -- Civil rights", authority_id="sh85014899")
         db_session.commit()
@@ -80,24 +80,24 @@ class TestRoundTrip:
         rec = _record(
             client, org,
             record_type="braille",
-            subtitle=" A history of the National Federation of the Blind ",
-            statement_of_responsibility="Floyd Matson",
-            place="Baltimore", publisher="National Federation of the Blind",
+            subtitle=" A history of the National Association of Handweavers ",
+            statement_of_responsibility="Eleanor Whitfield",
+            place="Baltimore", publisher="National Association of Handweavers",
             date_display="1990", date_earliest=1990, date_latest=1990,
             extent="12 volumes of braille", language="English",
-            isbn="9780000000001", call_number="HV1593 .M38 1990",
+            isbn="9780000000001", call_number="TT848 .W55 1990",
             notes="",
         )
         rid = rec["bib_record_id"]
         assert rec["record_type"] == "braille"
-        assert rec["subtitle"] == "A history of the National Federation of the Blind"
+        assert rec["subtitle"] == "A history of the National Association of Handweavers"
         assert rec["notes"] is None
         assert rec["holdings"] == [] and rec["subjects"] == [] and rec["names"] == []
 
         # Holding at a location, with two items.
         r = _post(client, f"{_base(org)}/{rid}/holdings", {
             "location_id": str(loc.location_id),
-            "call_number": "tenBroek HV1593 .M38",
+            "call_number": "Whitfield TT848 .W55",
             "holdings_statement": "v.1-12",
         })
         assert r.status_code == 201, r.get_json()
@@ -131,7 +131,7 @@ class TestRoundTrip:
         assert _post(client, f"{_base(org)}/{rid}/subjects", {"subject_id": str(subject.subject_id)}).status_code == 409
         r = _post(client, f"{_base(org)}/{rid}/names", {"name_id": str(author.name_id), "role": "author"})
         assert r.status_code == 201
-        assert r.get_json()["heading"] == "Matson, Floyd W."
+        assert r.get_json()["heading"] == "Whitfield, Eleanor R."
         r = _post(client, f"{_base(org)}/{rid}/names", {"name_id": str(narrator.name_id), "role": "narrator"})
         assert r.status_code == 201
         narrator_link = r.get_json()["link_id"]
@@ -154,7 +154,7 @@ class TestRoundTrip:
         r = _patch(client, f"{_base(org)}/{rid}", {"edition": "Braille edition"})
         assert r.status_code == 200
         assert r.get_json()["edition"] == "Braille edition"
-        assert r.get_json()["publisher"] == "National Federation of the Blind"
+        assert r.get_json()["publisher"] == "National Association of Handweavers"
 
         # Update and remove the holding (its items go with it).
         r = _patch(client, f"{_base(org)}/{rid}/holdings/{hid}", {"public_note": "Ask at the desk"})
@@ -175,10 +175,10 @@ class TestRoundTrip:
 class TestSearch:
     def test_filters_text_query_and_pagination(self, auth_setup):
         client, org, _ = auth_setup
-        braille = _record(client, org, title="Braille Monitor 1957", record_type="serial", issn="0006-8829")
-        _record(client, org, title="Kernel Book: Stories", record_type="large_print", statement_of_responsibility="Marc Maurer", call_number="PS3563 .A9")
+        braille = _record(client, org, title="Braille Review 1957", record_type="serial", issn="1234-5679")
+        _record(client, org, title="Kitchen Book: Stories", record_type="large_print", statement_of_responsibility="Mark Mason", call_number="PS3563 .A9")
         _record(client, org, title="Audio history", record_type="audio", isbn="9781234567897")
-        hid = _post(client, f"{_base(org)}/{braille['bib_record_id']}/holdings", {"call_number": "LOCAL-BM-57"}).get_json()["holding_id"]
+        hid = _post(client, f"{_base(org)}/{braille['bib_record_id']}/holdings", {"call_number": "LOCAL-BR-57"}).get_json()["holding_id"]
         _post(client, f"{_base(org)}/{braille['bib_record_id']}/holdings/{hid}/items", {"barcode": "BC-7788"})
 
         def titles(qs):
@@ -186,21 +186,21 @@ class TestSearch:
             assert resp.status_code == 200, resp.get_json()
             return [r["title"] for r in resp.get_json()["items"]]
 
-        assert titles("") == ["Audio history", "Braille Monitor 1957", "Kernel Book: Stories"]
-        assert titles("?record_type=large_print") == ["Kernel Book: Stories"]
-        assert titles("?q=maurer") == ["Kernel Book: Stories"]          # responsibility
+        assert titles("") == ["Audio history", "Braille Review 1957", "Kitchen Book: Stories"]
+        assert titles("?record_type=large_print") == ["Kitchen Book: Stories"]
+        assert titles("?q=mason") == ["Kitchen Book: Stories"]          # responsibility
         assert titles("?q=9781234567897") == ["Audio history"]          # ISBN
-        assert titles("?q=0006-8829") == ["Braille Monitor 1957"]       # ISSN
-        assert titles("?q=PS3563") == ["Kernel Book: Stories"]          # record call number
-        assert titles("?q=LOCAL-BM") == ["Braille Monitor 1957"]        # holding call number
-        assert titles("?q=BC-7788") == ["Braille Monitor 1957"]         # item barcode
-        assert titles("?q=monitor&record_type=audio") == []
+        assert titles("?q=1234-5679") == ["Braille Review 1957"]       # ISSN
+        assert titles("?q=PS3563") == ["Kitchen Book: Stories"]          # record call number
+        assert titles("?q=LOCAL-BR") == ["Braille Review 1957"]        # holding call number
+        assert titles("?q=BC-7788") == ["Braille Review 1957"]         # item barcode
+        assert titles("?q=review&record_type=audio") == []
         assert titles("?q=100%25") == []                                # % is literal
 
         page = client.get(f"{_base(org)}?limit=2&offset=2").get_json()
         assert page["total"] == 3 and page["limit"] == 2 and page["offset"] == 2
-        assert [r["title"] for r in page["items"]] == ["Kernel Book: Stories"]
-        listed = client.get(f"{_base(org)}?q=monitor").get_json()["items"][0]
+        assert [r["title"] for r in page["items"]] == ["Kitchen Book: Stories"]
+        listed = client.get(f"{_base(org)}?q=review").get_json()["items"][0]
         assert listed["holding_count"] == 1 and listed["item_count"] == 1
         assert client.get(f"{_base(org)}?record_type=nonsense").status_code == 422
 

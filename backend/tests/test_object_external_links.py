@@ -14,11 +14,11 @@ def _url(org):
 class TestNormalize:
     def test_accepts_links_and_defaults(self):
         out = normalize_external_links([
-            {"url": " https://en.wikipedia.org/wiki/Jacobus_tenBroek ", "label": "Wikipedia", "link_type": "wikipedia"},
+            {"url": " https://en.wikipedia.org/wiki/Eleanor_Whitfield ", "label": "Wikipedia", "link_type": "wikipedia"},
             "http://example.org/a",
         ])
         assert out == [
-            {"url": "https://en.wikipedia.org/wiki/Jacobus_tenBroek", "label": "Wikipedia", "link_type": "wikipedia"},
+            {"url": "https://en.wikipedia.org/wiki/Eleanor_Whitfield", "label": "Wikipedia", "link_type": "wikipedia"},
             {"url": "http://example.org/a", "label": "", "link_type": "other"},
         ]
 
