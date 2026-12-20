@@ -17,8 +17,8 @@ vi.mock('../../../lib/visitorSession', () => ({
 }));
 
 vi.mock('../../../pages/discover/components/CollectionSiteShell', () => ({
-  CollectionSiteShell: ({ children }: { children: React.ReactNode }) => (
-    <div data-testid="site-shell">{children}</div>
+  CollectionSiteShell: ({ children, contextEntityId }: { children: React.ReactNode; contextEntityId?: string }) => (
+    <div data-testid="site-shell" data-guide-about={contextEntityId}>{children}</div>
   ),
 }));
 
@@ -212,6 +212,13 @@ describe('DiscoverObjectPage — what the visitor looked at', () => {
     mockGetDiscoverInfo.mockResolvedValue({ organization_name: 'Museum Org', widget_enabled: true } as never);
     renderAt('/c/museum-org/objects/OBJ-001');
     await waitFor(() => expect(recordObjectLooked).toHaveBeenCalledWith('museum-org', 'uuid-1', 'object_view'));
+  });
+
+  it('tells the guide which object by its record id, which is all the guide accepts', async () => {
+    mockGetDiscoverInfo.mockResolvedValue({ organization_name: 'Museum Org', widget_enabled: true } as never);
+    renderAt('/c/museum-org/objects/OBJ-001');
+    expect(screen.getByTestId('site-shell')).not.toHaveAttribute('data-guide-about');
+    await waitFor(() => expect(screen.getByTestId('site-shell')).toHaveAttribute('data-guide-about', 'uuid-1'));
   });
 
   it('records a scanned label as a scan, and opens the guide', async () => {

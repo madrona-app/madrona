@@ -6,6 +6,8 @@
  * URLs. Erasing forgets it here as well as on the server.
  */
 
+import type { VisitorInterest } from './visitorInterests';
+
 // Same-origin by default, matching lib/apiClient.ts.
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api';
 
@@ -16,6 +18,8 @@ export function guideApiBase(): string {
 
 export function visitorSessionKey(orgSlug: string) { return `madrona-visitor-session:${orgSlug}`; }
 export function visitorConversationKey(orgSlug: string) { return `madrona-visitor-conv:${orgSlug}`; }
+/** The object this tab's conversation started on, if any. */
+export function visitorConversationAboutKey(orgSlug: string) { return `madrona-visitor-about:${orgSlug}`; }
 export function visitorMessagesKey(orgSlug: string) { return `madrona-visitor-messages:${orgSlug}`; }
 /** Whether the visitor answered the summary offer this tab session. */
 export function summaryOfferKey(orgSlug: string) { return `madrona-visit-summary-offer:${orgSlug}`; }
@@ -40,7 +44,10 @@ export function adoptVisitorSessionId(orgSlug: string, id: string): void {
 export function forgetVisitor(orgSlug: string): void {
   localStorage.removeItem(visitorSessionKey(orgSlug));
   const prefix = `madrona-object-logged:${orgSlug}:`;
-  const tabKeys = [visitorConversationKey(orgSlug), visitorMessagesKey(orgSlug), summaryOfferKey(orgSlug)];
+  const tabKeys = [
+    visitorConversationKey(orgSlug), visitorConversationAboutKey(orgSlug),
+    visitorMessagesKey(orgSlug), summaryOfferKey(orgSlug),
+  ];
   for (let i = sessionStorage.length - 1; i >= 0; i--) {
     const key = sessionStorage.key(i);
     if (key && (key.startsWith(prefix) || tabKeys.includes(key))) sessionStorage.removeItem(key);
@@ -99,9 +106,35 @@ export async function eraseVisitorData(orgSlug: string): Promise<void> {
   forgetVisitor(orgSlug);
 }
 
-/** From the link in a summary email. */
-export async function stopEmailsByLink(orgSlug: string, visitorId: string, key: string): Promise<void> {
-  await send(orgSlug, 'visitor/stop-emails', { visitor_id: visitorId, key });
+/** How a visitor says who they are: the link in a summary email, which works on
+ * any device, or the session kept in this browser. */
+export type VisitorSelf = { visitorId: string; key: string } | { sessionId: string };
+
+function selfBody(self: VisitorSelf) {
+  return 'key' in self ? { visitor_id: self.visitorId, key: self.key } : { session_id: self.sessionId };
+}
+
+/** The visitor this browser knows at this museum, without creating one. */
+export function visitorInThisBrowser(orgSlug: string): VisitorSelf | null {
+  const sessionId = localStorage.getItem(visitorSessionKey(orgSlug));
+  return sessionId ? { sessionId } : null;
+}
+
+/** What the museum keeps: the same interests its staff would see. */
+export interface VisitorOwnData {
+  kept: boolean;
+  keep_posted: boolean;
+  visit_count: number;
+  history_months: number;
+  interests: VisitorInterest[];
+}
+
+export async function readOwnData(orgSlug: string, self: VisitorSelf): Promise<VisitorOwnData> {
+  return await send(orgSlug, 'visitor/own-data', selfBody(self)) as VisitorOwnData;
+}
+
+export async function stopEmails(orgSlug: string, self: VisitorSelf): Promise<void> {
+  await send(orgSlug, 'visitor/stop-emails', selfBody(self));
 }
 
 /** From the link in a summary email. */

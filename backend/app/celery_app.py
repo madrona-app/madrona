@@ -345,6 +345,12 @@ celery_app.conf.beat_schedule = {
         'schedule': crontab(hour=2, minute=30),  # Daily at 2:30am UTC
         'options': {'queue': 'default'},
     },
+    # Visitor history — what long-absent visitors looked at, deleted daily
+    'purge-expired-visitor-history': {
+        'task': 'app.tasks.visitor.purge_expired_visitor_history',
+        'schedule': crontab(hour=2, minute=45),  # Daily at 2:45am UTC
+        'options': {'queue': 'default'},
+    },
     # Storage metering — daily Postgres + OpenSearch usage per org
     'collect-storage-metrics': {
         'task': 'app.tasks.storage_metering.collect_storage_metrics',

@@ -15,11 +15,15 @@ gap → fill loop closes where the documents are managed.
 
 import logging
 
-from fastapi import APIRouter, Depends, Query
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.fastapi_app.dependencies.guide import GuideContext, require_guide_admin
+from app.fastapi_app.schemas.visitor_interests import KeptPostedVisitorDetail, KeptPostedVisitorList
+from app.services import visitor_interests
 from app.services.guide_insights import org_guide_insights
 from app.services.visitor_insights import org_visitor_insights
 
@@ -50,3 +54,41 @@ def get_visitor_insights(
 ):
     """What the org's public visitors are curious about (persona='visitor')."""
     return org_visitor_insights(db, guide_ctx.organization_id, days)
+
+
+@router.get(
+    "/api/guide/insights/visitors/kept-posted",
+    response_model=KeptPostedVisitorList,
+    summary="Visitors who asked to be kept posted",
+)
+def list_kept_posted_visitors(
+    guide_ctx: GuideContext = Depends(require_guide_admin),
+    db: Session = Depends(get_db),
+    limit: int = Query(default=25, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+):
+    """Visitors who ticked "keep me posted", each with a few of their interests.
+
+    Anyone who has not is anonymous and is not listed.
+    """
+    return visitor_interests.list_visitors(db, guide_ctx.organization_id, limit=limit, offset=offset)
+
+
+@router.get(
+    "/api/guide/insights/visitors/kept-posted/{visitor_id}",
+    response_model=KeptPostedVisitorDetail,
+    summary="One visitor's interests",
+)
+def get_kept_posted_visitor(
+    visitor_id: UUID,
+    guide_ctx: GuideContext = Depends(require_guide_admin),
+    db: Session = Depends(get_db),
+):
+    """What one opted-in visitor is interested in, in catalogue terms."""
+    found = visitor_interests.get_visitor(db, guide_ctx.organization_id, visitor_id)
+    if found is None:
+        raise HTTPException(
+            status_code=404,
+            detail={"code": "not_found", "message": "No visitor who asked to be kept posted has this id"},
+        )
+    return found

@@ -16,6 +16,7 @@ import {
   forgetVisitor,
   getOrCreateVisitorSessionId,
   guideApiBase,
+  visitorConversationAboutKey as aboutKey,
   visitorConversationKey as convKey,
   visitorMessagesKey as messagesKey,
 } from '../lib/visitorSession';
@@ -82,7 +83,7 @@ export function useVisitorChat({ orgSlug, contextEntityType, contextEntityId, lo
   inputModeRef.current = inputMode;
   const conversationIdRef = useRef<string | null>(sessionStorage.getItem(convKey(orgSlug)));
   const sessionId = useRef(getOrCreateVisitorSessionId(orgSlug));
-  // Track context entity to detect navigation between objects
+  // The last object looked at, to notice the visitor moving to another
   const contextRef = useRef<string | undefined>(contextEntityId);
 
   // Persist messages whenever they change (debounced by React batching)
@@ -90,13 +91,18 @@ export function useVisitorChat({ orgSlug, contextEntityType, contextEntityId, lo
     persistMessages(orgSlug, messages);
   }, [orgSlug, messages]);
 
-  // When context entity changes (visitor navigated to a different object), start a fresh conversation
+  // On a different object from the one the conversation started on, start a
+  // fresh one: the guide answers about the object it was opened with. No object
+  // yet means a page without one, or one still loading, and changes nothing.
   useEffect(() => {
-    if (contextRef.current !== contextEntityId) {
-      contextRef.current = contextEntityId;
+    if (!contextEntityId) return;
+    const startedOn = sessionStorage.getItem(aboutKey(orgSlug)) ?? contextRef.current;
+    contextRef.current = contextEntityId;
+    if (startedOn && startedOn !== contextEntityId) {
       // Clear existing conversation so next message creates a new one with fresh context
       conversationIdRef.current = null;
       sessionStorage.removeItem(convKey(orgSlug));
+      sessionStorage.removeItem(aboutKey(orgSlug));
       setMessages([]);
       sessionStorage.removeItem(messagesKey(orgSlug));
       setError(null);
@@ -126,6 +132,8 @@ export function useVisitorChat({ orgSlug, contextEntityType, contextEntityId, lo
       }
       const convId = data.conversation_id;
       sessionStorage.setItem(convKey(orgSlug), convId);
+      if (contextEntityId) sessionStorage.setItem(aboutKey(orgSlug), contextEntityId);
+      else sessionStorage.removeItem(aboutKey(orgSlug));
       return convId;
     } catch (e) {
       setError((e as Error).message);

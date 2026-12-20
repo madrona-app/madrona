@@ -3,8 +3,9 @@ Customer and Visitor API endpoints (FastAPI).
 
   - Customer (6 routes): list datasets, get dataset, list entities, list
     changes, list runs, execute run — the Bridge data API.
-  - Visitor (6 routes): identify, profile, interaction, visit summary, and
-    stop emails or erase from the link in a summary — Guide visitor sessions.
+  - Visitor (7 routes): identify, profile, interaction, visit summary, what
+    is kept about a visitor, and stop emails or erase from the link in a
+    summary — Guide visitor sessions.
 
 Prospect/sales-CRM routes were removed (they were vendor-internal, not
 museum-facing).
@@ -45,6 +46,7 @@ from app.fastapi_app.schemas.crm import (
     VisitSummaryRequest,
     VisitSummaryResponse,
 )
+from app.fastapi_app.schemas.visitor_interests import VisitorOwnDataResponse, VisitorSelfRequest
 from app.models import (
     Dataset,
     EntityCurrent,
@@ -610,7 +612,9 @@ def ask_for_visit_summary(
     return {"visit_id": str(ask.visit.visit_id), "keep_posted": body.keep_posted}
 
 
-def _visitor_from_link(db: Session, org_slug: str, body: VisitorLinkRequest, request: Request):
+def _visitor_from_link(
+    db: Session, org_slug: str, body: VisitorLinkRequest | VisitorSelfRequest, request: Request,
+):
     """The organization and visitor a summary email's link is for.
 
     Not gated on the widget: a museum switching the guide off must not stop a
@@ -641,6 +645,32 @@ def _visitor_from_link(db: Session, org_slug: str, body: VisitorLinkRequest, req
     return org, visitor
 
 
+def _visitor_themself(db: Session, org_slug: str, body: VisitorSelfRequest, request: Request):
+    """The organization and visitor asking, by a summary email's link or by
+    the session in their browser. The visitor is None when nothing is kept;
+    none is created."""
+    from app.fastapi_app.routers.agent import _check_visitor_rate_limit
+    from app.models.visitor import Visitor
+
+    if body.visitor_id or body.key:
+        return _visitor_from_link(db, org_slug, body, request)
+
+    _check_visitor_rate_limit(request)
+    org = _get_org_by_slug(db, org_slug)
+    if not org:
+        raise HTTPException(status_code=404, detail="Organization not found")
+    session_id, err = _validate_session_id(body.session_id)
+    if err:
+        raise HTTPException(status_code=400, detail=err)
+    set_rls_context_for_session(db, str(org.organization_id))
+    visitor = (
+        db.query(Visitor)
+        .filter(Visitor.organization_id == org.organization_id, Visitor.session_token == session_id)
+        .first()
+    )
+    return org, visitor
+
+
 @router.post(
     "/api/guide/{org_slug}/visitor/stop-emails",
     response_model=VisitorLinkResponse,
@@ -648,15 +678,15 @@ def _visitor_from_link(db: Session, org_slug: str, body: VisitorLinkRequest, req
 )
 def stop_visitor_emails(
     org_slug: str,
-    body: VisitorLinkRequest,
+    body: VisitorSelfRequest,
     request: Request,
     db: Session = Depends(get_db),
 ):
-    """From the link in a summary: withdraw "keep me posted" and forget any
-    summary not yet sent."""
+    """Withdraw "keep me posted" and forget any summary not yet sent, from the
+    link in a summary or from the guide."""
     from app.services import visitor_data
 
-    _, visitor = _visitor_from_link(db, org_slug, body, request)
+    _, visitor = _visitor_themself(db, org_slug, body, request)
     if visitor is not None:
         visitor_data.stop_emails(db, visitor)
     return {"done": True}
@@ -680,3 +710,27 @@ def erase_visitor_by_link(
     if visitor is not None:
         visitor_data.erase(db, org.organization_id, visitor=visitor)
     return {"done": True}
+
+
+@router.post(
+    "/api/guide/{org_slug}/visitor/own-data",
+    response_model=VisitorOwnDataResponse,
+    summary="What is kept about a visitor",
+)
+def read_own_visitor_data(
+    org_slug: str,
+    body: VisitorSelfRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    """A visitor reads what their visits say they are interested in: the same
+    list the museum would see.
+
+    By the link in a summary, or by the session in their browser. A POST so
+    neither goes in a URL. It records nothing, not even that they were here,
+    and works with the guide switched off.
+    """
+    from app.services import visitor_interests
+
+    org, visitor = _visitor_themself(db, org_slug, body, request)
+    return visitor_interests.own_data(db, org.organization_id, visitor)

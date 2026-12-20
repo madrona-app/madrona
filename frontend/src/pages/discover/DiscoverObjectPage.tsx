@@ -297,9 +297,11 @@ export function DiscoverObjectPage() {
     setLightboxIndex((prev) => (prev !== null && prev < images.length - 1 ? prev + 1 : 0));
   }, [images]);
 
+  // The guide is told the record's own id, which is all it accepts; the address
+  // usually carries the object number.
   if (isLoading) {
     return (
-      <CollectionSiteShell info={info} orgSlug={orgSlug!} contextEntityType="collection_object" contextEntityId={objectId}>
+      <CollectionSiteShell info={info} orgSlug={orgSlug!} contextEntityType="collection_object">
         <div className="flex items-center justify-center py-20">
           <MadronaLoader />
         </div>
@@ -310,7 +312,7 @@ export function DiscoverObjectPage() {
   if (error || !obj) {
     const isRateLimit = error instanceof ApiError && error.status === 429;
     return (
-      <CollectionSiteShell info={info} orgSlug={orgSlug!} contextEntityType="collection_object" contextEntityId={objectId}>
+      <CollectionSiteShell info={info} orgSlug={orgSlug!} contextEntityType="collection_object" contextEntityId={obj?.object_id}>
         <div className="max-w-6xl mx-auto px-4 py-4">
           <Link
             to={`/c/${orgSlug}`}
@@ -364,7 +366,7 @@ export function DiscoverObjectPage() {
   const subjectsDisplay = obj.subjects?.filter(Boolean).join(', ');
 
   return (
-    <CollectionSiteShell info={info} orgSlug={orgSlug!} contextEntityType="collection_object" contextEntityId={objectId}>
+    <CollectionSiteShell info={info} orgSlug={orgSlug!} contextEntityType="collection_object" contextEntityId={obj.object_id}>
       <Helmet>
         <title>
           {[obj.title || 'Untitled', info?.organization_name].filter(Boolean).join(' | ')}
