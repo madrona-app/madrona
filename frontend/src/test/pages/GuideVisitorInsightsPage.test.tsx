@@ -8,6 +8,7 @@ import type { VisitorInsights } from '../../lib/api/visitorInsights';
 
 vi.mock('../../lib/api/visitorInsights', () => ({
   getVisitorInsights: vi.fn(),
+  getKeptPostedVisitors: vi.fn().mockResolvedValue({ total: 0, visitors: [] }),
 }));
 
 const mockGet = vi.mocked(api.getVisitorInsights);
@@ -114,6 +115,8 @@ describe('GuideVisitorInsightsPage', () => {
     await waitFor(() => {
       expect(screen.getByText(/No visitor activity in this period/i)).toBeInTheDocument();
     });
+    // Who wants to hear from the museum doesn't depend on the period.
+    expect(screen.getByRole('heading', { name: /want to hear from you/i })).toBeInTheDocument();
   });
 
   it('refetches when the period changes', async () => {

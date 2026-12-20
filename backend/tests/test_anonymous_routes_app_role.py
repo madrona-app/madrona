@@ -214,3 +214,26 @@ class TestVisitorRoutes:
         assert gone.status_code == 200, _text(gone)[:200]
         with _as_owner(rls_db_session) as db:
             assert db.query(Visitor).filter_by(organization_id=museum.org.organization_id).count() == 0
+
+    def test_interests_are_read_by_the_visitor(self, rls_client, rls_db_session, owner_session, museum):
+        """Interests join the catalogue, which the app role sees only with the
+        organization set."""
+        import json
+
+        with _as_owner(rls_db_session) as db:
+            museum.obj.creators = [{"name": "Ada"}]
+            db.commit()
+
+        def post(path, body):
+            return rls_client.post(
+                f"/api/guide/{museum.slug}/{path}", data=json.dumps(body), content_type="application/json",
+            )
+
+        looked = post("visitor/interaction", {
+            "session_id": "role-c", "interaction_type": "qr_scan",
+            "entity_type": "collection_object", "entity_id": str(museum.obj.object_id),
+        })
+        assert looked.status_code == 201, _text(looked)[:200]
+        own = post("visitor/own-data", {"session_id": "role-c"})
+        assert own.status_code == 200, _text(own)[:200]
+        assert [i["label"] for i in own.get_json()["interests"]] == ["Ada"]

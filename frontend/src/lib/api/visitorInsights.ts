@@ -1,4 +1,5 @@
 import { apiFetch } from '../apiClient';
+import type { InterestKind, VisitorInterest } from '../visitorInterests';
 
 /** An object visitors were curious about — questions asked + times viewed. */
 export interface VisitorTopObject {
@@ -28,4 +29,28 @@ export interface VisitorInsights {
 
 export function getVisitorInsights(days = 30): Promise<VisitorInsights> {
   return apiFetch<VisitorInsights>(`/guide/insights/visitors?days=${days}`);
+}
+
+/** A visitor who ticked "keep me posted". Everyone else is anonymous. */
+export interface KeptPostedVisitor {
+  visitor_id: string;
+  email: string;
+  display_name: string | null;
+  locale: string | null;
+  visit_count: number;
+  last_seen_at: string;
+  keep_posted_since: string | null;
+}
+
+export interface KeptPostedVisitors {
+  total: number;
+  visitors: Array<KeptPostedVisitor & { highlights: Array<{ kind: InterestKind; label: string }> }>;
+}
+
+export function getKeptPostedVisitors(limit: number, offset: number): Promise<KeptPostedVisitors> {
+  return apiFetch<KeptPostedVisitors>(`/guide/insights/visitors/kept-posted?limit=${limit}&offset=${offset}`);
+}
+
+export function getKeptPostedVisitor(visitorId: string): Promise<KeptPostedVisitor & { interests: VisitorInterest[] }> {
+  return apiFetch<KeptPostedVisitor & { interests: VisitorInterest[] }>(`/guide/insights/visitors/kept-posted/${visitorId}`);
 }

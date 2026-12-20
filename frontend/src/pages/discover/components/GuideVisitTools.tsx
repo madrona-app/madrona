@@ -1,11 +1,12 @@
 /**
  * The visit summary and erasing, as the guide offers them: an offer after the
- * guide's first answer, and two lasting actions under the conversation,
- * "Email me this visit" and "Delete my data". Shared by the floating widget
- * and the full-page guide.
+ * guide's first answer, and three lasting actions under the conversation:
+ * "Email me this visit", what is kept about them, and "Delete my data".
+ * Shared by the floating widget and the full-page guide.
  */
 
 import { useCallback, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Mail } from 'lucide-react';
 import { eraseVisitorData } from '../../../lib/visitorSession';
 import type { VisitStrings } from '../../../lib/i18n/visitStrings';
@@ -86,8 +87,10 @@ export function GuideVisitFooter({ orgSlug, strings, onEmail, onErased }: GuideV
 
   return (
     <div className="px-3 py-1.5">
-      <div className="flex items-center justify-center gap-3">
+      <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
         <button type="button" onClick={onEmail} className={link}>{strings.emailMyVisit}</button>
+        <span className="text-xs text-lichen" aria-hidden="true">·</span>
+        <Link to={`/c/${orgSlug}/guide/your-data`} className={`${link} no-underline`}>{strings.yourData}</Link>
         <span className="text-xs text-lichen" aria-hidden="true">·</span>
         <button type="button" onClick={() => { setStatus(null); setConfirming(true); }} className={link}>
           {strings.deleteMyData}

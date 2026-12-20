@@ -2,7 +2,8 @@
  * Guide widget page: visitor-widget settings + embed code.
  *
  * The public widget is off by default — this page is where an org admin
- * turns it on, sets the welcome message, and watches the monthly meter.
+ * turns it on, sets the welcome message, chooses how long to keep what
+ * visitors looked at, and watches the monthly meter.
  */
 
 import { useEffect, useState } from 'react';
@@ -12,12 +13,19 @@ import { useOrganization } from '../../contexts/useOrganization';
 import { getWidgetSettings, updateWidgetSettings } from '../../lib/api/guideWidget';
 
 const WELCOME_MAX = 300;
+const HISTORY_CHOICES = [6, 12, 24, 36, 60];
+
+function monthsLabel(months: number): string {
+  if (months % 12) return `${months} months`;
+  return months === 12 ? '1 year' : `${months / 12} years`;
+}
 
 export default function GuideWidgetPage() {
   const { activeOrganization } = useOrganization();
   const [copied, setCopied] = useState(false);
   const [enabled, setEnabled] = useState(false);
   const [welcome, setWelcome] = useState('');
+  const [historyMonths, setHistoryMonths] = useState(24);
   const [dirty, setDirty] = useState(false);
 
   const queryClient = useQueryClient();
@@ -30,11 +38,14 @@ export default function GuideWidgetPage() {
     if (settingsQuery.data && !dirty) {
       setEnabled(settingsQuery.data.enabled);
       setWelcome(settingsQuery.data.welcome_message ?? '');
+      setHistoryMonths(settingsQuery.data.visitor_history_months);
     }
   }, [settingsQuery.data, dirty]);
 
   const saveMutation = useMutation({
-    mutationFn: () => updateWidgetSettings({ enabled, welcome_message: welcome || null }),
+    mutationFn: () => updateWidgetSettings({
+      enabled, welcome_message: welcome || null, visitor_history_months: historyMonths,
+    }),
     onSuccess: (data) => {
       queryClient.setQueryData(['guide-widget-settings'], data);
       setDirty(false);
@@ -124,6 +135,26 @@ export default function GuideWidgetPage() {
                 className="w-full rounded-md border border-lichen bg-parchment-warm px-3 py-2 text-sm text-ink placeholder:text-archive focus-visible:ring-2 ring-bark/30 ring-offset-2 focus:outline-none"
               />
               <p className="text-xs text-archive mt-1">{welcome.length}/{WELCOME_MAX} — shown as the first bubble when a visitor opens the chat.</p>
+            </div>
+
+            <div>
+              <label htmlFor="widget-history" className="block text-sm font-medium text-ink mb-1">
+                Keep what visitors looked at for
+              </label>
+              <select
+                id="widget-history"
+                value={historyMonths}
+                onChange={(e) => { setHistoryMonths(Number(e.target.value)); setDirty(true); }}
+                className="rounded-md border border-lichen bg-parchment-warm px-3 py-2 text-sm text-ink focus-visible:ring-2 ring-bark/30 ring-offset-2 focus:outline-none"
+              >
+                {[...new Set([...HISTORY_CHOICES, historyMonths])].sort((a, b) => a - b).map((m) => (
+                  <option key={m} value={m}>{monthsLabel(m)}</option>
+                ))}
+              </select>
+              <p className="text-xs text-archive mt-1">
+                Counted from a visitor's last visit. The objects they scanned, opened or asked about are then
+                deleted, and their interests with them.
+              </p>
             </div>
 
             {/* Usage meter */}

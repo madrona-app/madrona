@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { VisitorChatWidget } from '../../../pages/discover/components/VisitorChatWidget';
 
 // jsdom exposes neither SpeechRecognition nor speechSynthesis, so this file
@@ -41,17 +42,17 @@ describe('VisitorChatWidget — voice controls gating', () => {
   });
 
   it('renders the expanded panel with a send button', () => {
-    render(<VisitorChatWidget orgSlug="museum-org" />);
+    render(<MemoryRouter><VisitorChatWidget orgSlug="museum-org" /></MemoryRouter>);
     expect(screen.getByLabelText('Send message')).toBeInTheDocument();
   });
 
   it('hides the voice-mode toggle when speech synthesis is unsupported', () => {
-    render(<VisitorChatWidget orgSlug="museum-org" />);
+    render(<MemoryRouter><VisitorChatWidget orgSlug="museum-org" /></MemoryRouter>);
     expect(screen.queryByLabelText('Spoken responses')).not.toBeInTheDocument();
   });
 
   it('hides the mic button when speech recognition is unsupported', () => {
-    render(<VisitorChatWidget orgSlug="museum-org" />);
+    render(<MemoryRouter><VisitorChatWidget orgSlug="museum-org" /></MemoryRouter>);
     expect(screen.queryByLabelText('Speak your question')).not.toBeInTheDocument();
   });
 });
