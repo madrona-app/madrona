@@ -41,9 +41,12 @@ def test_every_variable_is_passed_by_compose(conf):
 
 
 def test_every_backend_location_names_the_browsers_address(conf):
-    blocks = re.findall(r"^    location ([^{]+?) \{\n(.*?)^    \}", conf, re.MULTILINE | re.DOTALL)
+    # A name can hold braces, as a regex's {8} does: it runs to the line's end.
+    blocks = re.findall(r"^    location ([^\n]+) \{\n(.*?)^    \}", conf, re.MULTILINE | re.DOTALL)
     backend = {name: body for name, body in blocks if "$backend_upstream" in body}
-    assert {"/api", "/auth", "/iiif", "/socket.io/"} <= set(backend)
+    assert {"/api", "/auth", "/socket.io/"} <= set(backend)
+    # IIIF shares one location with the permanent addresses of records.
+    assert [name for name in backend if "iiif/" in name and "object" in name], set(backend)
     assert len(backend) == conf.count("proxy_pass http://$backend_upstream")
     for name, body in backend.items():
         for header in ("X-Forwarded-Proto $client_scheme", "Host $http_host", "X-Forwarded-For $remote_addr"):
