@@ -11,16 +11,6 @@ export {
 export type { TestRoute } from './route-generator';
 
 export {
-  takePageScreenshot,
-  takeElementScreenshot,
-  compareScreenshots,
-  VisualTestHelper,
-  DEFAULT_MASK_SELECTORS,
-} from './visual-regression';
-
-export type { ScreenshotOptions } from './visual-regression';
-
-export {
   ApiErrorMonitor,
   createApiErrorMonitor,
 } from './api-error-monitor';
