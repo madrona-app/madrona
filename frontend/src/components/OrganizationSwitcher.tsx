@@ -68,12 +68,7 @@ export const OrganizationSwitcher: React.FC = () => {
     setIsOpen(false);
     
     try {
-      // POST /me/active-organization, then GET /me to refresh
-      await auth.setActiveOrganization(orgId);
-      
-      // Reload the page to refresh all org-scoped data
-      // In the future, we can use React Query to invalidate specific queries
-      window.location.reload();
+      await auth.switchOrganization(orgId);
     } catch (err) {
       logger.error('Failed to switch organization:', err);
       setIsSwitching(false);

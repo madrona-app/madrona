@@ -8,11 +8,12 @@ import logging
 from datetime import date, datetime, timezone
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Query, File, Request, UploadFile
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response, JSONResponse
 from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
+from starlette.datastructures import UploadFile as FormFile
 
 from app.database import get_db
 from app.fastapi_app.dependencies.auth import AuthContext, require_auth, require_permission
@@ -914,12 +915,13 @@ async def add_object_entry_item_media(
     # endpoint; this route legitimately supports both multipart (uploads) and
     # JSON (link existing). Parse the request manually so both work.
     content_type = (request.headers.get("content-type") or "").lower()
-    file: UploadFile | None = None
+    file: FormFile | None = None
     data: dict | None = None
     if "multipart/form-data" in content_type:
         form = await request.form()
         upload = form.get("file")
-        if isinstance(upload, UploadFile):
+        # A form read by hand holds Starlette's class, which FastAPI's extends.
+        if isinstance(upload, FormFile):
             file = upload
         # Coerce remaining form fields into the data dict for downstream code
         # paths that expect them under is_primary/caption/usage_type/media_id.
@@ -933,6 +935,7 @@ async def add_object_entry_item_media(
             data = None
 
     media = None
+    uploaded_image = False
 
     # Check if this is a file upload or linking existing media
     if file and file.filename:
@@ -959,7 +962,7 @@ async def add_object_entry_item_media(
         except StorageLimitExceeded as e:
             raise HTTPException(status_code=413, detail={
                 "code": "STORAGE_LIMIT_EXCEEDED",
-                "message": sanitize_error_message(e),
+                "message": str(e),
                 "details": {
                     "used_bytes": e.used_bytes,
                     "limit_bytes": e.limit_bytes,
@@ -986,19 +989,7 @@ async def add_object_entry_item_media(
         )
         db.add(media)
         db.flush()
-
-        # Trigger derivative generation for images
-        if media_type.value == 'image':
-            try:
-                from app.tasks.media import process_upload_task
-                process_upload_task.delay(
-                    media_id=str(media.media_id),
-                    organization_id=str(organization_id),
-                )
-                logger.info(f"Triggered derivative generation for media {media.media_id}")
-            except Exception as e:
-                logger.warning(f"Failed to queue derivative generation for {media.media_id}: {e}")
-                media.processing_status = 'completed'
+        uploaded_image = media_type.value == 'image'
 
         # For file uploads, is_primary/caption/usage_type would come from form data
         # but in FastAPI we handle them via the data dict or query params
@@ -1076,6 +1067,21 @@ async def add_object_entry_item_media(
     except Exception:
         db.rollback()
         raise
+
+    # Thumbnails for an image just uploaded. Once it is saved: a worker that
+    # looks for it sooner does not find it, and it never gets any.
+    if uploaded_image:
+        try:
+            from app.tasks.media import process_upload_task
+            process_upload_task.delay(
+                media_id=str(media.media_id),
+                organization_id=str(organization_id),
+            )
+            logger.info(f"Triggered derivative generation for media {media.media_id}")
+        except Exception as e:
+            logger.warning(f"Failed to queue derivative generation for {media.media_id}: {e}")
+            media.processing_status = 'completed'
+            db.commit()
 
     return {
         "message": "Media added",

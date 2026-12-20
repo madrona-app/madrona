@@ -35,6 +35,7 @@ vi.mock('../../hooks/useAuth', () => ({
     ...authState,
     hasAppAccess: () => true,
     setActiveOrganization: vi.fn(),
+    switchOrganization: vi.fn(),
     logout: vi.fn(),
   }),
 }));

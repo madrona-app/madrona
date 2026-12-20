@@ -23,6 +23,12 @@ import type { FormData } from './types';
 import { SECTION_GROUPS, GROUP_ORDER, DEFAULT_SECTION_ORDER, INITIAL_EXPANDED_SECTIONS, PAGE_SECTION_GROUPS, ALL_SECTION_IDS, CREATE_MODE_EXCLUDE } from './types';
 import { logger } from '../../../lib/logger';
 
+/** Whether any of an object's media is still having its thumbnail and other sizes made. */
+function isBeingProcessed(list: { media: { media?: { processing_status?: string } | null }[] } | undefined): boolean {
+  return (list?.media ?? []).some((link) =>
+    ['pending', 'processing', 'transcoding'].includes(link.media?.processing_status ?? ''));
+}
+
 /**
  * Custom hook that encapsulates all data fetching for the Collection Object page
  */
@@ -70,7 +76,19 @@ export function useCollectionObjectData() {
     queryKey: ['object-media', orgId, objectId],
     queryFn: () => listObjectMedia(orgId!, objectId!),
     enabled: !isCreateMode && !!orgId && !!objectId,
+    // An upload has no thumbnail until the server has made it.
+    refetchInterval: (query) => (isBeingProcessed(query.state.data) ? 2000 : false),
   });
+
+  // The object's own picture is ready when its media is.
+  const beingProcessed = isBeingProcessed(objectMediaData);
+  const wasBeingProcessed = useRef(false);
+  useEffect(() => {
+    if (wasBeingProcessed.current && !beingProcessed) {
+      queryClient.invalidateQueries({ queryKey: ['collection-object', orgId, objectId] });
+    }
+    wasBeingProcessed.current = beingProcessed;
+  }, [beingProcessed, queryClient, orgId, objectId]);
 
   // Transform media data for MediaLibraryLinker
   const linkedMedia: LinkedMediaItem[] = useMemo(() => {
@@ -383,12 +401,15 @@ export function useFormState(
 
   // Handle field blur — use ref to check for changes since state may not have flushed yet
   const handleFieldBlur = useCallback(() => {
+    // A new object is made with the Create button. Made on leaving its number,
+    // the page moved on to the record and lost what was being typed next.
+    if (isCreateMode) return;
     const isDirty = formDataRef.current && JSON.stringify(formDataRef.current) !== originalDataRef.current;
     if (isDirty || hasUnsavedChanges) {
       if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
       performSave();
     }
-  }, [hasUnsavedChanges, performSave]);
+  }, [isCreateMode, hasUnsavedChanges, performSave]);
 
   // Initialize empty form data for create mode
   useEffect(() => {

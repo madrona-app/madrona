@@ -3,7 +3,7 @@ Authentication dependencies for FastAPI.
 
 Provides:
 - API key auth (require_api_key)
-- User auth via Bearer token or refresh cookie (require_auth)
+- User auth via Bearer token, refresh cookie or platform API token (require_auth)
 - Cookie-only auth (get_current_user_from_cookie)
 - Org role checking (require_org_role)
 - Platform admin checking (require_platform_admin)
@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session
 from app import context as ctx
 from app.database import get_db
 from app.services.auth_utils import hash_api_key, decode_access_token, hash_refresh_token
+from app.services import platform_tokens
 from app.services.session_cache import get_cached_session, cache_session
 from app.services.rls import set_rls_context_for_session
 
@@ -157,6 +158,24 @@ def _resolve_from_bearer(authorization: str | None) -> dict | None:
     return decode_access_token(token)
 
 
+def _resolve_from_platform_token(request: Request, db: Session) -> dict | None:
+    """A platform API token in X-API-Key, on the routes one opens.
+
+    Elsewhere it is nothing: the caller falls through to the session, as for
+    any request without one.
+    """
+    presented = request.headers.get("X-API-Key") or ""
+    if not presented.startswith(platform_tokens.PREFIX) or not request.url.path.startswith(platform_tokens.PATH_PREFIX):
+        return None
+    record = platform_tokens.resolve(db, presented)
+    if record is None:
+        raise HTTPException(status_code=401, detail={
+            "code": "unauthorized",
+            "message": "This API token is not valid",
+        })
+    return {"sub": str(record.user_id)}
+
+
 def _resolve_from_cookie(
     refresh_token_value: str | None,
     db: Session,
@@ -233,13 +252,17 @@ async def require_auth(
     """
     FastAPI dependency requiring a valid user session.
 
-    Checks Bearer token first, falls back to refresh_token cookie.
+    Checks Bearer token first, then a platform API token (on /api/platform/*
+    only), then falls back to the refresh_token cookie.
     Sets RLS context on the DB session.
     """
     from app.models import User
 
     authorization = request.headers.get("Authorization")
     payload = _resolve_from_bearer(authorization)
+
+    if not payload:
+        payload = _resolve_from_platform_token(request, db)
 
     if not payload:
         refresh_cookie = request.cookies.get("refresh_token")
@@ -506,32 +529,8 @@ async def require_platform_admin(
     auth: AuthContext = Depends(require_auth),
     db: Session = Depends(get_db),
 ) -> AuthContext:
-    """
-    FastAPI dependency requiring platform.admin permission.
-
-    Inlines the permission check to avoid Flask-SQLAlchemy dependency
-    from rbac_service.
-    """
-    from app.models.core import (
-        OrganizationMembership,
-        Role,
-        RolePermission,
-        Permission as PermissionModel,
-    )
-
-    has_admin = (
-        db.query(PermissionModel.permission_id)
-        .join(RolePermission, RolePermission.permission_id == PermissionModel.permission_id)
-        .join(Role, Role.role_id == RolePermission.role_id)
-        .join(OrganizationMembership, OrganizationMembership.role_id == Role.role_id)
-        .filter(
-            OrganizationMembership.user_id == auth.user_id,
-            PermissionModel.permission_key == "platform.admin",
-        )
-        .first()
-    ) is not None
-
-    if not has_admin:
+    """FastAPI dependency requiring platform.admin, through an active membership."""
+    if not _is_platform_admin(db, auth.user_id):
         raise HTTPException(status_code=403, detail={
             "code": "forbidden",
             "message": "Platform admin privileges required",

@@ -39,6 +39,17 @@ database first; migrations run on boot and are not reversible.
   months to five years under Guide → Widget & Embed. **On an existing
   install, the first night after upgrading deletes history already past two
   years**; choose a longer time first if you want to keep it.
+- **API tokens for platform administration.** Another system can create,
+  update and suspend organizations through `/api/platform/*` with an
+  `X-API-Key` token, made on the server with
+  `python -m app.commands.platform_tokens`. A token opens those routes only,
+  acts as one platform administrator, and stops when it is revoked or that
+  person loses the role. See
+  [Platform administration from another system](docs/operations/platform-api.md).
+- **A notice across the top of an organization**, with up to three links, set
+  by a platform administrator: planned maintenance, or where to get help.
+- `send_welcome_email: false` when creating an organization, for a system that
+  welcomes its administrator itself.
 
 ### Changed
 - **"Delete my data" in the guide deletes everything** kept about the
@@ -47,8 +58,23 @@ database first; migrations run on boot and are not reversible.
   delete conversations only. It works with the guide switched off, and no
   longer needs the guide's browser cookie, which expires after a day. The
   response adds `deleted_visitors`.
+- A new object is created with the Create button, as every other record is. It
+  used to be created on leaving its number, and the page then moved on and
+  lost what was being typed next.
+- The members of an organization that is out of service see one page that says
+  so, with its notice and the links in it, instead of the app with an error on
+  every part of it.
 
 ### Fixed
+- **Choosing another organization in the menu opens it.** The menu changed to
+  the new name, but the page stayed on the records of the previous one, where
+  anything added would have gone. And opening a link to a page of another of
+  your organizations makes it the current one.
+- **The storage limit of an organization now holds.** The media it stores was
+  never counted, so its used storage read 0 and no upload was ever refused.
+  What is already stored is counted when the new version first starts. An
+  organization with no limit set has 10 TB, as before. An upload that is
+  refused says how much is used.
 - The visit summary was never sent. Nothing in the guide asked for it, it
   failed on any visit that included an object, its links were relative, and
   the task that sends it read the visitor tables with no organization set, so
@@ -60,6 +86,23 @@ database first; migrations run on boot and are not reversible.
   visitor moves to another one, and keeps the conversation over a reload.
 - `/c/{slug}/guide`, where the site QR code leads, answered 404 while showing
   the guide.
+- Signing in opens the organization you last used. With more than one it
+  opened any of them, even one out of service, which left you looking at
+  errors. Organizations out of service are no longer offered in the menu.
+- Accepting an invitation opens the organization it was for.
+- Ending a platform administrator's membership now ends their access to the
+  platform routes.
+- An organization created with sample data works: its images show, more than
+  one can be created on a server, and one that fails on a database error is
+  marked as failed, so that it can be tried again, where it was left running
+  for ever. The worker could not load the samples at all.
+- A picture added straight onto an object sometimes never got its thumbnail,
+  and the page did not show it until it was reloaded.
+- A picture could not be added to an item of an object entry: every file was
+  refused.
+- A record saved before the search indexes were set up could leave search
+  broken until they were rebuilt by hand. It now waits for them.
+- The menu of applications marks one that is off as "Off", not "Upgrade".
 
 ## [1.1.0] — 2026-12-17
 

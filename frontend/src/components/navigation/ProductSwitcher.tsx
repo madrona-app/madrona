@@ -102,7 +102,7 @@ export function ProductSwitcher() {
     navigate(path, { viewTransition: true });
   };
 
-  // Get all products for display (including unlicensed ones shown as disabled)
+  // Get all products for display (including those that are off, shown as disabled)
   // Sort alphabetically by label for consistent ordering
   const sortedProducts = [...products].sort((a, b) => a.label.localeCompare(b.label));
 
@@ -167,7 +167,8 @@ export function ProductSwitcher() {
                 : '/';
 
               if (!hasAccess) {
-                // Unlicensed product - render as non-interactive
+                // Turned off for the organization, or not set up on this
+                // installation - render as non-interactive
                 return (
                   <div
                     key={product.id}
@@ -181,7 +182,7 @@ export function ProductSwitcher() {
                       <span className="product-switcher-option-label">{product.label}</span>
                     </div>
                     <span className="product-switcher-upgrade">
-                      Upgrade<span className="sr-only"> required, not available</span>
+                      Off<span className="sr-only">, not available</span>
                     </span>
                   </div>
                 );

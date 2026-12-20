@@ -65,8 +65,7 @@ export function MobileNavDrawer({ orgId }: MobileNavDrawerProps) {
     setIsSwitching(true);
     setMobileOpen(false);
     try {
-      await auth.setActiveOrganization(orgIdToSwitch);
-      window.location.reload();
+      await auth.switchOrganization(orgIdToSwitch);
     } catch (err) {
       logger.error('Failed to switch organization:', err);
       setIsSwitching(false);

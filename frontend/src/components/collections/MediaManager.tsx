@@ -54,6 +54,7 @@ export function MediaManager({ organizationId, objectId, readOnly = false }: Med
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['object-media', organizationId, objectId] });
+      queryClient.invalidateQueries({ queryKey: ['collection-object', organizationId, objectId] });
       setUploadError(null);
     },
     onError: (error: Error) => {

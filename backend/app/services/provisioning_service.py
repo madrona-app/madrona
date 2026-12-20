@@ -488,6 +488,11 @@ class ProvisioningService:
                 self.session.commit()
 
             except Exception as e:
+                # What the step did not finish goes, so that a retry starts it
+                # clean. An error from the database also needs it: nothing can
+                # be saved until then, so the job stayed "running" for ever.
+                self.session.rollback()
+
                 # Mark step as failed
                 error_msg = str(e)
                 job.steps[step_key]["status"] = "failed"
@@ -832,6 +837,8 @@ class ProvisioningService:
             return {"email_sent": True, "skipped_dedupe": True}
 
         data = job.request_payload
+        if not data.get("send_welcome_email", True):
+            return {"email_sent": False, "skipped_not_wanted": True}
         # Use .get(...) chains with `or {}` because step values may be None
         # when the step hasn't run yet or was stored without a result.
         validated = (job.steps.get("validate_input") or {}).get("result") or {}
@@ -967,10 +974,27 @@ class ProvisioningService:
 
         # Backed by a checked-in JSON manifest — no Met API calls or
         # image downloads at provision time. Bootstrap done once via
-        # backend/scripts/build_sandbox_manifest.py; image bytes live
-        # at s3://madrona-media-{region}/sandbox-fixtures/met/<id>.jpg
-        # and every sandbox's Media row references that shared key.
+        # backend/scripts/build_sandbox_manifest.py. Each organization gets
+        # its own copy of the images, made inside the object store.
         from app.services.sandbox_seeder import seed_collections_from_manifest
+        from app.services.sandbox_seeder.fixture_images import ensure_fixture_images
+        from app.search.collections.service import (
+            CollectionsSearchService,
+            get_collections_search_service,
+        )
+        from app.search.media.service import get_media_search_service
+
+        # For this step and the two after it. A new installation's object
+        # store is empty, and these records would all show broken images.
+        images = ensure_fixture_images()
+        if images["missing"] or images.get("failed"):
+            logger.warning("Sample images are incomplete for org %s: %s", job.organization_id, images)
+
+        # Before the first record: one is indexed as it is made, and its images
+        # as they are processed.
+        if CollectionsSearchService.is_available():
+            get_collections_search_service().setup_index()
+            get_media_search_service().setup_index()
 
         result = seed_collections_from_manifest(
             self.session,

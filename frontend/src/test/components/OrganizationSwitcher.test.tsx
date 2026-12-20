@@ -36,7 +36,7 @@ const mockUseAuth = vi.mocked(useAuthHook.useAuth);
 const mockUseTheme = vi.mocked(ThemeContext.useTheme);
 
 describe('OrganizationSwitcher', () => {
-  const mockSetActiveOrganization = vi.fn();
+  const mockSwitchOrganization = vi.fn();
   const mockLogout = vi.fn();
   const mockSetTheme = vi.fn();
 
@@ -54,7 +54,7 @@ describe('OrganizationSwitcher', () => {
     activeOrganizationId: 'org-1',
     isLoading: false,
     error: null,
-    setActiveOrganization: mockSetActiveOrganization,
+    switchOrganization: mockSwitchOrganization,
     logout: mockLogout,
   };
 
@@ -165,6 +165,14 @@ describe('OrganizationSwitcher', () => {
       render(<OrganizationSwitcher />);
       fireEvent.click(screen.getByRole('button', { name: /user menu/i }));
       expect(screen.getByText('Other Org')).toBeInTheDocument();
+    });
+
+    it('opens the organization chosen', async () => {
+      mockUseAuth.mockReturnValue(multiOrgAuth as unknown as ReturnType<typeof useAuthHook.useAuth>);
+      render(<OrganizationSwitcher />);
+      fireEvent.click(screen.getByRole('button', { name: /user menu/i }));
+      fireEvent.click(screen.getByText('Other Org'));
+      await waitFor(() => expect(mockSwitchOrganization).toHaveBeenCalledWith('org-2'));
     });
 
     it('shows check mark for active organization', () => {

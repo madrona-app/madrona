@@ -188,7 +188,7 @@ def upload_media(
     except StorageLimitExceeded as e:
         raise HTTPException(status_code=413, detail={
             "code": "STORAGE_LIMIT_EXCEEDED",
-            "message": sanitize_error_message(e),
+            "message": str(e),
             "details": {"used_bytes": e.used_bytes, "limit_bytes": e.limit_bytes, "file_size": e.file_size},
         })
     except ValueError as e:
@@ -1227,7 +1227,7 @@ def upload_media_version(
             db_session=db,
         )
     except StorageLimitExceeded as e:
-        raise HTTPException(status_code=413, detail={"code": "STORAGE_LIMIT_EXCEEDED", "message": sanitize_error_message(e)})
+        raise HTTPException(status_code=413, detail={"code": "STORAGE_LIMIT_EXCEEDED", "message": str(e)})
 
     media.s3_key = s3_key
     media.file_size = file_size

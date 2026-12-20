@@ -260,7 +260,7 @@ services:
       - "127.0.0.1:${BACKEND_HOST_PORT:-8000}:8000"
     volumes:
       # Demo fixture images only — read-only, no secrets. Excluded from the
-      # image (296MB) but needed by seeds.seed_demo_collection, which uploads
+      # image (21MB) but needed by seeds.seed_demo_collection, which uploads
       # them into object storage. Deliberately narrow: mounting all of ./backend would
       # inject the developer's .env into the container.
       - ./backend/app/services/sandbox_seeder/fixtures/images:/app/app/services/sandbox_seeder/fixtures/images:ro
@@ -285,6 +285,10 @@ services:
     container_name: madrona-celery-worker
     environment:
       <<: *worker-environment
+    volumes:
+      # As on the backend: this is what fills a new organization with sample
+      # records, and uploads their images the first time.
+      - ./backend/app/services/sandbox_seeder/fixtures/images:/app/app/services/sandbox_seeder/fixtures/images:ro
     depends_on:
       postgres:
         condition: service_healthy

@@ -185,6 +185,51 @@ class TestProvisioningJobLifecycle:
     @patch("app.services.provisioning_service.get_email_service")
     @patch("app.services.provisioning_service.cognito_admin_create_user")
     @patch("app.services.provisioning_service.get_settings")
+    def test_no_welcome_email_when_the_caller_sends_its_own(
+        self, mock_settings, mock_cognito, mock_email_svc, session
+    ):
+        """The invitation is still made, and its token is there for the caller's link."""
+        mock_settings.return_value = MagicMock(app_base_url="https://app.madrona.test")
+        mock_email = MagicMock()
+        mock_email_svc.return_value = mock_email
+        _seed_application(session)
+        _seed_role(session)
+        admin = _seed_platform_admin(session)
+        session.commit()
+
+        service = ProvisioningService(session, performer_id=admin.user_id)
+        job = service.create_job({**SAMPLE_PAYLOAD, "send_welcome_email": False})
+        service.run_job(job)
+
+        assert job.status == "completed"
+        mock_email.send_welcome_email.assert_not_called()
+        assert job.welcome_email_sent_at is None
+        assert job.steps["create_admin_user"]["result"]["invitation_token"]
+
+    def test_sample_records_come_with_their_images(self, session):
+        """A new installation's object store has none, so the records showed broken images."""
+        from types import SimpleNamespace
+
+        order = []
+        job = SimpleNamespace(
+            request_payload={"with_demo_data": True}, organization_id="org", admin_user_id="user")
+        with (
+            patch("app.services.sandbox_seeder.fixture_images.ensure_fixture_images",
+                  side_effect=lambda: order.append("images") or {"uploaded": 1, "missing": False}),
+            patch("app.services.sandbox_seeder.seed_collections_from_manifest",
+                  side_effect=lambda *a, **k: order.append("records") or {"created": 1}),
+        ):
+            result = ProvisioningService(session)._step_seed_collections_met(job)
+            assert order == ["images", "records"]
+            assert result == {"skipped": False, "created": 1}
+
+            job.request_payload = {}
+            ProvisioningService(session)._step_seed_collections_met(job)
+            assert order == ["images", "records"], "an ordinary organization gets neither"
+
+    @patch("app.services.provisioning_service.get_email_service")
+    @patch("app.services.provisioning_service.cognito_admin_create_user")
+    @patch("app.services.provisioning_service.get_settings")
     def test_send_welcome_email_skips_when_admin_already_activated(
         self, mock_settings, mock_cognito, mock_email_svc, session
     ):
@@ -280,6 +325,7 @@ class TestProvisioningJobLifecycle:
     # saga step does `from app.services.sandbox_seeder import seed_*` —
     # patching the submodule names would only catch direct callers of
     # the submodule, not the lazy re-import in provisioning_service.
+    @patch("app.services.sandbox_seeder.fixture_images.ensure_fixture_images", new=lambda: {"missing": False})
     @patch("app.search.collections.service.CollectionsSearchService.is_available", return_value=True)
     @patch("app.search.media.service.get_media_search_service")
     @patch("app.search.collections.service.get_collections_search_service")
@@ -464,8 +510,10 @@ class TestProvisioningJobLifecycle:
         index_step = job.steps["index_search"]
         assert index_step["result"]["skipped"] is False
         assert index_step["result"]["collections"] == {"total": 71, "indexed": 71, "errors": []}
-        # setup_index() is called (fresh cluster has no index/alias).
-        mock_search_collections.return_value.setup_index.assert_called_once()
+        # A fresh cluster has no indexes: set up before the first record is
+        # written, and by the step that fills them.
+        assert mock_search_collections.return_value.setup_index.call_count == 2
+        assert mock_search_media.return_value.setup_index.call_count == 2
 
     @patch("app.search.collections.service.CollectionsSearchService.is_available", return_value=True)
     @patch("app.search.media.service.get_media_search_service")
@@ -730,6 +778,97 @@ class TestProvisioningJobLifecycle:
 # ---------------------------------------------------------------------------
 # TestProvisioningStepIdempotency
 # ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def outside(monkeypatch):
+    """Everything outside the database: sign-in, email, files, search, the queue."""
+    from types import SimpleNamespace
+
+    email, cognito, search, store = MagicMock(), MagicMock(), MagicMock(), MagicMock()
+    email.return_value.send_welcome_email.return_value = True
+    cognito.return_value = {"Username": "admin"}
+    search.reindex_organization.side_effect = lambda session, org_id: {
+        "total": 1, "indexed": 1, "failed": 0, "errors": []}
+    here = "app.services.provisioning_service"
+    monkeypatch.setattr(f"{here}.get_settings", lambda: MagicMock(app_base_url="https://app.madrona.test"))
+    monkeypatch.setattr(f"{here}.get_email_service", email)
+    monkeypatch.setattr(f"{here}.cognito_admin_create_user", cognito)
+    monkeypatch.setattr("app.services.uploads.get_s3_client", lambda *a, **k: store)
+    collections = "app.search.collections.service"
+    monkeypatch.setattr(f"{collections}.CollectionsSearchService.is_available", lambda *a: True)
+    monkeypatch.setattr(f"{collections}.get_collections_search_service", lambda: search)
+    monkeypatch.setattr("app.search.media.service.get_media_search_service", lambda: search)
+    monkeypatch.setattr("app.tasks.media.process_upload_task", MagicMock())
+    return SimpleNamespace(store=store, search=search)
+
+
+class TestSampleOrganizations:
+    """With the real loaders: the tests above replace them."""
+
+    @staticmethod
+    def _run(session, service, slug):
+        job = service.create_job({
+            **SAMPLE_PAYLOAD, "organization": {"name": slug, "slug": slug},
+            "admin": {"email": f"admin@{slug}.org", "name": "Ada"}, "with_demo_data": True,
+            "applications": [{"key": "collections"}, {"key": "library"}],
+        })
+        service.run_job(job)
+        return job
+
+    def test_there_can_be_more_than_one(self, session, outside):
+        """The second one's images were the first one's files, which are unique."""
+        from app.models import BibRecord, CollectionObject, ConnectorDefinition, IllRequest, Media
+        from app.connectors.core import library_system
+
+        _seed_application(session)
+        session.add(Application(key="library", display_name="Library"))
+        session.add(ConnectorDefinition(**library_system.DEFINITION))
+        _seed_role(session)
+        admin = _seed_platform_admin(session)
+        session.commit()
+        service = ProvisioningService(session, performer_id=admin.user_id)
+        one, two = (self._run(session, service, slug) for slug in ("sample-one", "sample-two"))
+
+        assert (one.status, two.status) == ("completed", "completed")
+        for model, at_least in ((CollectionObject, 150), (Media, 150), (BibRecord, 30), (IllRequest, 50)):
+            counts = [session.query(model).filter_by(organization_id=job.organization_id).count()
+                      for job in (one, two)]
+            assert counts[0] == counts[1] >= at_least, model
+
+    def test_a_step_the_database_refuses_is_a_failure_to_retry(self, session, outside):
+        """It stayed "running", with nothing to say why, and could not be retried."""
+        _seed_application(session)
+        _seed_role(session)
+        admin = _seed_platform_admin(session)
+        session.commit()
+        service = ProvisioningService(session, performer_id=admin.user_id)
+        refused = {"times": 0}
+
+        def refuse(job):
+            refused["times"] += 1
+            if refused["times"] == 1:
+                # A second organization with the first one's slug.
+                session.add(Organization(name="Half done", slug="half-done", status="active"))
+                session.flush()
+                session.add(Organization(name="Copy", slug="half-done", status="active"))
+                session.flush()
+            return {"skipped": False}
+
+        service._step_seed_reference_data = refuse
+        job = service.create_job(SAMPLE_PAYLOAD)
+        with pytest.raises(ProvisioningError):
+            service.run_job(job)
+
+        job_id = job.job_id
+        session.expire_all()
+        job = session.get(OrgProvisioningJob, job_id)
+        assert (job.status, job.error_step) == ("failed", "seed_reference_data")
+        assert "half-done" in job.error_message
+        assert session.query(Organization).filter_by(slug="half-done").count() == 0
+
+        service.run_job(job)
+        assert job.status == "completed"
 
 
 class TestProvisioningStepIdempotency:

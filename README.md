@@ -346,6 +346,8 @@ Pin to a tag in production. `main` carries unreleased work.
   development and recovery, and what differs between them.
 - [Runbooks](docs/operations/runbooks.md): incidents, changes, and what to
   do after an incident.
+- [Platform administration from another system](docs/operations/platform-api.md):
+  API tokens for creating and suspending organizations, and notices.
 
 ## Key Design Decisions
 

@@ -191,7 +191,7 @@ def upload_and_link_media_to_object(
     except StorageLimitExceeded as e:
         raise HTTPException(status_code=413, detail={
             "code": "STORAGE_LIMIT_EXCEEDED",
-            "message": sanitize_error_message(e),
+            "message": str(e),
         })
     except ValueError as e:
         raise HTTPException(status_code=400, detail={"code": "bad_request", "message": sanitize_error_message(e)})
@@ -215,17 +215,6 @@ def upload_and_link_media_to_object(
     db.add(media)
     db.flush()
 
-    # Process (thumbnails, etc.)
-    from app.services.uploads import MediaType as MT
-    processable = {MT.IMAGE, MT.VIDEO, MT.DOCUMENT, MT.AUDIO}
-    if media_type in processable:
-        try:
-            from app.tasks.media import process_upload_task
-            process_upload_task.delay(str(media.media_id), str(org_id), generate_webp=False)
-        except Exception as e:
-            logger.warning(f"Failed to queue processing task: {e}")
-            media.processing_status = 'completed'
-
     # If first media on object, make it primary
     existing_count = db.query(CollectionObjectMedia).filter(
         CollectionObjectMedia.object_id == object_id,
@@ -247,6 +236,19 @@ def upload_and_link_media_to_object(
     )
     db.add(link)
     db.commit()
+
+    # Process (thumbnails, etc.). Once it is saved: a worker that looks for it
+    # sooner does not find it, and it never gets a thumbnail.
+    from app.services.uploads import MediaType as MT
+    processable = {MT.IMAGE, MT.VIDEO, MT.DOCUMENT, MT.AUDIO}
+    if media_type in processable:
+        try:
+            from app.tasks.media import process_upload_task
+            process_upload_task.delay(str(media.media_id), str(org_id), generate_webp=False)
+        except Exception as e:
+            logger.warning(f"Failed to queue processing task: {e}")
+            media.processing_status = 'completed'
+            db.commit()
 
     # Re-index
     _reindex_single_media(media)

@@ -10,12 +10,25 @@ from pydantic import BaseModel, Field
 from uuid import UUID
 
 
+class NoticeLink(BaseModel):
+    label: str = Field(min_length=1, max_length=60)
+    # Shown to everyone in the organization, so nothing but a web address.
+    url: str = Field(max_length=2000, pattern=r"^https?://[^\s]+$")
+
+
+class OrganizationNotice(BaseModel):
+    text: str = Field(min_length=1, max_length=300)
+    links: list[NoticeLink] = Field(default=[], max_length=3)
+
+
 class UpdateOrganizationBody(BaseModel):
     name: str | None = None
     slug: str | None = None
     status: str | None = None
     is_demo: bool | None = None
     timezone: str | None = None
+    # Shown across the top of the app to everyone in it. null takes it down.
+    notice: OrganizationNotice | None = None
 
 
 class EnableAppBody(BaseModel):
@@ -39,6 +52,10 @@ class ProvisionOrganizationBody(BaseModel):
     # synthetic media). Marks organization.is_demo=True. The saga is
     # dispatched to Celery in this mode because seeding takes minutes.
     with_demo_data: bool = False
+    # False when whoever is asking will welcome the administrator themselves.
+    # The job's create_admin_user step holds the invitation token for the
+    # link (/activate?token=...).
+    send_welcome_email: bool = True
 
 
 class BulkImportUsersBody(BaseModel):
@@ -139,6 +156,7 @@ class UpdateOrganizationResponse(BaseModel):
     status: str | None = None
     is_demo: bool | None = None
     timezone: str | None = None
+    notice: OrganizationNotice | None = None
 
 
 class OrgApplicationOut(BaseModel):
@@ -237,6 +255,8 @@ class ProvisioningJobDetailResponse(BaseModel):
     organization_id: str | None = None
     organization_slug: str | None = None
     admin_user_id: str | None = None
+    # "invited" until they set a password, then "active".
+    admin_status: str | None = None
     current_step: str | None = None
     error_message: str | None = None
     error_step: str | None = None

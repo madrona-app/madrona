@@ -101,12 +101,17 @@ class CollectionsIndexManager:
         return self.client.indices.exists_alias(name=alias)
 
     def index_document(self, doc: dict) -> None:
-        """Index a single document."""
+        """Index a single document.
+
+        `require_alias`: before setup() this is refused, instead of creating an
+        index under the alias's name that setup() cannot replace (see reindex_all).
+        """
         self.client.index(
             index=self.WRITE_ALIAS,
             id=doc["object_id"],
             body=doc,
             routing=doc["organization_id"],
+            require_alias=True,
         )
 
     def bulk_index(self, docs: list[dict]) -> dict:
@@ -230,6 +235,7 @@ class CollectionsIndexManager:
             id=object_id,
             body={"doc": fields},
             routing=organization_id,
+            require_alias=True,
         )
 
     def reindex_all(self, session, organization_id: str) -> dict:

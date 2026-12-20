@@ -769,6 +769,10 @@ def update_organization(
         library_loans.keep_due_days(db, org.organization_id, org.timezone, data["timezone"])
         org.timezone = data["timezone"]
 
+    if "notice" in data:
+        changes["notice"] = (org.notice, data["notice"])
+        org.notice = data["notice"]
+
     if not changes:
         raise HTTPException(status_code=400, detail={"code": "bad_request", "message": "No fields to update"})
 
@@ -809,6 +813,7 @@ def update_organization(
         "status": org.status,
         "is_demo": org.is_demo,
         "timezone": org.timezone,
+        "notice": org.notice,
     }
 
 
@@ -1477,11 +1482,12 @@ def get_provisioning_job(
     db: Session = Depends(get_db),
 ):
     """Inspect a provisioning job's status and per-step details."""
-    from app.models import OrgProvisioningJob
+    from app.models import OrgProvisioningJob, User
 
     job = db.query(OrgProvisioningJob).filter_by(job_id=job_id).first()
     if not job:
         raise HTTPException(status_code=404, detail={"code": "not_found", "message": "Provisioning job not found"})
+    admin = db.get(User, job.admin_user_id) if job.admin_user_id else None
 
     return {
         "job_id": str(job.job_id),
@@ -1489,6 +1495,7 @@ def get_provisioning_job(
         "organization_id": str(job.organization_id) if job.organization_id else None,
         "organization_slug": job.organization_slug,
         "admin_user_id": str(job.admin_user_id) if job.admin_user_id else None,
+        "admin_status": admin.status if admin else None,
         "current_step": job.current_step,
         "error_message": job.error_message,
         "error_step": job.error_step,

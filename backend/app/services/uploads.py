@@ -71,7 +71,10 @@ class MediaType(str, Enum):
 
 
 class StorageLimitExceeded(Exception):
-    """Raised when an upload would exceed the organization's storage limit."""
+    """Raised when an upload would exceed the organization's storage limit.
+
+    Its message is written for the person uploading.
+    """
     def __init__(self, message: str, used_bytes: int, limit_bytes: int, file_size: int):
         super().__init__(message)
         self.used_bytes = used_bytes
@@ -461,10 +464,8 @@ def check_storage_limit(
 
     if used_bytes + file_size > limit_bytes:
         raise StorageLimitExceeded(
-            f"Upload would exceed storage limit. "
-            f"Used: {used_bytes / (1024**3):.2f} GB, "
-            f"Limit: {limit_gb} GB, "
-            f"File size: {file_size / (1024**2):.2f} MB",
+            f"There is not enough storage left for this file ({file_size / (1024**2):,.1f} MB). "
+            f"Your organization has used {used_bytes / (1024**3):,.1f} GB of its {limit_gb:,} GB.",
             used_bytes=used_bytes,
             limit_bytes=limit_bytes,
             file_size=file_size,
@@ -493,9 +494,9 @@ def update_storage_used(organization_id: str, bytes_delta: int, db_session) -> i
     Return the current storage_used_bytes for an organization.
 
     NOTE: storage_used_bytes is now maintained automatically by a PostgreSQL
-    trigger (trg_media_storage_used_bytes) on INSERT/UPDATE/DELETE of media
-    rows. This function no longer performs manual updates — the trigger
-    handles accounting atomically within the same transaction.
+    trigger (trg_media_storage_used_bytes, seeds/seed_storage_trigger.py) on
+    INSERT/UPDATE/DELETE of media rows. This function no longer performs
+    manual updates — the trigger does the accounting as the transaction commits.
 
     Kept for backward compatibility with callers; returns current value.
 
