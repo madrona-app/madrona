@@ -11,6 +11,13 @@ database first; migrations run on boot and are not reversible.
 
 ## [Unreleased]
 
+### Before you upgrade
+- **Set `APP_BASE_URL` to your public address, if it isn't already.** The
+  permanent addresses of published records now start with it (see Changed).
+- **If you run your own web server configuration** in place of the one in the
+  frontend image, pass `/object/`, `/media/`, `/org/` and `/iiif/` to the API
+  as `frontend/nginx.conf` now does.
+
 ### Added
 - **Visit summaries from the gallery guide.** After the guide's first answer,
   and at any time from "Email me this visit", a visitor can ask for a summary
@@ -52,6 +59,20 @@ database first; migrations run on boot and are not reversible.
   welcomes its administrator itself.
 
 ### Changed
+- **The permanent addresses of published records are your own, and they open.**
+  Linked data and IIIF manifests named every record under a domain that isn't
+  yours, and in a standard install the addresses led nowhere. An object is now
+  at `/object/<ID>` on your own site (`APP_BASE_URL`), and a file at
+  `/media/<ID>`. The record's ID stays the same when an object number is
+  corrected or the organization's short name changes. Opened in a browser, an
+  object's address goes to its public page; a program gets the IIIF manifest,
+  or JSON-LD at `.jsonld`. `/org/<organization>/object/<object number>` still
+  opens the object. If your site moves, `LOD_BASE_URI` keeps the addresses you
+  have already given out.
+
+  **The identifiers in JSON-LD exports and IIIF manifests therefore change
+  once, with this version.** A system that stored the old ones has to read the
+  records again.
 - **"Delete my data" in the guide deletes everything** kept about the
   visitor: their visits and what they looked at, their conversations, the
   questions recorded for guide metrics, and their email address. It used to
@@ -66,6 +87,15 @@ database first; migrations run on boot and are not reversible.
   every part of it.
 
 ### Fixed
+- **IIIF images work without an image server.** Manifests pointed at image
+  files that didn't exist. They now use the sizes Madrona has already made,
+  and each image says which sizes it has.
+- IIIF canvases are named by their image, not by its position, so annotations
+  stay with the right picture when images are reordered.
+- `HEAD` on a permanent address answers as `GET` does, for link checkers.
+- A permanent address opened in a browser went to a page that needs an
+  account, and did so for records that aren't public too.
+- The storage settings linked to help pages that don't exist.
 - **Choosing another organization in the menu opens it.** The menu changed to
   the new name, but the page stayed on the records of the previous one, where
   anything added would have gone. And opening a link to a page of another of

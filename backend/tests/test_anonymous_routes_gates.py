@@ -194,9 +194,9 @@ class TestIIIFCollections:
             f"/org/{org.slug}/collection/c1?object_ids={shown.object_number.lower()},{gone.object_number.lower()}"
         )
         assert resp.status_code == 200
-        body = _text(resp)
-        assert shown.object_number.lower() in body
-        assert gone.object_number.lower() not in body
+        listed = json.dumps(_json(resp)["items"])
+        assert str(shown.object_id) in listed
+        assert str(gone.object_id) not in listed
 
     @pytest.mark.parametrize("hidden", ["deleted", "deaccessioned"])
     def test_lod_collection_listing_and_activity_drop_hidden(self, client, db_session, org, hidden):
@@ -207,8 +207,8 @@ class TestIIIFCollections:
             resp = client.get(path)
             assert resp.status_code == 200, path
             body = _text(resp)
-            assert shown.object_number.lower() in body, path
-            assert gone.object_number.lower() not in body, path
+            assert str(shown.object_id) in body, path
+            assert str(gone.object_id) not in body, path
 
     @pytest.mark.parametrize("hidden", list(HIDDEN))
     def test_media_lod_names_only_public_parents(self, client, db_session, org, hidden):
@@ -221,8 +221,8 @@ class TestIIIFCollections:
         resp = client.get(f"/org/{org.slug}/media/{media.media_id}")
         assert resp.status_code == 200
         parents = [p["@id"] for p in _json(resp).get("isPartOf", [])]
-        assert any(shown.object_number.lower() in p for p in parents)
-        assert not any(gone.object_number.lower() in p for p in parents)
+        assert any(str(shown.object_id) in p for p in parents)
+        assert not any(str(gone.object_id) in p for p in parents)
 
 
 # ---------------------------------------------------------------------------

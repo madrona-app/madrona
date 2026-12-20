@@ -24,7 +24,7 @@ from types import SimpleNamespace
 import pytest
 from sqlalchemy import text
 
-from app.services.uri_persistence import BASE_URI
+from app.services.uri_persistence import lod_base_uri
 from tests.conftest import enable_app
 
 MASTER = "MASTER-DO-NOT-SERVE"
@@ -108,7 +108,7 @@ def _seed_org(db, label):
     ):
         segment = {"collection_object": "object", "person_authority": "agent", "media": "media"}[etype]
         db.add(URIRegistry(organization_id=oid, entity_type=etype, entity_id=eid, public_id=pid,
-                           full_uri=f"{BASE_URI}/org/{org.slug}/{segment}/{pid}", status="active"))
+                           full_uri=f"{lod_base_uri()}/org/{org.slug}/{segment}/{pid}", status="active"))
     db.flush()
 
     return SimpleNamespace(org=org, slug=org.slug, public=public, private=private,
@@ -166,11 +166,27 @@ class TestPublicRecordsRender:
             assert len(manifest["items"]) == 1  # published media only
             assert "alpha title 2024.1" in _text(resp)
 
-    def test_object_manifest_without_registry_record(self, rls_client, rls_db_session, tenants):
-        """Fallback lookup by slugified object number."""
-        a, _ = tenants
-        resp = rls_client.get(f"/org/{a.slug}/object/2024-1/manifest")
-        assert resp.status_code == 200
+    def test_object_by_id_and_by_number(self, rls_client, tenants):
+        """Neither is in the registry."""
+        a, b = tenants
+        for name in (a.public.object_id, "2024.1"):
+            resp = rls_client.get(f"/org/{a.slug}/object/{name}/manifest")
+            assert resp.status_code == 200, name
+            assert "alpha title 2024.1" in _text(resp)
+        # Another organization's id, and an object that is not public.
+        assert rls_client.get(f"/org/{a.slug}/object/{b.public.object_id}/manifest").status_code == 404
+        assert rls_client.get(f"/org/{a.slug}/object/{a.private.object_id}/manifest").status_code == 404
+
+    def test_permanent_addresses(self, rls_client, tenants):
+        """No organization in them: the record says whose it is."""
+        for t in tenants:
+            manifest = rls_client.get(f"/object/{t.public.object_id}/manifest")
+            assert manifest.status_code == 200, _text(manifest)[:200]
+            assert f"{t.label} title 2024.1" in _text(manifest)
+            assert _json(manifest)["id"] == f"{lod_base_uri()}/object/{t.public.object_id}/manifest"
+            media = rls_client.get(f"/media/{t.shown.media_id}")
+            assert media.status_code == 200, _text(media)[:200]
+            assert _json(media)["@id"] == f"{lod_base_uri()}/media/{t.shown.media_id}"
 
     def test_canvas(self, rls_client, tenants):
         a, _ = tenants
@@ -196,7 +212,7 @@ class TestPublicRecordsRender:
         assert resp.status_code == 200, _text(resp)[:200]
         data = _json(resp)
         assert data["@type"] == "ImageObject"
-        assert [p["@id"] for p in data["isPartOf"]] == [f"{BASE_URI}/org/{a.slug}/object/2024-1"]
+        assert [p["@id"] for p in data["isPartOf"]] == [f"{lod_base_uri()}/object/{a.public.object_id}"]
 
     def test_public_jsonld(self, rls_client, tenants):
         a, _ = tenants
@@ -214,8 +230,9 @@ class TestPublicRecordsRender:
         assert _json(resp)["preferred_name"] == "alpha Artist"
         ld = rls_client.get(f"/org/{a.slug}/agent/artist-alpha", headers={"Accept": "application/ld+json"})
         assert _json(ld)["@type"] == "Person"
+        assert _json(ld)["@id"] == f"{lod_base_uri()}/org/{a.slug}/agent/artist-alpha"
         html = rls_client.get(f"/org/{a.slug}/agent/artist-alpha", headers={"Accept": "text/html"})
-        assert html.status_code == 303
+        assert html.status_code == 200
         assert rls_client.head(f"/org/{a.slug}/agent/artist-alpha").status_code == 200
         assert rls_client.get(f"/org/{a.slug}/agent/artist-alpha/history").status_code == 200
 
@@ -286,6 +303,8 @@ class TestHiddenStaysHidden:
         a, _ = tenants
         for path in ("2024-2/manifest", "2024-2/canvas/1"):
             assert rls_client.get(f"/org/{a.slug}/object/{path}").status_code == 404, path
+        for path in ("", "/manifest", ".jsonld", "/canvas/1", f"/canvas/{a.private_media.media_id}"):
+            assert rls_client.get(f"/object/{a.private.object_id}{path}").status_code == 404, path
         resp = rls_client.get(
             f"/api/public/v1/organizations/{a.org.organization_id}/objects/{a.private.object_id}/jsonld")
         assert resp.status_code == 404
@@ -293,6 +312,8 @@ class TestHiddenStaysHidden:
     def test_unpublished_media(self, rls_client, tenants):
         a, _ = tenants
         assert rls_client.get(f"/org/{a.slug}/media/{a.hidden_media.media_id}").status_code == 404
+        assert rls_client.get(f"/media/{a.hidden_media.media_id}").status_code == 404
+        assert rls_client.get(f"/object/{a.public.object_id}/canvas/{a.hidden_media.media_id}").status_code == 404
         assert rls_client.get(f"/iiif/3/media/{a.hidden_media.media_id}/info.json").status_code == 404
         manifest = _text(rls_client.get(f"/org/{a.slug}/object/2024-1/manifest"))
         assert str(a.hidden_media.media_id) not in manifest
@@ -301,6 +322,7 @@ class TestHiddenStaysHidden:
         """Published, but only linked to a non-discoverable object."""
         a, _ = tenants
         assert rls_client.get(f"/org/{a.slug}/media/{a.private_media.media_id}").status_code == 404
+        assert rls_client.get(f"/media/{a.private_media.media_id}").status_code == 404
         assert rls_client.get(f"/iiif/3/media/{a.private_media.media_id}/info.json").status_code == 404
 
     @pytest.mark.parametrize("pid", ["donor-alpha", "hidden-alpha"])
@@ -353,6 +375,17 @@ def _public_urls(t):
         f"/org/{t.slug}/object/2024-1/manifest.json",
         f"/org/{t.slug}/object/2024-1",
         f"/org/{t.slug}/object/2024-1/canvas/1",
+        f"/org/{t.slug}",
+        f"/object/{obj_id}",
+        f"/object/{obj_id}/manifest",
+        f"/object/{obj_id}.jsonld",
+        f"/object/{obj_id}/canvas/{media_id}",
+        f"/media/{media_id}",
+        f"/org/{t.slug}/object/{obj_id}",
+        f"/org/{t.slug}/object/{obj_id}/manifest",
+        f"/org/{t.slug}/object/{obj_id}.jsonld",
+        f"/org/{t.slug}/object/{obj_id}/canvas/{media_id}",
+        f"/org/{t.slug}/collection",
         f"/org/{t.slug}/collection/all",
         f"/org/{t.slug}/activity",
         f"/org/{t.slug}/media/{media_id}",

@@ -825,6 +825,8 @@ def _transform_media(
 
     if profile.media_inclusion == MediaInclusion.IIIF_REFS:
         # Convert media links to IIIF Image API references
+        from app.services.iiif_image import IIIFImageService
+
         if "media_links" in result and base_url:
             iiif_refs = []
             for media in result.get("media_links", []):
@@ -832,9 +834,9 @@ def _transform_media(
                     media_id = media.get("media_id")
                     if media_id:
                         iiif_refs.append({
-                            "@id": f"{base_url}/iiif/2/{media_id}",
-                            "@type": "ImageService2",
-                            "profile": "http://iiif.io/api/image/2/level2.json",
+                            "@id": f"{base_url}/iiif/3/media/{media_id}",
+                            "@type": "ImageService3",
+                            "profile": "level2" if IIIFImageService.is_available() else "level0",
                         })
             if iiif_refs:
                 result["iiif_images"] = iiif_refs

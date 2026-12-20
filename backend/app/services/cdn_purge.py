@@ -48,10 +48,10 @@ def _purge_cloudflare(config: dict, org_slug: str) -> bool:
 
     try:
         # Purge by prefix: everything public under the organization's slug —
-        # the portal pages, its JSON APIs, and the IIIF / linked-data stable
-        # URIs (/org/{slug}/). The /iiif/3/ routes are keyed by record id,
-        # not slug, so no prefix reaches them; they expire on their own
-        # max-age (300 s manifests, 3600 s images).
+        # the portal pages, its JSON APIs, and the IIIF / linked-data
+        # addresses under /org/{slug}/. The /object/, /media/ and /iiif/3/
+        # routes are keyed by record id, not slug, so no prefix reaches them;
+        # they expire on their own max-age (300 s manifests, 3600 s images).
         response = requests.post(
             f"https://api.cloudflare.com/client/v4/zones/{zone_id}/purge_cache",
             headers={

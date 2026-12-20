@@ -35,6 +35,12 @@ Size behaviour (IIIF Image API 3.0, sections 4.2 and 5.3):
 Region coordinates are in the rendition's pixel space, which is also the
 canvas size the public manifests declare.
 
+Without an image server there is nothing to cut regions or sizes, so the same
+addresses answer at compliance level 0: the whole image, at the sizes of the
+renditions already in storage (``static_renditions``). ``full/max`` is the
+largest within the cap. The request redirects to a freshly signed file, so the
+address in a manifest keeps working long after any one signature expires.
+
 Cantaloupe must be configured so an identifier is the S3 object key (the
 S3Source BasicLookupStrategy), and should not itself be reachable from the
 public internet: the gates above only hold for requests that come through
@@ -113,10 +119,106 @@ def public_iiif_source(media: Media, derivatives: list[MediaDerivative] | None =
     return None
 
 
-def public_service_base() -> str:
-    from app.services.iiif_presentation import IIIF_PRESENTATION_BASE_URL
+# Renditions that show the whole image, so any of them can stand for it.
+# The square thumbnail is a crop and is not one.
+STATIC_RENDITION_KINDS = (*PUBLIC_IIIF_RENDITION_ORDER, "web", "preview", "thumbnail")
 
-    return IIIF_PRESENTATION_BASE_URL if IIIF_PRESENTATION_BASE_URL.endswith("/") else IIIF_PRESENTATION_BASE_URL + "/"
+
+def static_renditions(
+    media: Media, derivatives: list[MediaDerivative] | None = None,
+) -> list[PublicImageSource]:
+    """The stored files an install with no image server can serve, smallest first.
+
+    Whole-image JPEGs within the public cap, one per size. Never the master.
+    Empty when the image has none.
+    """
+    if media is None or media.media_type != "image":
+        return []
+    if derivatives is None:
+        derivatives = list(getattr(media, "derivatives", None) or [])
+    cap = public_max_dimension()
+    by_size: dict[tuple[int, int], PublicImageSource] = {}
+    for kind in STATIC_RENDITION_KINDS:
+        for d in derivatives:
+            if (
+                d.derivative_type == kind
+                and d.format == "jpeg"
+                and d.s3_key
+                and d.s3_key != media.s3_key
+                and d.width
+                and d.height
+                and max(d.width, d.height) <= cap
+            ):
+                by_size.setdefault(
+                    (d.width, d.height),
+                    PublicImageSource(d.s3_key, d.width, d.height, d.width, d.height),
+                )
+    return sorted(by_size.values(), key=lambda r: (r.width, r.height))
+
+
+def pick_static(
+    renditions: list[PublicImageSource], region: str, size: str, rotation: str, quality: str, fmt: str,
+) -> PublicImageSource:
+    """The stored file an image request names, or IIIFRequestError.
+
+    A request this install cannot answer without an image server is refused
+    rather than answered with something else.
+    """
+    if region == "full" and rotation == "0" and quality in ("default", "color") and fmt == "jpg":
+        if size in ("max", "full", "^max"):
+            return renditions[-1]
+        for r in renditions:
+            if size in (f"{r.width},{r.height}", f"{r.width},"):
+                return r
+    raise IIIFRequestError(
+        "This image is available whole, as a JPEG, at the sizes listed in its info.json"
+    )
+
+
+def static_image_body(service_id: str, renditions: list[PublicImageSource]) -> dict:
+    """Painting-annotation body for a public manifest with no image server."""
+    largest = renditions[-1]
+    return {
+        "id": f"{service_id}/full/max/0/default.jpg",
+        "type": "Image",
+        "format": "image/jpeg",
+        "width": largest.width,
+        "height": largest.height,
+        "service": [{"id": service_id, "type": "ImageService3", "profile": "level0"}],
+    }
+
+
+def static_thumbnail(service_id: str, renditions: list[PublicImageSource]) -> dict:
+    """The smallest stored file at least 200 pixels on its long edge."""
+    r = next((r for r in renditions if max(r.width, r.height) >= 200), renditions[-1])
+    return {
+        "id": f"{service_id}/full/{r.width},{r.height}/0/default.jpg",
+        "type": "Image",
+        "format": "image/jpeg",
+        "width": r.width,
+        "height": r.height,
+    }
+
+
+def static_info_json(service_id: str, renditions: list[PublicImageSource]) -> dict:
+    """Image Information at compliance level 0: the stored sizes, no tiles."""
+    largest = renditions[-1]
+    return {
+        "@context": "http://iiif.io/api/image/3/context.json",
+        "id": service_id,
+        "type": "ImageService3",
+        "protocol": "http://iiif.io/api/image",
+        "profile": "level0",
+        "width": largest.width,
+        "height": largest.height,
+        "sizes": [{"width": r.width, "height": r.height} for r in renditions],
+    }
+
+
+def public_service_base() -> str:
+    from app.services.iiif_presentation import presentation_base_url
+
+    return presentation_base_url()
 
 
 def public_service_id(media: Media, base: str | None = None) -> str:

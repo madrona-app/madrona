@@ -21,6 +21,7 @@ from app.models import Constituent, ConstituentXref, ConstituentRelation
 from app.models.contacts import ConstituentMedia
 from app.permissions import Permission
 from app.services.api_security import escape_ilike
+from app.services.deployment_identity import outbound_user_agent
 from app.services.constituent_service import (
     ConstituentService,
     fetch_ulan_search,
@@ -567,7 +568,7 @@ def search_viaf(
         response = http_requests.get(
             "https://viaf.org/viaf/AutoSuggest",
             params={"query": query},
-            headers={"Accept": "application/json", "User-Agent": "Madrona/1.0 (collections management)"},
+            headers={"Accept": "application/json", "User-Agent": outbound_user_agent()},
             timeout=AUTHORITY_TIMEOUT,
         )
         if response.status_code != 200:
@@ -619,7 +620,7 @@ def search_wikidata_constituents(
                 "limit": limit,
                 "type": "item",
             },
-            headers={"User-Agent": "Madrona/1.0 (collections management; https://madrona.io)"},
+            headers={"User-Agent": outbound_user_agent()},
             timeout=AUTHORITY_TIMEOUT,
         )
         if response.status_code != 200:

@@ -11,9 +11,6 @@ Routes under (blueprint registered at /api):
 """
 
 import uuid
-from unittest.mock import patch
-
-import pytest
 
 from app.models import CollectionObject
 
@@ -36,43 +33,6 @@ def _create_object(db_session, org_id, **overrides):
     db_session.add(obj)
     db_session.commit()
     return obj
-
-
-def _stub_jsonld(obj, org_slug, **kwargs):
-    """Return a minimal JSON-LD stub for a CollectionObject."""
-    include_context = kwargs.get("include_context", True)
-    doc = {
-        "@type": "Painting",
-        "@id": f"https://data.madrona.io/org/{org_slug}/object/{obj.object_number}",
-        "identifier": obj.object_number,
-    }
-    if include_context:
-        doc["@context"] = {"@vocab": "https://schema.org/"}
-    return doc
-
-
-def _stub_jsonld_collection(objects, org_slug, **kwargs):
-    """Return a minimal JSON-LD collection stub."""
-    items = [
-        {
-            "@type": "Painting",
-            "@id": f"https://data.madrona.io/org/{org_slug}/object/{o.object_number}",
-            "identifier": o.object_number,
-        }
-        for o in objects
-    ]
-    return {
-        "@context": {"@vocab": "https://schema.org/"},
-        "@type": "Collection",
-        "name": kwargs.get("collection_title", "Test Collection Export"),
-        "numberOfItems": len(items),
-        "hasPart": items,
-    }
-
-
-# Patch targets -- these are the service functions called by the API blueprint
-_PATCH_MAP_OBJECT = "app.fastapi_app.routers.lod_exports.map_object_to_jsonld"
-_PATCH_MAP_COLLECTION = "app.fastapi_app.routers.lod_exports.map_objects_to_jsonld_collection"
 
 
 # ============================================================================
@@ -161,8 +121,7 @@ class TestExportSingleObjectJsonLd:
         data = resp.get_json()
         assert data.get("error", {}).get("code", "").lower() == "not_found"
 
-    @patch(_PATCH_MAP_OBJECT, side_effect=_stub_jsonld)
-    def test_export_existing_object(self, mock_map, auth_setup, db_session):
+    def test_export_existing_object(self, auth_setup, db_session):
         auth_client, org, _ = auth_setup
         obj = _create_object(db_session, org.organization_id)
         resp = auth_client.get(
@@ -171,13 +130,11 @@ class TestExportSingleObjectJsonLd:
         assert resp.status_code == 200
         data = resp.get_json()
         assert data.get("@type") == "Painting"
-        assert "@id" in data
+        assert data["@id"].endswith(f"/object/{obj.object_id}")
         assert data.get("identifier") == obj.object_number
         assert "@context" in data
-        mock_map.assert_called_once()
 
-    @patch(_PATCH_MAP_OBJECT, side_effect=_stub_jsonld)
-    def test_export_with_include_context_false(self, mock_map, auth_setup, db_session):
+    def test_export_with_include_context_false(self, auth_setup, db_session):
         auth_client, org, _ = auth_setup
         obj = _create_object(db_session, org.organization_id)
         resp = auth_client.get(
@@ -185,15 +142,9 @@ class TestExportSingleObjectJsonLd:
             "?include_context=false"
         )
         assert resp.status_code == 200
-        data = resp.get_json()
-        # Verify include_context=False was passed to the service
-        call_kwargs = mock_map.call_args
-        assert call_kwargs[1].get("include_context") is False or (
-            len(call_kwargs[0]) >= 4 and call_kwargs[0][3] is False
-        )
+        assert "@context" not in resp.get_json()
 
-    @patch(_PATCH_MAP_OBJECT, side_effect=_stub_jsonld)
-    def test_content_type_is_ld_json(self, mock_map, auth_setup, db_session):
+    def test_content_type_is_ld_json(self, auth_setup, db_session):
         auth_client, org, _ = auth_setup
         obj = _create_object(db_session, org.organization_id)
         resp = auth_client.get(
@@ -205,8 +156,7 @@ class TestExportSingleObjectJsonLd:
 class TestBulkExportJsonLd:
     """GET /api/organizations/<org>/collections/export/jsonld"""
 
-    @patch(_PATCH_MAP_COLLECTION, side_effect=_stub_jsonld_collection)
-    def test_empty_collection_returns_empty_list(self, mock_map, auth_setup):
+    def test_empty_collection_returns_empty_list(self, auth_setup):
         auth_client, org, _ = auth_setup
         resp = auth_client.get(
             f"/api/organizations/{org.organization_id}/collections/export/jsonld"
@@ -217,8 +167,7 @@ class TestBulkExportJsonLd:
         assert data.get("numberOfItems") == 0
         assert data.get("hasPart") == []
 
-    @patch(_PATCH_MAP_COLLECTION, side_effect=_stub_jsonld_collection)
-    def test_bulk_export_returns_objects(self, mock_map, auth_setup, db_session):
+    def test_bulk_export_returns_objects(self, auth_setup, db_session):
         auth_client, org, _ = auth_setup
         _create_object(db_session, org.organization_id, object_number="BULK.1")
         _create_object(db_session, org.organization_id, object_number="BULK.2")
@@ -232,8 +181,7 @@ class TestBulkExportJsonLd:
         assert "BULK.1" in identifiers
         assert "BULK.2" in identifiers
 
-    @patch(_PATCH_MAP_COLLECTION, side_effect=_stub_jsonld_collection)
-    def test_bulk_export_pagination_view(self, mock_map, auth_setup, db_session):
+    def test_bulk_export_pagination_view(self, auth_setup, db_session):
         auth_client, org, _ = auth_setup
         _create_object(db_session, org.organization_id, object_number="PG.1")
         resp = auth_client.get(

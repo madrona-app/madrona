@@ -5,26 +5,22 @@ This service generates IIIF manifests that serve as the primary Linked Open Data
 interface for Madrona Collections. Unlike the basic iiif_presentation service,
 this version:
 
-1. Uses stable URIs as manifest @id (from URI persistence layer)
+1. Uses the object's permanent address as the manifest id (services/uri_persistence)
 2. Includes complete CDWA metadata mappings with authority links
 3. Links media records back to collection objects
 4. Provides LOD-ready seeAlso references to JSON-LD exports
-5. Guarantees ID stability across entity lifecycle
 
 Design Principles:
 - IIIF manifests ARE the LOD documents (not a separate export)
-- Stable URIs never change (tombstones/redirects for deleted/merged entities)
+- Every address in a manifest opens, on this install
 - Authority links (Getty, Wikidata) appear as seeAlso on relevant resources
 - Media maintains bidirectional links to parent objects
 
 IIIF Presentation API 3.0: https://iiif.io/api/presentation/3.0/
 """
 
-import os
 import logging
-from datetime import datetime
 from typing import Any, Optional, List, Dict
-from uuid import UUID
 
 from app.models import (
     Organization,
@@ -35,9 +31,9 @@ from app.models import (
 from app.services.iiif_image import get_iiif_image_service, IIIFImageService
 from app.services.uri_persistence import (
     build_uri,
-    URIPersistenceService,
-    ENTITY_TYPES,
-    BASE_URI,
+    organization_uri,
+    public_object_page,
+    record_uri,
 )
 
 logger = logging.getLogger(__name__)
@@ -53,10 +49,6 @@ def _entry_label(entry: Dict[str, Any]) -> str:
     """The English label of a IIIF metadata entry."""
     labels = (entry.get("label") or {}).get("en") or []
     return labels[0] if labels else ""
-
-# Configuration
-IIIF_BASE_URL = os.environ.get('IIIF_BASE_URL', 'https://iiif.madrona.io')
-PUBLIC_UI_BASE_URL = os.environ.get('PUBLIC_UI_BASE_URL', 'https://collections.madrona.io')
 
 
 # ============================================================================
@@ -151,23 +143,14 @@ class IIIFLODService:
     IIIF Presentation API service optimized for Linked Open Data.
 
     This service treats IIIF manifests as the primary LOD interface:
-    - Stable URIs from the URI persistence layer
+    - Permanent addresses (services/uri_persistence)
     - Complete CDWA metadata with authority links
     - seeAlso links to JSON-LD export
     - Homepage links to public UI
     """
 
-    def __init__(
-        self,
-        base_url: str = None,
-        image_service: IIIFImageService = None,
-        uri_service: URIPersistenceService = None
-    ):
-        self.base_url = base_url or IIIF_BASE_URL
-        if not self.base_url.endswith('/'):
-            self.base_url += '/'
+    def __init__(self, image_service: IIIFImageService = None):
         self.image_service = image_service or get_iiif_image_service()
-        self.uri_service = uri_service
 
     def generate_manifest(
         self,
@@ -179,8 +162,8 @@ class IIIFLODService:
         """
         Generate a IIIF Presentation 3.0 manifest as primary LOD document.
 
-        The manifest @id uses the stable entity URI from the persistence layer,
-        ensuring that the identifier never changes even if internal IDs change.
+        Its id is the object's permanent address, which does not change when
+        the object number or title does.
 
         Args:
             obj: CollectionObject model
@@ -204,7 +187,7 @@ class IIIFLODService:
 
         # Build stable URI for manifest @id
         # The manifest IS the LOD representation of the object
-        manifest_uri = self._get_stable_manifest_uri(obj, org_slug)
+        manifest_uri = self._get_stable_manifest_uri(obj)
 
         manifest = {
             "@context": [
@@ -218,7 +201,7 @@ class IIIFLODService:
 
             # IIIF 3.0 metadata array with complete CDWA mapping
             "metadata": [
-                entry for entry in self._build_cdwa_metadata(obj, org_slug)
+                entry for entry in self._build_cdwa_metadata(obj)
                 if pof.iiif_label_public(_entry_label(entry), public_keys)
             ],
 
@@ -226,7 +209,7 @@ class IIIFLODService:
             "items": [],
 
             # LOD Links
-            "seeAlso": self._build_see_also(obj, org_slug),
+            "seeAlso": self._build_see_also(obj),
             "homepage": self._build_homepage(obj, org_slug),
         }
 
@@ -266,7 +249,6 @@ class IIIFLODService:
                     idx + 1,
                     link.caption_override,
                     obj,
-                    org_slug
                 )
                 manifest["items"].append(canvas)
 
@@ -284,12 +266,16 @@ class IIIFLODService:
         description: str = None,
         organization: Organization = None,
         org_slug: str = None,
+        query: str = "",
     ) -> Dict[str, Any]:
         """
         Generate a IIIF Collection manifest for a group of objects.
 
         Args:
-            collection_id: Unique identifier for the collection
+            collection_id: Unique identifier for the collection, or None for
+                the organization's whole public collection
+            query: The request's query string. It names the objects, so the
+                collection's id is not its address without it.
             objects: List of CollectionObject models
             label: Collection label/title
             description: Optional description
@@ -301,9 +287,13 @@ class IIIFLODService:
         """
         org_slug = org_slug or (organization.slug if organization else 'default')
 
+        address = (
+            build_uri(org_slug, "collection", collection_id) if collection_id
+            else f"{organization_uri(org_slug)}/collection"
+        )
         collection = {
             "@context": "http://iiif.io/api/presentation/3/context.json",
-            "id": f"{self.base_url}org/{org_slug}/collection/{collection_id}",
+            "id": f"{address}?{query}" if query else address,
             "type": "Collection",
             "label": self._create_language_map(label),
             "items": [],
@@ -317,7 +307,7 @@ class IIIFLODService:
 
         # Add references to object manifests with stable URIs
         for obj in objects:
-            manifest_uri = self._get_stable_manifest_uri(obj, org_slug)
+            manifest_uri = self._get_stable_manifest_uri(obj)
             collection["items"].append({
                 "id": manifest_uri,
                 "type": "Manifest",
@@ -327,36 +317,21 @@ class IIIFLODService:
         return collection
 
     # ========================================================================
-    # STABLE URI GENERATION
+    # PERMANENT ADDRESSES
     # ========================================================================
 
-    def _get_stable_manifest_uri(self, obj: CollectionObject, org_slug: str) -> str:
+    def _get_stable_manifest_uri(self, obj: CollectionObject) -> str:
+        """The address of an object's manifest."""
+        return f"{record_uri('collection_object', obj.object_id)}/manifest"
+
+    def _get_stable_canvas_uri(self, media: Media, obj: CollectionObject) -> str:
+        """The address of a canvas (an image in the context of an object).
+
+        Named by the file, not by its place in the list: annotations elsewhere
+        point at a canvas, and reordering an object's images would move them
+        all onto the wrong picture.
         """
-        Get the stable URI for an object's manifest.
-
-        The manifest URI is the object's stable LOD identifier.
-        Uses object_number as the human-readable public ID.
-        """
-        # Use object_number as human-readable public ID
-        public_id = self._slugify(obj.object_number)
-        return f"{BASE_URI}/org/{org_slug}/object/{public_id}/manifest"
-
-    def _get_stable_canvas_uri(
-        self,
-        media: Media,
-        obj: CollectionObject,
-        org_slug: str,
-        sequence: int
-    ) -> str:
-        """Get stable URI for a canvas (image in context of object)."""
-        obj_public_id = self._slugify(obj.object_number)
-        return f"{BASE_URI}/org/{org_slug}/object/{obj_public_id}/canvas/{sequence}"
-
-    def _get_stable_media_uri(self, media: Media, org_slug: str) -> str:
-        """Get stable URI for a media item."""
-        # Use first 8 chars of media_id for public ID
-        public_id = str(media.media_id)[:8]
-        return f"{BASE_URI}/org/{org_slug}/media/{public_id}"
+        return f"{record_uri('collection_object', obj.object_id)}/canvas/{media.media_id}"
 
     # ========================================================================
     # CDWA METADATA BUILDING
@@ -365,7 +340,6 @@ class IIIFLODService:
     def _build_cdwa_metadata(
         self,
         obj: CollectionObject,
-        org_slug: str
     ) -> List[Dict[str, Any]]:
         """
         Build IIIF metadata array from CDWA-aligned fields.
@@ -637,7 +611,6 @@ class IIIFLODService:
     def _build_see_also(
         self,
         obj: CollectionObject,
-        org_slug: str
     ) -> List[Dict[str, Any]]:
         """
         Build seeAlso references to related LOD resources.
@@ -646,20 +619,20 @@ class IIIFLODService:
         - JSON-LD export of the object
         - Schema.org representation
         """
-        public_id = self._slugify(obj.object_number)
+        uri = record_uri('collection_object', obj.object_id)
 
         see_also = [
             # JSON-LD export
             {
-                "id": f"{BASE_URI}/org/{org_slug}/object/{public_id}.jsonld",
+                "id": f"{uri}.jsonld",
                 "type": "Dataset",
                 "label": self._create_language_map("JSON-LD (Schema.org)"),
                 "format": "application/ld+json",
                 "profile": "https://schema.org/"
             },
-            # Stable object URI (dereferenceable)
+            # The object's own address
             {
-                "id": build_uri(org_slug, "collection_object", public_id),
+                "id": uri,
                 "type": "Dataset",
                 "label": self._create_language_map("Linked Data URI"),
                 "format": "application/ld+json"
@@ -676,7 +649,7 @@ class IIIFLODService:
         """Build homepage references to human-readable pages."""
         return [
             {
-                "id": f"{PUBLIC_UI_BASE_URL}/org/{org_slug}/objects/{obj.object_id}",
+                "id": public_object_page(org_slug, obj.object_id),
                 "type": "Text",
                 "label": self._create_language_map("View in Collection"),
                 "format": "text/html",
@@ -691,7 +664,7 @@ class IIIFLODService:
     ) -> Dict[str, Any]:
         """Build provider (organization) as LOD resource."""
         provider = {
-            "id": f"{BASE_URI}/org/{org_slug}",
+            "id": organization_uri(org_slug),
             "type": "Agent",
             "label": self._create_language_map(organization.name or org_slug),
         }
@@ -737,13 +710,18 @@ class IIIFLODService:
 
         return public_service_id(media)
 
+    def _static_renditions(self, media: Media) -> list:
+        """The stored files the Image API serves when there is no image server."""
+        from app.services.iiif_public_image import static_renditions
+
+        return static_renditions(media)
+
     def _create_canvas(
         self,
         media: Media,
         sequence: int,
-        caption: str = None,
-        obj: CollectionObject = None,
-        org_slug: str = None,
+        caption: Optional[str],
+        obj: CollectionObject,
     ) -> Dict[str, Any]:
         """
         Create a IIIF Canvas for a media item.
@@ -753,27 +731,25 @@ class IIIFLODService:
         - Image annotation with IIIF Image service
         - Link back to parent object via partOf
         """
-        # Build stable canvas URI
-        if obj and org_slug:
-            canvas_id = self._get_stable_canvas_uri(media, obj, org_slug, sequence)
-        else:
-            canvas_id = f"{self.base_url}canvas/{media.media_id}"
+        canvas_id = self._get_stable_canvas_uri(media, obj)
 
-        # These manifests are anonymous. With an image server, images come
-        # through the public Image API, which serves the rendition only, so
-        # the canvas uses the rendition's coordinate space. An image with no
-        # rendition keeps its canvas (canvas numbers must match get_canvas)
-        # but paints nothing.
-        source = self._public_source(media)
-        if source is not None:
-            width, height = source.width, source.height
+        # These manifests are anonymous. Images come through the public Image
+        # API, which serves renditions only, so the canvas uses the
+        # rendition's coordinate space. An image with no rendition keeps its
+        # canvas (canvas numbers must match get_canvas) but paints nothing.
+        image_body = self._create_image_body(media)
+        if image_body is not None:
+            width, height = self._canvas_size(media)
+            painting = [{
+                "id": f"{canvas_id}#annotation",
+                "type": "Annotation",
+                "motivation": "painting",
+                "body": image_body,
+                "target": canvas_id,
+            }]
         else:
-            width = media.width or 1000
-            height = media.height or 1000
-
-        painting = []
-        if source is not None or not self._image_server_on():
-            painting = [self._create_image_annotation(media, canvas_id, width, height)]
+            width, height = media.width or 1000, media.height or 1000
+            painting = []
 
         canvas = {
             "id": canvas_id,
@@ -785,7 +761,8 @@ class IIIFLODService:
             "height": height,
             "items": [
                 {
-                    "id": f"{canvas_id}/page",
+                    # Part of this document, so its address is inside it.
+                    "id": f"{canvas_id}#page",
                     "type": "AnnotationPage",
                     "items": painting,
                 }
@@ -801,58 +778,37 @@ class IIIFLODService:
         canvas["metadata"] = self._build_media_metadata(media)
 
         # Link back to parent object
-        if obj and org_slug:
-            manifest_uri = self._get_stable_manifest_uri(obj, org_slug)
-            canvas["partOf"] = [{
-                "id": manifest_uri,
-                "type": "Manifest"
-            }]
+        canvas["partOf"] = [{
+            "id": self._get_stable_manifest_uri(obj),
+            "type": "Manifest"
+        }]
 
         # Add seeAlso to media's own LOD representation
-        if org_slug:
-            media_uri = self._get_stable_media_uri(media, org_slug)
-            canvas["seeAlso"] = [{
-                "id": media_uri,
-                "type": "Dataset",
-                "format": "application/ld+json"
-            }]
+        canvas["seeAlso"] = [{
+            "id": record_uri('media', media.media_id),
+            "type": "Dataset",
+            "format": "application/ld+json"
+        }]
 
         return canvas
 
-    def _create_image_annotation(
-        self,
-        media: Media,
-        canvas_id: str,
-        width: int,
-        height: int,
-    ) -> Dict[str, Any]:
-        """Create an image annotation for a canvas."""
-        annotation_id = f"{canvas_id}/annotation"
+    def _canvas_size(self, media: Media) -> tuple[int, int]:
+        """The pixel size of the rendition the canvas shows."""
+        source = self._public_source(media) or self._static_renditions(media)[-1]
+        return source.width, source.height
 
-        # Never the image server's own identifier: it resolves to the master.
-        # The public Image API serves the rendition, capped.
-        source = self._public_source(media)
-        if source is not None:
-            from app.services.iiif_public_image import image_body as public_body
+    def _create_image_body(self, media: Media) -> Optional[Dict[str, Any]]:
+        """The image a canvas shows, or None when it has no public rendition.
 
-            image_body = public_body(self._public_service_id(media), source)
-        else:
-            # Fallback to static image
-            image_body = {
-                "id": f"{self.base_url}media/{media.media_id}/full.jpg",
-                "type": "Image",
-                "format": media.mime_type or "image/jpeg",
-                "width": width,
-                "height": height,
-            }
+        Never the image server's own identifier: it resolves to the master.
+        """
+        from app.services.iiif_public_image import image_body, static_image_body
 
-        return {
-            "id": annotation_id,
-            "type": "Annotation",
-            "motivation": "painting",
-            "body": image_body,
-            "target": canvas_id,
-        }
+        if self._image_server_on():
+            source = self._public_source(media)
+            return image_body(self._public_service_id(media), source) if source else None
+        renditions = self._static_renditions(media)
+        return static_image_body(self._public_service_id(media), renditions) if renditions else None
 
     def _build_media_metadata(self, media: Media) -> List[Dict[str, Any]]:
         """Build metadata for a media item."""
@@ -890,26 +846,15 @@ class IIIFLODService:
 
         return metadata
 
-    def _create_thumbnail(self, media: Media) -> Dict[str, Any]:
+    def _create_thumbnail(self, media: Media) -> Optional[Dict[str, Any]]:
         """Create a thumbnail object (None when there is no public source)."""
-        if self._image_server_on():
-            from app.services.iiif_public_image import thumbnail
+        from app.services.iiif_public_image import static_thumbnail, thumbnail
 
+        if self._image_server_on():
             source = self._public_source(media)
             return thumbnail(self._public_service_id(media), source) if source else None
-        else:
-            thumbnail_url = f"{self.base_url}media/{media.media_id}/thumbnail.jpg"
-
-        width = 200
-        height = 200 if not media.width else int(200 * (media.height or 1) / (media.width or 1))
-
-        return {
-            "id": thumbnail_url,
-            "type": "Image",
-            "format": "image/jpeg",
-            "width": width,
-            "height": height,
-        }
+        renditions = self._static_renditions(media)
+        return static_thumbnail(self._public_service_id(media), renditions) if renditions else None
 
     # ========================================================================
     # HELPER METHODS
@@ -940,33 +885,6 @@ class IIIFLODService:
     def _create_language_map(text: str, lang: str = "en") -> Dict[str, List[str]]:
         """Create a IIIF language map from a string."""
         return {lang: [text]}
-
-    @staticmethod
-    def _slugify(text: str) -> str:
-        """Convert text to a URL-safe slug."""
-        import re
-        import unicodedata
-
-        # Normalize unicode
-        text = unicodedata.normalize('NFKD', str(text))
-        text = text.encode('ascii', 'ignore').decode('ascii')
-
-        # Lowercase
-        text = text.lower()
-
-        # Replace separators with hyphens
-        text = re.sub(r'[./\\]', '-', text)
-
-        # Remove non-alphanumeric (except hyphens)
-        text = re.sub(r'[^a-z0-9-]', '', text)
-
-        # Collapse multiple hyphens
-        text = re.sub(r'-+', '-', text)
-
-        # Strip leading/trailing hyphens
-        text = text.strip('-')
-
-        return text or 'object'
 
     def _format_dimensions(self, obj: CollectionObject) -> Optional[str]:
         """Format dimensions from measurements field."""
@@ -1060,16 +978,6 @@ class IIIFLODService:
         return rights_map.get(copyright_status, 'https://rightsstatements.org/vocab/CNE/1.0/')
 
 
-# ============================================================================
-# MODULE-LEVEL SINGLETON
-# ============================================================================
-
-_iiif_lod_service: Optional[IIIFLODService] = None
-
-
 def get_iiif_lod_service() -> IIIFLODService:
-    """Get or create the IIIF LOD service singleton."""
-    global _iiif_lod_service
-    if _iiif_lod_service is None:
-        _iiif_lod_service = IIIFLODService()
-    return _iiif_lod_service
+    """An IIIF LOD service."""
+    return IIIFLODService()
