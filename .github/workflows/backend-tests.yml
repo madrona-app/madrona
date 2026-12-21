@@ -121,8 +121,13 @@ jobs:
           df -h /
 
       - name: Install YAZ (a standard Z39.50 client, for the conformance test)
+        # Ubuntu's own package sources only. GitHub's machines list Microsoft's
+        # too, and when that server answered 403 the whole update failed,
+        # though nothing here comes from it.
         run: |
-          sudo apt-get update -qq
+          sources=/etc/apt/sources.list.d/ubuntu.sources
+          test -f "$sources" || { echo "::error::$sources is missing"; exit 1; }
+          sudo apt-get update -qq -o Dir::Etc::sourcelist="$sources" -o Dir::Etc::sourceparts=-
           sudo apt-get install -y -qq --no-install-recommends yaz
           command -v zoomsh
 
