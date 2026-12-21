@@ -9,6 +9,8 @@ import AuthLayout, {
   AuthFooter,
 } from '../../components/AuthLayout';
 import { logger } from '../../lib/logger';
+import { usePasswordRules } from '../../hooks/usePasswordRules';
+import { FALLBACK_PASSWORD_RULES, passwordRuleError } from '../../lib/passwordRules';
 
 /**
  * First-run install.
@@ -32,6 +34,7 @@ export default function InstallPage() {
   const [error, setError] = useState<string | null>(null);
   const [checking, setChecking] = useState(true);
   const [success, setSuccess] = useState(false);
+  const passwordRules = usePasswordRules();
 
   const navigate = useNavigate();
 
@@ -64,8 +67,9 @@ export default function InstallPage() {
       setError('Passwords do not match');
       return;
     }
-    if (password.length < 8) {
-      setError('Password must be at least 8 characters');
+    const ruleError = passwordRuleError(password, passwordRules ?? FALLBACK_PASSWORD_RULES);
+    if (ruleError) {
+      setError(ruleError);
       return;
     }
 
@@ -157,7 +161,7 @@ export default function InstallPage() {
           type="password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          placeholder="At least 8 characters"
+          hint={passwordRules?.description}
           required
           disabled={isLoading}
           autoComplete="new-password"

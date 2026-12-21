@@ -5,6 +5,7 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import ActivateAccountPage from '../../pages/auth/ActivateAccountPage';
 import * as apiClient from '../../lib/apiClient';
 import * as useAuthModule from '../../hooks/useAuth';
+import { HOSTED_PASSWORD_RULES, HOSTED_REFUSAL_OF_PASSWORD123 } from '../fixtures/passwordRules';
 
 // Mock the apiClient module
 vi.mock('../../lib/apiClient', () => ({
@@ -26,6 +27,11 @@ vi.mock('../../lib/apiClient', () => ({
 vi.mock('../../hooks/useAuth', () => ({
   useAuth: vi.fn(),
 }));
+
+// The password rule comes from the server; undefined is "not loaded yet", so
+// the pages fall back to 8 characters. Tests of the server's rule set one.
+const { usePasswordRulesMock } = vi.hoisted(() => ({ usePasswordRulesMock: vi.fn() }));
+vi.mock('../../hooks/usePasswordRules', () => ({ usePasswordRules: usePasswordRulesMock }));
 
 // Mock useNavigate
 const mockNavigate = vi.fn();
@@ -55,6 +61,7 @@ function renderActivateAccountPage(token?: string) {
 describe('ActivateAccountPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    usePasswordRulesMock.mockReset();
     mockUseAuth.mockReturnValue({
       isAuthenticated: false,
       isLoading: false,
@@ -121,8 +128,23 @@ describe('ActivateAccountPage', () => {
       fireEvent.click(screen.getByRole('button', { name: /activate account/i }));
 
       await waitFor(() => {
-        expect(screen.getByText(/password must be at least 8 characters/i)).toBeInTheDocument();
+        expect(
+          screen.getByText('This password is too short. Passwords need at least 8 characters.'),
+        ).toBeInTheDocument();
       });
+    });
+
+    it("refuses a password that breaks the server's rule, before posting it", async () => {
+      usePasswordRulesMock.mockReturnValue(HOSTED_PASSWORD_RULES);
+      renderActivateAccountPage('valid-token');
+
+      expect(screen.getByText(HOSTED_PASSWORD_RULES.description)).toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText(/^password$/i), { target: { value: 'password123' } });
+      fireEvent.change(screen.getByLabelText(/confirm password/i), { target: { value: 'password123' } });
+      fireEvent.click(screen.getByRole('button', { name: /activate account/i }));
+
+      expect(await screen.findByText(HOSTED_REFUSAL_OF_PASSWORD123)).toBeInTheDocument();
+      expect(mockApiFetch).not.toHaveBeenCalled();
     });
 
     it('shows error when passwords do not match', async () => {

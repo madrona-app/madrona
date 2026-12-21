@@ -66,6 +66,7 @@ export function AuthInput({
   readOnly,
   maxLength,
   minLength,
+  hint,
 }: {
   id: string;
   label: string;
@@ -80,7 +81,10 @@ export function AuthInput({
   readOnly?: boolean;
   maxLength?: number;
   minLength?: number;
+  /** A line under the field, read out with it, e.g. the password rules. */
+  hint?: string;
 }) {
+  const hintId = hint ? `${id}-hint` : undefined;
   return (
     <div>
       <label htmlFor={id} className="block text-sm font-medium text-ink mb-2">
@@ -103,7 +107,13 @@ export function AuthInput({
         maxLength={maxLength}
         minLength={minLength}
         aria-label={label}
+        aria-describedby={hintId}
       />
+      {hint && (
+        <p id={hintId} className="mt-1 text-xs text-archive">
+          {hint}
+        </p>
+      )}
     </div>
   );
 }

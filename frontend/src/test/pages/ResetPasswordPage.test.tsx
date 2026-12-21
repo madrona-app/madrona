@@ -4,6 +4,7 @@ import { deferred } from '../utils/deferred';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import ResetPasswordPage from '../../pages/auth/ResetPasswordPage';
 import * as apiClient from '../../lib/apiClient';
+import { HOSTED_PASSWORD_RULES, HOSTED_REFUSAL_OF_PASSWORD123 } from '../fixtures/passwordRules';
 
 // Mock the apiClient module
 vi.mock('../../lib/apiClient', () => ({
@@ -19,6 +20,11 @@ vi.mock('../../lib/apiClient', () => ({
     }
   },
 }));
+
+// The password rule comes from the server; undefined is "not loaded yet", so
+// the pages fall back to 8 characters. Tests of the server's rule set one.
+const { usePasswordRulesMock } = vi.hoisted(() => ({ usePasswordRulesMock: vi.fn() }));
+vi.mock('../../hooks/usePasswordRules', () => ({ usePasswordRules: usePasswordRulesMock }));
 
 // Mock useNavigate
 const mockNavigate = vi.fn();
@@ -47,6 +53,7 @@ function renderResetPasswordPage(token?: string) {
 describe('ResetPasswordPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    usePasswordRulesMock.mockReset();
   });
 
   describe('no token', () => {
@@ -100,8 +107,32 @@ describe('ResetPasswordPage', () => {
       fireEvent.click(screen.getByRole('button', { name: /reset password/i }));
 
       await waitFor(() => {
-        expect(screen.getByText(/password must be at least 8 characters/i)).toBeInTheDocument();
+        expect(
+          screen.getByText('This password is too short. Passwords need at least 8 characters.'),
+        ).toBeInTheDocument();
       });
+      expect(mockApiFetch).not.toHaveBeenCalled();
+    });
+
+    it("shows the server's rule under the field and refuses a password that breaks it", async () => {
+      usePasswordRulesMock.mockReturnValue(HOSTED_PASSWORD_RULES);
+      renderResetPasswordPage('valid-token');
+
+      const passwordInput = screen.getByLabelText('New password');
+      const hint = screen.getByText(HOSTED_PASSWORD_RULES.description);
+      expect(passwordInput).toHaveAttribute('aria-describedby', hint.id);
+
+      fireEvent.change(passwordInput, { target: { value: 'password123' } });
+      fireEvent.change(screen.getByLabelText('Confirm new password'), { target: { value: 'password123' } });
+      fireEvent.click(screen.getByRole('button', { name: /reset password/i }));
+
+      expect(await screen.findByText(HOSTED_REFUSAL_OF_PASSWORD123)).toBeInTheDocument();
+      expect(mockApiFetch).not.toHaveBeenCalled();
+    });
+
+    it('shows no rule hint until the rule has loaded', () => {
+      renderResetPasswordPage('valid-token');
+      expect(screen.getByLabelText('New password')).not.toHaveAttribute('aria-describedby');
     });
 
     it('shows error when passwords do not match', async () => {
@@ -217,6 +248,27 @@ describe('ResetPasswordPage', () => {
       await waitFor(() => {
         expect(screen.getByText(/invalid or has expired/i)).toBeInTheDocument();
       });
+    });
+
+    it("shows the server's refusal of the password as it wrote it, and keeps the form", async () => {
+      // The sign-in service can be stricter than the rule the page knows.
+      const refused = new MockApiError(
+        400, 'Bad Request',
+        "The sign-in service didn't accept this password (Password not long enough). " +
+          'Passwords need at least 12 characters.',
+      );
+      Object.assign(refused, { code: 'password_rules' });
+      mockApiFetch.mockRejectedValue(refused);
+
+      renderResetPasswordPage('valid-token');
+      fireEvent.change(screen.getByLabelText('New password'), { target: { value: 'password123' } });
+      fireEvent.change(screen.getByLabelText('Confirm new password'), { target: { value: 'password123' } });
+      fireEvent.click(screen.getByRole('button', { name: /reset password/i }));
+
+      expect(
+        await screen.findByText(/didn't accept this password \(Password not long enough\)/),
+      ).toBeInTheDocument();
+      expect(screen.getByLabelText('New password')).toBeInTheDocument();
     });
 
     it('shows error for already used token (400)', async () => {

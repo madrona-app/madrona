@@ -2,10 +2,16 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import ChangePasswordModal from '../../components/ChangePasswordModal';
+import { HOSTED_PASSWORD_RULES, HOSTED_REFUSAL_OF_PASSWORD123 } from '../fixtures/passwordRules';
 
 const { apiFetchMock } = vi.hoisted(() => ({
   apiFetchMock: vi.fn(),
 }));
+
+// The password rule comes from the server; undefined is "not loaded yet", so
+// the pages fall back to 8 characters. Tests of the server's rule set one.
+const { usePasswordRulesMock } = vi.hoisted(() => ({ usePasswordRulesMock: vi.fn() }));
+vi.mock('../../hooks/usePasswordRules', () => ({ usePasswordRules: usePasswordRulesMock }));
 
 vi.mock('../../lib/apiClient', () => ({
   apiFetch: apiFetchMock,
@@ -26,6 +32,7 @@ function renderModal(extra: Partial<React.ComponentProps<typeof ChangePasswordMo
 describe('ChangePasswordModal', () => {
   beforeEach(() => {
     apiFetchMock.mockReset();
+    usePasswordRulesMock.mockReset();
   });
 
   it('renders nothing when not open', () => {
@@ -69,10 +76,25 @@ describe('ChangePasswordModal', () => {
     // Submit by submitting the form directly to bypass HTML5 validation
     const form = document.querySelector('form');
     fireEvent.submit(form!);
-    // Multiple "at least 8 characters" hints exist (one helper, one error) — assert at least one
-    await waitFor(() => {
-      expect(screen.getAllByText(/at least 8 characters/i).length).toBeGreaterThanOrEqual(1);
-    });
+    expect(
+      await screen.findByText('This password is too short. Passwords need at least 8 characters.'),
+    ).toBeInTheDocument();
+    expect(apiFetchMock).not.toHaveBeenCalled();
+  });
+
+  it("shows the server's rule and refuses a new password that breaks it", async () => {
+    usePasswordRulesMock.mockReturnValue(HOSTED_PASSWORD_RULES);
+    renderModal();
+    const hint = screen.getByText(HOSTED_PASSWORD_RULES.description);
+    expect(screen.getByLabelText('New password')).toHaveAttribute('aria-describedby', hint.id);
+
+    fireEvent.change(screen.getByLabelText('Current password'), { target: { value: 'oldpass1' } });
+    fireEvent.change(screen.getByLabelText('New password'), { target: { value: 'password123' } });
+    fireEvent.change(screen.getByLabelText('Confirm new password'), { target: { value: 'password123' } });
+    fireEvent.submit(document.querySelector('form')!);
+
+    expect(await screen.findByText(HOSTED_REFUSAL_OF_PASSWORD123)).toBeInTheDocument();
+    expect(apiFetchMock).not.toHaveBeenCalled();
   });
 
   it('shows validation error when passwords do not match', async () => {

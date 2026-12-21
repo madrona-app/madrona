@@ -12,6 +12,8 @@ import AuthLayout, {
 } from '../../components/AuthLayout';
 import { logger } from '../../lib/logger';
 import { ssoStartUrl } from '../../lib/api/staffSso';
+import { usePasswordRules } from '../../hooks/usePasswordRules';
+import { FALLBACK_PASSWORD_RULES, passwordRuleError } from '../../lib/passwordRules';
 
 export default function ActivateAccountPage() {
   const [searchParams] = useSearchParams();
@@ -23,6 +25,7 @@ export default function ActivateAccountPage() {
   // The organization signs its staff in with its single sign-on: no
   // password to set, they come in through it.
   const [sso, setSso] = useState<{ org_slug: string; label: string } | null>(null);
+  const passwordRules = usePasswordRules();
 
   const navigate = useNavigate();
   const auth = useAuth();
@@ -49,8 +52,9 @@ export default function ActivateAccountPage() {
       return;
     }
 
-    if (password.length < 8) {
-      setError('Password must be at least 8 characters');
+    const ruleError = passwordRuleError(password, passwordRules ?? FALLBACK_PASSWORD_RULES);
+    if (ruleError) {
+      setError(ruleError);
       return;
     }
 
@@ -162,7 +166,7 @@ export default function ActivateAccountPage() {
           type="password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          placeholder="At least 8 characters"
+          hint={passwordRules?.description}
           required
           disabled={isLoading}
           autoComplete="new-password"
