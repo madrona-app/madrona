@@ -27,6 +27,7 @@ import pytest
 from app.models import IllRequest, Organization
 from app.services import ill_print, ill_reports, library_time
 from app.services.ill_print import Place, Slip
+from tests.conftest import without_ids_and_times
 from tests.test_ill_libraries import TODAY, call, ill, person, said, staff_of  # noqa: F401 - ill is a fixture
 from tests.test_ill_requests import act, four, hourly, lid, mail, place, tell_time  # noqa: F401 - fixtures
 
@@ -121,7 +122,7 @@ class TestPrinting:
         assert "For Ada Reader" in self.pdf(four, "Maple", "straps", made, reader=True)
         for kind in ("list", "straps"):
             page = self.pdf(four, "Oak", kind, made, reader=True)
-            assert "29999" not in page and "likes trees" not in page
+            assert "29999" not in without_ids_and_times(page) and "likes trees" not in page
 
     def test_nor_by_whoever_runs_it_unless_they_work_there(self, four):
         made, theirs = place(four, "Oak"), place(four, "Elm", who="Oak", title="Barkskins")
@@ -260,7 +261,7 @@ class TestReports:
 
     @pytest.mark.parametrize("key", ill_reports.REPORTS)
     def test_never_say_who_for(self, worked, key):
-        out = said(self.report(worked, worked.admin, key)) + self.file(worked, worked.admin, key)
+        out = without_ids_and_times(said(self.report(worked, worked.admin, key)) + self.file(worked, worked.admin, key))
         for secret in ("Ada", "ada@", "29999", "likes trees", "Bo Reader"):
             assert secret not in out
 

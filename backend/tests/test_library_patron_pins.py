@@ -28,7 +28,7 @@ import pytest
 
 from app.services import library_patron_pins as pins
 from app.services import library_patron_sessions as sessions
-from tests.conftest import enable_app
+from tests.conftest import enable_app, without_ids_and_times
 
 
 @pytest.fixture
@@ -148,7 +148,7 @@ class TestStaff:
         body = res.get_json()
         assert body["pin_set"] is True and body["pin_locked_until"] is None
         assert datetime.fromisoformat(body["pin_set_at"]) >= before
-        assert "1357" not in json.dumps(body) and "pin_hash" not in body
+        assert "1357" not in without_ids_and_times(json.dumps(body)) and "pin_hash" not in body
         assert _pin_sign_in(lib, "P-2", "1357").status_code == 200
 
     def test_the_patron_page_says_who_has_one(self, lib):

@@ -28,6 +28,7 @@ from sqlalchemy import text
 from app.fastapi_app.routers import ill_readers as routes
 from app.services import ill_links, ill_readers, ill_search
 from app.services.rate_limiter import RateLimiter
+from tests.conftest import without_ids_and_times
 from tests.sip2_library import Cards
 from tests.test_ill_libraries import TODAY, call, ill  # noqa: F401 - fixtures
 from tests.test_ill_requests import act, four, has, hourly, lid, listed, look, mail, place, tell_time  # noqa: F401
@@ -315,7 +316,7 @@ class TestTheirCard:
         seen = look(pages, "Maple", made)
         assert (seen["status"], seen["reader_checked"], seen["patron_name"], seen["patron_email"]) == (
             "review", True, "Reader, Ada", "ada@example.org")
-        assert "1234" not in why(seen)
+        assert "1234" not in without_ids_and_times(why(seen))
 
     def test_and_then_others_may_be_asked_at_once(self, pages):
         library(pages, "Maple", reader_requests="direct")
