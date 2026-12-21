@@ -9,6 +9,8 @@ import AuthLayout, {
   AuthFooter,
 } from '../../components/AuthLayout';
 import { logger } from '../../lib/logger';
+import { usePasswordRules } from '../../hooks/usePasswordRules';
+import { FALLBACK_PASSWORD_RULES, passwordRuleError } from '../../lib/passwordRules';
 
 export default function ResetPasswordPage() {
   const [searchParams] = useSearchParams();
@@ -20,6 +22,7 @@ export default function ResetPasswordPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSuccess, setIsSuccess] = useState(false);
+  const passwordRules = usePasswordRules();
 
   // Redirect if no token provided
   useEffect(() => {
@@ -37,8 +40,9 @@ export default function ResetPasswordPage() {
       return;
     }
 
-    if (password.length < 8) {
-      setError('Password must be at least 8 characters');
+    const ruleError = passwordRuleError(password, passwordRules ?? FALLBACK_PASSWORD_RULES);
+    if (ruleError) {
+      setError(ruleError);
       return;
     }
 
@@ -59,7 +63,10 @@ export default function ResetPasswordPage() {
       setIsSuccess(true);
     } catch (err) {
       if (err instanceof ApiError) {
-        if (err.status === 404) {
+        if (err.code === 'password_rules') {
+          // What the password lacks and what the rule is, in the server's words.
+          setError(err.message);
+        } else if (err.status === 404) {
           setError('This reset link is invalid or has expired. Please request a new one.');
         } else if (err.status === 400) {
           const message = err.message || 'Invalid request';
@@ -67,8 +74,6 @@ export default function ResetPasswordPage() {
             setError('This reset link has already been used. Please request a new one.');
           } else if (message.includes('expired')) {
             setError('This reset link has expired. Please request a new one.');
-          } else if (message.includes('8 characters')) {
-            setError('Password must be at least 8 characters.');
           } else {
             setError(message);
           }
@@ -127,7 +132,7 @@ export default function ResetPasswordPage() {
           type="password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          placeholder="At least 8 characters"
+          hint={passwordRules?.description}
           required
           disabled={isLoading}
           autoComplete="new-password"

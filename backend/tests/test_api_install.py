@@ -89,8 +89,19 @@ class TestInstallGuard:
         assert resp.status_code == 409
         assert "already installed" in resp.get_json()["error"]["message"].lower()
 
-    def test_short_password_is_rejected(self, client, auth_setup):
-        """8 characters, matching activate and password-change."""
+    def test_short_password_is_rejected(self, client, monkeypatch):
+        """The same rule as activation and password change
+        (services/password_rules.py), refused with the reason, before anything
+        is created."""
+        from app.config import get_settings
+        from app.fastapi_app.routers import install as install_router
+
+        monkeypatch.setattr(type(get_settings()), "resolved_auth_provider", property(lambda self: "local"))
+        monkeypatch.setattr(install_router, "install_is_required", lambda db: True)
+        monkeypatch.setattr(
+            install_router, "bootstrap_first_admin",
+            lambda *a, **k: pytest.fail("installed with a password that breaks the rule"),
+        )
         resp = client.post(
             "/api/install",
             json={
@@ -100,7 +111,10 @@ class TestInstallGuard:
             },
             content_type="application/json",
         )
-        assert resp.status_code == 422
+        assert resp.status_code == 400
+        error = resp.get_json()["error"]
+        assert error["code"] == "password_rules"
+        assert "at least 8 characters" in error["message"]
 
     def test_malformed_email_is_rejected(self, client, auth_setup):
         resp = client.post(

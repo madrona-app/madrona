@@ -84,6 +84,7 @@ from app.services.cognito import (
     AuthSuccess,
     CognitoAuthError,
     InvalidCredentialsError,
+    InvalidPasswordError,
     TooManyRequestsError,
     UserNotConfirmedError,
     UserNotFoundError,
@@ -98,6 +99,7 @@ from app.services.cognito import (
     cognito_admin_set_user_password,
 )
 from app.services.jwt_verify import TokenVerificationError, verify_cognito_id_token
+from app.services.password_rules import check_new_password, cognito_refusal, current_password_rules
 from app.services.rate_limiter import (
     RateLimiter,
     auth_limiter,
@@ -1001,6 +1003,16 @@ def _revoke_all_sessions(db: Session, user_id, now: datetime) -> int:
     return len(token_hashes)
 
 
+@router.get("/api/auth/password-rules", summary="Password rules")
+def password_rules():
+    """The rules a new password must meet here, for the pages that set one.
+
+    Public: the reset, activation and first-setup pages are used signed out.
+    The rules are no secret; the sign-in service applies them to anyone.
+    """
+    return current_password_rules().to_dict()
+
+
 @router.post("/api/auth/password-reset/confirm", response_model=MessageResponse, summary="Password reset confirm")
 def password_reset_confirm(body: PasswordResetConfirmBody, request: Request, db: Session = Depends(get_db)):
     """Password reset confirm."""
@@ -1029,9 +1041,13 @@ def password_reset_confirm(body: PasswordResetConfirmBody, request: Request, db:
     if not user:
         raise HTTPException(status_code=404, detail={"code": "not_found", "message": "User not found"})
 
+    # A refused password leaves the link unused, so the person can try again.
+    check_new_password(body.password)
     if get_settings().resolved_auth_provider == "cognito":
         try:
             cognito_admin_set_user_password(user.email, body.password, permanent=True)
+        except InvalidPasswordError as e:
+            raise cognito_refusal(e.message)
         except CognitoAuthError:
             raise HTTPException(status_code=500, detail={"code": "internal_error", "message": "Failed to reset password. Please try again."})
 
@@ -1252,6 +1268,9 @@ def change_password(body: ChangePasswordBody, request: Request, db: Session = De
     rate_limit = auth_limiter.check_rate_limit(rate_key)
     if not rate_limit.allowed:
         return JSONResponse(status_code=429, content={"error": "Too many attempts. Please try again later.", "retry_after": int(rate_limit.retry_after or 60)})
+    # Before the current password or an MFA code is asked for: a new password
+    # that will be refused anyway shouldn't cost the person those steps.
+    check_new_password(body.new_password)
 
     if get_settings().resolved_auth_provider == "local":
         from app.services.auth_utils import verify_password
@@ -1286,9 +1305,9 @@ def change_password(body: ChangePasswordBody, request: Request, db: Session = De
         raise HTTPException(status_code=401, detail={"code": "unauthorized", "message": "Current password is incorrect"})
     except TooManyRequestsError:
         return JSONResponse(status_code=429, content={"error": {"code": "rate_limit_exceeded", "message": "Too many attempts. Please try again later.", "details": {}}})
-    except CognitoAuthError as e:
-        if "password" in e.message.lower():
-            raise HTTPException(status_code=400, detail={"code": "bad_request", "message": e.message})
+    except InvalidPasswordError as e:
+        raise cognito_refusal(e.message)
+    except CognitoAuthError:
         raise HTTPException(status_code=500, detail={"code": "internal_error", "message": "Failed to change password"})
 
     auth_limiter.record_success(rate_key)
@@ -1305,6 +1324,9 @@ def change_password_with_mfa(body: ChangePasswordMFABody, request: Request, db: 
     rate_limit = auth_limiter.check_rate_limit(rate_key)
     if not rate_limit.allowed:
         return JSONResponse(status_code=429, content={"error": "Too many attempts. Please try again later.", "retry_after": int(rate_limit.retry_after or 60)})
+    # Before the current password or an MFA code is asked for: a new password
+    # that will be refused anyway shouldn't cost the person those steps.
+    check_new_password(body.new_password)
 
     try:
         result = cognito_respond_to_auth_challenge(
@@ -1330,9 +1352,9 @@ def change_password_with_mfa(body: ChangePasswordMFABody, request: Request, db: 
         raise HTTPException(status_code=401, detail={"code": "unauthorized", "message": "Current password is incorrect"})
     except TooManyRequestsError:
         return JSONResponse(status_code=429, content={"error": {"code": "rate_limit_exceeded", "message": "Too many attempts.", "details": {}}})
-    except CognitoAuthError as e:
-        if "password" in e.message.lower():
-            raise HTTPException(status_code=400, detail={"code": "bad_request", "message": e.message})
+    except InvalidPasswordError as e:
+        raise cognito_refusal(e.message)
+    except CognitoAuthError:
         raise HTTPException(status_code=500, detail={"code": "internal_error", "message": "Failed to change password"})
 
     auth_limiter.record_success(rate_key)
@@ -1406,10 +1428,13 @@ def activate_account(
     # Kept to the organization's single sign-on: they come in through it
     # (which takes the invitation's place), with no password to set.
     _refuse_password_if_sso_required(db, user.email)
+    check_new_password(body.password)
 
     try:
         if get_settings().resolved_auth_provider == "cognito":
             cognito_admin_set_user_password(email=user.email, password=body.password, permanent=True)
+    except InvalidPasswordError as e:
+        raise cognito_refusal(e.message)
     except CognitoAuthError:
         raise HTTPException(status_code=500, detail={"code": "internal_error", "message": "Failed to set authentication credentials"})
 

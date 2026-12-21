@@ -81,6 +81,16 @@ class UserNotFoundError(CognitoAuthError):
     pass
 
 
+class InvalidPasswordError(CognitoAuthError):
+    """Raised when a new password breaks the pool's password policy.
+
+    The person chose the password, so this is theirs to fix: callers turn it
+    into a 400 that says why (services/password_rules.cognito_refusal), never
+    a server error.
+    """
+    pass
+
+
 class UserNotConfirmedError(CognitoAuthError):
     """Raised when user has not confirmed their account."""
     pass
@@ -234,6 +244,8 @@ class CognitoService:
             raise PasswordResetRequiredError(error_message, error_code)
         elif error_code == 'TooManyRequestsException':
             raise TooManyRequestsError(error_message, error_code)
+        elif error_code == 'InvalidPasswordException':
+            raise InvalidPasswordError(error_message, error_code)
         else:
             raise CognitoAuthError(error_message, error_code)
 
@@ -777,6 +789,15 @@ class CognitoService:
         except ClientError as e:
             self._handle_client_error(e)
 
+    def password_policy(self) -> Dict[str, Any]:
+        """The pool's password policy (DescribeUserPool), e.g.
+        {'MinimumLength': 12, 'RequireUppercase': True, ...}."""
+        try:
+            response = self.client.describe_user_pool(UserPoolId=self.user_pool_id)
+        except ClientError as e:
+            self._handle_client_error(e)
+        return response["UserPool"].get("Policies", {}).get("PasswordPolicy", {})
+
     def change_password(
         self,
         access_token: str,
@@ -810,7 +831,7 @@ class CognitoService:
             if error_code == 'NotAuthorizedException':
                 raise InvalidCredentialsError("Current password is incorrect", error_code)
             elif error_code == 'InvalidPasswordException':
-                raise CognitoAuthError(error_message, error_code)
+                raise InvalidPasswordError(error_message, error_code)
             elif error_code == 'LimitExceededException':
                 raise TooManyRequestsError("Too many attempts. Please try again later.", error_code)
             else:
@@ -999,6 +1020,11 @@ def cognito_admin_set_user_password(
     return get_cognito_service().admin_set_user_password(
         email, password, permanent
     )
+
+
+def cognito_password_policy() -> Dict[str, Any]:
+    """The pool's password policy. See CognitoService.password_policy."""
+    return get_cognito_service().password_policy()
 
 
 def cognito_admin_delete_user(email: str) -> None:

@@ -97,6 +97,10 @@ def _generate_slug(name: str) -> str:
 
 def _generate_temp_password(length: int = 16) -> str:
     """Generate a secure temporary password meeting Cognito requirements."""
+    from app.services.password_rules import current_password_rules
+
+    # Never shorter than the pool requires, or Cognito refuses to create the user.
+    length = max(length, current_password_rules().min_length)
     alphabet = string.ascii_letters + string.digits + "!@#$%^&*"
     while True:
         password = ''.join(secrets.choice(alphabet) for _ in range(length))

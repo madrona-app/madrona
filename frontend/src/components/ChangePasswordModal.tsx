@@ -4,6 +4,8 @@ import { apiFetch, ApiError } from '../lib/apiClient';
 import { useAccessibleModal, getModalAriaProps } from '../hooks/useAccessibleModal';
 import { X, Eye, EyeOff, AlertCircle, CheckCircle, Loader2, ShieldCheck } from 'lucide-react';
 import { ModalPortal } from './ModalPortal';
+import { usePasswordRules } from '../hooks/usePasswordRules';
+import { FALLBACK_PASSWORD_RULES, passwordRuleError } from '../lib/passwordRules';
 
 interface ChangePasswordModalProps {
   isOpen: boolean;
@@ -36,6 +38,7 @@ export default function ChangePasswordModal({
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
   const [mfaState, setMfaState] = useState<MfaState | null>(null);
+  const passwordRules = usePasswordRules();
 
   const mfaInputRef = useRef<HTMLInputElement>(null);
 
@@ -140,8 +143,9 @@ export default function ChangePasswordModal({
       return;
     }
 
-    if (newPassword.length < 8) {
-      setError('New password must be at least 8 characters');
+    const ruleError = passwordRuleError(newPassword, passwordRules ?? FALLBACK_PASSWORD_RULES);
+    if (ruleError) {
+      setError(ruleError);
       return;
     }
 
@@ -383,7 +387,7 @@ export default function ChangePasswordModal({
                   disabled={isLoading || success}
                   className="w-full px-3 py-2 pr-10 border border-lichen rounded-sm text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2 focus-visible:border-bark disabled:bg-stone/30 disabled:cursor-not-allowed"
                   autoComplete="new-password"
-                  minLength={8}
+                  aria-describedby={passwordRules ? 'new-password-hint' : undefined}
                 />
                 <button
                   type="button"
@@ -394,9 +398,11 @@ export default function ChangePasswordModal({
                   {showNewPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
               </div>
-              <p className="mt-1 text-xs text-archive">
-                Must be at least 8 characters
-              </p>
+              {passwordRules && (
+                <p id="new-password-hint" className="mt-1 text-xs text-archive">
+                  {passwordRules.description}
+                </p>
+              )}
             </div>
 
             {/* Confirm New Password */}

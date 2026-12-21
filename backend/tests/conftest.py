@@ -887,6 +887,24 @@ def _engine_from_session(session):
 
 
 @pytest.fixture(autouse=True)
+def _stub_cognito_password_policy(monkeypatch):
+    """Keep tests off AWS when the password rules are looked up.
+
+    The suite runs with a Cognito pool id set (above), so
+    services/password_rules.py would ask AWS for the pool's password policy.
+    Answer for it with 8 characters and nothing else, the rule the existing
+    tests' passwords were written against. Tests of the rules themselves patch
+    a stricter policy.
+    """
+    from app.services import cognito, password_rules
+
+    monkeypatch.setattr(cognito, "cognito_password_policy", lambda: {"MinimumLength": 8})
+    password_rules.forget_password_rules()
+    yield
+    password_rules.forget_password_rules()
+
+
+@pytest.fixture(autouse=True)
 def _stub_s3_presigning(monkeypatch):
     """Stop tests from calling real boto3/S3.
 
