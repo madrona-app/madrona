@@ -38,7 +38,9 @@ class PasswordResetRequestBody(BaseModel):
 
 class PasswordResetConfirmBody(BaseModel):
     token: str
-    password: str = Field(..., min_length=8)
+    # Its length and make-up are checked in the route against this instance's
+    # rule (services/password_rules.py), which depends on the sign-in service.
+    password: str = Field(..., min_length=1)
 
 
 class MfaRecoveryRequestBody(BaseModel):
@@ -63,19 +65,25 @@ class EmailVerificationResendBody(BaseModel):
 
 class ChangePasswordBody(BaseModel):
     current_password: str
-    new_password: str = Field(..., min_length=8)
+    # Its length and make-up are checked in the route against this instance's
+    # rule (services/password_rules.py), which depends on the sign-in service.
+    new_password: str = Field(..., min_length=1)
 
 
 class ChangePasswordMFABody(BaseModel):
     session: str
     mfa_code: str
     current_password: str
-    new_password: str = Field(..., min_length=8)
+    # Its length and make-up are checked in the route against this instance's
+    # rule (services/password_rules.py), which depends on the sign-in service.
+    new_password: str = Field(..., min_length=1)
 
 
 class ActivateAccountBody(BaseModel):
     token: str
-    password: str = Field(..., min_length=8)
+    # Its length and make-up are checked in the route against this instance's
+    # rule (services/password_rules.py), which depends on the sign-in service.
+    password: str = Field(..., min_length=1)
 
 
 class MFASetupStartBody(BaseModel):

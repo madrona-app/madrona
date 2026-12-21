@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session
 
 from app.fastapi_app.dependencies.admin_db import admin_db_dep
 from app.services.install_service import bootstrap_first_admin, install_is_required
+from app.services.password_rules import check_new_password
 from app.services.rate_limiter import RateLimiter
 
 logger = logging.getLogger(__name__)
@@ -43,10 +44,10 @@ class InstallStatusResponse(BaseModel):
 
 class InstallBody(BaseModel):
     email: EmailStr
-    # 8 is what /api/auth/activate and the password-change routes enforce;
-    # matching them keeps one rule rather than a stricter one here that
-    # surprises the same person at their next password change.
-    password: str = Field(..., min_length=8)
+    # Checked in the route against the same rule as /api/auth/activate and the
+    # password-change routes (services/password_rules.py): one rule, rather
+    # than a different one here that surprises the same person later.
+    password: str = Field(..., min_length=1)
     organization_name: str = Field(..., min_length=1, max_length=255)
     display_name: str | None = Field(default=None, max_length=255)
     # Sample objects, loans, exhibitions and condition reports, from
@@ -103,6 +104,7 @@ def install(
             detail="This instance is already installed. Use the sign-in page, "
                    "or `python -m seeds.bootstrap_admin` to recover an account.",
         )
+    check_new_password(body.password)
 
     try:
         result = bootstrap_first_admin(
