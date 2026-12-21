@@ -34,6 +34,7 @@ import pathlib
 import re
 
 import pytest
+import yaml
 
 _ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 _EXAMPLE = _ROOT / ".env.example"
@@ -257,6 +258,11 @@ _WORKER_ONLY = {
     "BACKUP_S3_SECRET_ACCESS_KEY",
     "BACKUP_ALERT_EMAILS",
 }
+# docker-compose.staging.yml sets it; it is not for .env.
+_SET_BY_AN_OVERLAY = {"CANONICAL_VALIDATION_MODE"}
+# The tus upload path, deprecated and never finished (see docker-compose.yml).
+_DEPRECATED = {"TUS_ENABLED", "TUS_ENDPOINT", "TUS_WEBHOOK_SECRET"}
+_WORKERS = ("celery-worker", "celery-beat", "pipeline-worker")
 
 
 def _documented_keys() -> set[str]:
@@ -286,17 +292,32 @@ def _names_the_backend_reads(candidates: set[str]) -> set[str]:
     return {k for k in candidates if re.search(rf"\b{k}\b", blob)}
 
 
-def _backend_service_env() -> set[str]:
+def _names_in_the_documentation() -> set[str]:
+    """Every name that looks like a setting in the README, .env.example (prose
+    included) and docs/."""
+    files = [_ROOT / "README.md", _EXAMPLE, *(_ROOT / "docs").rglob("*.md")]
+    return {name for f in files for name in re.findall(r"\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b", f.read_text())}
+
+
+def _settings_the_backend_reads() -> set[str]:
+    """The settings in config.py, and what the code reads past it with os.getenv."""
+    names = set(_config_aliases())
+    for path in (_ROOT / "backend" / "app").rglob("*.py"):
+        names.update(re.findall(
+            r"""os\.(?:getenv|environ\.get)\(\s*['"]([A-Z][A-Z0-9_]+)['"]""", path.read_text()
+        ))
+    return names
+
+
+def _service_env(name: str) -> dict[str, str]:
+    """A service's environment, with the blocks it shares with others merged in."""
     if not _COMPOSE.exists():
         pytest.skip("docker-compose.yml not found")
-    text = _COMPOSE.read_text()
-    svc = re.search(r"^  backend:$(.*?)(?=^  \S|\Z)", text, re.MULTILINE | re.DOTALL)
-    if not svc:
-        pytest.skip("no backend service in docker-compose.yml")
-    env = re.search(r"^    environment:$(.*?)(?=^    \S|\Z)", svc.group(1), re.MULTILINE | re.DOTALL)
-    if not env:
-        return set()
-    return set(re.findall(r"^      ([A-Z][A-Z0-9_]*):", env.group(1), re.MULTILINE))
+    return yaml.safe_load(_COMPOSE.read_text())["services"][name].get("environment") or {}
+
+
+def _backend_service_env() -> set[str]:
+    return set(_service_env("backend"))
 
 
 def _config_aliases() -> dict[str, str]:
@@ -329,9 +350,66 @@ class TestDocumentedBackendSettingsReachTheBackend:
             f"changes nothing and reports nothing."
         )
 
-    def test_worker_only_settings_reach_a_worker(self):
-        import yaml
+    def test_everything_the_documentation_names_reaches_the_api_container(self):
+        """
+        Not only the assignments in .env.example. The Cognito settings and
+        STORAGE_CREDENTIALS_ENCRYPTION_KEY were in the README, a comment and
+        the operations guides, and were passed to nothing.
+        """
+        read = _names_in_the_documentation() & _settings_the_backend_reads()
+        assert {"COGNITO_USER_POOL_ID", "STORAGE_CREDENTIALS_ENCRYPTION_KEY"} <= read
+        missing = sorted(read - _WORKER_ONLY - _SET_BY_AN_OVERLAY - _backend_service_env())
+        assert not missing, (
+            f"{missing} are named in the documentation and read by backend/app, "
+            f"but the compose backend service does not pass them"
+        )
 
+    def test_every_documented_key_is_used_by_a_compose_file(self):
+        compose = "".join(f.read_text() for f in _ROOT.glob("docker-compose*.yml"))
+        unused = sorted(k for k in _documented_keys() if not re.search(r"\$\{" + k + r"\b", compose))
+        assert not unused, f"{unused} are in .env.example, but no compose file uses them"
+
+    def test_the_guide_can_be_turned_on(self):
+        """It could not be: AGENT_ENABLED was in config.py and in the message
+        that says to set it, and nowhere an operator could."""
+        for service in ("backend", *_WORKERS):
+            env = _service_env(service)
+            for key in ("AGENT_ENABLED", "AGENT_PROVIDER", "ANTHROPIC_API_KEY"):
+                assert key in env, (service, key)
+                assert key in _documented_keys(), key
+
+    @pytest.mark.parametrize("worker", _WORKERS)
+    def test_the_api_and_the_workers_are_given_the_same(self, worker):
+        """
+        WHISPER_ENABLED and the other media settings reached the workers and
+        not the API, which then hid the Transcription tab of an install that
+        had turned it on.
+        """
+        api, given = _service_env("backend"), _service_env(worker)
+        missing = sorted((set(given) & _settings_the_backend_reads()) - set(api) - _WORKER_ONLY - _DEPRECATED)
+        assert not missing, f"{worker} is passed {missing} and the API is not"
+        differ = {k: (api[k], v) for k, v in given.items() if k in api and api[k] != v}
+        assert not differ, f"{worker} and the API are passed different values: {differ}"
+
+    def test_a_setting_left_out_keeps_the_codes_default(self):
+        """UPGRADING.md: a new variable gets a default that keeps the current
+        behaviour. Passing an empty or different one would change it."""
+        from app.config import Settings
+
+        fields = {field.alias: field for field in Settings.model_fields.values()}
+        checked = 0
+        for key, value in _service_env("backend").items():
+            if not re.match(r"(AGENT|RUNPOD|CORS|AI|CLIP|OCR|WHISPER)_", key):
+                continue
+            default = re.fullmatch(r"\$\{" + key + r":-(.*)\}", value)
+            assert default, (key, value)
+            expected = fields[key].default
+            expected = str(expected).lower() if isinstance(expected, bool) else str(expected)
+            assert default.group(1) == expected, key
+            checked += 1
+        assert checked > 15
+
+    def test_worker_only_settings_reach_a_worker(self):
         services = yaml.safe_load(_COMPOSE.read_text())["services"]
         workers = {name: service for name, service in services.items() if "worker" in name}
         assert workers, "no worker services in docker-compose.yml"

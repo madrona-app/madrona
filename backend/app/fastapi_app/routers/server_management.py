@@ -22,6 +22,7 @@ from app.fastapi_app.schemas.server_management import (
     ServerStatusResponse,
     ServiceStatus,
 )
+from app.utils.version import get_app_version
 
 logger = logging.getLogger(__name__)
 
@@ -178,7 +179,7 @@ def get_server_status(db: Session = Depends(get_db)):
 
     environment = {
         "app_env": settings.app_env,
-        "version": "1.0.0",
+        "version": get_app_version(),
         "canonical_validation_mode": settings.canonical_validation_mode,
     }
 

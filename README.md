@@ -223,9 +223,12 @@ Key variables (see `.env.example` at the repository root for the full list):
 | `SECRET_KEY` | Yes | JWT signing key |
 | `DATABASE_URL` | Yes | PostgreSQL connection string |
 | `REDIS_URL` | No | Redis connection string (defaults to the compose service) |
+| `AGENT_ENABLED` | No | Turns on the Guide, which needs a model: see "The guide" in `.env.example` |
+| `AGENT_PROVIDER` | No | The Guide's model: `claude` (with `ANTHROPIC_API_KEY`), `ollama` (on your own server, the default) or `runpod` |
 | `ANTHROPIC_API_KEY` | No | Claude API for Guide and AI features |
 | `AWS_ACCESS_KEY_ID` | No | S3 media storage |
-| `COGNITO_USER_POOL_ID` | No | AWS Cognito SSO |
+| `COGNITO_USER_POOL_ID`, `COGNITO_CLIENT_ID` | No | AWS Cognito sign-in |
+| `MADRONA_TRUSTED_PROXIES` | No | The proxy in front, if there is one: see "Behind a proxy that serves HTTPS" in `.env.example` |
 | `OPENSEARCH_HOSTS` | No | Full-text search (falls back to ILIKE) |
 | `ERROR_ALERT_EMAILS` | No | Who is emailed when a new kind of error happens; the email names the kind and place, never its message. Every error is on the admin Errors page either way |
 | `ERROR_LOG_RETENTION_DAYS` | No | How many days errors are kept (default 30) |
@@ -328,7 +331,8 @@ starts and are not reversible. [UPGRADING.md](UPGRADING.md) has the procedure;
 [CHANGELOG.md](CHANGELOG.md) has what changed.
 
 ```bash
-export MADRONA_VERSION=v1.1.0
+git fetch --tags && git checkout v1.2.0   # the compose files of that version
+export MADRONA_VERSION=v1.2.0
 docker compose -f docker-compose.yml -f docker-compose.release.yml pull
 docker compose -f docker-compose.yml -f docker-compose.release.yml up -d
 ```

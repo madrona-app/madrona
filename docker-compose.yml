@@ -1,3 +1,47 @@
+# Settings the API and every worker read, once, so that the two cannot differ.
+# The API decides what people see (the guide, the Transcription tab) and the
+# workers do most of the work: a setting that reaches only one of them is a
+# feature that shows and never runs, or runs and never shows.
+x-shared-environment: &shared-environment
+      # Who checks passwords: this server, or AWS Cognito when a pool is set.
+      # A worker needs it too: it signs up the administrator of a new
+      # organization.
+      AUTH_PROVIDER: ${AUTH_PROVIDER:-auto}
+      COGNITO_USER_POOL_ID: ${COGNITO_USER_POOL_ID:-}
+      COGNITO_CLIENT_ID: ${COGNITO_CLIENT_ID:-}
+      COGNITO_CLIENT_SECRET: ${COGNITO_CLIENT_SECRET:-}
+      # Encrypts the credentials of an organization's own storage bucket.
+      STORAGE_CREDENTIALS_ENCRYPTION_KEY: ${STORAGE_CREDENTIALS_ENCRYPTION_KEY:-}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      AI_PROVIDER_PREFERENCE: ${AI_PROVIDER_PREFERENCE:-auto}
+      AI_TAGGING_ENABLED: ${AI_TAGGING_ENABLED:-false}
+      # The guide: see "The guide" in .env.example.
+      AGENT_ENABLED: ${AGENT_ENABLED:-false}
+      AGENT_PROVIDER: ${AGENT_PROVIDER:-ollama}
+      AGENT_MODEL: ${AGENT_MODEL:-qwen2.5:14b}
+      AGENT_CLAUDE_MODEL: ${AGENT_CLAUDE_MODEL:-claude-haiku-4-5}
+      RUNPOD_API_KEY: ${RUNPOD_API_KEY:-}
+      RUNPOD_ENDPOINT_ID: ${RUNPOD_ENDPOINT_ID:-}
+      AGENT_VISITOR_RATE_LIMIT: ${AGENT_VISITOR_RATE_LIMIT:-20}
+      AGENT_VISITOR_RETENTION_DAYS: ${AGENT_VISITOR_RETENTION_DAYS:-90}
+      AGENT_STAFF_RETENTION_DAYS: ${AGENT_STAFF_RETENTION_DAYS:-365}
+      # Media: search by image, transcription, text in images, office previews
+      CLIP_ENABLED: ${CLIP_ENABLED:-false}
+      CLIP_MODEL_NAME: ${CLIP_MODEL_NAME:-ViT-B/32}
+      CLIP_DEVICE: ${CLIP_DEVICE:-cpu}
+      WHISPER_ENABLED: ${WHISPER_ENABLED:-false}
+      WHISPER_MODEL: ${WHISPER_MODEL:-base}
+      WHISPER_DEVICE: ${WHISPER_DEVICE:-cpu}
+      OCR_ENABLED: ${OCR_ENABLED:-false}
+      OCR_LANGUAGES: ${OCR_LANGUAGES:-eng}
+      UNOSERVER_ENABLED: ${UNOSERVER_ENABLED:-false}
+      UNOSERVER_HOST: ${UNOSERVER_HOST:-unoserver}
+      UNOSERVER_PORT: ${UNOSERVER_PORT:-2003}
+      # Origin of the permanent addresses of published records. Empty means
+      # APP_BASE_URL. See "Permanent addresses" in .env.example.
+      LOD_BASE_URI: ${LOD_BASE_URI:-}
+
 # Shared worker environment.
 #
 # celery-worker and pipeline-worker run the same image with different
@@ -5,6 +49,7 @@
 # one worker; a second copy would be a third place for the three to drift
 # apart, which is exactly the failure the comments on celery-worker describe.
 x-worker-environment: &worker-environment
+      <<: *shared-environment
       APP_ENV: ${APP_ENV:-production}
       SECRET_KEY: ${SECRET_KEY}
       # App runtime runs as the NOBYPASSRLS madrona_app role so RLS is enforced.
@@ -12,17 +57,10 @@ x-worker-environment: &worker-environment
       # Migrations + admin_db_session use the owner (BYPASSRLS) role.
       ALEMBIC_DATABASE_URL: ${ALEMBIC_DATABASE_URL:-postgresql+psycopg://${POSTGRES_USER:-madrona}:${POSTGRES_PASSWORD:-madrona}@postgres:5432/${POSTGRES_DB:-madrona}}
       REDIS_URL: ${REDIS_URL:-redis://:${REDIS_PASSWORD:-madrona-redis-changeme}@redis:6379/0}
-      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434}
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
-      AI_PROVIDER_PREFERENCE: ${AI_PROVIDER_PREFERENCE:-auto}
-      AI_TAGGING_ENABLED: ${AI_TAGGING_ENABLED:-false}
       # Origin for links in transactional email. nginx serves the app on :80
       # in this stack; without this the code default (a Vite dev port) would be
       # emailed to users.
       APP_BASE_URL: ${APP_BASE_URL:-http://localhost}
-      # Origin of the permanent addresses of published records. Empty means
-      # APP_BASE_URL. See "Permanent addresses" in .env.example.
-      LOD_BASE_URI: ${LOD_BASE_URI:-}
       # Interlibrary loan: whether the systems loans are passed to may be on this network.
       ILL_PRIVATE_ADDRESSES: ${ILL_PRIVATE_ADDRESSES:-false}
       # Sender and support addresses. Empty means <name>@<APP_BASE_URL host>.
@@ -78,20 +116,8 @@ x-worker-environment: &worker-environment
       MEDIACONVERT_ROLE_ARN: ${MEDIACONVERT_ROLE_ARN}
       MEDIA_CDN_URL: ${MEDIA_CDN_URL:-}
       SMITHSONIAN_API_KEY: ${SMITHSONIAN_API_KEY:-}
-      # DAM AI Features
-      CLIP_ENABLED: ${CLIP_ENABLED:-false}
-      CLIP_MODEL_NAME: ${CLIP_MODEL_NAME:-ViT-B/32}
-      CLIP_DEVICE: ${CLIP_DEVICE:-cpu}
-      WHISPER_ENABLED: ${WHISPER_ENABLED:-false}
-      WHISPER_MODEL: ${WHISPER_MODEL:-base}
-      WHISPER_DEVICE: ${WHISPER_DEVICE:-cpu}
-      OCR_ENABLED: ${OCR_ENABLED:-false}
-      OCR_LANGUAGES: ${OCR_LANGUAGES:-eng}
       TUS_ENABLED: ${TUS_ENABLED:-false}
       TUS_ENDPOINT: ${TUS_ENDPOINT:-http://tusd:1080/files/}
-      UNOSERVER_ENABLED: ${UNOSERVER_ENABLED:-false}
-      UNOSERVER_HOST: ${UNOSERVER_HOST:-unoserver}
-      UNOSERVER_PORT: ${UNOSERVER_PORT:-2003}
 
 services:
   postgres:
@@ -154,6 +180,7 @@ services:
     image: madrona-backend:latest
     container_name: madrona-backend
     environment:
+      <<: *shared-environment
       APP_ENV: ${APP_ENV:-production}
       SECRET_KEY: ${SECRET_KEY}
       # App runtime runs as the NOBYPASSRLS madrona_app role so RLS is enforced.
@@ -165,17 +192,10 @@ services:
       DB_POOL_SIZE: ${DB_POOL_SIZE:-20}
       DB_MAX_OVERFLOW: ${DB_MAX_OVERFLOW:-30}
       REDIS_URL: ${REDIS_URL:-redis://:${REDIS_PASSWORD:-madrona-redis-changeme}@redis:6379/0}
-      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434}
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
-      AI_PROVIDER_PREFERENCE: ${AI_PROVIDER_PREFERENCE:-auto}
-      AI_TAGGING_ENABLED: ${AI_TAGGING_ENABLED:-false}
       # Origin for links in transactional email. nginx serves the app on :80
       # in this stack; without this the code default (a Vite dev port) would be
       # emailed to users.
       APP_BASE_URL: ${APP_BASE_URL:-http://localhost}
-      # Origin of the permanent addresses of published records. Empty means
-      # APP_BASE_URL. See "Permanent addresses" in .env.example.
-      LOD_BASE_URI: ${LOD_BASE_URI:-}
       # Sender and support addresses. Empty means <name>@<APP_BASE_URL host>.
       SES_ACCOUNTS_FROM: ${SES_ACCOUNTS_FROM:-}
       SES_NOTIFICATIONS_FROM: ${SES_NOTIFICATIONS_FROM:-}
@@ -192,8 +212,9 @@ services:
       ERROR_LOG_RETENTION_DAYS: ${ERROR_LOG_RETENTION_DAYS:-30}
       GOOGLE_OAUTH_CLIENT_ID: ${GOOGLE_OAUTH_CLIENT_ID}
       GOOGLE_OAUTH_CLIENT_SECRET: ${GOOGLE_OAUTH_CLIENT_SECRET}
-      # Self-hosted defaults: local password auth, SeaweedFS storage, compose OpenSearch
-      AUTH_PROVIDER: ${AUTH_PROVIDER:-auto}
+      # Other origins that may call the API from a browser. The app's own
+      # address never needs to be here.
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
       S3_ENDPOINT_URL: ${S3_ENDPOINT_URL:-http://seaweedfs:8333}
       # Presigned URLs are opened by the browser, which is outside the
       # container network and cannot resolve "seaweedfs". Sign them against a
@@ -643,6 +664,9 @@ services:
       MADRONA_PLATFORM_BUCKET: ${S3_PLATFORM_BUCKET:-madrona-platform}
       MADRONA_S3_UPSTREAM: ${MADRONA_S3_UPSTREAM:-http://seaweedfs:8333}
       MADRONA_RESOLVER: ${MADRONA_RESOLVER:-127.0.0.11}
+      # A whole nginx directive naming the proxy in front, if there is one: see
+      # "Behind a proxy that serves HTTPS" in .env.example.
+      MADRONA_TRUSTED_PROXIES: ${MADRONA_TRUSTED_PROXIES:-}
     depends_on:
       - backend
     networks:
