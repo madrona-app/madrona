@@ -24,6 +24,7 @@ teardown, so tests are isolated without repeated DDL.
 """
 
 import os
+import re
 import sys
 import time as _time
 import warnings
@@ -1467,6 +1468,22 @@ def _create_role_permission(db_session, role, permission):
     db_session.add(rp)
     db_session.flush()
     return rp
+
+
+# A uuid, or a time to the minute or finer: what a response carries that can
+# hold any run of digits by chance.
+_IDS_AND_TIMES = re.compile(
+    r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+    r"|\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?"
+)
+
+
+def without_ids_and_times(text: str) -> str:
+    """``text`` with its uuids and times blanked out, for a check that a number
+    is *not* in a response. An id or a time can hold the same digits by chance:
+    a history's microseconds once held the 555 of the phone number it mustn't
+    show, and failed the check for nothing."""
+    return _IDS_AND_TIMES.sub("·", text)
 
 
 def enable_app(db_session, organization_id, key: str, *, enabled: bool = True, config: dict | None = None):

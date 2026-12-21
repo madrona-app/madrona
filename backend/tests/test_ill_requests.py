@@ -28,6 +28,7 @@ import pytest
 
 from app.config import get_settings
 from app.services import ill_mail, ill_requests, ill_routing, library_time
+from tests.conftest import without_ids_and_times
 from tests.test_ill_libraries import (  # noqa: F401 - ill is a fixture
     TODAY,
     add_library,
@@ -375,7 +376,10 @@ class TestThereAndBack:
         now = call(four.at["Maple"], "patch", url, {"patron_phone": "555 0100", "needed_by": "2027-03-01", "staff_note": ""})
         assert (now["patron_phone"], now["needed_by"], now["staff_note"], now["patron_name"]) == (
             "555 0100", "2027-03-01", None, "Ada Reader")
-        assert "555" not in said(now["events"])
+        # The history says what changed, never to what.
+        assert [e["detail"] for e in now["events"] if e["what"] == "changed"] == [
+            {"fields": ["needed_by", "patron_phone", "staff_note"]}]
+        assert "555 0100" not in said(now["events"])
         call(four.at["Oak"], "patch", url, {"note": "x"}, 403)
         call(four.at["Maple"], "patch", url, {"due_on": "2027-03-01"}, 403)
         call(four.at["Oak"], "patch", url, {"due_on": "2027-03-01"}, 422)
@@ -506,13 +510,14 @@ class TestWhoSees:
                 act(four, "Oak", made, step)
             seen = look(four, "Oak", made)
             rows = listed(four, "Oak", "lending")
+            told = without_ids_and_times(said(seen) + said(rows))
             for secret in ("Ada", "29999", "555 0199", "likes trees", "ELM", "Elm"):
-                assert secret not in said(seen) and secret not in said(rows)
+                assert secret not in told
             assert seen["note"] == "Large type if you have it"
             assert [seen["sees_reader"], *(r["sees_reader"] for r in rows)] == [False, False]
         assert listed(four, "Oak", "lending", q="Ada") == []
         assert listed(four, "Oak", "lending", q="29999") == []
-        assert all(secret not in m.text + m.html + m.subject for m in four.mail
+        assert all(secret not in without_ids_and_times(m.text + m.html + m.subject) for m in four.mail
                    for secret in ("Ada", "29999", "ada@", "likes trees"))
 
     def test_nor_what_was_said_to_another(self, four):
@@ -556,8 +561,9 @@ class TestWhoSees:
             assert {name: seen[name] for name in ill_requests.READER_FIELDS} == dict.fromkeys(ill_requests.READER_FIELDS)
             [row] = listed(four, who, "borrowing")
             assert (row["patron_name"], row["sees_reader"]) == (None, False)
+            told = without_ids_and_times(said(seen) + said(row))
             for secret in ("Ada", "29999", "ada@", "555 0199", "likes trees"):
-                assert secret not in said(seen) and secret not in said(row)
+                assert secret not in told
             # The rest is as the library sees it, and theirs to do.
             assert (seen["note"], seen["placed_by"], bool(seen["needed_by"])) == ("Large type if you have it", "staff", True)
             assert {"cancel", "ship", "message"} <= set(seen["may"])
@@ -582,7 +588,7 @@ class TestWhoSees:
             "patron_name": "Bo Reader", "patron_barcode": "31111", "staff_note": "Bo asked twice"}, 201)
         assert (made["sees_reader"], made["patron_name"], made["patron_barcode"], made["staff_note"]) == (
             False, None, None, None)
-        assert "31111" not in said(made) and "Bo Reader" not in said(made)
+        assert "31111" not in without_ids_and_times(said(made)) and "Bo Reader" not in said(made)
         seen = look(four, "Maple", made)
         assert (seen["patron_name"], seen["patron_barcode"], seen["staff_note"]) == ("Bo Reader", "31111", "Bo asked twice")
 
