@@ -260,6 +260,17 @@ jobs:
         working-directory: frontend
         run: pnpm install --frozen-lockfile
 
+      - name: Read Ubuntu's package sources only
+        # GitHub's machines list Microsoft's package server too, and when it
+        # answered 403 the browser install below failed, though nothing it
+        # installs comes from there. Playwright runs its own apt-get, so the
+        # setting goes in apt's configuration rather than on a command line.
+        run: |
+          sources=/etc/apt/sources.list.d/ubuntu.sources
+          test -f "$sources" || { echo "::error::$sources is missing"; exit 1; }
+          printf 'Dir::Etc::sourcelist "%s";\nDir::Etc::sourceparts "-";\n' "$sources" \
+            | sudo tee /etc/apt/apt.conf.d/99ubuntu-sources-only
+
       - name: Install Playwright browsers
         working-directory: frontend
         run: pnpm exec playwright install --with-deps chromium
