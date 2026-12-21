@@ -9,6 +9,7 @@ import { useGuideActionable } from '../hooks/useGuideActionable';
 import { useOnboardingSeen } from '../hooks/useOnboardingSeen';
 import { useAuth } from '../hooks/useAuth';
 import { useFollowOrganization } from '../hooks/useFollowOrganization';
+import { MadronaLoader } from './ui/MadronaLoader';
 import { useWebSocket } from '../contexts/WebSocketContext';
 import { useRecentPageTracker } from '../hooks/useRecentPageTracker';
 import { AppSidebar } from './AppSidebar';
@@ -59,7 +60,7 @@ function AppShellContent({ children }: AppShellContentProps) {
   const { activeOrganizationId, isAuthenticated, hasAppAccess, user } = auth;
   const { connectionLost } = useWebSocket();
   const effectiveOrgId = orgId || activeOrganizationId;
-  useFollowOrganization(orgId);
+  const switching = useFollowOrganization(orgId);
   const { isOpen: isChatOpen, openChat, closeChat } = useAgentChatContext();
   const hasGuideApp = hasAppAccess('guide');
   const { activeProductId } = useActiveProduct();
@@ -151,7 +152,18 @@ function AppShellContent({ children }: AppShellContentProps) {
         {/* tabIndex -1 so the skip link moves focus (not just scroll) here. */}
         <main id="main-content" tabIndex={-1} className="app-shell-content focus:outline-none">
           <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
-            <div className="px-4 py-6 sm:px-0">{children}</div>
+            {/* While the page's organization is becoming the current one, the
+                page waits: what it asked for before the switch landed would be
+                answered as the organization being left. */}
+            <div className="px-4 py-6 sm:px-0">
+              {switching ? (
+                <div className="flex items-center justify-center min-h-[40vh]">
+                  <MadronaLoader label="Switching organization…" />
+                </div>
+              ) : (
+                children
+              )}
+            </div>
           </div>
         </main>
 

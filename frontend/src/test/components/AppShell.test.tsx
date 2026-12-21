@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { AppShell } from '../../components/AppShell';
@@ -51,6 +51,40 @@ describe('AppShell', () => {
 
   it('still opens it to a platform administrator', () => {
     open(false, true);
+    expect(screen.getByText('The page')).toBeInTheDocument();
+  });
+
+  it("waits for the switch to another of the person's organizations before showing its page", async () => {
+    let finish!: () => void;
+    const setActiveOrganization = vi.fn(() => new Promise<void>((resolve) => { finish = resolve; }));
+    const account = (activeOrganizationId: string) => vi.mocked(useAuth).mockReturnValue({
+      user: { user_id: 'u1', name: 'Ada', agent_enabled: false },
+      isAuthenticated: true,
+      isPlatformAdmin: false,
+      activeOrganizationId,
+      memberships: [
+        { organization_id: 'org-1', name: 'Museum One', in_service: true },
+        { organization_id: 'org-2', name: 'Library Two', in_service: true },
+      ],
+      hasAppAccess: () => false,
+      setActiveOrganization,
+    } as unknown as ReturnType<typeof useAuth>);
+    account('org-1');
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={['/organizations/org-2/library']}>
+          <Routes>
+            <Route path="/organizations/:orgId/*" element={<AppShell><p>The page</p></AppShell>} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+    expect(setActiveOrganization).toHaveBeenCalledWith('org-2');
+    expect(screen.getByText('Switching organization…')).toBeInTheDocument();
+    expect(screen.queryByText('The page')).not.toBeInTheDocument();
+
+    account('org-2');
+    await act(async () => finish());
     expect(screen.getByText('The page')).toBeInTheDocument();
   });
 });

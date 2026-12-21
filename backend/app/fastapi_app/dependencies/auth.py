@@ -688,6 +688,32 @@ def _get_role_override(request: Request, db: "Session | None" = None) -> str | N
     return None
 
 
+def _scope_to_route_organization(request: Request, db: Session, auth: AuthContext) -> None:
+    """Scope the session to the organization the route names, when that isn't
+    the active one and the person has an active membership in it. A malformed
+    id is left to the route's own validation."""
+    from app.models.core import OrganizationMembership
+
+    raw = request.path_params.get("org_id") or request.path_params.get("organization_id")
+    if not raw:
+        return
+    try:
+        org_id = UUID(str(raw))
+    except ValueError:
+        return
+    if org_id == auth.active_organization_id:
+        return
+    member = db.execute(
+        select(OrganizationMembership.user_id).where(
+            OrganizationMembership.user_id == auth.user_id,
+            OrganizationMembership.organization_id == org_id,
+            OrganizationMembership.status == "active",
+        )
+    ).first()
+    if member:
+        set_rls_context_for_session(db, str(org_id), str(auth.user_id))
+
+
 def require_permission(*required_permissions, ignore_role_override: bool = False):
     """
     Factory returning a FastAPI dependency that checks RBAC permissions.
@@ -723,6 +749,14 @@ def require_permission(*required_permissions, ignore_role_override: bool = False
 
         # Platform admins bypass — unless role override is active
         if _is_platform_admin(db, auth.user_id):
+            # Scoped to the route's organization when they belong to it, as
+            # everyone else is below. Without it the session stays on the
+            # active organization, so a page of another of theirs (opened from
+            # a link, or while a switch is still on its way) reads none of its
+            # rows: its apps look switched off and its lists come back empty.
+            # An organization they don't belong to stays out of reach, as it
+            # was: the admin console reaches those through admin_db_dep.
+            _scope_to_route_organization(request, db, auth)
             role_override = None if ignore_role_override else _get_role_override(request, db=db)
             if not role_override:
                 logger.info(
