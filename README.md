@@ -331,8 +331,8 @@ starts and are not reversible. [UPGRADING.md](UPGRADING.md) has the procedure;
 [CHANGELOG.md](CHANGELOG.md) has what changed.
 
 ```bash
-git fetch --tags && git checkout v1.2.0   # the compose files of that version
-export MADRONA_VERSION=v1.2.0
+git fetch --tags && git checkout v1.2.1   # the compose files of that version
+export MADRONA_VERSION=v1.2.1
 docker compose -f docker-compose.yml -f docker-compose.release.yml pull
 docker compose -f docker-compose.yml -f docker-compose.release.yml up -d
 ```
