@@ -11,6 +11,13 @@ database first; migrations run on boot and are not reversible.
 
 ## [Unreleased]
 
+### Added
+- `MFA_EMAIL_ENABLED`, for installs that sign in through Cognito: set it to
+  `false` to stop offering sign-in codes by email. Cognito sends those itself,
+  through Amazon SES, so where it can't, someone who chose them was locked out
+  at their next sign-in. Anyone who already has them can turn them off, or use
+  the "Lost your authenticator?" link. It is on by default, as before.
+
 ## [1.2.0] — 2026-12-20
 
 The gallery guide remembers a visit: it can email the visitor a summary, and

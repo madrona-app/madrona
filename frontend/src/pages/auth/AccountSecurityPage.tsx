@@ -84,6 +84,13 @@ export default function AccountSecurityPage() {
   // than enrolment controls whose endpoints answer 501.
   const mfaAvailable = auth.user?.mfa_available !== false;
 
+  // Where codes by email aren't offered, the row stays only for someone who
+  // already has them on, so they can turn them off.
+  const emailOffered = auth.user?.mfa_email_available !== false;
+  const factorRows = FACTOR_ROWS.filter(
+    (row) => row.key !== 'email' || emailOffered || enrolled.email,
+  );
+
   const enrolledCount = (enrolled.totp ? 1 : 0) + (enrolled.sms ? 1 : 0) + (enrolled.email ? 1 : 0);
 
   const handleEmailEnrollStart = async () => {
@@ -222,7 +229,7 @@ export default function AccountSecurityPage() {
           </header>
 
           <ul className="divide-y divide-lichen">
-            {FACTOR_ROWS.map((row) => {
+            {factorRows.map((row) => {
               const Icon = row.icon;
               const isEnrolled = enrolled[row.key];
               const isPreferred = preferred === row.key;
@@ -246,11 +253,15 @@ export default function AccountSecurityPage() {
                         </span>
                       )}
                     </div>
-                    <p className="text-sm text-archive mt-1">{row.description}</p>
+                    <p className="text-sm text-archive mt-1">
+                      {row.key === 'email' && !emailOffered
+                        ? 'No longer offered here. Turn it off, or your next sign-in may wait for a code that never arrives.'
+                        : row.description}
+                    </p>
 
                     {row.key === 'email' && renderEmailControls({
                       isEnrolled,
-                      isPreferred,
+                      canPrefer: emailOffered && !isPreferred,
                       setupStage,
                       setupCode,
                       setupError,
@@ -302,7 +313,7 @@ export default function AccountSecurityPage() {
 
 interface EmailControlProps {
   isEnrolled: boolean;
-  isPreferred: boolean;
+  canPrefer: boolean;
   setupStage: SetupStage;
   setupCode: string;
   setupError: string | null;
@@ -317,7 +328,7 @@ interface EmailControlProps {
 
 function renderEmailControls(props: EmailControlProps) {
   const {
-    isEnrolled, isPreferred,
+    isEnrolled, canPrefer,
     setupStage, setupCode, setupError, factorBusy,
     onStart, onVerify, onCancel, onDisable, onMakePreferred, onCodeChange,
   } = props;
@@ -325,7 +336,7 @@ function renderEmailControls(props: EmailControlProps) {
   if (isEnrolled) {
     return (
       <div className="mt-3 flex flex-wrap gap-3">
-        {!isPreferred && (
+        {canPrefer && (
           <button
             type="button"
             onClick={onMakePreferred}

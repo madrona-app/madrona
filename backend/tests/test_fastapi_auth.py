@@ -630,6 +630,30 @@ class TestMfaRecovery:
         db_session.refresh(tok)
         assert tok.used_at is not None
 
+    @pytest.mark.parametrize("offered, enrolled, turned_off", [
+        (False, True, {"totp_enabled": False, "email_enabled": False}),
+        # A pool that never had them may refuse the setting.
+        (False, False, {"totp_enabled": False}),
+        # Offered: the codes arrive, so they stay as the second factor.
+        (True, True, {"totp_enabled": False}),
+    ])
+    def test_confirm_turns_off_codes_by_email_that_are_not_offered(
+        self, offered, enrolled, turned_off, auth_client, db_session, test_user, monkeypatch
+    ):
+        from app.config import get_settings
+
+        monkeypatch.setattr(get_settings(), "mfa_email_enabled", offered)
+        token = self._seed_token(db_session, test_user)
+        with patch("app.fastapi_app.routers.auth.cognito_initiate_auth"), \
+             patch("app.services.cognito.CognitoService.get_user_mfa_status", return_value={"email_enabled": enrolled}), \
+             patch("app.services.cognito.cognito_admin_set_user_mfa_preference") as mock_pref:
+            resp = auth_client.post(
+                "/api/auth/mfa/recovery/confirm",
+                json={"token": token, "password": "testpassword123"},
+            )
+        assert resp.status_code == 200
+        assert mock_pref.call_args.kwargs == {"email": test_user.email, **turned_off}
+
     def test_confirm_wrong_password_401(self, auth_client, db_session, test_user):
         from app.services.cognito import CognitoAuthError
         token = self._seed_token(db_session, test_user)

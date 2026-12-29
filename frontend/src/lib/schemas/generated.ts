@@ -3610,6 +3610,7 @@ export const CurrentUserResponseSchema = z.object({
   organizations: z.array(z.any()).optional(),
   mfa_factors: MFAFactorsOutSchema.nullable().optional(),
   mfa_available: z.boolean().optional(),
+  mfa_email_available: z.boolean().optional(),
   sso: SSOSessionOutSchema.nullable().optional(),
 }).passthrough();
 

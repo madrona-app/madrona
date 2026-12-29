@@ -68,6 +68,7 @@ export interface User {
   primary_department_id?: string | null;
   mfa_factors?: MfaFactors | null;  // Enrolled MFA factors; null if Cognito lookup failed
   mfa_available?: boolean;          // false under local password auth: no MFA provider
+  mfa_email_available?: boolean;    // false where sign-in codes by email aren't offered
   // Set when this session was signed in with the organization's single
   // sign-on: checking again for sensitive actions goes through it.
   sso?: { org_slug: string; label: string } | null;

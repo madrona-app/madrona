@@ -202,6 +202,19 @@ def _require_cognito_mfa():
         )
 
 
+def _require_email_codes_offered():
+    """Refuse to turn on sign-in codes by email where they aren't offered
+    (MFA_EMAIL_ENABLED). Turning them off is always allowed."""
+    if not get_settings().mfa_email_enabled:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "conflict",
+                "message": "Sign-in codes by email aren't available here. Use an authenticator app.",
+            },
+        )
+
+
 def _refuse_password_if_sso_required(admin_db: Session, email: str) -> None:
     """403 ``sso_required`` when the email's organization keeps its staff to
     its single sign-on (services/staff_sso.py): the password isn't tried."""
@@ -1119,7 +1132,7 @@ def mfa_recovery_confirm(body: MfaRecoveryConfirmBody, request: Request, db: Ses
     re-enroll. Revokes existing sessions. Single-use, 1-hour token."""
     _require_cognito_mfa()
     from app.models import User, MfaResetToken, RefreshToken
-    from app.services.cognito import cognito_admin_set_user_mfa_preference
+    from app.services.cognito import cognito_admin_set_user_mfa_preference, get_cognito_service
 
     client_ip = _get_client_ip(request) or "unknown"
     if not _mfa_recovery_limiter.allow(client_ip, "mfa_recovery_confirm"):
@@ -1152,8 +1165,15 @@ def mfa_recovery_confirm(body: MfaRecoveryConfirmBody, request: Request, db: Ses
         raise HTTPException(status_code=401, detail={"code": "unauthorized", "message": "Incorrect password"})
 
     # Remove the TOTP authenticator so the user can sign in and re-enroll.
+    # Codes by email go too where they aren't offered (MFA_EMAIL_ENABLED), or
+    # the next sign-in would still wait for one. Only if they are on: a pool
+    # that never had them may refuse the setting.
     try:
-        cognito_admin_set_user_mfa_preference(email=user.email, totp_enabled=False)
+        factors_off = {"totp_enabled": False}
+        if not get_settings().mfa_email_enabled:
+            if get_cognito_service().get_user_mfa_status(user.email.lower()).get("email_enabled"):
+                factors_off["email_enabled"] = False
+        cognito_admin_set_user_mfa_preference(email=user.email, **factors_off)
     except CognitoAuthError:
         raise HTTPException(status_code=500, detail={"code": "internal_error", "message": "Failed to reset MFA. Please try again."})
 
@@ -1644,6 +1664,7 @@ def mfa_email_setup_start(request: Request, db: Session = Depends(get_db)):
     preference on without disturbing existing TOTP.
     """
     _require_cognito_mfa()
+    _require_email_codes_offered()
     from app.services.audit_service import log_mfa_enrollment_started
     from app.services.email_service import get_email_service
     from app.services.redis_client import get_redis_client
@@ -1720,6 +1741,7 @@ def mfa_email_setup_verify(
     rewrite the SoftwareTokenMfaSettings block.
     """
     _require_cognito_mfa()
+    _require_email_codes_offered()
     from app.services.audit_service import log_mfa_enrollment_completed
     from app.services.cognito import cognito_admin_set_user_mfa_preference
     from app.services.redis_client import get_redis_client
@@ -1791,7 +1813,9 @@ def mfa_email_disable(request: Request, db: Session = Depends(get_db)):
 
     Refuses with 409 if email is the user's only enrolled factor AND
     the user holds a role that requires MFA — that combination would
-    lock the user out of every privileged action on next login.
+    lock the user out of every privileged action on next login. Where codes
+    by email aren't offered (MFA_EMAIL_ENABLED) it is allowed: the code might
+    never arrive, and sign-in asks that role to set up an authenticator app.
     """
     _require_cognito_mfa()
     from app.models import OrganizationMembership, Role
@@ -1813,7 +1837,7 @@ def mfa_email_disable(request: Request, db: Session = Depends(get_db)):
         mfa_status.get("totp_enabled") or mfa_status.get("sms_enabled")
     )
 
-    if not other_factors_enabled:
+    if not other_factors_enabled and get_settings().mfa_email_enabled:
         # If any of this user's roles require MFA, refuse.
         user_roles: set[str] = set()
         memberships = (
@@ -2094,6 +2118,7 @@ def get_current_user(request: Request, db: Session = Depends(get_db)):
         "primary_department_id": primary_department_id,
         "mfa_factors": mfa_factors,
         "mfa_available": mfa_available,
+        "mfa_email_available": mfa_available and get_settings().mfa_email_enabled,
         "organizations": [
             {
                 "organization_id": str(org.organization_id),
@@ -2262,6 +2287,8 @@ def set_mfa_preferences(
     leave the existing preferred factor in place.
     """
     _require_cognito_mfa()
+    if body.preferred == "email":
+        _require_email_codes_offered()
     from app.services.cognito import (
         cognito_admin_set_user_mfa_preference,
         get_cognito_service,

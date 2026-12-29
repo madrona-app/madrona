@@ -241,7 +241,7 @@ Two providers, selected by `AUTH_PROVIDER`:
 | Value | Behaviour |
 |---|---|
 | `local` | Passwords verified against a local bcrypt hash. No MFA — the endpoints return 501 and role-based MFA enforcement is skipped. |
-| `cognito` | AWS Cognito, including TOTP MFA and the self-service recovery flow. |
+| `cognito` | AWS Cognito, including MFA by authenticator app or emailed code, and the self-service recovery flow. Cognito sends the codes through Amazon SES: set `MFA_EMAIL_ENABLED=false` if yours can't. |
 | `auto` (default) | `cognito` when the Cognito variables are set, otherwise `local`. |
 
 Self-hosters running the local provider own their own perimeter: put the
