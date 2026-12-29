@@ -51,6 +51,10 @@ All authenticated routes are scoped to an organization:
 /organizations/:orgId/admin/*       # Admin pages
 ```
 
+`/admin` is an app of its own (`admin.html`, `src/AdminApp.tsx`) for whoever runs
+the installation, across every organization. Its pages are in
+`src/pages/installation`.
+
 ### Data Flow
 1. **Connectors** link to external systems (databases, APIs, spreadsheets)
 2. **Pipelines** define how data flows from sources into the canonical store

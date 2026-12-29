@@ -11,7 +11,7 @@ from typing import Any, Callable
 from uuid import UUID
 
 from sqlalchemy.orm import Session
-from sqlalchemy import desc
+from sqlalchemy import desc, not_, or_
 
 from app.models import AuditLog
 
@@ -363,6 +363,7 @@ def query_audit_logs(
     action: str | None = None,
     target_user_id: UUID | None = None,
     acting_user_id: UUID | None = None,
+    kind: str | None = None,
     since: datetime | None = None,
     until: datetime | None = None,
     limit: int = 100,
@@ -377,6 +378,7 @@ def query_audit_logs(
         action: Filter by action (e.g., 'user.invited', 'user.role_changed')
         target_user_id: Filter by target user
         acting_user_id: Filter by acting user
+        kind: 'people' (user.*), 'sign_in' (auth.* and mfa.*) or 'other'
         since: Filter by created_at >= since
         until: Filter by created_at <= until
         limit: Maximum number of results
@@ -398,7 +400,12 @@ def query_audit_logs(
     
     if acting_user_id:
         query = query.filter(AuditLog.acting_user_id == acting_user_id)
-    
+
+    if kind:
+        people = AuditLog.action.like("user.%")
+        sign_in = or_(AuditLog.action.like("auth.%"), AuditLog.action.like("mfa.%"))
+        query = query.filter({"people": people, "sign_in": sign_in}.get(kind, not_(or_(people, sign_in))))
+
     if since:
         query = query.filter(AuditLog.created_at >= since)
     
@@ -682,3 +689,14 @@ AUTH_ACTIONS = {
     'mfa.enrollment_started': 'User started MFA enrollment',
     'mfa.enrollment_completed': 'User completed MFA enrollment',
 }
+
+# What an administrator does to someone's access
+USER_ACTIONS = {
+    'user.invited': 'User invited to an organization',
+    'user.role_changed': 'Role in an organization changed',
+    'user.deactivated': 'Access to an organization ended',
+    'user.reactivated': 'Access to an organization given back',
+}
+
+# Every action a list of these can be narrowed to
+ACTIONS = [*USER_ACTIONS, *AUTH_ACTIONS, *OPS_ACTIONS]

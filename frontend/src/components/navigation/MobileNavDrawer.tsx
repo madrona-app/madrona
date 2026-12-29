@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useAccessibleModal } from '../../hooks/useAccessibleModal';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { X, Shield, HelpCircle, User, LogOut, Settings, Building2, Check, ChevronDown } from 'lucide-react';
+import { X, Shield, HelpCircle, User, LogOut, Server, Settings, Building2, Check, ChevronDown } from 'lucide-react';
 import { useSidebar } from '../../contexts/SidebarContext';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useAuth } from '../../hooks/useAuth';
@@ -424,6 +424,13 @@ export function MobileNavDrawer({ orgId }: MobileNavDrawerProps) {
                   <Settings size={18} aria-hidden="true" />
                   <span>Settings</span>
                 </button>
+                {auth.isPlatformAdmin && (
+                  // An app of its own, so a link that loads a page.
+                  <a href="/admin" className="nav-mobile-item">
+                    <Server size={18} aria-hidden="true" />
+                    <span>Installation</span>
+                  </a>
+                )}
                 <button
                   type="button"
                   onClick={handleLogout}

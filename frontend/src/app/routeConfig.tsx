@@ -57,6 +57,7 @@ import {
   RedirectGlobalWorkWorkspaceDetail,
   RedirectGlobalWorkWorkspaceEdit,
   RedirectLegacyLibrary,
+  ToInstallation,
 } from './redirects';
 
 // All route-level pages are lazy-loaded. See ./lazyPages for the registry
@@ -294,21 +295,15 @@ import {
   ReportsPage,
   // Admin
   APIKeysPage,
-  AppSubscriptionsPage,
-  BulkUserImportPage,
   DepartmentManagementPage,
   EntityAuditPage,
   SecurityChangesPage,
   SettingsChangesPage,
   LogsPage,
-  OrganizationsPage,
   OrganizationUsersPage,
-  PermissionManagementPage,
-  ProvisioningJobDetailPage,
   RelationshipDefinitionsPage,
   RoleManagementPage,
   OrganizationApplicationsPage,
-  SSOConfigurationPage,
   SingleSignOnPage,
   StorageConfigPage,
   UserSettingsPage,
@@ -346,6 +341,7 @@ export function AppRoutes() {
           account exists — and refuses once an organization is present. */}
       <Route path="/install" element={<InstallPage />} />
       <Route path="/account/security" element={<AccountSecurityPage />} />
+      <Route path="/admin/*" element={<ToInstallation />} />
 
       {/* Public gallery - no auth required */}
 
@@ -446,20 +442,20 @@ export function AppRoutes() {
           <Route path="/organizations/:orgId/admin/roles" element={<RoleManagementPage />} />
           <Route path="/organizations/:orgId/admin/applications" element={<OrganizationApplicationsPage />} />
           <Route path="/organizations/:orgId/admin/relationships" element={<RelationshipDefinitionsPage />} />
-          <Route path="/organizations/:orgId/admin/app-subscriptions" element={<AppSubscriptionsPage />} />
           <Route path="/organizations/:orgId/admin/storage-config" element={<StorageConfigPage />} />
-          <Route path="/organizations/:orgId/admin/organizations" element={<OrganizationsPage />} />
-          <Route path="/organizations/:orgId/admin/provision-jobs/:jobId" element={<ProvisioningJobDetailPage />} />
           <Route path="/organizations/:orgId/admin/logs" element={<LogsPage />} />
-          <Route path="/organizations/:orgId/admin/bulk-import" element={<BulkUserImportPage />} />
-          <Route path="/organizations/:orgId/admin/sso" element={<SSOConfigurationPage />} />
           <Route path="/organizations/:orgId/admin/single-sign-on" element={<SingleSignOnPage />} />
-
+          {/* Moved to the installation's own area (AdminApp.tsx), or to the page above */}
+          <Route path="/organizations/:orgId/admin/organizations" element={<ToInstallation to="/organizations" />} />
+          <Route path="/organizations/:orgId/admin/app-subscriptions" element={<ToInstallation to="/organizations" />} />
+          <Route path="/organizations/:orgId/admin/bulk-import" element={<ToInstallation to="/organizations" />} />
+          <Route path="/organizations/:orgId/admin/provision-jobs/:jobId" element={<ToInstallation to="/organizations/set-up" />} />
+          <Route path="/organizations/:orgId/admin/permissions" element={<ToInstallation to="/permissions" />} />
+          <Route path="/organizations/:orgId/admin/sso" element={<Navigate to="../single-sign-on" relative="path" replace />} />
           <Route path="/organizations/:orgId/admin/entity-audit" element={<EntityAuditPage />} />
           <Route path="/organizations/:orgId/admin/security-changes" element={<SecurityChangesPage />} />
           <Route path="/organizations/:orgId/admin/settings-changes" element={<SettingsChangesPage />} />
           <Route path="/organizations/:orgId/admin/api-keys" element={<APIKeysPage />} />
-          <Route path="/organizations/:orgId/admin/permissions" element={<PermissionManagementPage />} />
         </Route>
         {/* Collections routes */}
         <Route element={<AppAccessGuard name="Collections" appKey="collections" />}>

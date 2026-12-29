@@ -1,66 +1,37 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import LogsPage from '../../pages/admin/LogsPage';
-import * as useAuthHook from '../../hooks/useAuth';
-import * as apiClient from '../../lib/apiClient';
-import * as api from '../../lib/api';
+import { useAuth } from '../../hooks/useAuth';
+import { apiFetch } from '../../lib/apiClient';
 
-vi.mock('../../hooks/useAuth', () => ({
-  useAuth: vi.fn(),
-}));
+vi.mock('../../hooks/useAuth', () => ({ useAuth: vi.fn() }));
+vi.mock('../../lib/apiClient', () => ({ apiFetch: vi.fn() }));
 
-vi.mock('../../lib/apiClient', () => ({
-  apiFetch: vi.fn(),
-}));
+const mockApiFetch = vi.mocked(apiFetch);
 
-vi.mock('../../lib/api', () => ({
-  getEmailEvents: vi.fn(),
-  getEmailStats: vi.fn(),
-  getUsersByEmailStatus: vi.fn(),
-  updateUserEmailStatus: vi.fn(),
-  bulkDeleteEmailEvents: vi.fn(),
-}));
-
-vi.mock('../../contexts/ToastContext', () => ({
-  useToast: () => ({ showToast: vi.fn(), toasts: [], dismissToast: vi.fn() }),
-}));
-
-const mockUseAuth = vi.mocked(useAuthHook.useAuth);
-const mockApiFetch = vi.mocked(apiClient.apiFetch);
-
-function setAuth(opts: { permissions?: string[]; isPlatformAdmin?: boolean } = {}) {
-  const { permissions = [], isPlatformAdmin = false } = opts;
-  mockUseAuth.mockReturnValue({
-    user: {
-      user_id: 'user-1',
-      name: 'Admin',
-      email: 'admin@example.com',
-      permissions,
-    },
-    memberships: [],
-    activeOrganizationId: 'org-1',
-    applications: [{ key: 'collections', enabled: true, status: 'active' }],
-    isLoading: false,
-    isAuthenticated: true,
-    isPlatformAdmin,
-    error: null,
-  } as any);
+function log(over: object) {
+  return {
+    audit_log_id: Math.random().toString(), organization_id: 'org-1', acting_user_id: 'u1', acting_user_email: 'ada@example.org',
+    target_user_id: null, target_user_email: null, action: 'auth.login_success', details: {}, created_at: '2026-12-29T12:00:00Z',
+    ...over,
+  };
 }
 
-function renderPage(orgId = 'org-1') {
-  const qc = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  });
+function renderPage(permissions: string[], isPlatformAdmin = false) {
+  vi.mocked(useAuth).mockReturnValue({
+    user: { user_id: 'u1', permissions },
+    applications: [{ key: 'collections', enabled: true, status: 'active' }],
+    isPlatformAdmin,
+  } as unknown as ReturnType<typeof useAuth>);
   return render(
-    <QueryClientProvider client={qc}>
-      <MemoryRouter initialEntries={[`/organizations/${orgId}/admin/logs`]}>
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={['/organizations/org-1/admin/logs']}>
         <Routes>
           <Route path="/organizations/:orgId/admin/logs" element={<LogsPage />} />
-          <Route path="/organizations/:orgId/collections/objects" element={<div>Collections Landing</div>} />
-          <Route path="/organizations/:orgId/collections/*" element={<div>Collections Landing</div>} />
-          <Route path="/" element={<div>Home</div>} />
+          <Route path="*" element={<div>Somewhere else</div>} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -70,67 +41,54 @@ function renderPage(orgId = 'org-1') {
 describe('LogsPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockApiFetch.mockResolvedValue({ items: [], total: 0, page: { limit: 25, offset: 0, has_more: false } });
-    vi.mocked(api.getEmailEvents).mockResolvedValue({ items: [] } as any);
-    vi.mocked(api.getEmailStats).mockResolvedValue({} as any);
-    vi.mocked(api.getUsersByEmailStatus).mockResolvedValue({ items: [] } as any);
+    mockApiFetch.mockResolvedValue({ items: [], total: 0 });
   });
 
-  describe('permission gate', () => {
-    it('redirects when user lacks audit log permissions', async () => {
-      setAuth({ permissions: [], isPlatformAdmin: false });
-
-      renderPage();
-
-      await waitFor(() => {
-        expect(screen.getByText(/Collections Landing|Home/i)).toBeInTheDocument();
-      });
-    });
-
-    it('renders for platform admin', async () => {
-      setAuth({ permissions: [], isPlatformAdmin: true });
-
-      renderPage();
-
-      await waitFor(() => {
-        expect(screen.getByRole('heading', { name: /^Logs$/i })).toBeInTheDocument();
-      });
-    });
-
-    it('renders for users with org.view_audit_logs', async () => {
-      setAuth({ permissions: ['org.view_audit_logs'], isPlatformAdmin: false });
-
-      renderPage();
-
-      await waitFor(() => {
-        expect(screen.getByRole('heading', { name: /^Logs$/i })).toBeInTheDocument();
-      });
-    });
+  it('is not for someone who may not see it', () => {
+    renderPage([]);
+    expect(screen.getByText('Somewhere else')).toBeInTheDocument();
+    expect(mockApiFetch).not.toHaveBeenCalled();
   });
 
-  describe('rendering tabs', () => {
-    it('shows all tabs for platform admin', async () => {
-      setAuth({ isPlatformAdmin: true });
+  it.each([[['org.view_audit_logs'], false], [[], true]])('opens for %j, running the installation: %s', async (permissions, admin) => {
+    renderPage(permissions, admin);
+    expect(await screen.findByRole('heading', { name: 'Access Log' })).toBeInTheDocument();
+    expect(mockApiFetch).toHaveBeenCalledWith('/organizations/org-1/audit-logs?limit=50&offset=0', expect.anything());
+  });
 
-      renderPage();
-
-      await waitFor(() => {
-        expect(screen.getByRole('button', { name: /User Activity/i })).toBeInTheDocument();
-      });
-      expect(screen.getByRole('button', { name: /Provisioning/i })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /Email Events/i })).toBeInTheDocument();
+  it('says what happened in words', async () => {
+    mockApiFetch.mockResolvedValue({
+      items: [
+        log({ action: 'user.role_changed', target_user_email: 'ben@example.org', details: { old_role: 'viewer', new_role: 'registrar' } }),
+        log({ action: 'auth.login_failure', acting_user_id: null, acting_user_email: null, details: { email: 'cy@example.org', reason: 'invalid_credentials' } }),
+        log({ action: 'ops.password_reset', acting_user_id: null, acting_user_email: null, target_user_email: 'ben@example.org' }),
+        log({ action: 'something.new' }),
+      ],
+      total: 4,
     });
+    renderPage(['org.view_audit_logs']);
+    const rows = within(await screen.findByRole('table')).getAllByRole('row').slice(1);
+    expect(rows[0]).toHaveTextContent(/Role changed.*ada@example.org.*ben@example.org: viewer → registrar/);
+    expect(rows[1]).toHaveTextContent(/Sign-in failed.*cy@example.org.*wrong email or password/);
+    expect(rows[2]).toHaveTextContent(/Password reset from the command line.*Command line.*ben@example.org/);
+    expect(rows[3]).toHaveTextContent(/Something new/);
+    expect(screen.queryByRole('columnheader', { name: 'Organization' })).not.toBeInTheDocument();
+  });
 
-    it('only shows User Activity tab for non-admin org users', async () => {
-      setAuth({ permissions: ['org.view_audit_logs'], isPlatformAdmin: false });
+  it('goes back to the first page when what is asked for changes', async () => {
+    mockApiFetch.mockResolvedValue({ items: [log({})], total: 120 });
+    renderPage(['org.view_audit_logs']);
+    await userEvent.click(await screen.findByRole('button', { name: 'Next' }));
+    await waitFor(() => expect(mockApiFetch).toHaveBeenLastCalledWith('/organizations/org-1/audit-logs?limit=50&offset=50', expect.anything()));
+    await userEvent.click(screen.getByRole('button', { name: 'Access and roles' }));
+    await waitFor(() =>
+      expect(mockApiFetch).toHaveBeenLastCalledWith('/organizations/org-1/audit-logs?limit=50&offset=0&kind=people', expect.anything()),
+    );
+  });
 
-      renderPage();
-
-      await waitFor(() => {
-        expect(screen.getByRole('button', { name: /User Activity/i })).toBeInTheDocument();
-      });
-      expect(screen.queryByRole('button', { name: /Provisioning/i })).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /Email Events/i })).not.toBeInTheDocument();
-    });
+  it('says so when it cannot be loaded', async () => {
+    mockApiFetch.mockRejectedValue(new Error('The server is away'));
+    renderPage(['org.view_audit_logs']);
+    expect(await screen.findByText('The server is away')).toBeInTheDocument();
   });
 });

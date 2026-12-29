@@ -141,11 +141,35 @@ class PlatformOrganizationOut(BaseModel):
     storage: OrgStorageInfo
     apps: list[OrgAppInfo] = []
     contract_end_date: str | None = None
+    # What its apps and contract dates say; organization_status is whether it
+    # can be used at all.
     status: str = "active"
+    organization_status: str | None = None
+    # The organization that holds Madrona's own defaults, which nobody uses.
+    is_internal: bool = False
+    is_demo: bool = False
+    timezone: str | None = None
+    notice: OrganizationNotice | None = None
 
 
 class PlatformOrganizationsResponse(BaseModel):
     organizations: list[PlatformOrganizationOut]
+
+
+class PlatformOrganizationUserOut(BaseModel):
+    user_id: str
+    email: str | None = None
+    name: str | None = None
+    role: str | None = None
+    status: str
+    # "invited" until they set a password, then "active".
+    user_status: str | None = None
+    is_platform_admin: bool = False
+    created_at: str | None = None
+
+
+class PlatformOrganizationUsersResponse(BaseModel):
+    users: list[PlatformOrganizationUserOut]
 
 
 class UpdateOrganizationResponse(BaseModel):
@@ -574,6 +598,10 @@ class RoleOut(BaseModel):
     role_id: str
     role_key: str
     display_name: str
+    # False for a role one organization made for itself.
+    is_system: bool = True
+    # Keys of the roles whose permissions it has as well as its own.
+    inherits_from: list[str] = []
 
 
 class PermissionsMatrixResponse(BaseModel):

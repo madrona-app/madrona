@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
-import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { Link, MemoryRouter, Routes, Route } from 'react-router-dom';
 import {
   getWorkProductSegment,
   RedirectGlobalWork,
@@ -9,6 +9,7 @@ import {
   RedirectGlobalWorkWorkspaceEdit,
   OrgDefaultRedirect,
   RedirectLegacyLibrary,
+  ToInstallation,
 } from '../../app/redirects';
 
 vi.mock('../../hooks/useAuth', () => ({
@@ -197,5 +198,44 @@ describe('RedirectLegacyLibrary', () => {
   it('keeps the create path', () => {
     renderAt('/organizations/org-1/collections/library/create');
     expect(screen.getByText('library create')).toBeInTheDocument();
+  });
+});
+
+describe('ToInstallation', () => {
+  const replace = vi.fn();
+  beforeEach(() => {
+    replace.mockReset();
+    vi.stubGlobal('location', { ...window.location, replace });
+    return () => vi.unstubAllGlobals();
+  });
+
+  function at(path: string) {
+    render(
+      <MemoryRouter initialEntries={[path]}>
+        <Link to="/admin/errors?fingerprint=a">Go</Link>
+        <Routes>
+          <Route path="/admin/*" element={<ToInstallation />} />
+          <Route path="/organizations/:orgId/admin/permissions" element={<ToInstallation to="/permissions" />} />
+          <Route path="/" element={<div>home</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+  }
+
+  it('loads the page an old address moved to', () => {
+    at('/organizations/org-1/admin/permissions');
+    expect(replace).toHaveBeenCalledExactlyOnceWith('/admin/permissions');
+  });
+
+  it('loads an address followed inside the app, whole', () => {
+    at('/');
+    fireEvent.click(screen.getByText('Go'));
+    expect(replace).toHaveBeenCalledExactlyOnceWith('/admin/errors?fingerprint=a');
+  });
+
+  it('does not go round and round when the web server sends this app for /admin', () => {
+    at('/admin');
+    expect(replace).not.toHaveBeenCalled();
+    expect(screen.getByText('Page not found')).toBeInTheDocument();
   });
 });

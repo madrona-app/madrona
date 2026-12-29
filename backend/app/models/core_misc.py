@@ -33,6 +33,7 @@ __all__ = [
     "Permission",
     "Role",
     "RolePermission",
+    "RolePermissionRemoval",
     "RoleProfile",
     "OrgRoleLabel",
     "OrganizationRoleLabel",
@@ -176,6 +177,26 @@ class RolePermission(Base):
         Index("ix_role_permissions_role_id", "role_id"),
         Index("ix_role_permissions_permission_id", "permission_id"),
     )
+
+
+class RolePermissionRemoval(Base):
+    """
+    A permission whoever runs the installation took away from a built-in role.
+
+    seeds/seed_roles_and_permissions.py gives those roles their permissions at
+    every start, so that a new version's reach installations already running.
+    Without this it would give back the ones that were taken away too.
+    """
+
+    __tablename__ = "role_permission_removals"
+
+    role_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("roles.role_id", ondelete="CASCADE"), primary_key=True
+    )
+    permission_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("permissions.permission_id", ondelete="CASCADE"), primary_key=True
+    )
+    created_at: Mapped[datetime] = timestamp_now()
 
 
 class RoleProfile(Base):

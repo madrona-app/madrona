@@ -48,6 +48,7 @@ EXEMPT_TABLES: dict[str, str] = {
 EXEMPT_DESCENDANT_TABLES: dict[str, str] = {
     "public.refresh_tokens": "auth internals: looked up by token hash before any org context exists, so an org-scoped policy would deny the login it is meant to establish",
     "public.role_permissions": "global role definitions, not tenant data; the same rows apply to every organization",
+    "public.role_permission_removals": "global role definitions, not tenant data: which built-in permissions the installation took away",
 }
 
 

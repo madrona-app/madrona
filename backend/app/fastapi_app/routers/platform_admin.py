@@ -56,6 +56,7 @@ from app.fastapi_app.schemas.platform_admin import (
     OrgStorageListResponse,
     PermissionsMatrixResponse,
     PlatformOrganizationsResponse,
+    PlatformOrganizationUsersResponse,
     ProvisionOrganizationBody,
     ProvisioningJobDetailResponse,
     ProvisioningJobListResponse,
@@ -86,10 +87,11 @@ from app.models import (
     ProvisioningAuditLog,
     Role,
     RolePermission,
+    RolePermissionRemoval,
     SSOConfiguration,
     User,
 )
-from app.permissions import Permission
+from app.permissions import ROLE_INHERITANCE_MAP, Permission, get_role_inheritance_chain
 from app.services.api_security import escape_ilike, sanitize_error_message
 from app.services import library_loans, staff_sso
 from app.services.email_service import get_email_service
@@ -109,6 +111,10 @@ _BULK_EMAIL_RE = re.compile(r"^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9-]+(?:
 # routers.
 _admin_db_dep = admin_db_dep
 
+# The organization that holds the defaults every other one is shown
+# (seeds/seed_exhibit_defaults.py). Nobody belongs to it.
+INTERNAL_ORG_SLUG = "system"
+
 
 # ============================================================================
 # Dashboard Stats
@@ -118,21 +124,28 @@ _admin_db_dep = admin_db_dep
 @router.get("/api/admin/dashboard-stats", summary="Get dashboard stats")
 def get_dashboard_stats(
     auth: AuthContext = Depends(require_platform_admin),
-    db: Session = Depends(get_db),
+    db: Session = Depends(_admin_db_dep),  # every organization, not just the caller's
 ):
     """Platform dashboard summary stats."""
 
     org_count = db.query(func.count(Organization.organization_id)).filter(
         Organization.status == "active",
+        Organization.slug != INTERNAL_ORG_SLUG,
     ).scalar() or 0
 
     user_count = db.query(func.count(func.distinct(OrganizationMembership.user_id))).filter(
         OrganizationMembership.status == "active",
     ).scalar() or 0
 
-    # Total storage: sum file_size across all media
-    from app.models.media import Media
-    total_bytes = db.query(func.sum(Media.file_size)).scalar() or 0
+    # What the organizations list adds up to: files, database and search, as
+    # last measured.
+    total_bytes = int(db.query(
+        func.coalesce(func.sum(
+            func.coalesce(Organization.storage_used_bytes, 0)
+            + func.coalesce(Organization.db_used_bytes, 0)
+            + func.coalesce(Organization.search_used_bytes, 0)
+        ), 0)
+    ).filter(Organization.slug != INTERNAL_ORG_SLUG).scalar() or 0)
 
     if total_bytes >= 1_000_000_000_000:
         storage_display = f"{total_bytes / 1_000_000_000_000:.1f} TB"
@@ -159,7 +172,7 @@ def get_dashboard_stats(
 @router.get("/api/admin/guide-analytics", summary="Get guide analytics")
 def get_guide_analytics(
     auth: AuthContext = Depends(require_platform_admin),
-    db: Session = Depends(get_db),
+    db: Session = Depends(_admin_db_dep),  # every organization, not just the caller's
     days: int = Query(default=30, ge=1, le=365),
 ):
     """Guide AI usage analytics across all organizations."""
@@ -707,6 +720,11 @@ def list_all_organizations(
             "apps": org_app_list,
             "contract_end_date": earliest_end,
             "status": status,
+            "organization_status": org.status,
+            "is_internal": org.slug == INTERNAL_ORG_SLUG,
+            "is_demo": bool(org.is_demo),
+            "timezone": org.timezone,
+            "notice": org.notice,
         })
 
     return {"organizations": result}
@@ -845,6 +863,12 @@ def delete_organization(
     if not org:
         raise HTTPException(status_code=404, detail={"code": "not_found", "message": "Organization not found"})
 
+    if org.slug == INTERNAL_ORG_SLUG:
+        raise HTTPException(status_code=409, detail={
+            "code": "conflict",
+            "message": "This holds Madrona's own defaults, which every organization uses. It can't be deleted.",
+        })
+
     org_name = org.name
     org_slug = org.slug
 
@@ -884,6 +908,49 @@ def delete_organization(
 # ============================================================================
 # Organization Application Endpoints
 # ============================================================================
+
+
+@router.get("/api/platform/organizations/{organization_id}/users", response_model=PlatformOrganizationUsersResponse, summary="List an organization's people")
+def list_platform_organization_users(
+    organization_id: UUID,
+    auth: AuthContext = Depends(require_platform_admin),
+    db: Session = Depends(_admin_db_dep),  # every organization, not just the caller's
+):
+    """Who belongs to an organization, for whoever runs the installation.
+
+    The organization's own list (GET /api/organizations/{id}/users) answers
+    from the caller's active organization, so for any other it is empty.
+    """
+    if db.get(Organization, organization_id) is None:
+        raise HTTPException(status_code=404, detail={"code": "not_found", "message": "Organization not found"})
+    installation_roles = {
+        role_id for (role_id,) in db.query(RolePermission.role_id)
+        .join(PermissionModel, PermissionModel.permission_id == RolePermission.permission_id)
+        .filter(PermissionModel.permission_key == "platform.admin")
+    }
+    rows = (
+        db.query(OrganizationMembership, User, Role)
+        .join(User, User.user_id == OrganizationMembership.user_id)
+        .outerjoin(Role, Role.role_id == OrganizationMembership.role_id)
+        .filter(OrganizationMembership.organization_id == organization_id)
+        .order_by(func.lower(User.display_name), func.lower(User.email))
+        .all()
+    )
+    return {
+        "users": [
+            {
+                "user_id": str(user.user_id),
+                "email": user.email,
+                "name": user.display_name,
+                "role": role.display_name if role else membership.role,
+                "status": membership.status,
+                "user_status": user.status,
+                "is_platform_admin": membership.role_id in installation_roles and membership.status == "active",
+                "created_at": membership.created_at.isoformat() if membership.created_at else None,
+            }
+            for membership, user, role in rows
+        ],
+    }
 
 
 @router.get("/api/platform/organizations/{organization_id}/applications", response_model=OrgApplicationsResponse, summary="Get organization applications")
@@ -1152,7 +1219,7 @@ def disable_organization_application(
 @router.get("/api/platform/organizations/storage", response_model=OrgStorageListResponse, summary="List organizations storage")
 def list_organizations_storage(
     auth: AuthContext = Depends(require_platform_admin),
-    db: Session = Depends(get_db),
+    db: Session = Depends(_admin_db_dep),  # every organization, not just the caller's
 ):
     """List all organizations with their storage configuration and usage."""
     organizations = (
@@ -2208,7 +2275,7 @@ def list_provisioning_logs(
     since: str = Query(None),
     until: str = Query(None),
     auth: AuthContext = Depends(require_platform_admin),
-    db: Session = Depends(get_db),
+    db: Session = Depends(_admin_db_dep),  # every organization, not just the caller's
 ):
     """List all provisioning audit logs with pagination and filters."""
     try:
@@ -2304,7 +2371,7 @@ def list_provisioning_logs(
 def get_provisioning_stats(
     days: int = Query(30),
     auth: AuthContext = Depends(require_platform_admin),
-    db: Session = Depends(get_db),
+    db: Session = Depends(_admin_db_dep),  # every organization, not just the caller's
 ):
     """Get summary statistics for provisioning audit logs."""
     try:
@@ -2677,7 +2744,7 @@ def list_entity_audit_events(
     limit: int = Query(50),
     offset: int = Query(0),
     auth: AuthContext = Depends(require_platform_admin),
-    db: Session = Depends(get_db),
+    db: Session = Depends(_admin_db_dep),  # every organization, not just the caller's
 ):
     """List entity audit events with filtering."""
     try:
@@ -2759,7 +2826,7 @@ def get_entity_audit_stats(
     since: str = Query(None),
     until: str = Query(None),
     auth: AuthContext = Depends(require_platform_admin),
-    db: Session = Depends(get_db),
+    db: Session = Depends(_admin_db_dep),  # every organization, not just the caller's
 ):
     """Get summary statistics for entity audit events."""
     try:
@@ -2885,7 +2952,7 @@ def get_entity_audit_stats(
 def get_entity_audit_event(
     event_id: UUID,
     auth: AuthContext = Depends(require_platform_admin),
-    db: Session = Depends(get_db),
+    db: Session = Depends(_admin_db_dep),  # every organization, not just the caller's
 ):
     """Get a single entity audit event with all field diffs."""
     event = db.query(EntityAuditEvent).filter_by(event_id=event_id).first()
@@ -2940,7 +3007,7 @@ def get_entity_audit_history(
     limit: int = Query(100),
     offset: int = Query(0),
     auth: AuthContext = Depends(require_platform_admin),
-    db: Session = Depends(get_db),
+    db: Session = Depends(_admin_db_dep),  # every organization, not just the caller's
 ):
     """Get full audit history for a specific entity."""
     try:
@@ -3155,6 +3222,13 @@ def rls_canary_check(
 # ============================================================================
 
 
+def _inherited_roles(role: Role) -> list[str]:
+    """The roles whose permissions a built-in role has too (rbac_service resolves them)."""
+    if not role.is_system or role.role_key not in ROLE_INHERITANCE_MAP:
+        return []
+    return get_role_inheritance_chain(role.role_key)[1:]
+
+
 @router.get("/api/platform/permissions-matrix", response_model=PermissionsMatrixResponse, summary="Get permissions matrix")
 def get_permissions_matrix(
     auth: AuthContext = Depends(require_platform_admin),
@@ -3213,6 +3287,8 @@ def get_permissions_matrix(
                 "role_id": str(r.role_id),
                 "role_key": r.role_key,
                 "display_name": r.display_name,
+                "is_system": r.is_system,
+                "inherits_from": _inherited_roles(r),
             }
             for r in roles_sorted
         ],
@@ -3233,8 +3309,10 @@ def add_role_permission(
     if not role_id or not permission_id:
         raise HTTPException(status_code=400, detail={"code": "bad_request", "message": "role_id and permission_id are required"})
 
-    rp = RolePermission(role_id=role_id, permission_id=permission_id)
-    db.add(rp)
+    # Given back, so no longer one the seed should leave out.
+    db.query(RolePermissionRemoval).filter_by(role_id=role_id, permission_id=permission_id).delete()
+    if db.get(RolePermission, (role_id, permission_id)) is None:
+        db.add(RolePermission(role_id=role_id, permission_id=permission_id))
     try:
         db.commit()
     except IntegrityError:
@@ -3270,6 +3348,8 @@ def remove_role_permission(
     rp = db.get(RolePermission, (role_id, permission_id))
     if rp:
         db.delete(rp)
+        if role is not None and role.is_system:
+            db.merge(RolePermissionRemoval(role_id=role_id, permission_id=permission_id))
         db.commit()
 
     return {"ok": True}

@@ -618,6 +618,11 @@ INSERT_ROLE_PERMISSION = text("""
     WHERE r.role_key = :role_key
       AND r.organization_id IS NULL
       AND p.permission_key = :permission_key
+      -- Taken away on the Permissions page: not to be given back at every start.
+      AND NOT EXISTS (
+          SELECT 1 FROM public.role_permission_removals x
+          WHERE x.role_id = r.role_id AND x.permission_id = p.permission_id
+      )
     ON CONFLICT (role_id, permission_id) DO NOTHING
 """)
 

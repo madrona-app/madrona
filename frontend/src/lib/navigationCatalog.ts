@@ -15,7 +15,7 @@
 import {
   products,
   adminItems,
-  platformAdminItems,
+  INSTALLATION_ITEM,
   type NavItem,
 } from './navigationConfig';
 
@@ -153,6 +153,8 @@ const SYNONYMS: Record<string, string[]> = {
   departments: ['org units', 'teams'],
   'entity-audit': ['change history', 'audit log', 'history'],
   'security-changes': ['security log', 'role changes', 'permission changes', 'sso changes', 'api key changes'],
+  logs: ['access log', 'sign-ins', 'login history', 'who signed in', 'audit log', 'user activity'],
+  installation: ['platform admin', 'server', 'create organization', 'organizations', 'errors', 'system'],
   'settings-changes': ['settings log', 'configuration changes', 'settings history'],
   'api-keys': ['api tokens', 'api key'],
   'single-sign-on': ['sso', 'openid connect', 'oidc', 'identity provider', 'email domains'],
@@ -241,20 +243,15 @@ export function getNavCatalog(): NavEntry[] {
     });
   }
 
-  for (const item of platformAdminItems) {
-    entries.push({
-      id: `platform-admin:${item.id}`,
-      product: 'platform-admin',
-      label: item.label,
-      pathPattern: item.path,
-      breadcrumb: ['Platform Admin', item.label],
-      keywords: buildKeywords(
-        { id: item.id, label: item.label, icon: item.icon },
-        ['Platform Admin', item.label],
-      ),
-      permission: item.requiresPermission,
-    });
-  }
+  entries.push({
+    id: INSTALLATION_ITEM.id,
+    product: 'admin',
+    label: INSTALLATION_ITEM.label,
+    pathPattern: INSTALLATION_ITEM.path,
+    breadcrumb: [INSTALLATION_ITEM.label],
+    keywords: buildKeywords(INSTALLATION_ITEM, [INSTALLATION_ITEM.label]),
+    permission: INSTALLATION_ITEM.requiresPermission,
+  });
 
   // Stable ordering for deterministic snapshot output.
   return entries.sort((a, b) => a.id.localeCompare(b.id));

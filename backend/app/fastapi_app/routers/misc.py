@@ -9,6 +9,7 @@ Misc API — FastAPI router.
 
 import logging
 from datetime import datetime, timezone
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -17,6 +18,7 @@ from sqlalchemy import and_, or_, case, select, func, desc
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.database import get_db
+from app.fastapi_app.dependencies.admin_db import admin_db_dep
 from app.fastapi_app.dependencies.auth import (
     AuthContext,
     require_auth,
@@ -518,10 +520,26 @@ def update_category_sort_order(
 # =============================================================================
 
 
+def _audit_log_out(log) -> dict:
+    return {
+        "audit_log_id": str(log.audit_log_id),
+        "organization_id": str(log.organization_id) if log.organization_id else None,
+        "acting_user_id": str(log.acting_user_id) if log.acting_user_id else None,
+        "acting_user_email": log.acting_user.email if log.acting_user else None,
+        "target_user_id": str(log.target_user_id) if log.target_user_id else None,
+        "target_user_email": log.target_user.email if log.target_user else None,
+        "action": log.action,
+        "details": log.details,
+        "created_at": log.created_at.isoformat(),
+    }
+
+
 @router.get("/api/organizations/{org_id}/audit-logs", response_model=AuditLogListResponse, summary="Get audit logs")
 def get_audit_logs(
     org_id: UUID,
     action: str | None = Query(None),
+    kind: Literal["people", "sign_in", "other"] | None = Query(
+        None, description="people: invitations, roles and access; sign_in: signing in and second steps; other: the rest"),
     target_user_id: str | None = Query(None),
     acting_user_id: str | None = Query(None),
     since: str | None = Query(None),
@@ -534,7 +552,7 @@ def get_audit_logs(
     """Get audit logs."""
     from app.services import audit_service
 
-    valid_actions = ["user.invited", "user.role_changed", "user.deactivated", "user.reactivated"]
+    valid_actions = audit_service.ACTIONS
     if action and action not in valid_actions:
         raise HTTPException(status_code=422, detail={
             "code": "validation_error",
@@ -569,6 +587,7 @@ def get_audit_logs(
         session=db,
         organization_id=org_id,
         action=action,
+        kind=kind,
         target_user_id=target_user_id,
         acting_user_id=acting_user_id,
         since=since_dt,
@@ -577,18 +596,7 @@ def get_audit_logs(
         offset=offset,
     )
 
-    logs_data = [
-        {
-            "audit_log_id": str(log.audit_log_id),
-            "organization_id": str(log.organization_id),
-            "acting_user_id": str(log.acting_user_id),
-            "target_user_id": str(log.target_user_id) if log.target_user_id else None,
-            "action": log.action,
-            "details": log.details,
-            "created_at": log.created_at.isoformat(),
-        }
-        for log in audit_logs
-    ]
+    logs_data = [_audit_log_out(log) for log in audit_logs]
 
     has_more = (offset + limit) < total_count
 
@@ -607,17 +615,19 @@ def get_audit_logs(
 def get_platform_audit_logs(
     organization_id: str | None = Query(None),
     action: str | None = Query(None),
+    kind: Literal["people", "sign_in", "other"] | None = Query(
+        None, description="people: invitations, roles and access; sign_in: signing in and second steps; other: the rest"),
     since: str | None = Query(None),
     until: str | None = Query(None),
     limit: int = Query(50, ge=1, le=500),
     offset: int = Query(0, ge=0),
     auth: AuthContext = Depends(require_platform_admin),
-    db: Session = Depends(get_db),
+    db: Session = Depends(admin_db_dep),  # every organization, not just the caller's
 ):
-    """Get platform audit logs."""
+    """What people did in every organization, newest first."""
     from app.services import audit_service
 
-    valid_actions = ["user.invited", "user.role_changed", "user.deactivated", "user.reactivated"]
+    valid_actions = audit_service.ACTIONS
     if action and action not in valid_actions:
         raise HTTPException(status_code=422, detail={
             "code": "validation_error",
@@ -663,6 +673,7 @@ def get_platform_audit_logs(
         session=db,
         organization_id=org_uuid,
         action=action,
+        kind=kind,
         since=since_dt,
         until=until_dt,
         limit=limit,
@@ -670,17 +681,7 @@ def get_platform_audit_logs(
     )
 
     logs_data = [
-        {
-            "audit_log_id": str(log.audit_log_id),
-            "organization_id": str(log.organization_id),
-            "organization_name": log.organization.name if log.organization else None,
-            "acting_user_id": str(log.acting_user_id),
-            "acting_user_email": log.acting_user.email if log.acting_user else None,
-            "target_user_id": str(log.target_user_id) if log.target_user_id else None,
-            "action": log.action,
-            "details": log.details,
-            "created_at": log.created_at.isoformat(),
-        }
+        {**_audit_log_out(log), "organization_name": log.organization.name if log.organization else None}
         for log in audit_logs
     ]
 
