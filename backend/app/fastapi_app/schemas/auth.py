@@ -308,6 +308,9 @@ class CurrentUserResponse(BaseModel):
     # False under AUTH_PROVIDER=local: no MFA provider exists, so the
     # UI must hide enrolment rather than offer controls that 501.
     mfa_available: bool = True
+    # False when this deployment doesn't offer sign-in codes by email
+    # (MFA_EMAIL_ENABLED). Someone already enrolled can still turn them off.
+    mfa_email_available: bool = True
     # Set when this session was signed in with an organization's single
     # sign-on: checking again for sensitive actions goes through it.
     sso: SSOSessionOut | None = None

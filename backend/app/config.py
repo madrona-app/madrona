@@ -61,6 +61,12 @@ class Settings(BaseSettings):
             return self.auth_provider
         return "cognito" if os.environ.get("COGNITO_USER_POOL_ID") else "local"
 
+    # Whether people may choose sign-in codes by email (Cognito's EMAIL_OTP).
+    # Cognito sends those itself, through the pool's own Amazon SES setup,
+    # whatever EMAIL_PROVIDER is. False where the pool can't send to everyone:
+    # someone who chose them would be locked out at their next sign-in.
+    mfa_email_enabled: bool = Field(default=True, alias="MFA_EMAIL_ENABLED")
+
     # Google OAuth (Application-wide credentials for OAuth flow)
     # These are OAuth CLIENT credentials, not connector-specific keys
     # Connectors store their own service account keys in connector_instances.config

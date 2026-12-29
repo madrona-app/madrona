@@ -582,3 +582,83 @@ class TestMfaPreferenceEndpoint:
         assert factors["email"] is True
         assert factors["sms"] is False
         assert factors["preferred"] == "email"
+
+
+class TestEmailCodesNotOffered:
+    """MFA_EMAIL_ENABLED=false: Cognito sends the sign-in codes itself, so an
+    install whose pool can't email everyone must not let people choose them."""
+
+    @pytest.fixture(autouse=True)
+    def _not_offered(self, monkeypatch):
+        from app.config import get_settings
+
+        monkeypatch.setattr(get_settings(), "mfa_email_enabled", False)
+
+    def test_setup_is_refused_and_sends_nothing(self, db_session, fake_redis, aws_mfa_mocks):
+        from fastapi import HTTPException
+        from app.fastapi_app.routers.auth import mfa_email_setup_start, mfa_email_setup_verify
+        from app.fastapi_app.schemas.auth import MFAEmailSetupVerifyBody
+
+        user = _seed_user(db_session)
+        cookie, _ = _seed_refresh_cookie(db_session, user)
+        # A code sent just before the setting was changed is no way around it.
+        fake_redis[f"mfa_email_setup:{user.user_id}"] = (hashlib.sha256(b"123456").hexdigest().encode(), 300)
+
+        with pytest.raises(HTTPException) as start:
+            mfa_email_setup_start(request=_make_request(cookie), db=db_session)
+        with pytest.raises(HTTPException) as verify:
+            mfa_email_setup_verify(
+                body=MFAEmailSetupVerifyBody(code="123456"), request=_make_request(cookie), db=db_session
+            )
+
+        assert (start.value.status_code, verify.value.status_code) == (409, 409)
+        assert "authenticator app" in start.value.detail["message"]
+        assert aws_mfa_mocks["calls"]["ses"] == []
+        assert aws_mfa_mocks["calls"]["set_mfa_pref"] == []
+
+    def test_it_cannot_be_made_the_preferred_one(self, db_session, fake_redis, aws_mfa_mocks):
+        from fastapi import HTTPException
+        from app.fastapi_app.routers.auth import set_mfa_preferences
+        from app.fastapi_app.schemas.auth import MFAPreferenceBody
+
+        user = _seed_user(db_session)
+        cookie, _ = _seed_refresh_cookie(db_session, user)
+        aws_mfa_mocks["state"].update({"totp_enabled": True, "email_enabled": True, "preferred": "EMAIL_OTP"})
+
+        def prefer(which):
+            return set_mfa_preferences(
+                body=MFAPreferenceBody(preferred=which), request=_make_request(cookie), db=db_session
+            )
+
+        with pytest.raises(HTTPException) as refused:
+            prefer("email")
+        assert refused.value.status_code == 409
+        # Moving to the authenticator app still works.
+        assert prefer("totp")["preferred"] == "totp"
+
+    def test_an_administrator_with_only_email_can_turn_it_off(self, db_session, fake_redis, aws_mfa_mocks):
+        """Refused while codes are offered (TestEmailMfaDisable). Here it is
+        the way out: sign-in then asks them to set up an authenticator app."""
+        from app.fastapi_app.routers.auth import mfa_email_disable
+
+        user, _ = _seed_admin_user_with_role(db_session, role_key="admin")
+        cookie, _ = _seed_refresh_cookie(db_session, user)
+        aws_mfa_mocks["state"].update({"email_enabled": True, "preferred": "EMAIL_OTP"})
+
+        assert mfa_email_disable(request=_make_request(cookie), db=db_session) == {"ok": True}
+        assert aws_mfa_mocks["calls"]["set_mfa_pref"][-1]["email_enabled"] is False
+
+    @pytest.mark.parametrize("offered", [True, False])
+    def test_me_says_whether_it_is_offered(self, offered, db_session, fake_redis, aws_mfa_mocks, monkeypatch):
+        from app.config import get_settings
+        from app.fastapi_app.routers.auth import get_current_user
+        from app.fastapi_app.schemas.auth import CurrentUserResponse
+
+        monkeypatch.setattr(get_settings(), "mfa_email_enabled", offered)
+        user = _seed_user(db_session)
+        cookie, _ = _seed_refresh_cookie(db_session, user)
+
+        me = get_current_user(request=_make_request(cookie), db=db_session)
+
+        assert (me["mfa_available"], me["mfa_email_available"]) == (True, offered)
+        assert CurrentUserResponse(**me).mfa_email_available is offered

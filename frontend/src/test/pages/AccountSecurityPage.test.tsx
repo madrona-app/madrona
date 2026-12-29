@@ -189,4 +189,28 @@ describe('AccountSecurityPage', () => {
       );
     });
   });
+
+  it('does not offer codes by email where they are not available', () => {
+    mockUser = { ...baseUser, mfa_email_available: false };
+
+    renderPage();
+
+    expect(screen.getByText(/authenticator app/i)).toBeInTheDocument();
+    expect(screen.queryByText(/^email$/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /set up email two-factor/i })).not.toBeInTheDocument();
+  });
+
+  it('lets someone who already has codes by email turn them off, not prefer them', () => {
+    mockUser = {
+      ...baseUser,
+      mfa_email_available: false,
+      mfa_factors: { totp: true, sms: false, email: true, preferred: 'totp' },
+    };
+
+    renderPage();
+
+    expect(screen.getByText(/no longer offered here/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^disable$/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /make preferred/i })).not.toBeInTheDocument();
+  });
 });
