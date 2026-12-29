@@ -11,12 +11,38 @@ database first; migrations run on boot and are not reversible.
 
 ## [Unreleased]
 
+## [1.2.1] — 2026-12-29
+
+Fixes to signing in and to switching organization. There are no new
+migrations.
+
+### Before you upgrade
+- **If people sign in through Amazon Cognito**, give the server's AWS role
+  `cognito-idp:DescribeUserPool` on the user pool, so that Madrona can read
+  the pool's password rule and show it. Without it Madrona assumes Cognito's
+  default rule and logs a warning. Passwords still work either way.
+
 ### Added
 - `MFA_EMAIL_ENABLED`, for installs that sign in through Cognito: set it to
   `false` to stop offering sign-in codes by email. Cognito sends those itself,
   through Amazon SES, so where it can't, someone who chose them was locked out
   at their next sign-in. Anyone who already has them can turn them off, or use
   the "Lost your authenticator?" link. It is on by default, as before.
+
+### Fixed
+- **A new password that breaks the rule is refused with the reason.** With
+  Cognito sign-in, resetting, activating or changing a password failed with
+  "Failed to reset password. Please try again." when the user pool wanted a
+  stronger one. The pages now show the rule under the field, and a refusal
+  says what the password lacks. A refused reset leaves its link usable. The
+  rule is also at `GET /api/auth/password-rules`.
+- **Switching organization waits for the switch.** A platform administrator
+  who switched could see, for a moment, "The library app is not enabled for
+  this organization" where it was enabled, or empty lists. The page asked for
+  the new organization's records while the previous one was still current.
+
+### Changed
+- Updated dependencies, among them FastAPI, Uvicorn, axios and DOMPurify.
 
 ## [1.2.0] — 2026-12-20
 
