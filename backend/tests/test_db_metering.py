@@ -1,178 +1,85 @@
-"""Unit tests for app/services/db_metering.py.
+"""The nightly storage job: what each organization uses of the database and of
+the search index, written to its row and added to its media by the limit."""
 
-These functions issue raw SQL via SQLAlchemy. Rather than spin up tables,
-we mock `session.execute` and assert the calling shape and aggregation logic.
-"""
-
+from contextlib import contextmanager
 from unittest.mock import MagicMock
+from uuid import uuid4
 
 import pytest
+from sqlalchemy import text
 
-from app.services.db_metering import (
-    ORG_SCOPED_TABLES,
-    measure_all_orgs_postgres_bytes,
-    measure_org_postgres_bytes,
-)
-
-
-def _make_session(execute_results=None):
-    """Build a mock Session whose execute() returns canned results in order.
-
-    Each entry in `execute_results` is what the next execute() call returns:
-    - a non-list value → set scalar() to that value
-    - a list           → set fetchall() to that list (and scalar() to None)
-    """
-    session = MagicMock()
-    results = iter(execute_results or [])
-
-    def fake_execute(*_args, **_kwargs):
-        try:
-            value = next(results)
-        except StopIteration:
-            value = None
-        result = MagicMock()
-        if isinstance(value, list):
-            result.fetchall.return_value = value
-            result.scalar.return_value = None
-        else:
-            result.scalar.return_value = value
-            result.fetchall.return_value = []
-        return result
-
-    session.execute.side_effect = fake_execute
-    return session
+from app.models import Organization
+from app.services import db_metering, search_metering
+from app.services.db_metering import measure_all_orgs_postgres_bytes
 
 
-class TestMeasureOrgPostgresBytes:
-    def test_returns_zero_when_all_tables_empty(self):
-        # Each table emits three execute() calls (size, total_rows, org_rows).
-        # Force size=0 so the loop continues without summing anything.
-        # When size=0, the function `continue`s and skips the next two queries
-        # for that table — so we provide one 0 per table, not three.
-        results = [0] * len(ORG_SCOPED_TABLES)
-        session = _make_session(execute_results=results)
-        assert measure_org_postgres_bytes("org-1", session) == 0
-
-    def test_sums_proportional_bytes_for_one_table(self):
-        # First table: size=1000, total_rows=10, org_rows=2 -> 200 bytes
-        # Remaining tables: size=0 short-circuits each loop iteration.
-        results = [1000, 10, 2]
-        results += [0] * (len(ORG_SCOPED_TABLES) - 1)
-        session = _make_session(execute_results=results)
-        assert measure_org_postgres_bytes("org-1", session) == 200
-
-    def test_sums_across_multiple_tables(self):
-        # Two tables contribute, rest skip:
-        # Table A: size=1000, total=10, org=2 -> 200
-        # Table B: size=2000, total=4, org=1 -> 500
-        # Total: 700
-        results = [1000, 10, 2, 2000, 4, 1]
-        results += [0] * (len(ORG_SCOPED_TABLES) - 2)
-        session = _make_session(execute_results=results)
-        assert measure_org_postgres_bytes("org-1", session) == 700
-
-    def test_skips_table_when_total_rows_zero(self):
-        # size=1000 but total_rows=0 -> skip without counting org_rows
-        # First table consumes 2 calls (size, total=0), then `continue` skips org_rows.
-        results = [1000, 0]
-        results += [0] * (len(ORG_SCOPED_TABLES) - 1)
-        session = _make_session(execute_results=results)
-        assert measure_org_postgres_bytes("org-1", session) == 0
-
-    def test_skips_table_when_org_rows_zero(self):
-        # size=1000, total=10, org=0 -> proportional = 0, skipped
-        results = [1000, 10, 0]
-        results += [0] * (len(ORG_SCOPED_TABLES) - 1)
-        session = _make_session(execute_results=results)
-        assert measure_org_postgres_bytes("org-1", session) == 0
-
-    def test_swallows_per_table_exceptions_and_continues(self):
-        # First table: size query raises. Second table: 1000/10/5 -> 500.
-        session = MagicMock()
-        scalar_iter = iter([1000, 10, 5])  # for the second table only
-
-        call_count = {"n": 0}
-
-        def fake_execute(*_args, **_kwargs):
-            call_count["n"] += 1
-            # First execute() raises (per-table error).
-            if call_count["n"] == 1:
-                raise RuntimeError("boom")
-            result = MagicMock()
-            try:
-                result.scalar.return_value = next(scalar_iter)
-            except StopIteration:
-                result.scalar.return_value = 0
-            return result
-
-        session.execute.side_effect = fake_execute
-        # Should not raise
-        result = measure_org_postgres_bytes("org-1", session)
-        assert isinstance(result, int)
-        assert result >= 0
+@pytest.fixture
+def orgs(db_session):
+    made = [Organization(name="Museum", slug=f"museum-{uuid4().hex[:8]}", status="active") for _ in range(2)]
+    db_session.add_all(made)
+    db_session.commit()  # and with them the audit rows they give rise to
+    return made
 
 
-class TestMeasureAllOrgsPostgresBytes:
-    def test_returns_zero_dict_for_each_requested_org_when_empty(self):
-        # Each table calls execute once (size=0 short-circuits).
-        results = [0] * len(ORG_SCOPED_TABLES)
-        session = _make_session(execute_results=results)
-        out = measure_all_orgs_postgres_bytes(["a", "b", "c"], session)
-        assert out == {"a": 0, "b": 0, "c": 0}
-
-    def test_sums_proportional_bytes_per_org(self):
-        # First table: size=1000, total_rows=10, GROUP BY rows.
-        # Per-org rows: a=2, b=3, c=5 -> bytes 200, 300, 500
-        results = [1000, 10, [("a", 2), ("b", 3), ("c", 5)]]
-        results += [0] * (len(ORG_SCOPED_TABLES) - 1)
-        session = _make_session(execute_results=results)
-        out = measure_all_orgs_postgres_bytes(["a", "b", "c"], session)
-        assert out == {"a": 200, "b": 300, "c": 500}
-
-    def test_ignores_orgs_not_in_request_list(self):
-        results = [1000, 10, [("a", 2), ("x", 9)]]
-        results += [0] * (len(ORG_SCOPED_TABLES) - 1)
-        session = _make_session(execute_results=results)
-        out = measure_all_orgs_postgres_bytes(["a"], session)
-        assert out == {"a": 200}
-
-    def test_swallows_per_table_errors(self):
-        session = MagicMock()
-        # First execute (size of first table) raises.
-        # Second table: size=2000, total=4 -> per-org from fetchall.
-        call_count = {"n": 0}
-
-        def fake_execute(*_args, **_kwargs):
-            call_count["n"] += 1
-            if call_count["n"] == 1:
-                raise RuntimeError("boom")
-            result = MagicMock()
-            if call_count["n"] == 2:
-                result.scalar.return_value = 2000
-            elif call_count["n"] == 3:
-                result.scalar.return_value = 4
-            elif call_count["n"] == 4:
-                result.fetchall.return_value = [("a", 2)]
-                result.scalar.return_value = 0
-            else:
-                result.scalar.return_value = 0
-                result.fetchall.return_value = []
-            return result
-
-        session.execute.side_effect = fake_execute
-        out = measure_all_orgs_postgres_bytes(["a"], session)
-        assert isinstance(out, dict)
-        assert "a" in out
+def _measure(db_session, orgs) -> list[int]:
+    ids = [str(org.organization_id) for org in orgs]
+    used = measure_all_orgs_postgres_bytes(ids, db_session)
+    return [used[i] for i in ids]
 
 
-def test_org_scoped_tables_well_formed():
-    """Each entry must be a (schema, table) tuple of strings — sanity check
-    the registry so a typo doesn't silently produce zero coverage for a table.
-    """
-    assert len(ORG_SCOPED_TABLES) > 0
-    for entry in ORG_SCOPED_TABLES:
-        assert isinstance(entry, tuple)
-        assert len(entry) == 2
-        schema, table = entry
-        assert isinstance(schema, str) and schema
-        assert isinstance(table, str) and table
+def _new_table(db_session, orgs) -> int:
+    """A table no list could know about: 3 rows of the first organization's,
+    1 of the second's, 4 of nobody's. Returns its size."""
+    db_session.execute(text('CREATE TABLE public."Metering probe" (organization_id uuid, note text)'))
+    for org_id, rows in ((orgs[0].organization_id, 3), (orgs[1].organization_id, 1), (None, 4)):
+        db_session.execute(
+            text('INSERT INTO public."Metering probe" SELECT :org, \'x\' FROM generate_series(1, :rows)'),
+            {"org": org_id, "rows": rows})
+    return db_session.execute(text("""SELECT pg_total_relation_size('public."Metering probe"')""")).scalar_one()
+
+
+def test_a_table_is_shared_out_by_rows(db_session, orgs):
+    before = _measure(db_session, orgs)
+    size = _new_table(db_session, orgs)
+    assert size > 0
+    first, second = _measure(db_session, orgs)
+    assert (first - before[0], second - before[1]) == (size * 3 // 8, size // 8)
+
+
+def test_a_table_that_cannot_be_read_costs_only_itself(db_session, orgs, monkeypatch):
+    size = _new_table(db_session, orgs)
+    monkeypatch.setattr(db_metering, "_TABLES", text(f"""
+        SELECT * FROM (VALUES ('public.no_such_table', 1), ('public."Metering probe"', {size})) t"""))
+    assert _measure(db_session, orgs) == [size * 3 // 8, size // 8]
+    assert db_session.execute(text("SELECT 1")).scalar_one() == 1
+
+
+def test_the_job_writes_it_down(db_session, orgs, monkeypatch):
+    from app.tasks.storage_metering import collect_storage_metrics
+
+    @contextmanager
+    def same_session():
+        yield db_session
+
+    monkeypatch.setattr("app.tasks.rls_helpers.admin_db_session", same_session)
+    monkeypatch.setattr(search_metering, "is_opensearch_available", lambda: False)
+    size = _new_table(db_session, orgs)
+
+    assert collect_storage_metrics()["orgs_metered"] >= 2
+    for org, share in zip(orgs, (size * 3 // 8, size // 8)):
+        db_session.refresh(org)
+        assert org.db_used_bytes >= share
+        assert org.storage_metered_at is not None
+
+
+def test_every_search_index_is_counted(monkeypatch):
+    client = MagicMock()
+    client.indices.stats.return_value = {
+        "_all": {"primaries": {"docs": {"count": 10}, "store": {"size_in_bytes": 1000}}}}
+    client.count.return_value = {"count": 2}
+    monkeypatch.setattr(search_metering, "is_opensearch_available", lambda: True)
+    monkeypatch.setattr(search_metering, "get_opensearch_client", lambda: client)
+
+    assert search_metering.measure_all_orgs_opensearch_bytes(["a"]) == {"a": 800}
+    assert {call.kwargs["index"] for call in client.indices.stats.call_args_list} == {
+        "madrona-collections-read", "madrona-entities-read", "madrona-library-read", "madrona-media-read"}
