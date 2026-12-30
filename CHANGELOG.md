@@ -11,6 +11,13 @@ database first; migrations run on boot and are not reversible.
 
 ## [Unreleased]
 
+### Fixed
+- The nightly job that measures how much of the database and the search index
+  each organization uses failed every night on every install, so storage limits
+  counted media only. It also passed over most tables, all of the Library
+  app's among them, and the Library search index. It now asks the database
+  which tables hold an organization's rows.
+
 ## [1.2.1] — 2026-12-29
 
 Fixes to signing in and to switching organization. There are no new
