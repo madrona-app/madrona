@@ -350,6 +350,8 @@ Pin to a tag in production. `main` carries unreleased work.
   development and recovery, and what differs between them.
 - [Runbooks](docs/operations/runbooks.md): incidents, changes, and what to
   do after an incident.
+- [The Installation area](docs/operations/installation-area.md): organizations,
+  activity, errors, permissions and the server's state, at `/admin`.
 - [Platform administration from another system](docs/operations/platform-api.md):
   API tokens for creating and suspending organizations, and notices.
 

@@ -1,7 +1,7 @@
 import {
   products,
   adminItems,
-  platformAdminItems,
+  INSTALLATION_ITEM,
   type NavItem,
   type Product,
 } from '../../../src/lib/navigationConfig';
@@ -97,15 +97,14 @@ export function generateAuthenticatedRoutes(orgId: string): TestRoute[] {
     });
   }
 
-  // Add platform admin routes
-  for (const item of platformAdminItems) {
-    routes.push({
-      path: item.path.replace(':orgId', orgId),
-      name: item.label,
-      product: 'platform-admin',
-      requiresPermission: item.requiresPermission,
-    });
-  }
+  // An app of its own at /admin. The seeded user runs an organization and not
+  // the installation, so what it's shown is that this area isn't for it.
+  routes.push({
+    path: INSTALLATION_ITEM.path,
+    name: INSTALLATION_ITEM.label,
+    product: 'installation',
+    requiresPermission: INSTALLATION_ITEM.requiresPermission,
+  });
 
   return routes;
 }

@@ -4,7 +4,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useSidebar } from '../../contexts/SidebarContext';
 import type { Organization } from '../../contexts/AuthContext';
-import { Building2, Check, LogOut, ShieldCheck, User, Settings, ChevronUp } from 'lucide-react';
+import { Building2, Check, LogOut, Server, ShieldCheck, User, Settings, ChevronUp } from 'lucide-react';
 import { logger } from '../../lib/logger';
 
 // Internal ThemeToggle component
@@ -312,6 +312,13 @@ export function SidebarUserMenu() {
               <ShieldCheck size={16} aria-hidden="true" />
               <span>Security</span>
             </button>
+            {auth.isPlatformAdmin && (
+              // An app of its own, so a link that loads a page.
+              <a href="/admin" className="w-full flex items-center gap-2 px-4 py-2 text-sm text-ink hover:bg-stone transition-colors">
+                <Server size={16} aria-hidden="true" />
+                <span>Installation</span>
+              </a>
+            )}
             <button
               type="button"
               onClick={handleLogout}

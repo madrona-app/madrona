@@ -11,7 +11,56 @@ database first; migrations run on boot and are not reversible.
 
 ## [Unreleased]
 
+The area for whoever runs an installation, at `/admin`, is rebuilt and is now
+called **Installation**. There is one new migration.
+
+### Added
+- **Installation is in the menu under your name**, for platform administrators.
+  Before, you had to know the address. See
+  [The Installation area](docs/operations/installation-area.md).
+- An overview that says what needs attention: a service that isn't working,
+  an organization that wasn't set up to the end, storage nearly full, people
+  email no longer reaches.
+- The people in any organization, with who has yet to accept an invitation
+  (`GET /api/platform/organizations/{id}/users`).
+- A notice for an organization's people can be put up and taken down there. It
+  could only be done through the API.
+- **Access Log**, under an organization's Admin menu, for anyone who may see its
+  audit logs: who signed in, and who was given or lost access.
+- Library search can be rebuilt from the Server page, as Collections and Media
+  could.
+
+### Changed
+- The same things are on fewer pages: Overview, Organizations, Activity,
+  Errors, Guide, Permissions and Server. Old addresses lead to the new ones.
+- The platform pages that were repeated in every organization's Admin menu
+  have gone from it.
+- Guide usage shows tokens, and no longer an estimated cost, which used one
+  provider's old prices whichever you had.
+
+### Removed
+- Contract dates, onboarding and account manager fields, from the pages. They
+  stay in the API and nothing stored is deleted.
+- The "SSO Configuration" page. What was saved there was never used to sign
+  anyone in. Single sign-on is set up in the organization, under Admin,
+  Single Sign-On.
+
 ### Fixed
+- **Counts, storage, activity and Guide usage cover every organization.** They
+  showed only the one the administrator was signed in to.
+- **A permission taken from a built-in role stays taken.** It came back at the
+  next restart. Ones taken away before this version have come back already:
+  take them away again.
+- The Permissions page shows what a role has from another. Unticking the
+  role's own did nothing where another gave it the same permission.
+- Rebuilding search for an organization the administrator wasn't signed in to
+  read no records and said it had worked.
+- Clearing the cache also emptied the queue of background jobs, so the ones
+  that were waiting never ran. It now clears cached answers only.
+- The organization that holds Madrona's defaults isn't listed among yours, and
+  can't be deleted.
+- Checking the server's state always took six seconds or more. It takes about
+  one when background jobs are running.
 - The nightly job that measures how much of the database and the search index
   each organization uses failed every night on every install, so storage limits
   counted media only. It also passed over most tables, all of the Library

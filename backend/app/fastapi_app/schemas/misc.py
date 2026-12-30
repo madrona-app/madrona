@@ -134,9 +134,12 @@ class SortOrderResponse(BaseModel):
 
 class AuditLogOut(BaseModel):
     audit_log_id: str
-    organization_id: str
-    acting_user_id: str
+    # Neither is known when someone fails to sign in.
+    organization_id: str | None = None
+    acting_user_id: str | None = None
+    acting_user_email: str | None = None
     target_user_id: str | None = None
+    target_user_email: str | None = None
     action: str
     details: Any | None = None
     created_at: str
@@ -156,7 +159,6 @@ class AuditLogListResponse(BaseModel):
 
 class PlatformAuditLogOut(AuditLogOut):
     organization_name: str | None = None
-    acting_user_email: str | None = None
 
 
 class PlatformAuditLogListResponse(BaseModel):

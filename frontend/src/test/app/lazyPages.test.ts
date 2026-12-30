@@ -47,7 +47,7 @@ describe('lazyPages exports', () => {
     // Reports
     'ReportsPage',
     // Admin
-    'OrganizationsPage',
+    'OrganizationUsersPage',
     'RoleManagementPage',
     'UserSettingsPage',
     // Work

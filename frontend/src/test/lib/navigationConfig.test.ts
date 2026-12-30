@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   products,
   adminItems,
-  platformAdminItems,
+  INSTALLATION_ITEM,
   buildPath,
   isPathActive,
 } from '../../lib/navigationConfig';
@@ -61,12 +61,9 @@ describe('navigationConfig', () => {
     });
   });
 
-  describe('platformAdminItems', () => {
-    it('are all gated by platform.admin permission', () => {
-      for (const i of platformAdminItems) {
-        expect(i.requiresPermission).toBe('platform.admin');
-      }
-    });
+  it("offers the installation's own area only to whoever runs it", () => {
+    expect(INSTALLATION_ITEM.requiresPermission).toBe('platform.admin');
+    expect(INSTALLATION_ITEM.path).toBe('/admin');
   });
 
   describe('buildPath', () => {

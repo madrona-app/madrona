@@ -667,9 +667,11 @@ export type AuditEventOut = z.infer<typeof AuditEventOutSchema>;
 
 export const AuditLogOutSchema = z.object({
   audit_log_id: z.string(),
-  organization_id: z.string(),
-  acting_user_id: z.string(),
+  organization_id: z.string().nullable().optional(),
+  acting_user_id: z.string().nullable().optional(),
+  acting_user_email: z.string().nullable().optional(),
   target_user_id: z.string().nullable().optional(),
+  target_user_email: z.string().nullable().optional(),
   action: z.string(),
   details: z.any().nullable().optional(),
   created_at: z.string(),

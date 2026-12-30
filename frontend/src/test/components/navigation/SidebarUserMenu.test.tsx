@@ -29,4 +29,19 @@ describe('SidebarUserMenu', () => {
 
     await waitFor(() => expect(switchOrganization).toHaveBeenCalledExactlyOnceWith('org-2'));
   });
+
+  it.each([true, false])('leads to the installation only for whoever runs it (%s)', (isPlatformAdmin) => {
+    vi.mocked(useAuth).mockReturnValue({
+      user: { user_id: 'user-1', name: 'Ada Curator', email: 'ada@example.org' },
+      memberships: [{ organization_id: 'org-1', name: 'First Museum', slug: 'first', role: 'admin' }],
+      activeOrganizationId: 'org-1',
+      isLoading: false,
+      isPlatformAdmin,
+    } as unknown as ReturnType<typeof useAuth>);
+    render(<MemoryRouter><SidebarUserMenu /></MemoryRouter>);
+    fireEvent.click(screen.getByRole('button', { name: /Ada Curator|user menu/i }));
+    const link = screen.queryByRole('link', { name: 'Installation' });
+    if (isPlatformAdmin) expect(link).toHaveAttribute('href', '/admin');
+    else expect(link).not.toBeInTheDocument();
+  });
 });

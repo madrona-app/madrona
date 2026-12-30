@@ -1,7 +1,7 @@
 # Platform administration from another system
 
 A platform administrator can create, update and suspend organizations in the
-app. Another system can do the same through the API: a consortium's
+[Installation area](installation-area.md). Another system can do the same through the API: a consortium's
 membership system, a script, or whatever you use to run Madrona for several
 institutions.
 

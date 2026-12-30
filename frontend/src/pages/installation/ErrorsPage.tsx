@@ -1,15 +1,16 @@
 import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, Bug, RefreshCw } from 'lucide-react';
+import { Bug, RefreshCw } from 'lucide-react';
 import { apiFetch } from '../../lib/apiClient';
+import { Page } from '../../components/installation/parts';
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
 
 /**
  * Madrona's own error log (backend/app/services/error_log.py): every error
  * in the API, a worker or a browser, grouped by kind. Messages and stacks
- * are shown whole: this page is for platform admins, on the library's own
- * server, and they may name a patron.
+ * are shown whole: this page is for platform admins, on the installation's
+ * own server, and they may name a patron.
  */
 
 interface ErrorGroup {
@@ -103,32 +104,29 @@ function Groups() {
   const error = query.error ? query.error.message || 'The errors could not be loaded.' : null;
 
   return (
-    <>
-      <div className="mb-6 flex items-start justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <Bug className="w-5 h-5 text-bark" aria-hidden="true" />
-            <h1 className="text-lg font-semibold text-ink">Errors</h1>
-          </div>
-          <p className="text-archive mt-1">
-            Every error in Madrona&apos;s server, its background jobs and people&apos;s browsers, kept in its own
-            database.
-            {data && (
-              <>
-                {' '}Each is deleted after {data.retention_days} {data.retention_days === 1 ? 'day' : 'days'}.{' '}
-                {data.alerts_to > 0
-                  ? `The first of each kind in an hour is emailed to ${data.alerts_to} ${data.alerts_to === 1 ? 'address' : 'addresses'}, saying what kind and where, never its message.`
-                  : 'No one is emailed about them: set ERROR_ALERT_EMAILS to be.'}
-              </>
-            )}
-          </p>
-        </div>
+    <Page
+      icon={Bug}
+      title="Errors"
+      intro={
+        <>
+          Every error in Madrona&apos;s server, its background jobs and people&apos;s browsers, kept in its own database.
+          {data && (
+            <>
+              {' '}Each is deleted after {data.retention_days} {data.retention_days === 1 ? 'day' : 'days'}.{' '}
+              {data.alerts_to > 0
+                ? `The first of each kind in an hour is emailed to ${data.alerts_to} ${data.alerts_to === 1 ? 'address' : 'addresses'}, saying what kind and where, never its message.`
+                : 'No one is emailed about them: set ERROR_ALERT_EMAILS to be.'}
+            </>
+          )}
+        </>
+      }
+      action={
         <button onClick={() => query.refetch()} className="btn-tertiary flex items-center gap-2">
           <RefreshCw className="w-4 h-4" aria-hidden="true" />
           Refresh
         </button>
-      </div>
-
+      }
+    >
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <div className="flex flex-wrap gap-1" role="group" aria-label="Where">
           {SOURCES.map(({ key, label }) => (
@@ -181,7 +179,7 @@ function Groups() {
       ) : (
         <>
           <div className="overflow-x-auto rounded-md border border-lichen bg-parchment-warm">
-            <table className="w-full text-sm">
+            <table className="w-full min-w-[44rem] text-sm">
               <thead className="bg-parchment border-b border-lichen text-archive">
                 <tr>
                   <th scope="col" className="text-left font-medium px-4 py-2">Error</th>
@@ -229,7 +227,7 @@ function Groups() {
           )}
         </>
       )}
-    </>
+    </Page>
   );
 }
 
@@ -244,11 +242,7 @@ function Occurrences({ fingerprint }: { fingerprint: string }) {
   const first = data?.items[0];
 
   return (
-    <>
-      <Link to="/errors" className="mb-4 inline-flex items-center gap-1 text-sm text-archive hover:text-ink">
-        <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-        All errors
-      </Link>
+    <Page icon={Bug} title={first?.kind ?? 'Error'} back={{ to: '/errors', label: 'All errors' }}>
       {query.isPending ? (
         <div className="py-16 flex justify-center">
           <MadronaLoader />
@@ -263,8 +257,7 @@ function Occurrences({ fingerprint }: { fingerprint: string }) {
         </div>
       ) : (
         <>
-          <h1 className="text-lg font-semibold text-ink">{first.kind}</h1>
-          <p className="text-archive mt-1 font-mono text-xs break-all">{where(first)}</p>
+          <p className="text-archive font-mono text-xs break-all">{where(first)}</p>
           <p className="text-archive mt-1 text-sm">
             {SOURCE_LABEL[first.source] ?? first.source} · {data.total} {data.total === 1 ? 'time' : 'times'}
             {data.total > data.items.length && `, the latest ${data.items.length} shown`}
@@ -300,16 +293,12 @@ function Occurrences({ fingerprint }: { fingerprint: string }) {
           </ol>
         </>
       )}
-    </>
+    </Page>
   );
 }
 
 export default function ErrorsPage() {
   const [params] = useSearchParams();
   const fingerprint = params.get('fingerprint');
-  return (
-    <div className="p-8 max-w-7xl mx-auto">
-      {fingerprint ? <Occurrences fingerprint={fingerprint} /> : <Groups />}
-    </div>
-  );
+  return fingerprint ? <Occurrences key={fingerprint} fingerprint={fingerprint} /> : <Groups />;
 }

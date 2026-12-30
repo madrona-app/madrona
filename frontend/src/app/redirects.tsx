@@ -1,9 +1,10 @@
 import React from 'react';
-import { Navigate, useNavigate, useParams } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate, useNavigationType, useParams } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { getDefaultLandingPath } from '../hooks/useActiveProduct';
 import { useOrganization } from '../contexts/useOrganization';
 import { MadronaLoader } from '../components/ui/MadronaLoader';
+import { NotFoundPage } from './guards';
 
 // Redirect from /organizations/:orgId to the best enabled product
 export function OrgDefaultRedirect() {
@@ -145,4 +146,22 @@ export function RedirectGlobalWorkWorkspaceEdit() {
 export function RedirectLegacyLibrary() {
   const { orgId, '*': rest } = useParams();
   return <Navigate to={`/organizations/${orgId}/library${rest ? `/${rest}` : ''}`} replace />;
+}
+
+/**
+ * The installation's area is an app of its own at /admin (AdminApp.tsx), so
+ * getting there means loading a page: `to` within it, or the /admin address
+ * someone followed inside this app.
+ */
+export function ToInstallation({ to }: { to?: string }) {
+  const { pathname, search } = useLocation();
+  const arrivedBy = useNavigationType();
+  // Loaded at /admin and still here: the web server doesn't send it to that
+  // app. Loading it again would only come back.
+  const cameBack = to === undefined && arrivedBy === 'POP';
+  const address = to === undefined ? `${pathname}${search}` : `/admin${to}`;
+  React.useEffect(() => {
+    if (!cameBack) window.location.replace(address);
+  }, [cameBack, address]);
+  return cameBack ? <NotFoundPage /> : <MadronaLoader />;
 }

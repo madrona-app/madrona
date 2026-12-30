@@ -276,21 +276,15 @@ export const ReportsPage = React.lazy(() => import('../pages/reports/ReportsPage
 // Admin
 // ---------------------------------------------------------------------------
 export const APIKeysPage = React.lazy(() => import('../pages/admin/APIKeysPage'));
-export const AppSubscriptionsPage = React.lazy(() => import('../pages/admin/AppSubscriptionsPage'));
-export const BulkUserImportPage = React.lazy(() => import('../pages/admin/BulkUserImportPage'));
 export const DepartmentManagementPage = React.lazy(() => import('../pages/admin/DepartmentManagementPage'));
 export const EntityAuditPage = React.lazy(() => import('../pages/admin/EntityAuditPage'));
 export const SecurityChangesPage = React.lazy(() => import('../pages/admin/ConfigurationChangeLogPage').then((m) => ({ default: m.SecurityChangesPage })));
 export const SettingsChangesPage = React.lazy(() => import('../pages/admin/ConfigurationChangeLogPage').then((m) => ({ default: m.SettingsChangesPage })));
 export const LogsPage = React.lazy(() => import('../pages/admin/LogsPage'));
-export const OrganizationsPage = React.lazy(() => import('../pages/admin/OrganizationsPage'));
 export const OrganizationUsersPage = React.lazy(() => import('../pages/admin/OrganizationUsersPage'));
-export const ProvisioningJobDetailPage = React.lazy(() => import('../pages/admin/ProvisioningJobDetailPage'));
-export const PermissionManagementPage = React.lazy(() => import('../pages/admin/PermissionManagementPage'));
 export const RelationshipDefinitionsPage = React.lazy(() => import('../pages/admin/RelationshipDefinitionsPage'));
 export const RoleManagementPage = React.lazy(() => import('../pages/admin/RoleManagementPage'));
 export const OrganizationApplicationsPage = React.lazy(() => import('../pages/admin/OrganizationApplicationsPage'));
-export const SSOConfigurationPage = React.lazy(() => import('../pages/admin/SSOConfigurationPage'));
 export const SingleSignOnPage = React.lazy(() => import('../pages/admin/SingleSignOnPage'));
 export const StorageConfigPage = React.lazy(() => import('../pages/admin/StorageConfigPage'));
 export const UserSettingsPage = React.lazy(() => import('../pages/admin/UserSettingsPage').then(m => ({ default: m.UserSettingsPage })));

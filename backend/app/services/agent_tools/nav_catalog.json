@@ -71,6 +71,28 @@
       "permission": "org.view_audit_logs"
     },
     {
+      "id": "admin:logs",
+      "product": "admin",
+      "label": "Access Log",
+      "pathPattern": "/organizations/:orgId/admin/logs",
+      "breadcrumb": [
+        "Admin",
+        "Access Log"
+      ],
+      "keywords": [
+        "access",
+        "access log",
+        "admin",
+        "audit log",
+        "log",
+        "login history",
+        "sign-ins",
+        "user activity",
+        "who signed in"
+      ],
+      "permission": "org.view_audit_logs"
+    },
+    {
       "id": "admin:roles",
       "product": "admin",
       "label": "Role Management",
@@ -1194,6 +1216,25 @@
       "appKey": "guide"
     },
     {
+      "id": "installation",
+      "product": "admin",
+      "label": "Installation",
+      "pathPattern": "/admin",
+      "breadcrumb": [
+        "Installation"
+      ],
+      "keywords": [
+        "create organization",
+        "errors",
+        "installation",
+        "organizations",
+        "platform admin",
+        "server",
+        "system"
+      ],
+      "permission": "platform.admin"
+    },
+    {
       "id": "library:ill-connections",
       "product": "library",
       "label": "Connections",
@@ -2311,115 +2352,6 @@
         "work sets"
       ],
       "appKey": "media"
-    },
-    {
-      "id": "platform-admin:app-subscriptions",
-      "product": "platform-admin",
-      "label": "App Subscriptions",
-      "pathPattern": "/organizations/:orgId/admin/app-subscriptions",
-      "breadcrumb": [
-        "Platform Admin",
-        "App Subscriptions"
-      ],
-      "keywords": [
-        "admin",
-        "app",
-        "app subscriptions",
-        "platform",
-        "platform admin",
-        "subscriptions"
-      ],
-      "permission": "platform.admin"
-    },
-    {
-      "id": "platform-admin:bulk-user-import",
-      "product": "platform-admin",
-      "label": "Bulk User Import",
-      "pathPattern": "/organizations/:orgId/admin/bulk-import",
-      "breadcrumb": [
-        "Platform Admin",
-        "Bulk User Import"
-      ],
-      "keywords": [
-        "admin",
-        "bulk",
-        "bulk user import",
-        "import",
-        "platform",
-        "platform admin",
-        "user"
-      ],
-      "permission": "platform.admin"
-    },
-    {
-      "id": "platform-admin:logs",
-      "product": "platform-admin",
-      "label": "Logs",
-      "pathPattern": "/organizations/:orgId/admin/logs",
-      "breadcrumb": [
-        "Platform Admin",
-        "Logs"
-      ],
-      "keywords": [
-        "admin",
-        "logs",
-        "platform",
-        "platform admin"
-      ],
-      "permission": "platform.admin"
-    },
-    {
-      "id": "platform-admin:organizations",
-      "product": "platform-admin",
-      "label": "Organizations",
-      "pathPattern": "/organizations/:orgId/admin/organizations",
-      "breadcrumb": [
-        "Platform Admin",
-        "Organizations"
-      ],
-      "keywords": [
-        "admin",
-        "organizations",
-        "platform",
-        "platform admin"
-      ],
-      "permission": "platform.admin"
-    },
-    {
-      "id": "platform-admin:permissions",
-      "product": "platform-admin",
-      "label": "Permissions",
-      "pathPattern": "/organizations/:orgId/admin/permissions",
-      "breadcrumb": [
-        "Platform Admin",
-        "Permissions"
-      ],
-      "keywords": [
-        "admin",
-        "permissions",
-        "platform",
-        "platform admin"
-      ],
-      "permission": "platform.admin"
-    },
-    {
-      "id": "platform-admin:sso-configuration",
-      "product": "platform-admin",
-      "label": "SSO Configuration",
-      "pathPattern": "/organizations/:orgId/admin/sso",
-      "breadcrumb": [
-        "Platform Admin",
-        "SSO Configuration"
-      ],
-      "keywords": [
-        "admin",
-        "configuration",
-        "platform",
-        "platform admin",
-        "sso",
-        "sso configuration"
-      ],
-      "permission": "platform.admin"
     }
   ]
 }

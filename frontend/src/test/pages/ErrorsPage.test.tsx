@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import ErrorsPage from '../../pages/admin/ErrorsPage';
+import ErrorsPage from '../../pages/installation/ErrorsPage';
 import * as apiClient from '../../lib/apiClient';
 
 vi.mock('../../lib/apiClient', () => ({

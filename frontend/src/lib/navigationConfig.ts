@@ -18,7 +18,6 @@ import {
   FileText,
   GitBranch,
   Package,
-  AppWindow,
   Building2,
   LayoutGrid,
   BookOpen,
@@ -75,6 +74,8 @@ import {
   GitCompare,
   User,
   // Settings icon
+  ScrollText,
+  Server,
   Settings,
   Key,
   KeyRound,
@@ -1212,6 +1213,13 @@ export const adminItems: AdminItem[] = [
     requiresPermission: 'org.view_audit_logs',
   },
   {
+    id: 'logs',
+    label: 'Access Log',
+    path: '/organizations/:orgId/admin/logs',
+    icon: ScrollText,
+    requiresPermission: 'org.view_audit_logs',
+  },
+  {
     id: 'api-keys',
     label: 'API Keys',
     path: '/organizations/:orgId/admin/api-keys',
@@ -1220,54 +1228,14 @@ export const adminItems: AdminItem[] = [
   },
 ];
 
-/**
- * Platform Admin navigation items
- * Only accessible to users with platform.admin role
- */
-export const platformAdminItems: AdminItem[] = [
-  {
-    id: 'organizations',
-    label: 'Organizations',
-    path: '/organizations/:orgId/admin/organizations',
-    icon: Building2,
-    requiresPermission: 'platform.admin',
-  },
-  {
-    id: 'bulk-user-import',
-    label: 'Bulk User Import',
-    path: '/organizations/:orgId/admin/bulk-import',
-    icon: Users,
-    requiresPermission: 'platform.admin',
-  },
-  {
-    id: 'logs',
-    label: 'Logs',
-    path: '/organizations/:orgId/admin/logs',
-    icon: FileText,
-    requiresPermission: 'platform.admin',
-  },
-  {
-    id: 'app-subscriptions',
-    label: 'App Subscriptions',
-    path: '/organizations/:orgId/admin/app-subscriptions',
-    icon: AppWindow,
-    requiresPermission: 'platform.admin',
-  },
-  {
-    id: 'sso-configuration',
-    label: 'SSO Configuration',
-    path: '/organizations/:orgId/admin/sso',
-    icon: Shield,
-    requiresPermission: 'platform.admin',
-  },
-  {
-    id: 'permissions',
-    label: 'Permissions',
-    path: '/organizations/:orgId/admin/permissions',
-    icon: ShieldCheck,
-    requiresPermission: 'platform.admin',
-  },
-];
+/** The area for whoever runs the installation: an app of its own (AdminApp.tsx). */
+export const INSTALLATION_ITEM: AdminItem = {
+  id: 'installation',
+  label: 'Installation',
+  path: '/admin',
+  icon: Server,
+  requiresPermission: 'platform.admin',
+};
 
 /**
  * Replace :orgId placeholder with actual organization ID
