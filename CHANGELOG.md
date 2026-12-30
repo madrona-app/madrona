@@ -61,6 +61,11 @@ called **Installation**. There is one new migration.
   can't be deleted.
 - Checking the server's state always took six seconds or more. It takes about
   one when background jobs are running.
+- The nightly job that measures how much of the database and the search index
+  each organization uses failed every night on every install, so storage limits
+  counted media only. It also passed over most tables, all of the Library
+  app's among them, and the Library search index. It now asks the database
+  which tables hold an organization's rows.
 
 ## [1.2.1] — 2026-12-29
 
