@@ -11,8 +11,21 @@ database first; migrations run on boot and are not reversible.
 
 ## [Unreleased]
 
+## [1.3.0] — 2026-12-30
+
 The area for whoever runs an installation, at `/admin`, is rebuilt and is now
-called **Installation**. There is one new migration.
+called **Installation**. There is one new migration. No endpoint of 1.2's REST
+API is removed.
+
+### Before you upgrade
+- **Storage limits count more.** The nightly job that adds an organization's
+  records and search index to its used storage now works (see Fixed). An
+  organization close to its limit may not be able to upload after the first
+  01:30 UTC following the upgrade, until the limit is raised or something is
+  deleted. For a small organization it is a few megabytes.
+- **If you ever took a permission from a built-in role**, it has come back
+  since. Take it away again after upgrading, under Installation, Permissions.
+  It now stays away.
 
 ### Added
 - **Installation is in the menu under your name**, for platform administrators.
@@ -37,6 +50,9 @@ called **Installation**. There is one new migration.
   have gone from it.
 - Guide usage shows tokens, and no longer an estimated cost, which used one
   provider's old prices whichever you had.
+- Audit log entries in the API carry the email addresses of the people in them.
+  `organization_id` and `acting_user_id` can be `null`: neither is known when
+  someone fails to sign in.
 
 ### Removed
 - Contract dates, onboarding and account manager fields, from the pages. They
@@ -49,8 +65,7 @@ called **Installation**. There is one new migration.
 - **Counts, storage, activity and Guide usage cover every organization.** They
   showed only the one the administrator was signed in to.
 - **A permission taken from a built-in role stays taken.** It came back at the
-  next restart. Ones taken away before this version have come back already:
-  take them away again.
+  next restart.
 - The Permissions page shows what a role has from another. Unticking the
   role's own did nothing where another gave it the same permission.
 - Rebuilding search for an organization the administrator wasn't signed in to
