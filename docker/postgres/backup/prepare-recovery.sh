@@ -54,16 +54,19 @@ echo "Restoring base backup ${base}"
 mkdir -p "$data"
 s3 cp --only-show-errors "s3://${BACKUP_S3_BUCKET}/basebackup/${base}/base.tar.gz" - | tar -xzf - -C "$data"
 
-restore="aws ${endpoint[*]} s3 cp --only-show-errors s3://${BACKUP_S3_BUCKET}/wal/%f %p"
+# Settings of an earlier recovery are in every base backup taken since. Left
+# in, the moment it stopped at would stop this one there too.
+conf="$data/postgresql.auto.conf"
+kept=$(grep -vE '^[[:space:]]*(restore_command|recovery_target[a-z_]*)[[:space:]]*=|^# Added by prepare-recovery' "$conf" || true)
 {
-  echo ""
+  printf '%s\n\n' "$kept"
   echo "# Added by prepare-recovery.sh: replay the WAL archive, then open."
-  echo "restore_command = '${restore}'"
+  echo "restore_command = '/backup/restore-wal.sh %f %p'"
   if [ -n "$target" ]; then
     echo "recovery_target_time = '${target}'"
   fi
   echo "recovery_target_action = 'promote'"
-} >> "$data/postgresql.auto.conf"
+} > "$conf"
 touch "$data/recovery.signal"
 chown -R postgres:postgres "$data"
 chmod 700 "$data"

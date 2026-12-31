@@ -74,5 +74,6 @@ def test_every_link_and_anchor_resolves(path):
 
 def test_what_the_guides_name_exists():
     for name in ("docker-compose.backup.yml", "docker/postgres/backup/base-backup.sh",
-                 "docker/postgres/backup/prepare-recovery.sh", "backend/app/tasks/backup.py"):
+                 "docker/postgres/backup/prepare-recovery.sh",
+                 "docker/postgres/backup/restore-wal.sh", "backend/app/tasks/backup.py"):
         assert (_ROOT / name).exists(), name

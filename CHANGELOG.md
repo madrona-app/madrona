@@ -11,6 +11,17 @@ database first; migrations run on boot and are not reversible.
 
 ## [Unreleased]
 
+### Fixed
+- **Recovering the database a second time could lose changes.** After a
+  recovery to a moment, `prepare-recovery.sh` left that moment in the
+  database's settings, and in every base backup taken since. A later recovery
+  of everything archived took it for its own, stopped early, and opened as if
+  complete. The settings of earlier recoveries are now cleared first. The
+  backups you already have are good.
+- **A recovery that couldn't reach the backups took that for their end,** and
+  opened the database without the rest of the changes. It now stops, and
+  carries on when started again.
+
 ## [1.3.0] — 2026-12-30
 
 The area for whoever runs an installation, at `/admin`, is rebuilt and is now
