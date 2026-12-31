@@ -257,6 +257,10 @@ disk failed.
    `recovery stopping before commit of transaction …` and
    `archive recovery complete` mean it is done. It opens on a new timeline.
 
+   If the bucket can't be reached, Postgres stops with `could not restore file
+   … from archive` instead of opening without the rest of the changes. Start it
+   again when the bucket answers, and it carries on.
+
 5. **Check the data**, then start the rest and take a new base backup:
 
    ```bash

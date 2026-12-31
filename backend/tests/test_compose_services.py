@@ -19,7 +19,10 @@ Invariants under test:
   * the backup overlay (docker-compose.backup.yml) archives WAL where the
     daily check (app/tasks/backup.py) looks; base-backup.sh and
     prepare-recovery.sh use the same layout, COMPLETE written last; the
-    scripts are mounted, executable and valid bash.
+    scripts are mounted, executable and valid bash;
+  * a recovery isn't cut short in silence: prepare-recovery.sh clears what
+    an earlier recovery left in the settings, and restore-wal.sh tells a
+    file that isn't there from a store it couldn't reach.
 """
 
 from __future__ import annotations
@@ -30,6 +33,7 @@ import re
 import shlex
 import shutil
 import subprocess
+import tarfile
 
 import pytest
 import yaml
@@ -155,7 +159,7 @@ class TestTheBackupOverlay:
     def test_the_scripts_are_mounted_executable_and_valid(self, postgres):
         assert "./docker/postgres/backup:/backup:ro" in postgres["volumes"]
         bash = shutil.which("bash")
-        for name in ("base-backup.sh", "prepare-recovery.sh"):
+        for name in ("base-backup.sh", "prepare-recovery.sh", "restore-wal.sh"):
             script = self._script(name)
             assert os.access(script, os.X_OK), f"{name} isn't executable"
             assert "set -euo pipefail" in script.read_text(), name
@@ -175,4 +179,54 @@ class TestTheBackupOverlay:
         read = self._script("prepare-recovery.sh").read_text()
         assert "basebackup/([0-9]{8}_[0-9]{6})/COMPLETE$" in read
         assert "basebackup/${base}/base.tar.gz" in read
-        assert "s3://${BACKUP_S3_BUCKET}/wal/%f %p" in read
+        assert "/backup/restore-wal.sh %f %p" in read
+        assert 'where="s3://${BACKUP_S3_BUCKET}/wal/$1"' in self._script("restore-wal.sh").read_text()
+
+    @staticmethod
+    def _run(tmp_path, script: pathlib.Path, *args: str, aws: str) -> subprocess.CompletedProcess:
+        """Run a script with ``aws`` as the AWS CLI, and nothing to chown to."""
+        stubs = tmp_path / "bin"
+        stubs.mkdir(exist_ok=True)
+        for name, body in (("aws", aws), ("chown", "exit 0")):
+            (stubs / name).write_text(f"#!/bin/bash\n{body}\n")
+            (stubs / name).chmod(0o755)
+        env = {"PATH": f"{stubs}:{os.environ['PATH']}", "PGDATA": str(tmp_path / "data"),
+               "BACKUP_S3_BUCKET": "backups", "BACKUP_S3_ENDPOINT_URL": "http://store.test"}
+        return subprocess.run(["bash", str(script), *args], env=env, capture_output=True, text=True, check=False)
+
+    @pytest.mark.skipif(not shutil.which("bash"), reason="needs bash")
+    def test_a_recovery_forgets_the_one_before(self, tmp_path):
+        """The settings of a recovery stay in the database, and so in its base backups."""
+        conf = tmp_path / "postgresql.auto.conf"
+        conf.write_text("work_mem = '64MB'\n"
+                        "# Added by prepare-recovery.sh: replay the WAL archive, then open.\n"
+                        "restore_command = 'an old one'\n"
+                        "recovery_target_time = '2026-12-04 16:49:48+00'\n"
+                        "recovery_target_action = 'promote'\n")
+        with tarfile.open(tmp_path / "base.tar.gz", "w:gz") as tar:
+            tar.add(conf, arcname=conf.name)
+
+        done = self._run(tmp_path, self._script("prepare-recovery.sh"), "", "20261204_164455",
+                         aws=f'cat "{tmp_path}/base.tar.gz"')
+
+        assert done.returncode == 0, done.stderr
+        written = (tmp_path / "data" / "postgresql.auto.conf").read_text()
+        settings = [line for line in written.splitlines() if line and not line.startswith("#")]
+        assert settings == ["work_mem = '64MB'",
+                            "restore_command = '/backup/restore-wal.sh %f %p'",
+                            "recovery_target_action = 'promote'"]
+        assert (tmp_path / "data" / "recovery.signal").exists()
+
+    @pytest.mark.skipif(not shutil.which("bash"), reason="needs bash")
+    @pytest.mark.parametrize(("ls", "cp", "expected"), [
+        ("echo '2026-12-04 16:49:48 16777216 0000000100000000000000A1'", "exit 0", 0),
+        ("exit 1", "exit 0", 1),  # nothing by that name: the end of the archive
+        ("echo '2026-12-04 16:49:48 41 0000000100000000000000A1.partial'", "exit 0", 1),
+        ("exit 255", "exit 0", 200),  # not reached, or refused
+        ("echo '2026-12-04 16:49:48 16777216 0000000100000000000000A1'", "exit 1", 200),
+    ])
+    def test_trouble_with_the_store_is_not_the_end_of_the_archive(self, tmp_path, ls, cp, expected):
+        """Postgres opens the database on 1 to 125, and stops on anything above."""
+        done = self._run(tmp_path, self._script("restore-wal.sh"), "0000000100000000000000A1", "pg_wal/RECOVERYXLOG",
+                         aws=f'case " $* " in *" ls "*) {ls};; *) {cp};; esac')
+        assert done.returncode == expected, done.stderr
