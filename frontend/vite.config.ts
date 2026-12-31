@@ -76,6 +76,15 @@ export default defineConfig({
         target: 'http://localhost:8000',
         ws: true,
       },
+      // Proxy the public API and MCP to backend
+      '/public/': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+      },
+      '/mcp': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+      },
       // Proxy /iiif to backend
       '/iiif': {
         target: 'http://localhost:8000',
