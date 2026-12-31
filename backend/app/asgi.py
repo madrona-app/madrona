@@ -452,7 +452,12 @@ def create_app() -> FastAPI:
             "SDK is missing or incompatible (see requirements.txt pin)."
         )
     else:
-        app.mount("/mcp", mcp_app)
+        # Routes rather than a mount: a mount answers /mcp, the address people
+        # are given, with a redirect to /mcp/.
+        from starlette.routing import Route
+
+        for path in ("/mcp", "/mcp/"):
+            app.router.routes.append(Route(path, mcp_app, include_in_schema=False))
 
     return app
 

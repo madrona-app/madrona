@@ -1286,6 +1286,10 @@ def _resolve_public_collection(
     return collection
 
 
+# At two addresses. /api/public/... is the one the shared collection's page
+# calls, as it calls everything under /api; /public/... is the one enabling a
+# share answers with (``public_url``).
+@router.get("/api/public/collections/{share_token}", response_model=PublicCollectionResponse, summary="Get public collection")
 @router.get("/public/collections/{share_token}", response_model=PublicCollectionResponse, summary="Get public collection")
 def get_public_collection(
     share_token: str,
@@ -1319,6 +1323,10 @@ def get_public_collection(
     }
 
 
+@router.get(
+    "/api/public/collections/{share_token}/media/{media_id}/download",
+    summary="Download media from a public share",
+)
 @router.get(
     "/public/collections/{share_token}/media/{media_id}/download",
     summary="Download media from a public share",
