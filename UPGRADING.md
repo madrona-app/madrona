@@ -51,8 +51,8 @@ in order — but the notes are where breaking changes are called out.
 ### Running published images (recommended)
 
 ```bash
-git fetch --tags && git checkout v1.2.1
-export MADRONA_VERSION=v1.2.1
+git fetch --tags && git checkout v1.3.0
+export MADRONA_VERSION=v1.3.0
 
 docker compose -f docker-compose.yml -f docker-compose.release.yml pull
 docker compose -f docker-compose.yml -f docker-compose.release.yml up -d
@@ -70,7 +70,7 @@ just pulled.
 
 ```bash
 git fetch --tags
-git checkout v1.2.1
+git checkout v1.3.0
 docker compose up -d --build
 ```
 
