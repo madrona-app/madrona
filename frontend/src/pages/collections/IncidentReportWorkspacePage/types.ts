@@ -5,6 +5,7 @@ import {
   CheckCircle,
   History,
 } from 'lucide-react';
+import { today } from '../../../lib/days';
 
 export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 
@@ -39,7 +40,7 @@ export interface FormData {
 
 export const defaultFormData: FormData = {
   report_number: '',
-  report_date: new Date().toISOString().split('T')[0],
+  report_date: today(),
   incident_type: 'damage',
   incident_subtype: '',
   incident_date: '',

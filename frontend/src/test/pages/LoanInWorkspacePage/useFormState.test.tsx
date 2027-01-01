@@ -12,13 +12,11 @@ import type { LoanIn } from '../../../lib/schemas';
 vi.mock('../../../lib/api', () => ({
   createLoanIn: vi.fn(),
   updateLoanIn: vi.fn(),
-  deleteLoanIn: vi.fn(),
   rollbackLoanIn: vi.fn(),
 }));
 
 const mockCreate = vi.mocked(api.createLoanIn);
 const mockUpdate = vi.mocked(api.updateLoanIn);
-const mockDelete = vi.mocked(api.deleteLoanIn);
 const mockRollback = vi.mocked(api.rollbackLoanIn);
 
 function makeWrapper() {
@@ -274,22 +272,6 @@ describe('useFormState (LoanIn)', () => {
       });
       await waitFor(() => {
         expect(mockRollback).toHaveBeenCalledWith('org-1', 'loan-1', 'requested', 'undo');
-      });
-    });
-
-    it('deleteMutation calls deleteLoanIn', async () => {
-      mockDelete.mockResolvedValue({ success: true } as never);
-
-      const { result } = renderHook(
-        () => useFormState({ orgId: 'org-1', loanId: 'loan-1', isCreateMode: false, entryId: null, loan: undefined }),
-        { wrapper: makeWrapper() }
-      );
-
-      act(() => {
-        result.current.deleteMutation.mutate();
-      });
-      await waitFor(() => {
-        expect(mockDelete).toHaveBeenCalledWith('org-1', 'loan-1');
       });
     });
 

@@ -5,7 +5,7 @@ Provides reusable, versioned checklist templates that can be applied to exhibiti
 """
 from __future__ import annotations
 from datetime import datetime, date
-from typing import Optional, List
+from typing import TYPE_CHECKING, Optional, List
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
@@ -15,6 +15,9 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 
 from app.database import Base
+
+if TYPE_CHECKING:
+    from app.models.core_users import User
 
 
 # === ENUMS (as constants for validation) ===
@@ -210,6 +213,7 @@ class ChecklistItem(Base):
     # Relationships
     checklist: Mapped["ExhibitionChecklist"] = relationship(back_populates="items")
     links: Mapped[List["ChecklistItemLink"]] = relationship(back_populates="item", cascade="all, delete-orphan")
+    assigned_user: Mapped[Optional["User"]] = relationship(foreign_keys=[assigned_user_id], viewonly=True)
 
 
 class ChecklistItemLink(Base):

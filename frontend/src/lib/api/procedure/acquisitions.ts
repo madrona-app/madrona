@@ -133,8 +133,8 @@ export async function unlinkAcquisitionObject(
   organizationId: string,
   acquisitionId: string,
   objectId: string
-): Promise<{ success: boolean }> {
-  return await apiFetch(`/organizations/${organizationId}/collections/acquisitions/${acquisitionId}/objects/${objectId}`, {
+): Promise<void> {
+  await apiFetch(`/organizations/${organizationId}/collections/acquisitions/${acquisitionId}/objects/${objectId}`, {
     method: 'DELETE',
   });
 }

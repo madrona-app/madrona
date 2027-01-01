@@ -130,6 +130,7 @@ class WorkspaceShareCreatedResponse(BaseModel):
     share_id: str
     permission: str | None = None
     created_at: str | None = None
+    updated: bool = False
 
 
 # ============================================================================
@@ -245,6 +246,7 @@ class BulkActionExecuteResponse(BaseModel):
     success_count: int
     error_count: int
     results: list[BulkActionResultItem]
+    error: str | None = None
 
 
 class BulkActionAsyncResponse(BaseModel):

@@ -33,6 +33,7 @@ import { ExhibitionLabelsTab } from '../../../components/exhibit/ExhibitionLabel
 import { InterpretiveContentTab } from '../../../components/exhibit/InterpretiveContentTab';
 import { TouringScheduleTab } from '../../../components/exhibit/TouringScheduleTab';
 import { MadronaLoader } from '../../../components/ui/MadronaLoader';
+import { EditableUserSelect } from '../../../components/workspace/EditableUserSelect';
 
 // Lazy-load heavier tab components
 const ExhibitionChecklistTab = lazy(() => import('../../../components/exhibit/ExhibitionChecklistTab'));
@@ -533,12 +534,12 @@ function ExhibitionWorkspacePageContent() {
               isEditing={isEditing}
               type="date"
             />
-            <EditableField
+            <EditableUserSelect
+              organizationId={orgId}
               label="Authorized By"
-              value={formData.authorizer_name}
-              onChange={(value) => updateField('authorizer_name', value)}
+              value={formData.authorizer_id}
+              onChange={(value) => updateField('authorizer_id', value)}
               isEditing={isEditing}
-              placeholder="Name of authorizing officer"
             />
             <div className="col-span-2">
               <EditableField

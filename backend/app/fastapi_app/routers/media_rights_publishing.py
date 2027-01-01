@@ -786,7 +786,16 @@ def get_media_usage_report(
 
     media_ids = [row[0] for row in top_media]
     media_lookup = {}
+    by_kind: dict[tuple[UUID, str], int] = {}
     if media_ids:
+        for mid, kind, count in db.query(
+            MediaUsageEvent.media_id, MediaUsageEvent.event_type, func.count(MediaUsageEvent.event_id)
+        ).filter(
+            MediaUsageEvent.organization_id == org_id,
+            MediaUsageEvent.created_at >= cutoff,
+            MediaUsageEvent.media_id.in_(media_ids),
+        ).group_by(MediaUsageEvent.media_id, MediaUsageEvent.event_type):
+            by_kind[mid, kind] = count
         media_items = db.query(Media).filter(Media.media_id.in_(media_ids)).all()
         media_lookup = {m.media_id: m for m in media_items}
 
@@ -796,6 +805,11 @@ def get_media_usage_report(
             "title": media_lookup[mid].title if mid in media_lookup else None,
             "filename": media_lookup[mid].filename if mid in media_lookup else None,
             "event_count": count,
+            "views": by_kind.get((mid, "view"), 0),
+            "downloads": by_kind.get((mid, "download"), 0),
+            "embeds": by_kind.get((mid, "embed"), 0),
+            "api_accesses": by_kind.get((mid, "api_access"), 0),
+            "shares": by_kind.get((mid, "share"), 0),
         }
         for mid, count in top_media
     ]

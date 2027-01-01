@@ -1,6 +1,7 @@
 import type { LucideIcon } from 'lucide-react';
 import { Clock, ArrowRightLeft, CheckCircle, Archive } from 'lucide-react';
 import type { MovementFormData } from './types';
+import { today } from '../../../lib/days';
 
 export const MOVEMENT_REASON_OPTIONS = [
   { value: 'exhibition', label: 'Exhibition' },
@@ -68,7 +69,7 @@ export const DEFAULT_FORM_DATA: MovementFormData = {
   reason: 'storage',
   from_location_id: '',
   to_location_id: '',
-  movement_date: new Date().toISOString().split('T')[0],
+  movement_date: today(),
   status: 'completed',
   movement_note: '',
   handler_id: '',

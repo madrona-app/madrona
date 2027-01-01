@@ -887,6 +887,7 @@ def create_dam_workspace_share(
         "share_id": str(share.share_id),
         "permission": share.permission,
         "created_at": share.created_at.isoformat(),
+        "updated": existing is not None,
     }
 
 
@@ -1209,8 +1210,10 @@ def preview_dam_workspace_action(
     if not _can_access_workspace(db, workspace, user_id, org_id):
         raise HTTPException(status_code=403, detail="Access denied")
 
+    media_ids_raw = body.get("media_ids")
+    media_ids_filter = [UUID(m) for m in media_ids_raw] if media_ids_raw else None
     # Includes dynamic results, not just pinned items.
-    media_rows = _load_workspace_media(db, workspace, org_id)
+    media_rows = _load_workspace_media(db, workspace, org_id, media_ids_filter)
 
     action_params = body.get("action_params", {})
 

@@ -9,6 +9,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import type { DeaccessionFormData } from './types';
+import { today } from '../../../lib/days';
 
 export const STATUS_CONFIG: Record<string, { label: string; color: string; icon: LucideIcon }> = {
   proposed: { label: 'Proposed', color: 'bg-semantic-warning/10 text-semantic-warning', icon: Clock },
@@ -24,7 +25,7 @@ export const STATUS_CONFIG: Record<string, { label: string; color: string; icon:
 
 export const DEFAULT_FORM_DATA: DeaccessionFormData = {
   object_id: '',
-  proposal_date: new Date().toISOString().split('T')[0],
+  proposal_date: today(),
   reason: 'outside_scope',
   reason_detail: '',
   public_notice_publication: '',

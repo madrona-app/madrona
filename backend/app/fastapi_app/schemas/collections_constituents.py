@@ -100,6 +100,9 @@ class ConstituentBriefOut(BaseModel):
     display_name: str | None = None
     sort_name: str | None = None
     dates: str | None = None
+    birth_date_display: str | None = None
+    death_date_display: str | None = None
+    role: str | None = None
     nationality: str | None = None
     email: str | None = None
     phone: str | None = None

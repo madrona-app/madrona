@@ -10,6 +10,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
+import { ToastProvider } from '../../contexts/ToastContext';
 import { FolderTree } from '../../components/dam/FolderTree';
 import { MoveToFolderModal } from '../../components/dam/MoveToFolderModal';
 import { BatchMetadataPanel } from '../../components/dam/BatchMetadataPanel';
@@ -59,11 +60,13 @@ function withProviders(ui: ReactElement) {
   });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={['/organizations/org-1/media/m-1']}>
-        <Routes>
-          <Route path="/organizations/:orgId/media/:mediaId/*" element={ui} />
-        </Routes>
-      </MemoryRouter>
+      <ToastProvider>
+        <MemoryRouter initialEntries={['/organizations/org-1/media/m-1']}>
+          <Routes>
+            <Route path="/organizations/:orgId/media/:mediaId/*" element={ui} />
+          </Routes>
+        </MemoryRouter>
+      </ToastProvider>
     </QueryClientProvider>,
   );
 }

@@ -84,7 +84,7 @@ describe('ObjectRightsManager', () => {
         right_id: 'r-1',
         right_type: 'copyright',
         status: 'owned',
-        rights_holder_contact: { name: 'Owner X' },
+        rights_holder_contact_name: 'Owner X',
       },
     ]);
     renderManager();
@@ -98,7 +98,7 @@ describe('ObjectRightsManager', () => {
         right_id: 'r-1',
         right_type: 'reproduction',
         status: 'public_domain',
-        rights_holder_contact: { name: 'Owner' },
+        rights_holder_contact_name: 'Owner',
       },
     ]);
     renderManager();
@@ -109,8 +109,8 @@ describe('ObjectRightsManager', () => {
 
   it('renders multiple rights rows', async () => {
     getObjectRightsMock.mockResolvedValue([
-      { right_id: 'r-1', right_type: 'copyright', status: 'owned', rights_holder_contact: { name: 'A' } },
-      { right_id: 'r-2', right_type: 'exhibition', status: 'granted', rights_holder_contact: { name: 'B' } },
+      { right_id: 'r-1', right_type: 'copyright', status: 'owned', rights_holder_contact_name: 'A' },
+      { right_id: 'r-2', right_type: 'exhibition', status: 'granted', rights_holder_contact_name: 'B' },
     ]);
     renderManager();
     await waitFor(() => screen.getByText('A'));

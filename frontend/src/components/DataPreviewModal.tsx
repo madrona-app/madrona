@@ -1,90 +1,63 @@
-import { useState, useEffect } from 'react';
-import { X, RefreshCw, ChevronLeft, ChevronRight, Download } from 'lucide-react';
+import { useState, useEffect, useCallback } from 'react';
+import { X, RefreshCw, Download } from 'lucide-react';
 import { previewConnectorData } from '../lib/api';
-import type { PreviewResult } from '../lib/api';
+import type { CatalogObject, PreviewResult } from '../lib/api';
 import { useAccessibleModal, getModalAriaProps } from '../hooks/useAccessibleModal';
-import { formatNumber } from '../lib/formatters';
 import { ModalPortal } from './ModalPortal';
 
 interface DataPreviewModalProps {
-  isOpen: boolean;
   onClose: () => void;
   instanceId: string;
-  objectId: string;
-  objectName: string;
+  object: CatalogObject;
 }
 
-export default function DataPreviewModal({
-  isOpen,
-  onClose,
-  instanceId,
-  objectId,
-  objectName,
-}: DataPreviewModalProps) {
+/** How many rows the preview shows: a look at the data, not a way through all of it. */
+const ROWS = 100;
+
+const textOf = (value: unknown): string =>
+  value === null || value === undefined ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value);
+
+export default function DataPreviewModal({ onClose, instanceId, object }: DataPreviewModalProps) {
   const { modalRef, titleId, descriptionId } = useAccessibleModal({
-    isOpen,
+    isOpen: true,
     onClose,
     titlePrefix: 'data-preview-modal',
   });
   const [data, setData] = useState<PreviewResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [page, setPage] = useState(0);
-  const [pageSize] = useState(25);
 
-  useEffect(() => {
-    if (isOpen && objectId) {
-      loadData();
-    }
-  }, [isOpen, objectId, page]);
-
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
-      const result = await previewConnectorData(instanceId, {
-        object_id: objectId,
-        limit: pageSize,
-        offset: page * pageSize,
-      });
-      setData(result);
-    } catch (err: any) {
-      setError(err.message || 'Failed to load preview');
+      setData(await previewConnectorData(instanceId, object, ROWS));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load preview');
     } finally {
       setLoading(false);
     }
-  };
+  }, [instanceId, object]);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
 
   const handleExportCSV = () => {
     if (!data || data.rows.length === 0) return;
 
-    const headers = data.columns.join(',');
-    const rows = data.rows.map((row) =>
-      data.columns
-        .map((col) => {
-          const val = row[col];
-          if (val === null || val === undefined) return '';
-          const str = String(val);
-          // Escape quotes and wrap in quotes if contains comma/quote/newline
-          if (str.includes(',') || str.includes('"') || str.includes('\n')) {
-            return `"${str.replace(/"/g, '""')}"`;
-          }
-          return str;
-        })
-        .join(',')
-    );
-
-    const csv = [headers, ...rows].join('\n');
+    const cell = (text: string) => (/[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text);
+    const csv = [data.columns, ...data.rows.map((row) => data.columns.map((col) => textOf(row[col])))]
+      .map((line) => line.map(cell).join(','))
+      .join('\n');
     const blob = new Blob([csv], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${objectName}_preview.csv`;
+    a.download = `${object.name}_preview.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
-
-  if (!isOpen) return null;
 
   return (
     <ModalPortal>
@@ -104,14 +77,11 @@ export default function DataPreviewModal({
         <div className="px-6 py-4 border-b border-lichen flex items-center justify-between">
           <div>
             <h2 id={titleId} className="m-0 text-lg font-semibold text-ink">
-              Preview: {objectName}
+              Preview: {object.name}
             </h2>
             {data && (
               <p id={descriptionId} className="mt-1 mb-0 text-sm text-archive">
-                {data.truncated
-                  ? `Showing ${data.rows.length} of ${data.total_rows != null ? formatNumber(data.total_rows) : 'many'} rows`
-                  : `${data.rows.length} rows`}
-                {data.query_time_ms && ` - ${data.query_time_ms}ms`}
+                {data.truncated ? `The first ${data.rows.length.toLocaleString()} rows; there are more` : `${data.rows.length} rows`}
               </p>
             )}
           </div>
@@ -181,13 +151,13 @@ export default function DataPreviewModal({
                   {data.rows.map((row, idx) => (
                     <tr key={idx} className="hover:bg-parchment">
                       <td className="px-3 py-2 text-archive text-xs bg-stone border-r border-lichen">
-                        {page * pageSize + idx + 1}
+                        {idx + 1}
                       </td>
                       {data.columns.map((col) => (
                         <td
                           key={col}
                           className="px-3 py-2 text-ink whitespace-nowrap max-w-xs truncate"
-                          title={String(row[col] ?? '')}
+                          title={textOf(row[col])}
                         >
                           {row[col] === null ? (
                             <span className="text-archive italic">null</span>
@@ -213,40 +183,6 @@ export default function DataPreviewModal({
             </div>
           )}
         </div>
-
-        {/* Footer with pagination */}
-        {data && data.rows.length > 0 && (
-          <div className="px-6 py-4 border-t border-lichen flex items-center justify-between bg-parchment">
-            <div className="text-sm text-archive">
-              Showing {page * pageSize + 1} -{' '}
-              {Math.min((page + 1) * pageSize, data.total_rows || data.rows.length)}{' '}
-              {data.total_rows != null && `of ${formatNumber(data.total_rows)}`}
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => setPage(Math.max(0, page - 1))}
-                disabled={page === 0 || loading}
-                className="p-1.5 border border-stone rounded-sm bg-parchment hover:bg-stone/20 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-              >
-                <ChevronLeft size={16} />
-              </button>
-              <span className="text-sm text-ink px-2">
-                Page {page + 1}
-              </span>
-              <button
-                onClick={() => setPage(page + 1)}
-                disabled={
-                  loading ||
-                  !data.truncated ||
-                  data.rows.length < pageSize
-                }
-                className="p-1.5 border border-stone rounded-sm bg-parchment hover:bg-stone/20 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-              >
-                <ChevronRight size={16} />
-              </button>
-            </div>
-          </div>
-        )}
       </div>
     </div>
     </ModalPortal>

@@ -6,7 +6,7 @@ import { getConstituents, deleteConstituent } from '../../lib/api/constituents';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useListState } from '../../hooks/useListState';
 import ConfirmDialog from '../../components/ConfirmDialog';
-import type { Constituent } from '../../lib/api/constituents';
+import type { ConstituentBrief } from '../../lib/api/constituents';
 import { formatNumber } from '@/lib/formatters';
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
 
@@ -339,7 +339,7 @@ function ConstituentRow({
   onClick,
   onDelete,
 }: {
-  constituent: Constituent;
+  constituent: ConstituentBrief;
   onClick: () => void;
   onDelete?: () => void;
 }) {

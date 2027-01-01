@@ -4,6 +4,7 @@ import {
   Calendar,
   Link as History,
 } from 'lucide-react';
+import { today } from '../../../lib/days';
 
 export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 
@@ -34,7 +35,7 @@ export const defaultFormData: FormData = {
   valuation_type: 'insurance',
   valuation_amount: '',
   valuation_currency: 'USD',
-  valuation_date: new Date().toISOString().split('T')[0],
+  valuation_date: today(),
   valuation_method: '',
   is_current: true,
   object_id: '',

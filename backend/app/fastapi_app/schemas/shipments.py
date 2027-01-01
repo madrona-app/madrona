@@ -62,7 +62,7 @@ class ShipmentItemOut(BaseModel):
     part_id: str | None = None
     crate_id: str | None = None
     crate_number: str | None = None
-    item_number: str | None = None
+    item_number: int | None = None
     insurance_value: str | None = None
     insurance_currency: str | None = None
     status: str | None = None
@@ -114,12 +114,12 @@ class ShipmentOut(BaseModel):
     ship_from_contact: Any | None = None
     ship_from_location_id: str | None = None
     ship_from_location: Any | None = None
-    ship_from_address: str | None = None
+    ship_from_address: dict[str, Any] | None = None
     ship_to_contact_id: str | None = None
     ship_to_contact: Any | None = None
     ship_to_location_id: str | None = None
     ship_to_location: Any | None = None
-    ship_to_address: str | None = None
+    ship_to_address: dict[str, Any] | None = None
     requested_date: str | None = None
     estimated_dispatch_date: str | None = None
     estimated_arrival_date: str | None = None

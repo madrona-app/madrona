@@ -280,7 +280,7 @@ export function TagDefinitionsManager({ organizationId }: TagDefinitionsManagerP
   });
 
   const updateMutation = useMutation({
-    mutationFn: ({ id, updates }: { id: string; updates: { display_name?: string; description?: string; field_type?: MediaTagFieldType; allow_multiple?: boolean; is_required?: boolean; sort_order?: number; is_active?: boolean } }) =>
+    mutationFn: ({ id, updates }: { id: string; updates: { display_name?: string; description?: string | null; field_type?: MediaTagFieldType; allow_multiple?: boolean; is_required?: boolean; sort_order?: number; is_active?: boolean } }) =>
       updateTagDefinition(organizationId, id, updates),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['tag-definitions', organizationId] });
@@ -333,7 +333,7 @@ export function TagDefinitionsManager({ organizationId }: TagDefinitionsManagerP
         id: editing.definition_id,
         updates: {
           display_name: editing.display_name,
-          description: editing.description || undefined,
+          description: editing.description || null,
           field_type: editing.field_type,
           allow_multiple: editing.allow_multiple,
           is_required: editing.is_required,

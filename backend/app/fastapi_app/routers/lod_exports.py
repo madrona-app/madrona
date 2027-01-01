@@ -296,7 +296,7 @@ def get_collection_lod_readiness(
     ).offset(offset).limit(limit).all()
 
     if not objects:
-        return {"averageScore": 0, "objectCount": 0, "hintsByCategory": {}}
+        return {"averageScore": 0, "objectCount": 0, "hintsByCategory": {}, "levelDistribution": {}}
 
     batch_result = assess_batch_lod_readiness(objects)
 

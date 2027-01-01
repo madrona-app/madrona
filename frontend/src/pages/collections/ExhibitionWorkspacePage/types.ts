@@ -29,7 +29,7 @@ export interface FormData {
   public_url_slug: string;
   // Authorization fields
   authorization_date: string;
-  authorizer_name: string;
+  authorizer_id: string;
 }
 
 export const defaultFormData: FormData = {
@@ -49,7 +49,7 @@ export const defaultFormData: FormData = {
   is_public: false,
   public_url_slug: '',
   authorization_date: '',
-  authorizer_name: '',
+  authorizer_id: '',
 };
 
 // Section groups for nav

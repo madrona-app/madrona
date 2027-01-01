@@ -68,7 +68,8 @@ describe('MediaPickerModal', () => {
       items: [
         {
           media_id: 'm-1',
-          original_filename: 'painting.jpg',
+          filename: 'painting.jpg',
+          thumbnail_url: '/pictures/m-1.jpg',
           media_type: 'image',
           mime_type: 'image/jpeg',
           file_size: 1024,
@@ -98,7 +99,8 @@ describe('MediaPickerModal', () => {
       items: [
         {
           media_id: 'm-1',
-          original_filename: 'photo.jpg',
+          filename: 'photo.jpg',
+          thumbnail_url: '/pictures/m-1.jpg',
           media_type: 'image',
           mime_type: 'image/jpeg',
           file_size: 1,
@@ -126,7 +128,8 @@ describe('MediaPickerModal', () => {
       items: [
         {
           media_id: 'm-1',
-          original_filename: 'photo.jpg',
+          filename: 'photo.jpg',
+          thumbnail_url: '/pictures/m-1.jpg',
           media_type: 'image',
           mime_type: 'image/jpeg',
           file_size: 1,

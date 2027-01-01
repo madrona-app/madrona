@@ -5,10 +5,6 @@ import {
   getConservationTreatment,
   createConservationTreatment,
   updateConservationTreatment,
-  approveConservationTreatment,
-  startConservationTreatment,
-  completeConservationTreatment,
-  deleteConservationTreatment,
 } from '../../lib/api/procedure/conservation';
 
 vi.mock('../../lib/apiClient', () => ({
@@ -88,56 +84,4 @@ describe('api/procedure/conservation', () => {
     });
   });
 
-  describe('approveConservationTreatment', () => {
-    it('POSTs note as body', async () => {
-      vi.mocked(apiClient.apiFetch).mockResolvedValueOnce(validTreatment);
-      await approveConservationTreatment('org-1', 't-1', 'approved');
-      expect(apiClient.apiFetch).toHaveBeenCalledWith(
-        '/organizations/org-1/collections/conservation/t-1/approve',
-        expect.objectContaining({
-          method: 'POST',
-          body: JSON.stringify({ note: 'approved' }),
-        }),
-      );
-    });
-  });
-
-  describe('startConservationTreatment', () => {
-    it('POSTs start_date in body', async () => {
-      vi.mocked(apiClient.apiFetch).mockResolvedValueOnce(validTreatment);
-      await startConservationTreatment('org-1', 't-1', '2026-01-15');
-      expect(apiClient.apiFetch).toHaveBeenCalledWith(
-        '/organizations/org-1/collections/conservation/t-1/start',
-        expect.objectContaining({
-          method: 'POST',
-          body: JSON.stringify({ start_date: '2026-01-15' }),
-        }),
-      );
-    });
-  });
-
-  describe('completeConservationTreatment', () => {
-    it('POSTs end_date in body', async () => {
-      vi.mocked(apiClient.apiFetch).mockResolvedValueOnce(validTreatment);
-      await completeConservationTreatment('org-1', 't-1', '2026-02-01');
-      expect(apiClient.apiFetch).toHaveBeenCalledWith(
-        '/organizations/org-1/collections/conservation/t-1/complete',
-        expect.objectContaining({
-          method: 'POST',
-          body: JSON.stringify({ end_date: '2026-02-01' }),
-        }),
-      );
-    });
-  });
-
-  describe('deleteConservationTreatment', () => {
-    it('DELETEs', async () => {
-      vi.mocked(apiClient.apiFetch).mockResolvedValueOnce({ success: true });
-      await deleteConservationTreatment('org-1', 't-1');
-      expect(apiClient.apiFetch).toHaveBeenCalledWith(
-        '/organizations/org-1/collections/conservation/t-1',
-        { method: 'DELETE' },
-      );
-    });
-  });
 });

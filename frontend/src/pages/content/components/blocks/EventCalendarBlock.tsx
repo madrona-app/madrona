@@ -11,6 +11,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Loader2, Calendar, MapPin, ExternalLink } from 'lucide-react';
 import { apiFetch, buildQueryString } from '../../../../lib/api/_utils';
 import { formatTime } from '@/lib/formatters';
+import { localDay } from '../../../../lib/days';
 
 // =============================================================================
 // Shared Types
@@ -170,7 +171,7 @@ export function EventCalendarRenderer({ content }: BlockRendererComponentProps) 
   const grouped = new Map<string, EventCalendarItem[]>();
   for (const event of data.data) {
     const dateKey = event.start_at
-      ? new Date(event.start_at).toISOString().split('T')[0]
+      ? localDay(event.start_at)
       : 'no-date';
     const group = grouped.get(dateKey) || [];
     group.push(event);

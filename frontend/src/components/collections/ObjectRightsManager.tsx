@@ -217,7 +217,7 @@ export function ObjectRightsManager({
                             {STATUS_LABELS[right.status] || right.status}
                           </span>
                           <span className="text-sm font-medium text-ink">
-                            {right.rights_holder_contact_name || right.rights_holder_contact?.name || 'No holder assigned'}
+                            {right.rights_holder_contact_name || 'No holder assigned'}
                           </span>
                           {right.is_orphan_work && (
                             <span className="text-xs text-copper inline-flex items-center gap-1">

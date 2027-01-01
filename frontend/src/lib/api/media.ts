@@ -9,6 +9,7 @@
  * and folders.
  */
 import { apiFetch, validate, buildQueryString, API_BASE_URL, getCsrfToken } from './_utils';
+import type { Changes } from './_utils';
 import {
   MediaSchema,
   MediaListResponseSchema,
@@ -722,12 +723,12 @@ export async function createMediaConsent(
   mediaId: string,
   consent: {
     subject_name: string;
-    subject_role?: string;
+    subject_role?: string | null;
     consent_type?: 'photo_release' | 'model_release' | 'interview' | 'performance' | 'general' | 'other';
     consent_scope?: 'internal' | 'public' | 'commercial' | 'educational' | 'all';
-    consent_date?: string;
-    expiry_date?: string;
-    notes?: string;
+    consent_date?: string | null;
+    expiry_date?: string | null;
+    notes?: string | null;
   }
 ): Promise<{ consent_id: string }> {
   return await apiFetch(`/organizations/${organizationId}/media/${mediaId}/consent`, {
@@ -740,7 +741,7 @@ export async function updateMediaConsent(
   organizationId: string,
   mediaId: string,
   consentId: string,
-  updates: Partial<{
+  updates: Changes<{
     subject_name: string;
     subject_role: string;
     consent_type: string;
@@ -866,7 +867,7 @@ export async function updateMediaRights(
   organizationId: string,
   mediaId: string,
   rightsId: string,
-  updates: Partial<{
+  updates: Changes<{
     rights_type: string;
     rights_status: string;
     rights_holder: string;
@@ -1321,13 +1322,13 @@ export async function getTagDefinition(
 export async function updateTagDefinition(
   organizationId: string,
   definitionId: string,
-  updates: {
-    display_name?: string;
-    description?: string;
-    is_required?: boolean;
-    sort_order?: number;
-    is_active?: boolean;
-  }
+  updates: Changes<{
+    display_name: string;
+    description: string;
+    is_required: boolean;
+    sort_order: number;
+    is_active: boolean;
+  }>
 ): Promise<MediaTagDefinition> {
   const data = await apiFetch(`/organizations/${organizationId}/media/tag-definitions/${definitionId}`, {
     method: 'PUT',
@@ -1505,7 +1506,7 @@ export async function getMediaAIConfig(
   organizationId: string
 ): Promise<MediaAIConfig> {
   const data = await apiFetch(`/organizations/${organizationId}/media/ai-config`);
-  return validate(MediaAIConfigSchema, data.config ?? data);
+  return validate(MediaAIConfigSchema, data.config);
 }
 
 // Update AI config
@@ -1530,7 +1531,7 @@ export async function updateMediaAIConfig(
     method: 'PUT',
     body: JSON.stringify(config),
   });
-  return validate(MediaAIConfigSchema, data);
+  return validate(MediaAIConfigSchema, data.config);
 }
 
 // Get AI tag mappings
@@ -1563,7 +1564,7 @@ export async function createMediaAITagMapping(
     method: 'POST',
     body: JSON.stringify(mapping),
   });
-  return validate(MediaAITagMappingSchema, data);
+  return validate(MediaAITagMappingSchema, data.mapping);
 }
 
 // Update AI tag mapping
@@ -1581,7 +1582,7 @@ export async function updateMediaAITagMapping(
     method: 'PUT',
     body: JSON.stringify(updates),
   });
-  return validate(MediaAITagMappingSchema, data);
+  return validate(MediaAITagMappingSchema, data.mapping);
 }
 
 // Delete AI tag mapping

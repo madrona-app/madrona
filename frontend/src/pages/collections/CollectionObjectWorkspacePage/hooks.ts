@@ -22,6 +22,7 @@ import type { LinkedMediaItem } from '../../../components/collections/MediaLibra
 import type { FormData } from './types';
 import { SECTION_GROUPS, GROUP_ORDER, DEFAULT_SECTION_ORDER, INITIAL_EXPANDED_SECTIONS, PAGE_SECTION_GROUPS, ALL_SECTION_IDS, CREATE_MODE_EXCLUDE } from './types';
 import { logger } from '../../../lib/logger';
+import { toLocalDate } from '../../../lib/days';
 
 /** Whether any of an object's media is still having its thumbnail and other sizes made. */
 function isBeingProcessed(list: { media: { media?: { processing_status?: string } | null }[] } | undefined): boolean {
@@ -473,7 +474,6 @@ export function useFormState(
         current_location_fitness: '',
         current_location_note: '',
         home_location_id: null,
-        is_discoverable: false,
         acquisition_method: '',
         acquisition_date: '',
         acquisition_source: '',
@@ -559,7 +559,6 @@ export function useFormState(
         current_location_fitness: object.current_location_fitness || '',
         current_location_note: object.current_location_note || '',
         home_location_id: object.home_location_id || null,
-        is_discoverable: object.is_discoverable ?? false,
         acquisition_method: object.acquisition_method || '',
         acquisition_date: object.acquisition_date || '',
         acquisition_source: object.acquisition_source || '',
@@ -755,6 +754,9 @@ export function useSectionState(
   };
 }
 
+/** Stands for a list the object only sends the length of. */
+export const countOf = (count?: number | null) => Array.from({ length: count ?? 0 });
+
 /**
  * Build a section data map for completeness computation (used by smart auto-expand)
  */
@@ -777,13 +779,13 @@ function buildSectionDataMap(
       technique_count: object.technique_count || 0,
       measurements: object.measurements,
     },
-    styles_periods: object.style_periods || [],
+    styles_periods: countOf(object.style_period_count),
     subjects: object.subjects || [],
     people: object.constituents || [],
-    places: object.place_authorities || [],
-    related_objects: object.related_objects || [],
-    citations: object.citations || [],
-    events: [],
+    places: countOf(object.place_count),
+    related_objects: countOf(object.relationship_count),
+    citations: countOf(object.citation_count),
+    events: countOf(object.event_count),
     condition: {
       condition_note: object.condition_note,
       completeness: object.completeness,
@@ -852,26 +854,26 @@ export function useSectionSummaries(
 
     // People (exclude 'depicted' role — those show under Subjects)
     const nonDepictedConstituents = obj.constituents?.filter((c: any) => c.role !== 'depicted') || [];
-    const peopleCount = nonDepictedConstituents.length + (obj.person_authorities?.length || 0);
+    const peopleCount = nonDepictedConstituents.length;
     const people = peopleCount > 0 ? `${peopleCount} linked` : undefined;
 
     // Places
-    const placesCount = obj.place_authorities?.length || 0;
+    const placesCount = obj.place_count || 0;
     const places = placesCount > 0 ? `${placesCount} linked` : undefined;
 
     // Subjects — count comes from SubjectLinker (via onCountChange), not obj.subjects
     const subjects = undefined;
 
     // Style Periods
-    const periodsCount = obj.style_periods?.length || 0;
+    const periodsCount = obj.style_period_count || 0;
     const stylePeriods = periodsCount > 0 ? `${periodsCount} period${periodsCount !== 1 ? 's' : ''}` : undefined;
 
     // Related Objects
-    const relatedCount = obj.related_objects?.length || 0;
+    const relatedCount = obj.relationship_count || 0;
     const relationships = relatedCount > 0 ? `${relatedCount} related` : undefined;
 
     // Citations
-    const citationsCount = obj.citations?.length || 0;
+    const citationsCount = obj.citation_count || 0;
     const citations = citationsCount > 0 ? `${citationsCount} citation${citationsCount !== 1 ? 's' : ''}` : undefined;
 
     // Parts
@@ -883,7 +885,7 @@ export function useSectionSummaries(
     if (obj.acquisition_method) acqParts.push(capitalize(obj.acquisition_method));
     if (obj.acquisition_date) {
       try {
-        acqParts.push(new Date(obj.acquisition_date).getFullYear().toString());
+        acqParts.push(toLocalDate(obj.acquisition_date).getFullYear().toString());
       } catch { /* ignore invalid dates */ }
     }
     const acquisition = acqParts.length > 0 ? acqParts.join(' \u00b7 ') : undefined;
@@ -904,8 +906,8 @@ export function useSectionSummaries(
     let condition = 'No assessment';
     if (conditionReports.length > 0) {
       const sorted = [...conditionReports].sort((a: any, b: any) => {
-        return (b.report_date ? new Date(b.report_date).getTime() : 0) -
-               (a.report_date ? new Date(a.report_date).getTime() : 0);
+        return (b.report_date ? toLocalDate(b.report_date).getTime() : 0) -
+               (a.report_date ? toLocalDate(a.report_date).getTime() : 0);
       });
       const latestDate = sorted[0]?.report_date;
       if (latestDate) {
@@ -969,12 +971,12 @@ export function useHasContent(
       identification: true, // always has content (object_number required)
       description: !!(obj?.brief_description || obj?.full_description || obj?.comments || obj?.distinguishing_features || obj?.content_description),
       physical: !!(obj?.material_count || obj?.technique_count || obj?.measurements?.length || obj?.inscriptions?.length || obj?.physical_description || obj?.color || obj?.form || obj?.edition || obj?.state_number),
-      stylePeriods: (obj?.style_periods?.length || 0) > 0,
+      stylePeriods: (obj?.style_period_count || 0) > 0,
       subjects: (obj?.subjects?.length || 0) > 0 || (obj?.depicted_activities?.length || 0) > 0 || (obj?.depicted_concepts?.length || 0) > 0 || (obj?.associated_concepts?.length || 0) > 0,
-      people: (obj?.constituents?.length || 0) > 0 || (obj?.person_authorities?.length || 0) > 0,
-      places: (obj?.place_authorities?.length || 0) > 0,
-      relationships: (obj?.related_objects?.length || 0) > 0,
-      citations: (obj?.citations?.length || 0) > 0 || (obj?.external_links?.length || 0) > 0,
+      people: (obj?.constituents?.length || 0) > 0,
+      places: (obj?.place_count || 0) > 0,
+      relationships: (obj?.relationship_count || 0) > 0,
+      citations: (obj?.citation_count || 0) > 0 || (obj?.external_links?.length || 0) > 0,
       events: false, // self-fetched by ObjectEventLinker
       condition: !!(obj?.condition_note || obj?.completeness || obj?.handling_requirements),
       location: !!(obj?.current_location_id || obj?.home_location_id),

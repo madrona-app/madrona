@@ -80,10 +80,15 @@ describe('ImageRenderer', () => {
     expect(screen.getByText(/No image selected/i)).toBeInTheDocument();
   });
 
+  it('shows nothing for an image a visitor may not see', () => {
+    const { container } = render(<ImageRenderer content={{ media_id: 'a', caption: 'A flower' }} />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
   it('renders the image with caption', () => {
     render(
       <ImageRenderer
-        content={{ media_id: 'a', caption: 'A flower', alt: 'flower' }}
+        content={{ media_id: 'a', resolved_url: '/pictures/a.jpg', caption: 'A flower', alt: 'flower' }}
       />,
     );
     expect(screen.getByAltText('flower')).toBeInTheDocument();

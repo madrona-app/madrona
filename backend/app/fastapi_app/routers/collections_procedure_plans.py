@@ -53,6 +53,7 @@ _DOC_PLAN_API_TO_MODEL = {
 }
 
 _EMERGENCY_PLAN_API_TO_MODEL = {
+    "review_date": "next_review_date",
     "notes": "plan_note",
 }
 
@@ -669,8 +670,9 @@ def create_emergency_plan(
         recovery_procedures=body.get("recovery_procedures"),
         training_requirements=body.get("training_requirements"),
         last_drill_date=body.get("last_drill_date"),
+        evacuation_procedures=body.get("evacuation_procedures"),
         next_drill_date=body.get("next_drill_date"),
-        next_review_date=body.get("next_review_date"),
+        next_review_date=body.get("next_review_date") or body.get("review_date"),
         status=body.get("status", "draft"),
         plan_note=body.get("plan_note") or body.get("notes"),
         created_by=user_uuid,

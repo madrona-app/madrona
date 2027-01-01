@@ -69,6 +69,9 @@ export interface Constituent {
   linked_records_count?: number;
 }
 
+/** Another person as a list or a link shows them: who they are, and little else. */
+export type ConstituentBrief = Pick<Constituent, 'constituent_id' | 'name' | 'constituent_type'> & Partial<Constituent>;
+
 export interface ConstituentXref {
   xref_id: string;
   organization_id: string;
@@ -87,7 +90,7 @@ export interface ConstituentXref {
   location?: string;
   notes?: string;
   created_at?: string;
-  constituent?: Constituent;
+  constituent?: ConstituentBrief;
 }
 
 export interface ConstituentRelation {
@@ -98,8 +101,8 @@ export interface ConstituentRelation {
   relationship_note?: string;
   start_date?: string;
   end_date?: string;
-  from_constituent?: Constituent;
-  to_constituent?: Constituent;
+  from_constituent?: ConstituentBrief;
+  to_constituent?: ConstituentBrief;
 }
 
 export interface ConstituentSearchResult {
@@ -128,7 +131,7 @@ export async function getConstituents(
     limit?: number;
     offset?: number;
   }
-): Promise<{ items: Constituent[]; total: number }> {
+): Promise<{ items: ConstituentBrief[]; total: number }> {
   const query = buildQueryString(params || {});
   return await apiFetch(`/organizations/${organizationId}/collections/constituents${query}`);
 }
@@ -154,7 +157,7 @@ export async function updateConstituent(
   organizationId: string,
   constituentId: string,
   data: Partial<Constituent>
-): Promise<Constituent> {
+): Promise<{ success: boolean; constituent_id: string }> {
   return await apiFetch(`/organizations/${organizationId}/collections/constituents/${constituentId}`, {
     method: 'PATCH',
     body: JSON.stringify(data),
@@ -259,7 +262,7 @@ export async function getUlanRecord(
 export async function importUlan(
   organizationId: string,
   data: { ulan_id: string }
-): Promise<Constituent> {
+): Promise<Omit<ConstituentBrief, 'constituent_type'>> {
   return await apiFetch(`/organizations/${organizationId}/collections/constituents/import-ulan`, {
     method: 'POST',
     body: JSON.stringify(data),
@@ -398,7 +401,7 @@ export async function mergeConstituents(
   organizationId: string,
   primaryId: string,
   data: { secondary_id: string }
-): Promise<{ message: string; primary_id: string; secondary_id: string }> {
+): Promise<{ primary_id: string; secondary_id: string }> {
   return await apiFetch(`/organizations/${organizationId}/collections/constituents/${primaryId}/merge`, {
     method: 'POST',
     body: JSON.stringify(data),
@@ -408,7 +411,7 @@ export async function mergeConstituents(
 export async function verifyConstituent(
   organizationId: string,
   constituentId: string
-): Promise<Constituent> {
+): Promise<{ success: boolean; constituent_id: string; is_verified: boolean; verified_at: string | null }> {
   return await apiFetch(`/organizations/${organizationId}/collections/constituents/${constituentId}/verify`, {
     method: 'POST',
   });

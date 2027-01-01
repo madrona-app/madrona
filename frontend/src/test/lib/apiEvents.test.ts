@@ -10,9 +10,6 @@ import {
   addEventObject,
   updateEventObject,
   removeEventObject,
-  getEventParticipants,
-  addEventParticipant,
-  removeEventParticipant,
   getObjectEvents,
   getCollectionsImpact,
 } from '../../lib/api/events';
@@ -48,13 +45,6 @@ const validLink = {
   role: 'primary',
   planned_use: 'display',
   display_order: 0,
-};
-
-const validParticipant = {
-  participant_id: 'p-1',
-  organization_id: 'org-1',
-  event_id: 'evt-1',
-  contact_id: 'c-1',
 };
 
 describe('api/events', () => {
@@ -161,41 +151,6 @@ describe('api/events', () => {
       await removeEventObject('org-1', 'evt-1', 'eo-1');
       expect(apiClient.apiFetch).toHaveBeenCalledWith(
         '/organizations/org-1/collections/events/evt-1/objects/eo-1',
-        { method: 'DELETE' },
-      );
-    });
-  });
-
-  describe('getEventParticipants', () => {
-    it('GETs participants', async () => {
-      vi.mocked(apiClient.apiFetch).mockResolvedValueOnce({
-        participants: [],
-        total: 0,
-      });
-      await getEventParticipants('org-1', 'evt-1');
-      expect(apiClient.apiFetch).toHaveBeenCalledWith(
-        '/organizations/org-1/collections/events/evt-1/participants',
-      );
-    });
-  });
-
-  describe('addEventParticipant', () => {
-    it('POSTs new participant', async () => {
-      vi.mocked(apiClient.apiFetch).mockResolvedValueOnce(validParticipant);
-      await addEventParticipant('org-1', 'evt-1', { contact_id: 'c-1' });
-      expect(apiClient.apiFetch).toHaveBeenCalledWith(
-        '/organizations/org-1/collections/events/evt-1/participants',
-        expect.objectContaining({ method: 'POST' }),
-      );
-    });
-  });
-
-  describe('removeEventParticipant', () => {
-    it('DELETEs the participant', async () => {
-      vi.mocked(apiClient.apiFetch).mockResolvedValueOnce(undefined);
-      await removeEventParticipant('org-1', 'evt-1', 'p-1');
-      expect(apiClient.apiFetch).toHaveBeenCalledWith(
-        '/organizations/org-1/collections/events/evt-1/participants/p-1',
         { method: 'DELETE' },
       );
     });

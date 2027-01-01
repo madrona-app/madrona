@@ -27,6 +27,8 @@ from app.models import (
 from app.permissions import Permission
 from app.services.api_security import escape_ilike
 from app.services.field_access_service import apply_field_access, get_write_restricted_fields
+from app.services.coerce import coerce_value_for_column
+from app.services.variant_terms import replace_variant_terms
 from app.services.validation_utils import parse_uuid_or_raise
 from app.fastapi_app.schemas.collections_taxonomy import (
     CreatePlaceAuthorityRequest,
@@ -100,47 +102,6 @@ def _fetch_variants_for(instance, entity_type: str, entity_id) -> list[str] | No
     if session is None:
         return None
     return _variant_terms_map(session, entity_type, [entity_id]).get(entity_id)
-
-
-def _replace_variant_terms(db, organization_id, entity_type: str, entity_id, variants: list | None) -> None:
-    """Set an authority's variant terms (update semantics: the submitted list
-    is the new complete set; None/[] clears them). Accepts dicts keyed by
-    "name" or "term" (matching the create payload shapes) or plain strings.
-
-    Rows are reconciled in place, so the authority's history records the
-    terms actually added, removed or changed, and an unchanged save records
-    nothing.
-    """
-    from app.models import VariantTerm
-    from app.services.child_rows import reconcile_rows
-
-    desired = []
-    for vt in variants or []:
-        if isinstance(vt, dict):
-            term = vt.get("name") or vt.get("term") or ""
-            item = {"term": term, "term_type": vt.get("type"), "language": vt.get("language")}
-        else:
-            item = {"term": str(vt), "term_type": None, "language": None}
-        if item["term"]:
-            desired.append(item)
-    existing = (
-        db.query(VariantTerm)
-        .filter(
-            VariantTerm.organization_id == organization_id,
-            VariantTerm.entity_type == entity_type,
-            VariantTerm.entity_id == entity_id,
-        )
-        .order_by(VariantTerm.display_order, VariantTerm.created_at)
-        .all()
-    )
-    reconcile_rows(
-        db, existing, desired, ("term", "term_type", "language"),
-        lambda i, item: VariantTerm(
-            organization_id=organization_id, entity_type=entity_type, entity_id=entity_id,
-            display_order=i, **item,
-        ),
-        key_fields=("term",),
-    )
 
 
 # ============================================================================
@@ -441,15 +402,7 @@ def create_place_authority(
             return _serialize_place_authority(existing)
         raise integrity_http_error(e, "A similar place authority may already exist") from None
 
-    from app.models import VariantTerm
-    for idx, vn in enumerate(body.variant_names or []):
-        db.add(VariantTerm(
-            organization_id=pa.organization_id,
-            entity_type='place_authority', entity_id=pa.place_authority_id,
-            term=vn.get("name", vn.get("term", "")),
-            term_type=vn.get("type"), language=vn.get("language"),
-            display_order=idx,
-        ))
+    replace_variant_terms(db, pa.organization_id, 'place_authority', pa.place_authority_id, body.variant_names)
 
     db.commit()
 
@@ -523,7 +476,7 @@ def update_place_authority(
         if hasattr(pa, key) and key not in protected_fields:
             setattr(pa, key, value)
     if replace_variants:
-        _replace_variant_terms(db, pa.organization_id, 'place_authority', pa.place_authority_id, variant_names)
+        replace_variant_terms(db, pa.organization_id, 'place_authority', pa.place_authority_id, variant_names)
 
     # Keep the PostGIS geom in sync when the decimal coordinates change (maps
     # read geom, not lat/lng).
@@ -571,7 +524,7 @@ def delete_place_authority(
         )
 
     # variant_terms rows are polymorphic (no FK) — clean them up explicitly.
-    _replace_variant_terms(db, pa.organization_id, 'place_authority', pa.place_authority_id, None)
+    replace_variant_terms(db, pa.organization_id, 'place_authority', pa.place_authority_id, None)
     db.delete(pa)
     db.commit()
 
@@ -619,8 +572,8 @@ def link_object_place_authority(
         place_authority_id=body.place_authority_id,
         role=body.role,
         date_display=body.date_display,
-        date_earliest=body.date_earliest,
-        date_latest=body.date_latest,
+        date_earliest=coerce_value_for_column(ObjectPlaceAuthority, "date_earliest", body.date_earliest or None),
+        date_latest=coerce_value_for_column(ObjectPlaceAuthority, "date_latest", body.date_latest or None),
         notes=body.notes,
         display_order=body.display_order,
         created_by=auth.user_id,
@@ -754,8 +707,8 @@ def create_style_period_authority(
         wikidata_id=body.wikidata_id,
         culture=body.culture,
         date_display=body.date_display,
-        date_earliest=body.date_earliest,
-        date_latest=body.date_latest,
+        date_earliest=coerce_value_for_column(StylePeriodAuthority, "date_earliest", body.date_earliest or None),
+        date_latest=coerce_value_for_column(StylePeriodAuthority, "date_latest", body.date_latest or None),
         geographic_scope=body.geographic_scope,
         parent_authority_id=body.parent_authority_id,
         description=body.description,
@@ -772,15 +725,7 @@ def create_style_period_authority(
         db.rollback()
         raise integrity_http_error(exc, "A similar authority may already exist") from None
 
-    from app.models import VariantTerm
-    for idx, vt in enumerate(body.variant_terms or []):
-        db.add(VariantTerm(
-            organization_id=spa.organization_id,
-            entity_type='style_period_authority', entity_id=spa.authority_id,
-            term=vt.get("term", ""),
-            language=vt.get("language"),
-            display_order=idx,
-        ))
+    replace_variant_terms(db, spa.organization_id, 'style_period_authority', spa.authority_id, body.variant_terms)
 
     db.commit()
     return _serialize_style_period_authority(spa)
@@ -836,9 +781,9 @@ def update_style_period_authority(
     variant_terms = updates.pop("variant_terms", None)
     for key, value in updates.items():
         if hasattr(spa, key) and key not in protected_fields:
-            setattr(spa, key, value)
+            setattr(spa, key, coerce_value_for_column(StylePeriodAuthority, key, None if key.startswith("date_") and value == "" else value))
     if replace_variants:
-        _replace_variant_terms(db, spa.organization_id, 'style_period_authority', spa.authority_id, variant_terms)
+        replace_variant_terms(db, spa.organization_id, 'style_period_authority', spa.authority_id, variant_terms)
 
     spa.updated_by = auth.user_id
     spa.updated_at = datetime.now(timezone.utc)
@@ -876,7 +821,7 @@ def delete_style_period_authority(
             detail=f"Cannot delete: authority is linked to {linked_count} object(s)",
         )
 
-    _replace_variant_terms(db, spa.organization_id, 'style_period_authority', spa.authority_id, None)
+    replace_variant_terms(db, spa.organization_id, 'style_period_authority', spa.authority_id, None)
     db.delete(spa)
     db.commit()
 
@@ -1068,15 +1013,7 @@ def create_subject_authority(
         db.rollback()
         raise integrity_http_error(exc, "A similar authority may already exist") from None
 
-    from app.models import VariantTerm
-    for idx, vt in enumerate(body.variant_terms or []):
-        db.add(VariantTerm(
-            organization_id=sa.organization_id,
-            entity_type='subject_authority', entity_id=sa.authority_id,
-            term=vt.get("term", ""),
-            language=vt.get("language"),
-            display_order=idx,
-        ))
+    replace_variant_terms(db, sa.organization_id, 'subject_authority', sa.authority_id, body.variant_terms)
 
     db.commit()
     return _serialize_subject_authority(sa)
@@ -1134,7 +1071,7 @@ def update_subject_authority(
         if hasattr(sa, key) and key not in protected_fields:
             setattr(sa, key, value)
     if replace_variants:
-        _replace_variant_terms(db, sa.organization_id, 'subject_authority', sa.authority_id, variant_terms)
+        replace_variant_terms(db, sa.organization_id, 'subject_authority', sa.authority_id, variant_terms)
 
     sa.updated_by = auth.user_id
     sa.updated_at = datetime.now(timezone.utc)
@@ -1172,7 +1109,7 @@ def delete_subject_authority(
             detail=f"Cannot delete: authority is linked to {linked_count} object(s)",
         )
 
-    _replace_variant_terms(db, sa.organization_id, 'subject_authority', sa.authority_id, None)
+    replace_variant_terms(db, sa.organization_id, 'subject_authority', sa.authority_id, None)
     db.delete(sa)
     db.commit()
 

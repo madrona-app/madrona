@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { apiFetch, validate, buildQueryString } from './_utils';
+import type { Changes } from './_utils';
 import {
   PersonAuthoritySchema,
   PaginatedAuthoritiesSchema,
@@ -112,8 +113,8 @@ export async function mergeAuthorities(
   organizationId: string,
   sourceId: string,
   targetId: string
-): Promise<{ message: string; source_authority_id: string; target_authority_id: string }> {
-  return await apiFetch(`/organizations/${organizationId}/collections/authorities/${sourceId}/merge`, {
+): Promise<void> {
+  await apiFetch(`/organizations/${organizationId}/collections/authorities/${sourceId}/merge`, {
     method: 'POST',
     body: JSON.stringify({ target_authority_id: targetId }),
   });
@@ -191,7 +192,7 @@ export async function updateObjectAuthorityLink(
   organizationId: string,
   objectId: string,
   linkId: string,
-  updates: Partial<{
+  updates: Changes<{
     role: string;
     role_qualifier: string;
     attribution_certainty: string;
@@ -251,8 +252,8 @@ export async function unlinkObjectMaterial(
   organizationId: string,
   objectId: string,
   linkId: string
-): Promise<{ success: boolean }> {
-  return await apiFetch(`/organizations/${organizationId}/collections/objects/${objectId}/materials/${linkId}`, {
+): Promise<void> {
+  await apiFetch(`/organizations/${organizationId}/collections/objects/${objectId}/materials/${linkId}`, {
     method: 'DELETE',
   });
 }
@@ -291,8 +292,8 @@ export async function unlinkObjectTechnique(
   organizationId: string,
   objectId: string,
   linkId: string
-): Promise<{ success: boolean }> {
-  return await apiFetch(`/organizations/${organizationId}/collections/objects/${objectId}/techniques/${linkId}`, {
+): Promise<void> {
+  await apiFetch(`/organizations/${organizationId}/collections/objects/${objectId}/techniques/${linkId}`, {
     method: 'DELETE',
   });
 }
@@ -358,7 +359,7 @@ export async function createObjectRelationship(
 export async function updateObjectRelationship(
   organizationId: string,
   relationshipId: string,
-  updates: Partial<{
+  updates: Changes<{
     relationship_type: string;
     relationship_direction: string;
     sequence_number: number;
@@ -380,8 +381,8 @@ export async function updateObjectRelationship(
 export async function deleteObjectRelationship(
   organizationId: string,
   relationshipId: string
-): Promise<{ success: boolean }> {
-  return await apiFetch(`/organizations/${organizationId}/collections/relationships/${relationshipId}`, {
+): Promise<void> {
+  await apiFetch(`/organizations/${organizationId}/collections/relationships/${relationshipId}`, {
     method: 'DELETE',
   });
 }
@@ -459,8 +460,8 @@ export async function updateCitation(
 export async function deleteCitation(
   organizationId: string,
   citationId: string
-): Promise<{ success: boolean }> {
-  return await apiFetch(`/organizations/${organizationId}/collections/citations/${citationId}`, {
+): Promise<void> {
+  await apiFetch(`/organizations/${organizationId}/collections/citations/${citationId}`, {
     method: 'DELETE',
   });
 }
@@ -913,8 +914,8 @@ export async function updateCriticalResponse(
 export async function deleteCriticalResponse(
   organizationId: string,
   responseId: string
-): Promise<{ success: boolean }> {
-  return await apiFetch(`/organizations/${organizationId}/collections/critical-responses/${responseId}`, {
+): Promise<void> {
+  await apiFetch(`/organizations/${organizationId}/collections/critical-responses/${responseId}`, {
     method: 'DELETE',
   });
 }
@@ -986,8 +987,8 @@ export async function updateObjectContext(
 export async function deleteObjectContext(
   organizationId: string,
   contextId: string
-): Promise<{ success: boolean }> {
-  return await apiFetch(`/organizations/${organizationId}/collections/contexts/${contextId}`, {
+): Promise<void> {
+  await apiFetch(`/organizations/${organizationId}/collections/contexts/${contextId}`, {
     method: 'DELETE',
   });
 }

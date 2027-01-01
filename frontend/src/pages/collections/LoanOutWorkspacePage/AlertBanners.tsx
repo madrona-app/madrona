@@ -1,5 +1,6 @@
 import { Clock, AlertTriangle } from 'lucide-react';
 import type { ExistingLoan } from './types';
+import { daysUntil } from '../../../lib/days';
 
 interface DaysRemainingAlertProps {
   existingLoan: ExistingLoan;
@@ -12,9 +13,7 @@ export function DaysRemainingAlert({ existingLoan }: DaysRemainingAlertProps) {
     return null;
   }
 
-  const daysRemaining = Math.floor(
-    (new Date(existingLoan.loan_end_date).getTime() - new Date().getTime()) / (1000 * 60 * 60 * 24)
-  );
+  const daysRemaining = daysUntil(existingLoan.loan_end_date);
 
   if (daysRemaining < 0 || daysRemaining > 30) {
     return null;

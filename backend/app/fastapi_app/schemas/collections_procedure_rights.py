@@ -17,6 +17,8 @@ class ObjectRightOut(BaseModel):
     right_id: str
     organization_id: str
     object_id: str
+    object_number: str | None = None
+    object_title: str | None = None
     right_type: str | None = None
     right_subtype: str | None = None
     rights_holder_contact_id: str | None = None
@@ -41,11 +43,11 @@ class ObjectRightOut(BaseModel):
     is_orphan_work: bool | None = None
     due_diligence_conducted: bool | None = None
     due_diligence_date: str | None = None
-    due_diligence_steps: str | None = None
+    due_diligence_steps: Any = None
     orphan_works_license_number: str | None = None
     orphan_works_license_date: str | None = None
     orphan_works_license_expiry: str | None = None
-    permissions_granted: str | None = None
+    permissions_granted: Any = None
     agreement_reference: str | None = None
     documentation_references: Any = None
     next_review_date: str | None = None
@@ -101,7 +103,7 @@ class UseRequestOut(BaseModel):
     requester_name: str | None = None
     requester_title: str | None = None
     requester_institution: str | None = None
-    requester_address: str | None = None
+    requester_address: Any = None
     requester_email: str | None = None
     requester_phone: str | None = None
     access_date_start: str | None = None
@@ -120,7 +122,7 @@ class UseRequestOut(BaseModel):
     credit_line: str | None = None
     exhibition_title: str | None = None
     exhibition_venue: str | None = None
-    exhibition_dates: str | None = None
+    exhibition_dates: Any = None
     exhibition_organizer: str | None = None
     insurance_value: float | None = None
     insurance_currency: str | None = None

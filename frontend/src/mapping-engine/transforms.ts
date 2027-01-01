@@ -14,6 +14,7 @@ import type {
 } from './types';
 import { extractSafe } from './extractors';
 import { TransformError } from './errors';
+import { localDay } from '../lib/days';
 
 /**
  * Registry of transform functions.
@@ -196,6 +197,14 @@ export function setNestedValue(obj: Record<string, unknown>, path: string, value
  * Built-in transform functions.
  */
 
+/** The day a text names, as YYYY-MM-DD, whatever time zone this runs in. */
+function isoDay(text: string, parsed: Date): string {
+  const written = /^\d{4}-\d{2}-\d{2}/.exec(text.trim());
+  if (written) return written[0];
+  // "2024" and "2024-05" are read as Greenwich time; anything else as local.
+  return /^\d{4}(-\d{2})?$/.test(text.trim()) ? parsed.toISOString().slice(0, 10) : localDay(parsed);
+}
+
 // Date normalization
 registerTransform('normalizeDate', (value: unknown): string => {
   if (typeof value === 'string') {
@@ -203,7 +212,7 @@ registerTransform('normalizeDate', (value: unknown): string => {
     // This is a simplified version
     const date = new Date(value);
     if (!isNaN(date.getTime())) {
-      return date.toISOString().split('T')[0]; // YYYY-MM-DD
+      return isoDay(value, date);
     }
   }
   return String(value);
@@ -674,7 +683,7 @@ function parseDateString(dateStr: string): { normalized: string; approximate: bo
     // Validate the parsed date is reasonable (between year 1000 and 2100)
     const year = date.getFullYear();
     if (year >= 1000 && year <= 2100) {
-      return { normalized: date.toISOString().split('T')[0], approximate: false };
+      return { normalized: isoDay(trimmed, date), approximate: false };
     }
   }
 

@@ -6,6 +6,7 @@ import { getExhibitions } from '../../lib/api';
 import { formatDateShort, formatNumber } from '@/lib/formatters';
 import { usePermissions } from '../../hooks/usePermissions';
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
+import { daysUntil } from '../../lib/days';
 
 const SCROLL_KEY = 'exhibitions-scroll';
 const LIMIT = 24;
@@ -167,11 +168,9 @@ export default function ExhibitionsPage() {
   const isSearchNoResults = !!hasActiveFilters && exhibitions.length === 0 && !isFetching;
 
   // Find exhibitions opening soon (within 30 days)
-  const today = new Date();
   const openingSoon = exhibitions.filter(exhibition => {
     if (!exhibition.planned_start_date || exhibition.status === 'open' || exhibition.status === 'closed' || exhibition.status === 'archived') return false;
-    const startDate = new Date(exhibition.planned_start_date);
-    const daysUntilStart = Math.floor((startDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+    const daysUntilStart = daysUntil(exhibition.planned_start_date);
     return daysUntilStart >= 0 && daysUntilStart <= 30;
   });
 

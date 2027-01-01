@@ -56,7 +56,7 @@ class EmergencyPlanOut(BaseModel):
     title: str
     plan_version: str | None = None
     facility_name: str | None = None
-    facility_address: str | None = None
+    facility_address: Any = None
     covered_locations: Any = None
     risk_assessments: Any = None
     emergency_contacts: Any = None

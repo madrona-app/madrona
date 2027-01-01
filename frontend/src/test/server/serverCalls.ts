@@ -84,7 +84,12 @@ export class CallReader {
     }
   }
 
-  private where(node: ts.Node): string {
+  /** The calls that read a reply: fetch() and apiFetch(). */
+  fetches(): ts.CallExpression[] {
+    return this.calls.filter((c): c is ts.CallExpression => ts.isCallExpression(c) && /^(apiFetch|fetch)$/.test(c.expression.getText()));
+  }
+
+  where(node: ts.Node): string {
     const file = node.getSourceFile();
     return `${path.relative(ROOT, file.fileName)}:${file.getLineAndCharacterOfPosition(node.getStart()).line + 1}`;
   }

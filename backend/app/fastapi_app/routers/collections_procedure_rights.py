@@ -22,7 +22,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import or_
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.fastapi_app.integrity_errors import integrity_http_error
 from app.database import get_db
@@ -48,6 +48,8 @@ from app.fastapi_app.schemas.collections_procedure_rights import (
     UseRequestObjectsResponse,
 )
 from app.fastapi_app.schemas.common import MessageResponse
+from app.fastapi_app.serializers.collections import _display_title
+from app.services.collections.record_fields import apply_record_fields
 
 logger = logging.getLogger(__name__)
 
@@ -63,6 +65,8 @@ def _serialize_object_right(r: ObjectRight) -> dict:
         "right_id": str(r.right_id),
         "organization_id": str(r.organization_id),
         "object_id": str(r.object_id),
+        "object_number": r.object.object_number if r.object else None,
+        "object_title": (_display_title(r.object) or r.object.object_name) if r.object else None,
         "right_type": r.right_type,
         "right_subtype": r.right_subtype,
         "rights_holder_contact_id": str(r.rights_holder_contact_id) if r.rights_holder_contact_id else None,
@@ -231,7 +235,11 @@ def list_all_rights(
         ))
 
     total = query.count()
-    rights = query.order_by(ObjectRight.created_at.desc()).offset(offset).limit(limit).all()
+    rights = query.options(
+        joinedload(ObjectRight.object).selectinload(CollectionObject.title_links),
+        joinedload(ObjectRight.rights_holder_contact),
+        joinedload(ObjectRight.rights_holder_agent_contact),
+    ).order_by(ObjectRight.created_at.desc()).offset(offset).limit(limit).all()
 
     return {
         "items": [_serialize_object_right(r) for r in rights],
@@ -452,6 +460,14 @@ def list_use_requests(
     }
 
 
+_USE_REQUEST_PROTECTED = frozenset({
+    "request_id", "organization_id", "created_at", "created_by", "created_by_id",
+    "updated_by_id", "approved_at", "approval_date",
+    "approved_by", "approved_by_id",
+    "reviewed_by_id", "fulfilled_by_id",
+})
+
+
 @router.post("/api/organizations/{org_id}/collections/use-requests", status_code=201, response_model=UseRequestOut, summary="Create use request")
 def create_use_request(
     org_id: UUID,
@@ -482,6 +498,8 @@ def create_use_request(
 
     try:
         req = _create_use_request(db, org_id, body, auth.user_id, open_approval=True)
+        # Every other form field, through the same rules as update.
+        apply_record_fields(req, UseRequest, body, _USE_REQUEST_PROTECTED | {"request_number", "status"}, blank_to_none=True)
         db.commit()
     except IntegrityError as exc:
         db.rollback()
@@ -530,25 +548,18 @@ def update_use_request(
     from app.services.lookup_fields import check_lookup_values
     check_lookup_values(db, org_id, UseRequest, body, current=req)
 
-    # Attribution is server-set and never accepted from the body.
-    #
-    # These names must be the MAPPED ATTRIBUTE names, not the DB column names.
+    # _USE_REQUEST_PROTECTED: attribution is server-set and never accepted from
+    # the body. These names must be the MAPPED ATTRIBUTE names, not the DB column names.
     # UseRequest declares `approved_by_id: Mapped[...] = mapped_column("approved_by", ...)`,
     # so the entry "approved_by" matched no attribute, `hasattr` was False, and
     # the real `approved_by_id` was left unprotected — letting anyone with
     # USE_REQUESTS_EDIT name a colleague as approver, bypassing the /approve
     # endpoint and its USE_REQUESTS_APPROVE gate. FK-only changes also produce
     # no entity-audit diff, so it left no trace.
-    protected = {
-        "request_id", "organization_id", "created_at", "created_by", "created_by_id",
-        "updated_by_id", "approved_at", "approval_date",
-        "approved_by", "approved_by_id",
-        "reviewed_by_id", "fulfilled_by_id",
-    }
     uuid_fields = {"requester_user_id"}
 
     for key, value in body.items():
-        if key in protected:
+        if key in _USE_REQUEST_PROTECTED:
             continue
         if key in uuid_fields and value is not None:
             value = UUID(value) if isinstance(value, str) else value

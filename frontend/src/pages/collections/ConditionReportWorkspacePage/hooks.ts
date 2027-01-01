@@ -12,7 +12,8 @@ import {
 import { formatErrorMessage } from '../../../lib/formErrors';
 import { validateCreateForm } from '../../../lib/formValidation';
 import type { SaveStatus, FormData } from './types';
-import { defaultFormData, SECTION_GROUPS, GROUP_ORDER, INITIAL_EXPANDED_SECTIONS } from './types';
+import { defaultFormData, hazardsToText, textToHazards, SECTION_GROUPS, GROUP_ORDER, INITIAL_EXPANDED_SECTIONS } from './types';
+import { today } from '../../../lib/days';
 
 // =============================================================================
 // useFormState
@@ -60,14 +61,14 @@ export function useFormState({ orgId, reportId, isCreateMode, report: _report }:
       const data: FormData = {
         report_type: existingReport.report_type || 'periodic',
         check_reason: existingReport.check_reason || '',
-        report_date: existingReport.report_date || new Date().toISOString().split('T')[0],
+        report_date: existingReport.report_date || today(),
         examiner_id: existingReport.examiner_id || '',
         object_id: existingReport.object_id || '',
         overall_condition: existingReport.overall_condition || '',
         condition_summary: existingReport.condition_summary || '',
         completeness: existingReport.completeness || '',
         completeness_date: existingReport.completeness_date || '',
-        hazards: existingReport.hazards ? JSON.stringify(existingReport.hazards) : '',
+        hazards: hazardsToText(existingReport.hazards),
         recommendations: existingReport.recommendations || '',
         conservation_needed: existingReport.conservation_needed || false,
         conservation_priority: existingReport.conservation_priority || '',
@@ -138,11 +139,11 @@ export function useFormState({ orgId, reportId, isCreateMode, report: _report }:
       completeness: fd.completeness || null,
       completeness_date: fd.completeness_date || null,
       next_check_date: fd.next_check_date || null,
-      hazards: fd.hazards ? JSON.parse(fd.hazards) : null,
+      hazards: textToHazards(fd.hazards, existingReport?.hazards),
       object_id: fd.object_id || null,
       conservation_priority: fd.conservation_priority || null,
     };
-  }, []);
+  }, [existingReport]);
 
   const triggerSave = useCallback(() => {
     if (isCreateMode) return;

@@ -103,9 +103,77 @@ class ConnectorActionResultResponse(BaseModel):
     error: Any = None
 
 
+class ConnectorErrorOut(BaseModel):
+    """What a database said when it refused. Sent in a 200 reply."""
+
+    code: str
+    message: str
+    vendorCode: str | None = None
+    retryable: bool
+
+
 class ConnectorTestResponse(BaseModel):
     ok: bool
-    latencyMs: float | None = None
-    server: Any = None
-    capabilities: Any = None
-    error: Any = None
+    latencyMs: float
+    server: dict[str, Any]
+    capabilities: dict[str, Any]
+    error: ConnectorErrorOut | None = None
+
+
+class ConnectorCatalogItemOut(BaseModel):
+    kind: str
+    name: str
+    path: list[str]
+    objectId: str
+    meta: dict[str, Any] | None = None
+
+
+class ConnectorCatalogResponse(BaseModel):
+    sourceId: str
+    vendor: str
+    items: list[ConnectorCatalogItemOut]
+    error: ConnectorErrorOut | None = None
+
+
+class ConnectorColumnOut(BaseModel):
+    name: str
+    type: str
+    nullable: bool
+    nativeType: str | None = None
+    primaryKey: bool | None = None
+    maxLength: int | None = None
+
+
+class ConnectorFieldOut(BaseModel):
+    """A field of a document collection, read from a sample of documents."""
+
+    name: str
+    type: str
+    examples: list[Any] | None = None
+    presencePct: float | None = None
+
+
+class ConnectorObjectResponse(BaseModel):
+    """A table or view has `columns`, a collection `fields`, a refusal `error`."""
+
+    objectId: str
+    kind: str | None = None
+    name: str | None = None
+    path: list[str] | None = None
+    columns: list[ConnectorColumnOut] | None = None
+    fields: list[ConnectorFieldOut] | None = None
+    primaryKey: list[str] | None = None
+    meta: dict[str, Any] | None = None
+    error: ConnectorErrorOut | None = None
+
+
+class ConnectorPreviewResponse(BaseModel):
+    """A table or view has `rows`, a collection `docs`, a refusal `error`."""
+
+    objectId: str
+    kind: str | None = None
+    truncated: bool | None = None
+    rows: list[dict[str, Any]] | None = None
+    docs: list[dict[str, Any]] | None = None
+    meta: dict[str, Any] | None = None
+    error: ConnectorErrorOut | None = None

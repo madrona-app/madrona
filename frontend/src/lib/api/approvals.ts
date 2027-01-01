@@ -25,10 +25,6 @@ export interface ApprovalsListResponse {
   total: number;
 }
 
-export interface ApprovalsCountResponse {
-  pending_count: number;
-}
-
 export async function getApprovals(
   orgId: string,
   options?: { status?: 'pending' | 'reviewed'; limit?: number },
@@ -38,13 +34,5 @@ export async function getApprovals(
   if (options?.limit) params.append('limit', String(options.limit));
   return apiFetch<ApprovalsListResponse>(
     `/organizations/${orgId}/approvals?${params.toString()}`,
-  );
-}
-
-export async function getApprovalsCount(
-  orgId: string,
-): Promise<ApprovalsCountResponse> {
-  return apiFetch<ApprovalsCountResponse>(
-    `/organizations/${orgId}/approvals/count`,
   );
 }

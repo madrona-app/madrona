@@ -453,13 +453,13 @@ function VenueEditor({
     mutationFn: () =>
       updateExhibitionVenue(organizationId, exhibitionId, venue!.exhibition_venue_id, {
         external_venue_name: externalVenueName,
-        external_venue_address: externalVenueAddress || undefined,
-        planned_start_date: plannedStartDate || undefined,
-        planned_end_date: plannedEndDate || undefined,
+        external_venue_address: externalVenueAddress || null,
+        planned_start_date: plannedStartDate || null,
+        planned_end_date: plannedEndDate || null,
         status: status as ExhibitionVenue['status'],
-        fee_amount: feeAmount ? Number(feeAmount) : undefined,
-        fee_currency: feeCurrency || undefined,
-        special_requirements: specialRequirements || undefined,
+        fee_amount: feeAmount ? Number(feeAmount) : null,
+        fee_currency: feeCurrency || null,
+        special_requirements: specialRequirements || null,
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({

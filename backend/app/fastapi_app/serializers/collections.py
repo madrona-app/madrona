@@ -11,6 +11,8 @@ from datetime import date, datetime
 
 from sqlalchemy.orm import joinedload, Session
 
+from app.fastapi_app.schemas.condition_reports import as_notes
+
 
 def _count_relationships(obj, db_session) -> int:
     """Count outgoing object relationships."""
@@ -43,6 +45,23 @@ def _count_events(obj, db_session) -> int:
         EventObjectLink.object_id == obj.object_id,
         EventObjectLink.organization_id == obj.organization_id,
     ).count()
+
+
+def _count_links(obj, model, db_session) -> int:
+    """Count an object's links of one kind (styles, places)."""
+    if not db_session:
+        return 0
+    return db_session.query(model).filter(
+        model.object_id == obj.object_id,
+        model.organization_id == obj.organization_id,
+    ).count()
+
+
+def _display_title(obj) -> str | None:
+    """The title to show for an object: its preferred one, else its first."""
+    links = obj.title_links or []
+    preferred = next((t for t in links if t.is_preferred), None) or (links[0] if links else None)
+    return preferred.title if preferred else None
 
 
 def _iso(val) -> str | None:
@@ -100,6 +119,7 @@ from app.models import (
     Deaccession,
     DeaccessionAudit,
 )
+from app.models.authorities import ObjectPlaceAuthority, ObjectStylePeriod
 from app.models.nagpra import NagpraAction, NagpraConsultationEvent
 from app.services.uploads import get_org_media_url
 
@@ -203,12 +223,6 @@ def _serialize_collection_object(
                 expiry_seconds=3600
             )
 
-    # Get display title from title_links relationship
-    display_title = None
-    if obj.title_links:
-        preferred = next((t for t in obj.title_links if t.is_preferred), None)
-        display_title = preferred.title if preferred else obj.title_links[0].title
-
     # Count linked constituents (via ConstituentXref)
     constituent_count = 0
     if hasattr(obj, 'constituent_xrefs') and obj.constituent_xrefs is not None:
@@ -231,6 +245,7 @@ def _serialize_collection_object(
         "department_id": str(obj.department_id) if obj.department_id else None,
         "department_name": obj.department.name if obj.department_id and hasattr(obj, 'department') and obj.department else None,
         "object_number": obj.object_number,
+        "title": _display_title(obj),
         "titles": [
             {"title": t.title, "title_type": t.title_type, "language": t.language, "is_preferred": t.is_preferred}
             for t in (obj.title_links or [])
@@ -341,6 +356,7 @@ def _serialize_collection_object_full(
 
         # Identification
         "object_number": obj.object_number,
+        "title": _display_title(obj),
         "other_numbers": [
             {"type": n.number_type, "value": n.number_value}
             for n in (obj.other_number_links or [])
@@ -528,6 +544,8 @@ def _serialize_collection_object_full(
         "relationship_count": _count_relationships(obj, db_session),
         "citation_count": _count_citations(obj, db_session),
         "event_count": _count_events(obj, db_session),
+        "style_period_count": _count_links(obj, ObjectStylePeriod, db_session),
+        "place_count": _count_links(obj, ObjectPlaceAuthority, db_session),
 
         # Included relations
         "current_location": _serialize_location(obj.current_location, include_children=False) if obj.current_location else None,
@@ -853,8 +871,8 @@ def _serialize_condition_report(report: ConditionReport) -> dict:
         "linked_entity_id": str(report.linked_entity_id) if report.linked_entity_id else None,
         "overall_condition": report.overall_condition,
         "condition_summary": report.condition_summary,
-        "detailed_findings": report.detailed_findings,
-        "hazards": report.hazards,
+        "detailed_findings": as_notes(report.detailed_findings),
+        "hazards": as_notes(report.hazards),
         "recommendations": report.recommendations,
         "conservation_needed": report.conservation_needed,
         "conservation_priority": report.conservation_priority,
@@ -1051,6 +1069,7 @@ def _serialize_acquisition(acq: Acquisition) -> dict:
         "accessioning_note": acq.accessioning_note,
         "signed_document_types": _signed_document_types(acq),
         "created_at": _iso(acq.created_at),
+        "created_by": str(acq.created_by) if acq.created_by else None,
         "updated_at": _iso(acq.updated_at),
     }
 
@@ -1560,6 +1579,7 @@ def _serialize_deaccession(deacc: Deaccession) -> dict:
         "internal_note": deacc.internal_note,
         "signed_document_types": _signed_document_types(deacc),
         "created_at": _iso(deacc.created_at),
+        "created_by": str(deacc.created_by) if deacc.created_by else None,
         "updated_at": _iso(deacc.updated_at),
     }
 

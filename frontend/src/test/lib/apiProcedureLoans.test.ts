@@ -6,11 +6,7 @@ import {
   createLoanIn,
   updateLoanIn,
   approveLoanIn,
-  receiveLoanIn,
-  returnLoanIn,
-  renewLoanIn,
   rollbackLoanIn,
-  deleteLoanIn,
   getLoanInObjectEntries,
   addLoanInObjectEntry,
   removeLoanInObjectEntry,
@@ -18,9 +14,7 @@ import {
   getLoanOut,
   createLoanOut,
   updateLoanOut,
-  approveLoanOut,
   dispatchLoanOut,
-  deleteLoanOut,
 } from '../../lib/api/procedure/loans';
 
 vi.mock('../../lib/apiClient', () => ({
@@ -125,48 +119,6 @@ describe('api/procedure/loans (Loans In)', () => {
     });
   });
 
-  describe('receiveLoanIn', () => {
-    it('POSTs receipt_date', async () => {
-      vi.mocked(apiClient.apiFetch).mockResolvedValueOnce(validLoanIn);
-      await receiveLoanIn('org-1', 'l-1', '2026-01-15');
-      expect(apiClient.apiFetch).toHaveBeenCalledWith(
-        '/organizations/org-1/collections/loans-in/l-1/receive',
-        expect.objectContaining({
-          method: 'POST',
-          body: JSON.stringify({ receipt_date: '2026-01-15' }),
-        }),
-      );
-    });
-  });
-
-  describe('returnLoanIn', () => {
-    it('POSTs return_date', async () => {
-      vi.mocked(apiClient.apiFetch).mockResolvedValueOnce(validLoanIn);
-      await returnLoanIn('org-1', 'l-1', '2026-02-01');
-      expect(apiClient.apiFetch).toHaveBeenCalledWith(
-        '/organizations/org-1/collections/loans-in/l-1/return',
-        expect.objectContaining({
-          method: 'POST',
-          body: JSON.stringify({ return_date: '2026-02-01' }),
-        }),
-      );
-    });
-  });
-
-  describe('renewLoanIn', () => {
-    it('POSTs new_end_date', async () => {
-      vi.mocked(apiClient.apiFetch).mockResolvedValueOnce(validLoanIn);
-      await renewLoanIn('org-1', 'l-1', '2026-12-31');
-      expect(apiClient.apiFetch).toHaveBeenCalledWith(
-        '/organizations/org-1/collections/loans-in/l-1/renew',
-        expect.objectContaining({
-          method: 'POST',
-          body: JSON.stringify({ new_end_date: '2026-12-31' }),
-        }),
-      );
-    });
-  });
-
   describe('rollbackLoanIn', () => {
     it('POSTs target_status and reason', async () => {
       vi.mocked(apiClient.apiFetch).mockResolvedValueOnce(validLoanIn);
@@ -177,17 +129,6 @@ describe('api/procedure/loans (Loans In)', () => {
           method: 'POST',
           body: JSON.stringify({ target_status: 'requested', reason: 'reverted' }),
         }),
-      );
-    });
-  });
-
-  describe('deleteLoanIn', () => {
-    it('DELETEs', async () => {
-      vi.mocked(apiClient.apiFetch).mockResolvedValueOnce({ success: true });
-      await deleteLoanIn('org-1', 'l-1');
-      expect(apiClient.apiFetch).toHaveBeenCalledWith(
-        '/organizations/org-1/collections/loans-in/l-1',
-        { method: 'DELETE' },
       );
     });
   });
@@ -274,20 +215,6 @@ describe('api/procedure/loans (Loans Out)', () => {
     });
   });
 
-  describe('approveLoanOut', () => {
-    it('POSTs board_approval_required body', async () => {
-      vi.mocked(apiClient.apiFetch).mockResolvedValueOnce(validLoanOut);
-      await approveLoanOut('org-1', 'lo-1', true);
-      expect(apiClient.apiFetch).toHaveBeenCalledWith(
-        '/organizations/org-1/collections/loans-out/lo-1/approve',
-        expect.objectContaining({
-          method: 'POST',
-          body: JSON.stringify({ board_approval_required: true }),
-        }),
-      );
-    });
-  });
-
   describe('dispatchLoanOut', () => {
     it('POSTs dispatch_date body', async () => {
       vi.mocked(apiClient.apiFetch).mockResolvedValueOnce(validLoanOut);
@@ -298,17 +225,6 @@ describe('api/procedure/loans (Loans Out)', () => {
           method: 'POST',
           body: JSON.stringify({ dispatch_date: '2026-03-01' }),
         }),
-      );
-    });
-  });
-
-  describe('deleteLoanOut', () => {
-    it('DELETEs', async () => {
-      vi.mocked(apiClient.apiFetch).mockResolvedValueOnce({ success: true });
-      await deleteLoanOut('org-1', 'lo-1');
-      expect(apiClient.apiFetch).toHaveBeenCalledWith(
-        '/organizations/org-1/collections/loans-out/lo-1',
-        { method: 'DELETE' },
       );
     });
   });

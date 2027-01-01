@@ -6,6 +6,8 @@ from typing import Any
 
 from pydantic import BaseModel
 
+from app.fastapi_app.schemas.common import FieldAccessOut
+
 
 class LocationOut(BaseModel):
     location_id: str
@@ -31,7 +33,7 @@ class LocationOut(BaseModel):
     children: list[LocationOut] | None = None
 
 
-class LocationFullOut(BaseModel):
+class LocationFullOut(FieldAccessOut):
     location_id: str
     organization_id: str
     parent_id: str | None = None
@@ -43,7 +45,7 @@ class LocationFullOut(BaseModel):
     alternate_names: Any = None
     location_type: str | None = None
     is_external: bool | None = None
-    address: str | None = None
+    address: Any = None
     contact_name: str | None = None
     contact_email: str | None = None
     contact_phone: str | None = None

@@ -13,6 +13,7 @@ import { formatErrorMessage } from '../../../lib/formErrors';
 import { validateCreateForm } from '../../../lib/formValidation';
 import type { SaveStatus, ConservationFormData } from './types';
 import { defaultFormData, SECTION_GROUPS, GROUP_ORDER, INITIAL_EXPANDED_SECTIONS } from './types';
+import { today } from '../../../lib/days';
 
 /**
  * Materials are stored one row per material; the form edits them as one
@@ -82,7 +83,7 @@ export function useFormState({
         object_id: conservation.object_id || '',
         conservator_id: conservation.conservator_id || '',
         treatment_type: conservation.treatment_type || 'remedial',
-        proposal_date: conservation.proposal_date || new Date().toISOString().split('T')[0],
+        proposal_date: conservation.proposal_date || today(),
         proposal_summary: conservation.proposal_summary || '',
         proposal_document_ref: conservation.proposal_document_ref || '',
         estimated_duration_days: conservation.estimated_duration_days?.toString() || '',

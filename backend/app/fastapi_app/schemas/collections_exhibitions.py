@@ -6,6 +6,8 @@ from typing import Any
 
 from pydantic import BaseModel
 
+from app.fastapi_app.schemas.common import FieldAccessOut
+
 
 # ============================================================================
 # Exhibition list item (compact)
@@ -41,7 +43,7 @@ class ExhibitionListResponse(BaseModel):
 # ============================================================================
 
 
-class ExhibitionDetailOut(BaseModel):
+class ExhibitionDetailOut(FieldAccessOut):
     """Full exhibition detail including placements and floor plans."""
     exhibition_id: str
     exhibition_number: str | None = None
@@ -64,6 +66,7 @@ class ExhibitionDetailOut(BaseModel):
     is_public: bool | None = None
     public_url_slug: str | None = None
     created_at: str | None = None
+    updated_at: str | None = None
     status_history: list[Any] = []
     floor_plans: list[Any] = []
     placements: list[Any] = []

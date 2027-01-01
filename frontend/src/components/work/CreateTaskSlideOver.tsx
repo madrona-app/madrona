@@ -199,7 +199,7 @@ export function CreateTaskSlideOver({
     if (isEditMode) {
       updateTaskMutation.mutate({
         title: title.trim(),
-        description: description.trim() || undefined,
+        description: description.trim() || null,
         priority,
         due_date: dueDate || null,
         assigned_user_id: assignedUserId || null,

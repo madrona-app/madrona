@@ -15,7 +15,6 @@ vi.mock('../../../lib/api', () => ({
   getConservationTreatment: vi.fn(),
   createConservationTreatment: vi.fn(),
   updateConservationTreatment: vi.fn(),
-  deleteConservationTreatment: vi.fn(),
   getContact: vi.fn(),
 }));
 
@@ -86,7 +85,6 @@ vi.mock('../../../components/collections/ProcedureRequirementsCard', () => ({
 const mockGetTreatment = vi.mocked(api.getConservationTreatment);
 const mockUpdateTreatment = vi.mocked(api.updateConservationTreatment);
 const mockCreateTreatment = vi.mocked(api.createConservationTreatment);
-const mockDeleteTreatment = vi.mocked(api.deleteConservationTreatment);
 const mockGetContact = vi.mocked(api.getContact);
 const mockUseWorkspacePage = vi.mocked(workspacePageHook.useWorkspacePage);
 const mockUseProcedure = vi.mocked(procedureHook.useProcedureRequirements);
@@ -105,8 +103,6 @@ function makeWp(overrides: Partial<ReturnType<typeof workspacePageHook.useWorksp
     isRestricted: () => false,
     hasRestrictions: false,
     dialogs: {
-      showDeleteConfirm: false,
-      setShowDeleteConfirm: vi.fn(),
       showCreateTask: false,
       setShowCreateTask: vi.fn(),
     },
@@ -365,42 +361,6 @@ describe('ConservationWorkspacePage', () => {
     });
   });
 
-  describe('delete mutation', () => {
-    it('fires deleteConservationTreatment when the confirm dialog is accepted', async () => {
-      mockGetTreatment.mockResolvedValue(baseTreatment as never);
-      mockDeleteTreatment.mockResolvedValue({} as never);
-      const setShowDeleteConfirm = vi.fn();
-      mockUseWorkspacePage.mockReturnValue(
-        makeWp({
-          dialogs: {
-            showDeleteConfirm: true,
-            setShowDeleteConfirm,
-            showCreateTask: false,
-            setShowCreateTask: vi.fn(),
-          },
-        })
-      );
-      renderPage();
-      // Locate the Delete button inside the ConfirmDialog by finding the dialog
-      // title "Delete Treatment Record" and walking to its parent.
-      const dialogTitle = await screen.findByText('Delete Treatment Record');
-      const dialogRoot = dialogTitle.closest('div[role="dialog"]')
-        || dialogTitle.parentElement?.parentElement?.parentElement
-        || dialogTitle.parentElement;
-      expect(dialogRoot).toBeTruthy();
-      const buttons = (dialogRoot as HTMLElement).querySelectorAll('button');
-      const confirmBtn = Array.from(buttons).find(
-        (b) => b.textContent?.trim() === 'Delete'
-      );
-      expect(confirmBtn).toBeTruthy();
-      fireEvent.click(confirmBtn as HTMLElement);
-      await waitFor(() => {
-        expect(mockDeleteTreatment).toHaveBeenCalledWith('org-1', 'treatment-1');
-      });
-      expect(setShowDeleteConfirm).toHaveBeenCalledWith(false);
-    });
-  });
-
   describe('SlideOver dialogs', () => {
     it('opens the report slide-over when "Generate Report" is clicked', async () => {
       mockGetTreatment.mockResolvedValue(baseTreatment as never);
@@ -417,8 +377,6 @@ describe('ConservationWorkspacePage', () => {
       mockUseWorkspacePage.mockReturnValue(
         makeWp({
           dialogs: {
-            showDeleteConfirm: false,
-            setShowDeleteConfirm: vi.fn(),
             showCreateTask: true,
             setShowCreateTask: vi.fn(),
           },

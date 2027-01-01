@@ -11,7 +11,6 @@ interface Renewal {
   renewal_number: number;
   previous_end_date: string | null;
   new_end_date: string | null;
-  approved_date: string | null;
   approved_by: string | null;
   reason: string | null;
   note: string | null;

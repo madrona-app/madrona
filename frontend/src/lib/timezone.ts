@@ -1,4 +1,5 @@
 import { logger } from './logger';
+import { toLocalDate } from './days';
 
 /**
  * Timezone utilities for formatting dates based on organization settings.
@@ -34,6 +35,14 @@ export function formatDateWithTimezone(
   locale?: string,
 ): string {
   const loc = locale ?? browserLocale();
+  // A plain day is the same day in every time zone.
+  if (/^\d{4}-\d{2}-\d{2}$/.test(dateString)) {
+    return toLocalDate(dateString).toLocaleDateString(loc, {
+      year: options.year,
+      month: options.month,
+      day: options.day,
+    });
+  }
   try {
     return new Date(dateString).toLocaleString(loc, {
       ...options,

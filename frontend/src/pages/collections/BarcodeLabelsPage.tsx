@@ -20,9 +20,11 @@ interface BarcodeLabelSummary {
   entity_type: string;
   entity_id: string;
   entity_summary: {
-    name: string;
+    object_number?: string | null;
+    part_name?: string | null;
+    name?: string | null;
   } | null;
-  format: string;
+  label_format_label: string;
   status: string;
   print_count: number;
   created_at: string;
@@ -32,9 +34,9 @@ interface ListResponse {
   items: BarcodeLabelSummary[];
   summary: {
     total_active: number;
-    printed: number;
-    unprinted: number;
-    void: number;
+    total_printed: number;
+    total_unprinted: number;
+    total_void: number;
   };
   total: number;
 }
@@ -78,10 +80,10 @@ function LabelRow({ label, orgId }: { label: BarcodeLabelSummary; orgId: string 
         {ENTITY_TYPE_LABELS[label.entity_type] || label.entity_type}
       </td>
       <td className="px-4 py-3 text-sm text-ink">
-        {label.entity_summary?.name || '\u2014'}
+        {label.entity_summary?.object_number || label.entity_summary?.part_name || label.entity_summary?.name || '\u2014'}
       </td>
       <td className="px-4 py-3 text-sm text-ink">
-        {label.format}
+        {label.label_format_label}
       </td>
       <td className="px-4 py-3">
         <span className={`inline-flex items-center px-2 py-0.5 text-xs font-medium rounded-full ${STATUS_STYLES[label.status] || 'bg-stone text-ink'}`}>
@@ -171,7 +173,7 @@ export default function BarcodeLabelsPage() {
   }
 
   const labels = data?.items || [];
-  const summary = data?.summary || { total_active: 0, printed: 0, unprinted: 0, void: 0 };
+  const summary = data?.summary || { total_active: 0, total_printed: 0, total_unprinted: 0, total_void: 0 };
 
   return (
     <div className="max-w-6xl mx-auto">
@@ -219,21 +221,21 @@ export default function BarcodeLabelsPage() {
             <Printer className="w-3.5 h-3.5 text-semantic-success" />
             Printed
           </div>
-          <div className="text-2xl font-semibold text-semantic-success">{summary.printed}</div>
+          <div className="text-2xl font-semibold text-semantic-success">{summary.total_printed}</div>
         </div>
         <div className="bg-parchment border border-lichen rounded-lg p-4">
           <div className="text-sm text-archive mb-1 flex items-center gap-1">
             <Tag className="w-3.5 h-3.5 text-semantic-warning" />
             Unprinted
           </div>
-          <div className="text-2xl font-semibold text-semantic-warning">{summary.unprinted}</div>
+          <div className="text-2xl font-semibold text-semantic-warning">{summary.total_unprinted}</div>
         </div>
         <div className="bg-parchment border border-lichen rounded-lg p-4">
           <div className="text-sm text-archive mb-1 flex items-center gap-1">
             <XCircle className="w-3.5 h-3.5 text-semantic-error" />
             Void
           </div>
-          <div className="text-2xl font-semibold text-semantic-error">{summary.void}</div>
+          <div className="text-2xl font-semibold text-semantic-error">{summary.total_void}</div>
         </div>
       </div>
 

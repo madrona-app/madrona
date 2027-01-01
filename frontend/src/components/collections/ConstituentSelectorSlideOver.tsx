@@ -2,7 +2,7 @@ import { useState, useId, useRef, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Search, User, Building2, Users, Loader2, ArrowLeft, Plus } from 'lucide-react';
 import { getConstituents, createConstituent } from '../../lib/api/constituents';
-import type { Constituent } from '../../lib/api/constituents';
+import type { ConstituentBrief } from '../../lib/api/constituents';
 import SlideOver from '../ui/SlideOver';
 
 interface ConstituentSelectorSlideOverProps {
@@ -160,13 +160,13 @@ export function ConstituentSelectorSlideOver({
   let availableConstituents = searchResults?.items || [];
 
   if (constituentTypes && constituentTypes.length > 0) {
-    availableConstituents = availableConstituents.filter((c: Constituent) =>
-      constituentTypes.includes(c.constituent_type)
+    availableConstituents = availableConstituents.filter((c: ConstituentBrief) =>
+      !!c.constituent_type && constituentTypes.includes(c.constituent_type)
     );
   }
 
   if (excludeIds && excludeIds.size > 0) {
-    availableConstituents = availableConstituents.filter((c: Constituent) => !excludeIds.has(c.constituent_id));
+    availableConstituents = availableConstituents.filter((c: ConstituentBrief) => !excludeIds.has(c.constituent_id));
   }
 
   const isPending = createMutation.isPending;
@@ -241,7 +241,7 @@ export function ConstituentSelectorSlideOver({
                 </div>
               ) : availableConstituents.length > 0 ? (
                 <ul className="max-h-64 overflow-y-auto" aria-label={`${availableConstituents.length} result${availableConstituents.length !== 1 ? 's' : ''}`}>
-                  {availableConstituents.map((c: Constituent) => (
+                  {availableConstituents.map((c: ConstituentBrief) => (
                     <li key={c.constituent_id} className="border-b border-lichen last:border-b-0">
                     <button
                       type="button"
@@ -296,7 +296,7 @@ export function ConstituentSelectorSlideOver({
               <div className="p-3 bg-bark/5 border border-bark/20 rounded-lg" role="status">
                 <p className="text-xs text-archive mb-1">Selected:</p>
                 <p className="text-sm font-medium text-ink">
-                  {availableConstituents.find((c: Constituent) => c.constituent_id === selectedId)?.name || 'Unknown'}
+                  {availableConstituents.find((c: ConstituentBrief) => c.constituent_id === selectedId)?.name || 'Unknown'}
                 </p>
               </div>
             )}

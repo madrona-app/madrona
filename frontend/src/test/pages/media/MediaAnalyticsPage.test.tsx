@@ -7,6 +7,7 @@ import * as api from '../../../lib/api';
 
 vi.mock('../../../lib/api', () => ({
   getMediaUsageReport: vi.fn(),
+  mediaThumbnailUrl: (org: string, media: string) => `/pictures/${org}/${media}`,
 }));
 
 const mockGetMediaUsageReport = vi.mocked(api.getMediaUsageReport);

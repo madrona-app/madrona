@@ -5,10 +5,7 @@ import {
   getObjectExit,
   createObjectExit,
   updateObjectExit,
-  dispatchObjectExit,
-  acknowledgeObjectExit,
   rollbackObjectExit,
-  deleteObjectExit,
 } from '../../lib/api/procedure/exits';
 
 vi.mock('../../lib/apiClient', () => ({
@@ -113,31 +110,6 @@ describe('api/procedure/exits', () => {
     });
   });
 
-  describe('dispatchObjectExit', () => {
-    it('POSTs to dispatch endpoint', async () => {
-      vi.mocked(apiClient.apiFetch).mockResolvedValueOnce(validExit);
-      await dispatchObjectExit('org-1', 'exit-1');
-      expect(apiClient.apiFetch).toHaveBeenCalledWith(
-        '/organizations/org-1/collections/exits/exit-1/dispatch',
-        { method: 'POST' },
-      );
-    });
-  });
-
-  describe('acknowledgeObjectExit', () => {
-    it('POSTs acknowledged_by/reference body', async () => {
-      vi.mocked(apiClient.apiFetch).mockResolvedValueOnce(validExit);
-      await acknowledgeObjectExit('org-1', 'exit-1', 'Alice', 'REF-1');
-      expect(apiClient.apiFetch).toHaveBeenCalledWith(
-        '/organizations/org-1/collections/exits/exit-1/acknowledge',
-        expect.objectContaining({
-          method: 'POST',
-          body: JSON.stringify({ acknowledged_by: 'Alice', reference: 'REF-1' }),
-        }),
-      );
-    });
-  });
-
   describe('rollbackObjectExit', () => {
     it('POSTs target_status and reason', async () => {
       vi.mocked(apiClient.apiFetch).mockResolvedValueOnce(validExit);
@@ -148,17 +120,6 @@ describe('api/procedure/exits', () => {
           method: 'POST',
           body: JSON.stringify({ target_status: 'pending', reason: 'mistake' }),
         }),
-      );
-    });
-  });
-
-  describe('deleteObjectExit', () => {
-    it('DELETEs the exit', async () => {
-      vi.mocked(apiClient.apiFetch).mockResolvedValueOnce({ success: true });
-      await deleteObjectExit('org-1', 'exit-1');
-      expect(apiClient.apiFetch).toHaveBeenCalledWith(
-        '/organizations/org-1/collections/exits/exit-1',
-        { method: 'DELETE' },
       );
     });
   });

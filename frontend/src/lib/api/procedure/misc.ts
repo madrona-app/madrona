@@ -64,7 +64,6 @@ import type {
   // Audit Campaigns
   AuditCampaign,
   PaginatedAuditCampaigns,
-  AuditResult,
   // Use Requests
   UseRequest,
   PaginatedUseRequests,
@@ -183,8 +182,8 @@ export async function completeDocumentationPlan(
 export async function deleteDocumentationPlan(
   organizationId: string,
   planId: string
-): Promise<{ success: boolean }> {
-  return await apiFetch(`/organizations/${organizationId}/collections/documentation-plans/${planId}`, {
+): Promise<void> {
+  await apiFetch(`/organizations/${organizationId}/collections/documentation-plans/${planId}`, {
     method: 'DELETE',
   });
 }
@@ -248,8 +247,8 @@ export async function updateObjectRight(
 export async function deleteObjectRight(
   organizationId: string,
   rightId: string
-): Promise<{ success: boolean }> {
-  return await apiFetch(`/organizations/${organizationId}/collections/rights/${rightId}`, {
+): Promise<void> {
+  await apiFetch(`/organizations/${organizationId}/collections/rights/${rightId}`, {
     method: 'DELETE',
   });
 }
@@ -326,8 +325,8 @@ export async function activateEmergencyPlan(
 export async function deleteEmergencyPlan(
   organizationId: string,
   planId: string
-): Promise<{ success: boolean }> {
-  return await apiFetch(`/organizations/${organizationId}/collections/emergency-plans/${planId}`, {
+): Promise<void> {
+  await apiFetch(`/organizations/${organizationId}/collections/emergency-plans/${planId}`, {
     method: 'DELETE',
   });
 }
@@ -397,8 +396,8 @@ export async function removeIncidentObject(
   organizationId: string,
   reportId: string,
   objectId: string
-): Promise<{ success: boolean }> {
-  return await apiFetch(`/organizations/${organizationId}/collections/incidents/${reportId}/objects/${objectId}`, {
+): Promise<void> {
+  await apiFetch(`/organizations/${organizationId}/collections/incidents/${reportId}/objects/${objectId}`, {
     method: 'DELETE',
   });
 }
@@ -497,20 +496,9 @@ export async function getReviewAssessments(
   organizationId: string,
   reviewId: string,
   params?: { limit?: number; offset?: number }
-): Promise<{ items: ObjectReviewAssessment[]; total: number }> {
+): Promise<{ items: Omit<ObjectReviewAssessment, 'organization_id'>[]; total: number }> {
   const query = buildQueryString(params || {});
   return await apiFetch(`/organizations/${organizationId}/collections/reviews/${reviewId}/assessments${query}`);
-}
-
-export async function createReviewAssessment(
-  organizationId: string,
-  reviewId: string,
-  assessment: Partial<ObjectReviewAssessment>
-): Promise<ObjectReviewAssessment> {
-  return await apiFetch(`/organizations/${organizationId}/collections/reviews/${reviewId}/assessments`, {
-    method: 'POST',
-    body: JSON.stringify(assessment),
-  });
 }
 
 // ============================================================================
@@ -591,26 +579,6 @@ export async function completeAuditCampaign(
     method: 'POST',
   });
   return validate(AuditCampaignSchema, data);
-}
-
-export async function getAuditResults(
-  organizationId: string,
-  campaignId: string,
-  params?: { limit?: number; offset?: number }
-): Promise<{ items: AuditResult[]; total: number }> {
-  const query = buildQueryString(params || {});
-  return await apiFetch(`/organizations/${organizationId}/collections/audits/${campaignId}/results${query}`);
-}
-
-export async function createAuditResult(
-  organizationId: string,
-  campaignId: string,
-  result: Partial<AuditResult>
-): Promise<AuditResult> {
-  return await apiFetch(`/organizations/${organizationId}/collections/audits/${campaignId}/results`, {
-    method: 'POST',
-    body: JSON.stringify(result),
-  });
 }
 
 // ---- Check lists (generated spot-check lists for a campaign) ----
@@ -933,8 +901,8 @@ export async function updateValuation(
 export async function deleteValuation(
   organizationId: string,
   valuationId: string
-): Promise<{ success: boolean }> {
-  return await apiFetch(`/organizations/${organizationId}/collections/valuations/${valuationId}`, {
+): Promise<void> {
+  await apiFetch(`/organizations/${organizationId}/collections/valuations/${valuationId}`, {
     method: 'DELETE',
   });
 }
@@ -1012,8 +980,8 @@ export async function deliverReproduction(
 export async function deleteReproductionRequest(
   organizationId: string,
   requestId: string
-): Promise<{ success: boolean }> {
-  return await apiFetch(`/organizations/${organizationId}/collections/reproduction-requests/${requestId}`, {
+): Promise<void> {
+  await apiFetch(`/organizations/${organizationId}/collections/reproduction-requests/${requestId}`, {
     method: 'DELETE',
   });
 }

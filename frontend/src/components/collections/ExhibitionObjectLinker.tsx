@@ -410,11 +410,11 @@ function EditObjectSlideOver({
         exhibitionId,
         exhibitionObject.exhibition_object_id,
         {
-          section: section || undefined,
+          section: section || null,
           object_status: objectStatus,
-          credit_line_override: creditLineOverride || undefined,
-          special_requirements: specialRequirements || undefined,
-          installation_notes: installationNotes || undefined,
+          credit_line_override: creditLineOverride || null,
+          special_requirements: specialRequirements || null,
+          installation_notes: installationNotes || null,
           condition_in_report_id: conditionInReportId,
           condition_out_report_id: conditionOutReportId,
         }

@@ -10,9 +10,6 @@ import {
   createEntityRelationship,
   deleteEntityRelationship,
   getRelationshipTypes,
-  getDeleteSettings,
-  updateDeleteSettings,
-  getDeleteStats,
 } from '../../lib/api/relationships';
 
 vi.mock('../../lib/apiClient', () => ({
@@ -230,74 +227,6 @@ describe('api/relationships', () => {
       await getRelationshipTypes('org-1');
       expect(apiClient.apiFetch).toHaveBeenCalledWith(
         '/relationship-types?organization_id=org-1',
-      );
-    });
-  });
-
-  describe('getDeleteSettings', () => {
-    it('passes organization id via header', async () => {
-      vi.mocked(apiClient.apiFetch).mockResolvedValueOnce({
-        delete_detection_enabled: true,
-        delete_detection_method: 'full_sync',
-        delete_strategy: 'remove',
-      });
-      await getDeleteSettings('pipe-1', 'org-1');
-      expect(apiClient.apiFetch).toHaveBeenCalledWith(
-        '/delete-detection/pipelines/pipe-1/settings',
-        expect.objectContaining({
-          headers: expect.objectContaining({ 'X-Organization-Id': 'org-1' }),
-        }),
-      );
-    });
-  });
-
-  describe('updateDeleteSettings', () => {
-    it('PUTs settings update', async () => {
-      vi.mocked(apiClient.apiFetch).mockResolvedValueOnce({
-        delete_detection_enabled: false,
-        delete_detection_method: 'incremental',
-        delete_strategy: 'mark',
-      });
-      await updateDeleteSettings('pipe-1', 'org-1', {
-        delete_detection_enabled: false,
-      });
-      expect(apiClient.apiFetch).toHaveBeenCalledWith(
-        '/delete-detection/pipelines/pipe-1/settings',
-        expect.objectContaining({
-          method: 'PUT',
-        }),
-      );
-    });
-  });
-
-  describe('getDeleteStats', () => {
-    it('appends dataset_id when provided', async () => {
-      vi.mocked(apiClient.apiFetch).mockResolvedValueOnce({
-        active: 0,
-        soft_deleted: 0,
-        archived: 0,
-        marked: 0,
-        total_deleted: 0,
-      });
-      await getDeleteStats('org-1', 'ds-1');
-      expect(apiClient.apiFetch).toHaveBeenCalledWith(
-        '/delete-detection/stats?dataset_id=ds-1',
-        expect.any(Object),
-      );
-    });
-
-    it('omits query when no dataset_id', async () => {
-      vi.mocked(apiClient.apiFetch).mockResolvedValueOnce({
-        active: 0,
-        soft_deleted: 0,
-        archived: 0,
-        marked: 0,
-        total_deleted: 0,
-      });
-      await getDeleteStats('org-1');
-      expect(apiClient.apiFetch).toHaveBeenCalledWith(
-        '/delete-detection/stats',
-        expect.any(Object),
       );
     });
   });

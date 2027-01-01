@@ -827,6 +827,8 @@ def list_exhibition_labels(
                 "generated_text": label.generated_text,
                 "custom_text": label.custom_text,
                 "status": label.status,
+                "approved_at": label.approved_at.isoformat() if label.approved_at else None,
+                "last_printed_at": label.last_printed_at.isoformat() if label.last_printed_at else None,
                 "print_count": label.print_count,
                 "created_at": label.created_at.isoformat() if label.created_at else None,
             }
@@ -1135,12 +1137,18 @@ def list_touring_venues(
         .order_by(ExhibitionVenue.tour_order)
         .all()
     )
+    venue_names = dict(
+        db.query(Venue.venue_id, Venue.name).filter(Venue.venue_id.in_([v.venue_id for v in venues if v.venue_id]))
+    )
 
     return {
         "exhibition_venues": [
             {
                 "exhibition_venue_id": str(v.exhibition_venue_id),
                 "venue_id": str(v.venue_id) if v.venue_id else None,
+                "venue_name": venue_names.get(v.venue_id),
+                "contact_id": str(v.contact_id) if v.contact_id else None,
+                "loan_agreement_id": str(v.loan_agreement_id) if v.loan_agreement_id else None,
                 "external_venue_name": v.external_venue_name,
                 "external_venue_address": v.external_venue_address,
                 "tour_order": v.tour_order,

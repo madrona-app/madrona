@@ -14,6 +14,7 @@ import { EntryExitLinker } from '../../../components/collections/EntryExitLinker
 import SlideOver from '../../../components/ui/SlideOver';
 import { markObjectEntryReturned } from '../../../lib/api';
 import type { LinkedRecordsSectionProps } from './types';
+import { today } from '../../../lib/days';
 
 export function LinkedAcquisitionSection({
   orgId,
@@ -206,15 +207,15 @@ function SignOffReturnSlideOver({
 }) {
   const uid = useId();
   const queryClient = useQueryClient();
-  const today = new Date().toISOString().slice(0, 10);
-  const [returnDate, setReturnDate] = useState(today);
+  const todayDay = today();
+  const [returnDate, setReturnDate] = useState(todayDay);
   const [returnedTo, setReturnedTo] = useState(depositorName || '');
   const [signatureReference, setSignatureReference] = useState('');
   const [outcomeNote, setOutcomeNote] = useState('');
   const [error, setError] = useState<string | null>(null);
 
   const reset = () => {
-    setReturnDate(today);
+    setReturnDate(todayDay);
     setReturnedTo(depositorName || '');
     setSignatureReference('');
     setOutcomeNote('');

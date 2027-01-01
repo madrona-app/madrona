@@ -17,6 +17,7 @@ import {
   submitForReview,
 } from '../../lib/api/recordWorkflow';
 import type { RecordReview } from '../../lib/api/recordWorkflow';
+import { toLocalDate } from '../../lib/days';
 
 const fieldClass =
   'w-full px-3 py-2 text-sm border border-lichen rounded-lg bg-parchment text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2 focus-visible:border-bark aria-[invalid=true]:border-semantic-error';
@@ -24,7 +25,7 @@ const focusRing = 'focus-visible:outline-none focus-visible:ring-2 focus-visible
 
 function formatDate(iso: string | null): string {
   if (!iso) return '';
-  return new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
+  return toLocalDate(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
 }
 
 interface RecordWorkflowPanelProps {

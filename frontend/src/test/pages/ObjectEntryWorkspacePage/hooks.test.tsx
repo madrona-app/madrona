@@ -11,7 +11,6 @@ const apiMocks = vi.hoisted(() => ({
   getObjectEntry: vi.fn(),
   createObjectEntry: vi.fn(),
   updateObjectEntry: vi.fn(),
-  deleteObjectEntry: vi.fn(),
   getAcquisitions: vi.fn(),
   getEntryLinkedLoans: vi.fn(),
   getObjectExits: vi.fn(),
@@ -229,23 +228,6 @@ describe('useEntryForm', () => {
       'entry-1',
       { status: 'received' },
     );
-  });
-
-  it('deleteMutation calls deleteObjectEntry with org + entry id', async () => {
-    apiMocks.deleteObjectEntry.mockResolvedValue(undefined);
-
-    const { result } = renderHook(
-      () => useEntryForm('org-1', 'entry-1', false),
-      { wrapper: wrapper() },
-    );
-
-    await waitFor(() => expect(result.current.entry).toBeDefined());
-
-    await act(async () => {
-      await result.current.deleteMutation.mutateAsync();
-    });
-
-    expect(apiMocks.deleteObjectEntry).toHaveBeenCalledWith('org-1', 'entry-1');
   });
 
   it('triggerSave is a no-op in create mode', () => {

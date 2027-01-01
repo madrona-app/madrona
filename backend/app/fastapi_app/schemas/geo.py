@@ -86,6 +86,11 @@ class UpdateShipmentGeometryRequest(BaseModel):
 
 
 class GeocodeResponse(BaseModel):
+    success: bool
+    point: dict[str, float] | None = None
+    display_name: str | None = None
+    address_components: dict[str, Any] | None = None
+    error: str | None = None
     latitude: float | None = None
     longitude: float | None = None
     formatted_address: str | None = None

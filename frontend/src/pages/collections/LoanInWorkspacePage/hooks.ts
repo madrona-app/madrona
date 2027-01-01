@@ -18,6 +18,7 @@ import {
 import type { LoanInStatus } from './types';
 import { useFormState } from './useFormState';
 import { useSectionState } from './useSectionState';
+import { daysUntil } from '../../../lib/days';
 
 export function useLoanInWorkspace() {
   const { orgId, loanId } = useParams<{ orgId: string; loanId?: string }>();
@@ -249,11 +250,6 @@ export function useLoanInWorkspace() {
       facility_report_approved: formData.facility_report_approved,
       facility_report_approved_date: formData.facility_report_approved_date,
     },
-    shipping: {
-      shipping_method: formData.shipping_method,
-      shipping_company: formData.shipping_company,
-      crate_specifications: formData.crate_specifications,
-    },
     agreement: {
       loan_agreement_reference: formData.loan_agreement_reference,
       loan_agreement_date: formData.loan_agreement_date,
@@ -304,7 +300,7 @@ export function useLoanInWorkspace() {
 
   // Calculate days remaining
   const daysRemaining = loan?.loan_end_date
-    ? Math.floor((new Date(loan.loan_end_date).getTime() - new Date().getTime()) / (1000 * 60 * 60 * 24))
+    ? daysUntil(loan.loan_end_date)
     : null;
 
   // Build display title

@@ -7,7 +7,7 @@ const baseMapping = {
   ai_tag_type: 'label',
   ai_tag_value: 'cat',
   definition_id: 'd-1',
-  definition_display_name: 'Subject',
+  definition: { definition_id: 'd-1', display_name: 'Subject' },
   mapped_value: 'feline',
   auto_apply: true,
   min_confidence: 0.85,
@@ -37,10 +37,10 @@ describe('MappingRow', () => {
     expect(screen.getByText('85% min')).toBeInTheDocument();
   });
 
-  it('shows "Unknown" when definition_display_name is missing', () => {
+  it('shows "Unknown" when the field it fills is gone', () => {
     render(
       <MappingRow
-        mapping={{ ...baseMapping, definition_display_name: null }}
+        mapping={{ ...baseMapping, definition: null }}
         onEdit={vi.fn()}
         onDelete={vi.fn()}
       />,

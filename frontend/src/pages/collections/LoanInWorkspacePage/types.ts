@@ -22,6 +22,7 @@ import {
   Activity,
   ClipboardCheck,
 } from 'lucide-react';
+import { today } from '../../../lib/days';
 
 // Status type extracted from the LoanIn schema
 export type LoanInStatus = LoanIn['status'];
@@ -55,12 +56,6 @@ export interface FormData {
   facility_report_approved: boolean;
   facility_report_approved_date: string;
   facility_report_note: string;
-  shipping_method: string;
-  shipping_company: string;
-  courier_required: boolean;
-  courier_details: string;
-  crate_required: boolean;
-  crate_specifications: string;
   loan_agreement_reference: string;
   loan_agreement_date: string;
   loan_agreement_signed_date: string;
@@ -99,7 +94,7 @@ export const defaultFormData: FormData = {
   exhibition_id: '',
   exhibition_name: '',
   exhibition_venue: '',
-  request_date: new Date().toISOString().split('T')[0],
+  request_date: today(),
   approval_date: '',
   loan_start_date: '',
   loan_end_date: '',
@@ -118,12 +113,6 @@ export const defaultFormData: FormData = {
   facility_report_approved: false,
   facility_report_approved_date: '',
   facility_report_note: '',
-  shipping_method: '',
-  shipping_company: '',
-  courier_required: false,
-  courier_details: '',
-  crate_required: false,
-  crate_specifications: '',
   loan_agreement_reference: '',
   loan_agreement_date: '',
   loan_agreement_signed_date: '',

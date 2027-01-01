@@ -51,6 +51,7 @@ import { mediaThumbnailUrl } from '../../lib/api/media';
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
 import { RecordAuditHistory } from '../../components/workspace/RecordAuditHistory';
 import { formatDateTime } from '@/lib/formatters';
+import { toLocalInput } from '../../lib/days';
 
 // =============================================================================
 // Helpers
@@ -259,9 +260,9 @@ export default function PageEditorPage() {
       updatePage(orgId!, savedPageId!, {
         title,
         slug: slug || undefined,
-        excerpt: excerpt || undefined,
-        meta_title: metaTitle || undefined,
-        meta_description: metaDescription || undefined,
+        excerpt: excerpt,
+        meta_title: metaTitle,
+        meta_description: metaDescription,
         template,
         featured_image_media_id: featuredImageMediaId || null,
         og_image_media_id: ogImageMediaId || null,
@@ -661,8 +662,8 @@ export default function PageEditorPage() {
                   <label htmlFor="schedule-datetime" className="block text-sm font-medium text-ink mb-3">Schedule Publication</label>
                   <input
                     type="datetime-local"
-                    defaultValue={publishAt ? new Date(publishAt).toISOString().slice(0, 16) : ''}
-                    min={new Date().toISOString().slice(0, 16)}
+                    defaultValue={toLocalInput(publishAt)}
+                    min={toLocalInput(new Date())}
                     className="w-full border border-lichen rounded-lg px-3 py-2 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2 focus-visible:border-bark mb-3"
                     id="schedule-datetime"
                   />

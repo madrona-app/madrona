@@ -296,7 +296,7 @@ export function useSectionSummaries(
     if (label) {
       const parts = (items: (string | null | undefined)[]) => items.filter(Boolean).join(' \u00b7 ') || undefined;
       return {
-        entity: parts([label.entity_type_label, label.entity_summary?.object_number || label.entity_summary?.name]),
+        entity: parts([label.entity_type_label, label.entity_summary?.object_number || label.entity_summary?.part_name || label.entity_summary?.name]),
         format: parts([label.label_format_label, label.barcode_value]),
         label: parts([label.status_label, label.print_count > 0 ? `Printed \u00d7${label.print_count}` : 'Not printed']),
         actions: undefined,
@@ -348,7 +348,7 @@ export function printLabel(
   const institutionName = branding?.letterhead_name || '';
   const logoUrl = branding?.logo_url || '';
   const footerText = branding?.footer_text || '';
-  const accessionNo = label.entity_summary?.object_number || label.entity_summary?.name || label.entity_id;
+  const accessionNo = label.entity_summary?.object_number || label.entity_summary?.part_name || label.entity_summary?.name || label.entity_id;
   const title = label.entity_summary?.title || '';
   const isCompact = size.heightMm <= 30;
   const isSquare = Math.abs(size.widthMm - size.heightMm) < 5;

@@ -206,8 +206,6 @@ describe('LoanInWorkspacePage types', () => {
       expect(defaultFormData.indemnity).toBe(false);
       expect(defaultFormData.facility_report_sent).toBe(false);
       expect(defaultFormData.facility_report_approved).toBe(false);
-      expect(defaultFormData.courier_required).toBe(false);
-      expect(defaultFormData.crate_required).toBe(false);
       expect(defaultFormData.closing_invoice_sent).toBe(false);
       expect(defaultFormData.receipt_acknowledged).toBe(false);
       expect(defaultFormData.conditions_met_confirmed).toBe(false);

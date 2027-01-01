@@ -8,7 +8,6 @@ import {
   approveAcquisition,
   completeAcquisition,
   rollbackAcquisition,
-  deleteAcquisition,
   getAcquisitionObjects,
   linkAcquisitionObject,
   unlinkAcquisitionObject,
@@ -131,17 +130,6 @@ describe('api/procedure/acquisitions', () => {
           method: 'POST',
           body: JSON.stringify({ target_status: 'proposed', reason: 'reverted' }),
         }),
-      );
-    });
-  });
-
-  describe('deleteAcquisition', () => {
-    it('DELETEs', async () => {
-      vi.mocked(apiClient.apiFetch).mockResolvedValueOnce({ success: true });
-      await deleteAcquisition('org-1', 'acq-1');
-      expect(apiClient.apiFetch).toHaveBeenCalledWith(
-        '/organizations/org-1/collections/acquisitions/acq-1',
-        { method: 'DELETE' },
       );
     });
   });

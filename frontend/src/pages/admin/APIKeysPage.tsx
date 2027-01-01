@@ -94,7 +94,7 @@ export default function APIKeysPage() {
     setCreating(true);
     setError(null);
     try {
-      const data = await apiFetch<{ data: { secret_api_key: string } }>(
+      const data = await apiFetch<{ secret_api_key: string }>(
         `/organizations/${orgId}/api-keys`,
         {
           method: 'POST',
@@ -105,7 +105,7 @@ export default function APIKeysPage() {
           }),
         },
       );
-      setCreatedKey(data.data.secret_api_key);
+      setCreatedKey(data.secret_api_key);
       setShowCreateForm(false);
       fetchKeys();
     } catch (err: any) {

@@ -11,6 +11,13 @@ database first; migrations run on boot and are not reversible.
 
 ## [Unreleased]
 
+### Before you upgrade
+- **Check the times of events still to come.** A time typed for an event was
+  stored as if it had been typed in Greenwich, so visitors were shown it hours
+  off. Times typed from this version on are right. One typed before is shown to
+  staff as visitors see it: open each coming event and correct it. The same
+  goes for pages waiting to be published at a set time.
+
 ### Fixed
 - **The public API and MCP can be reached, and accept API keys.** The web
   server passed neither `/public/v1` nor `/mcp` to the backend, so a program
@@ -47,12 +54,58 @@ database first; migrations run on boot and are not reversible.
 - An object whose number ends like a file name, such as `12.jpg`, opens.
 - An event that is still a draft could be read on the public site by someone
   who guessed its address. It is now not found, as it was never listed.
+- **Buttons that did nothing.** Every call the app makes was compared with what
+  the server answers, and those that did not match are fixed: an address the
+  server doesn't have, the wrong method, or a missing security token. Among
+  them, starting and completing collection reviews and documentation plans,
+  activating an emergency plan, denying a use request, undoing a run, data
+  profiles, the deletion settings of pipelines and destinations, signed consent
+  forms, and the thumbnails in media pickers. A test now makes the same
+  comparison on every change.
+- **Forms that said "Saved" and kept only part of what was typed.** Use
+  requests, reproduction requests, emergency plans, incidents, condition
+  reports, exhibitions, people, and the other names of places, subjects and
+  styles now keep every field. A condition report with a sentence under
+  hazards, and a style period with dates, could not be saved at all. Each of 26
+  record forms is now saved and read back, field by field, in a test.
+- **A field emptied in a form stays empty.** In about fifteen smaller forms,
+  among them media rights and consent, touring stops, object parts,
+  departments and label templates, the old value came back.
+- **Public object pages** name each measurement, show the credit of the image,
+  and no longer leave a bare ":" in their place. "Preview on Discover" opens
+  for an object that has a maker.
+- **Screens that showed nothing, or an error, for a good answer.** Saving an
+  exhibition reported an error; a new API key was never shown; the Labels tab,
+  relationships and AI tag mappings stayed empty; media jobs still waiting were
+  shown as failed; and names were missing beside checklist tasks, reproduction
+  requests, touring venues and an incident's objects. Objects with a title but
+  no object name were "Untitled" in pickers; every line of the rights list was
+  "Untitled" and "Unknown"; a file's archive packages could not be listed;
+  barcode labels showed no name; and an object's headings never counted its
+  places, styles, related objects, citations or events.
+- Whoever asks for an acquisition or a deaccession can change it while it waits
+  for approval, as with loans. The app could not tell who had asked.
+- Saving the organization's name or time zone no longer reports an error.
+- **Dates are the day that was typed.** West of Greenwich, many were shown a
+  day early, and something due today counted as overdue.
+- A movement is recorded on the date typed, not always today. Moving an object
+  that came from an import now changes its location.
+- Previewing an action on selected media lists those, not the whole workspace.
+- A database connection in Bridge can be tested, browsed and previewed. Each
+  failed however good the connection was. (No connector kind for databases
+  comes with Madrona; this is for installations that added one.)
 
 ### Added
 - **Readiness**, at the top of Planning on an exhibition's page: tasks,
   shipments, loans and budget at a glance, each opening its section.
 
 ### Removed
+- The Delete button on acquisitions, loans, object entries and exits,
+  conservation treatments, deaccessions, incidents, use requests, indemnity
+  arrangements and collection reviews. The server keeps these records, so the
+  button never worked.
+- "Test run (10 records)" when starting a pipeline, which always imported
+  everything.
 - The checkbox for thumbnails in the object checklist, which did nothing.
   Elevation drawings and installation specifications are offered only for an
   exhibition with objects placed on walls.

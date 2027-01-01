@@ -21,6 +21,7 @@ import type { ObjectRight } from '../../lib/schemas';
 import ConfirmDialog from '../../components/ConfirmDialog';
 import { RightsExportControls } from '../../components/collections/ObjectExportControls';
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
+import { daysUntil, isPastDay, toLocalDate } from '../../lib/days';
 
 const SCROLL_KEY = 'rights-scroll';
 const LIMIT = 24;
@@ -98,8 +99,8 @@ function RightRow({ right, orgId, onDelete, onNavigate }: {
         )}
       </td>
       <td className="px-4 py-3">
-        {right.rights_holder_contact?.name ? (
-          <span className="text-sm text-ink">{right.rights_holder_contact.name}</span>
+        {right.rights_holder_contact_name ? (
+          <span className="text-sm text-ink">{right.rights_holder_contact_name}</span>
         ) : (
           <span className="text-sm text-archive italic">Unknown</span>
         )}
@@ -299,14 +300,14 @@ export default function RightsPage() {
     orphan: rights.filter((r: ObjectRight) => r.is_orphan_work).length,
     expiringSoon: rights.filter((r: ObjectRight) => {
       if (!r.end_date || r.is_perpetual) return false;
-      const endDate = new Date(r.end_date);
+      const endDate = toLocalDate(r.end_date);
       const threeMonths = new Date();
       threeMonths.setMonth(threeMonths.getMonth() + 3);
-      return endDate <= threeMonths && endDate > new Date();
+      return endDate <= threeMonths && !isPastDay(r.end_date);
     }).length,
     needsReview: rights.filter((r: ObjectRight) => {
       if (!r.next_review_date) return false;
-      return new Date(r.next_review_date) <= new Date();
+      return daysUntil(r.next_review_date) <= 0;
     }).length,
   };
 

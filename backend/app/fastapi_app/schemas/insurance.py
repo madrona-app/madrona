@@ -133,6 +133,9 @@ class IndemnityArrangementOut(BaseModel):
     gap_coverage_id: str | None = None
     status: str | None = None
     status_label: str | None = None
+    authorizer_id: str | None = None
+    authorization_date: str | None = None
+    authorization_note: str | None = None
     notes: str | None = None
     created_at: str | None = None
     updated_at: str | None = None

@@ -1029,14 +1029,6 @@ export const ObjectRightSchema = z.object({
   // Joined data
   object_number: z.string().nullable().optional(),
   object_title: z.string().nullable().optional(),
-  rights_holder_contact: z.object({
-    contact_id: z.string(),
-    name: z.string(),
-    contact_type: z.string(),
-    email: z.string().nullable().optional(),
-    phone: z.string().nullable().optional(),
-    organization_name: z.string().nullable().optional(),
-  }).nullable().optional(),
 });
 
 export type ObjectRight = z.infer<typeof ObjectRightSchema>;
@@ -1130,9 +1122,11 @@ export const IncidentReportObjectSchema = z.object({
   incident_id: z.string().nullable().optional(),
   organization_id: z.string().nullable().optional(),
   object_id: z.string().nullable().optional(),
-  // Joined object details
-  object_number: z.string().nullable().optional(),
-  object_title: z.string().nullable().optional(),
+  object: z.object({
+    object_id: z.string(),
+    object_number: z.string().nullable().optional(),
+    object_name: z.string().nullable().optional(),
+  }).nullable().optional(),
   damage_description: z.string().nullable().optional(),
   damage_extent: z.string().nullable().optional(), // minor, moderate, severe, total_loss
   condition_before: z.string().nullable().optional(),
@@ -1248,15 +1242,13 @@ export const CollectionsReviewSchema = z.object({
   review_type: z.string(), // significance, relevance, care, deaccession, rationalization, thematic, condition, documentation, comprehensive
   // Scope
   scope_description: z.string().nullable().optional(),
-  target_collections: z.array(z.string()).nullable().optional(),
-  target_locations: z.array(z.string()).nullable().optional(),
   // Methodology
   methodology: z.string().nullable().optional(),
   assessment_criteria: z.any().nullable().optional(), // JSONB
   scoring_guidance: z.string().nullable().optional(),
   // Team
-  review_lead_id: z.string().nullable().optional(),
-  review_team: z.array(z.string()).nullable().optional(),
+  lead_reviewer: z.string().nullable().optional(),
+  review_team: z.array(z.unknown()).nullable().optional(),
   // Dates
   planned_start_date: z.string().nullable().optional(),
   planned_end_date: z.string().nullable().optional(),
@@ -1271,7 +1263,7 @@ export const CollectionsReviewSchema = z.object({
   follow_up_actions: z.any().nullable().optional(), // JSONB
   // Status
   status: z.string(), // draft, approved, in_progress, completed, cancelled
-  approved_by_id: z.string().nullable().optional(),
+  approved_by: z.string().nullable().optional(),
   approval_date: z.string().nullable().optional(),
   // Audit
   created_at: z.string().nullable().optional(),
@@ -2104,6 +2096,11 @@ export const CreateExhibitionResponseSchema = z.object({
   message: z.string(),
 }).passthrough();
 
+export const UpdateExhibitionResponseSchema = z.object({
+  exhibition_id: z.string(),
+  message: z.string(),
+}).passthrough();
+
 export const ExhibitionObjectSchema = z.object({
   exhibition_object_id: z.string(),
   object_id: z.string().nullable().optional(),
@@ -2205,9 +2202,8 @@ export const ExhibitionLabelSchema = z.object({
   exhibition_object_id: z.string().nullable().optional(),
   template_id: z.string().nullable().optional(),
   label_type: z.string(),
-  generated_text: z.string(),
+  generated_text: z.string().nullable().optional(),
   custom_text: z.string().nullable().optional(),
-  display_text: z.string(),
   status: z.string(),
   reviewed_by: z.string().nullable().optional(),
   reviewed_at: z.string().nullable().optional(),
@@ -2219,12 +2215,11 @@ export const ExhibitionLabelSchema = z.object({
 }).passthrough();
 
 export const ExhibitionLabelsResponseSchema = z.object({
-  labels: z.array(ExhibitionLabelSchema).default([]),
+  exhibition_labels: z.array(ExhibitionLabelSchema),
 }).passthrough();
 
 export const GenerateExhibitionLabelsResponseSchema = z.object({
-  generated_count: z.number(),
-  exhibition_object_ids: z.array(z.string()),
+  labels_created: z.number(),
   message: z.string(),
 }).passthrough();
 
@@ -2241,7 +2236,7 @@ export const FrameStyleSchema = z.object({
   profile_type: z.string(),
   default_width_cm: z.number(),
   default_depth_cm: z.number(),
-  color: z.string().nullable().optional(),
+  color_hex: z.string().nullable().optional(),
   material: z.string().nullable().optional(),
   preview_image_url: z.string().nullable().optional(),
   is_system: z.boolean(),
@@ -2310,7 +2305,6 @@ export const CreateContentBlockResponseSchema = z.object({
 }).passthrough();
 
 export const UpdateContentBlockResponseSchema = z.object({
-  block_id: z.string(),
   message: z.string(),
 }).passthrough();
 
@@ -2348,7 +2342,6 @@ export const CreateExhibitionVenueResponseSchema = z.object({
 }).passthrough();
 
 export const UpdateExhibitionVenueResponseSchema = z.object({
-  exhibition_venue_id: z.string(),
   message: z.string(),
 }).passthrough();
 

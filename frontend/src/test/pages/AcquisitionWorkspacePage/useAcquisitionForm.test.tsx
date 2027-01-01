@@ -10,7 +10,6 @@ vi.mock('../../../lib/api', () => ({
   getAcquisition: vi.fn(),
   createAcquisition: vi.fn(),
   updateAcquisition: vi.fn(),
-  deleteAcquisition: vi.fn(),
   rollbackAcquisition: vi.fn(),
   approveAcquisition: vi.fn(),
   completeAcquisition: vi.fn(),
@@ -20,7 +19,6 @@ vi.mock('../../../lib/api', () => ({
 const mockGetAcquisition = vi.mocked(api.getAcquisition);
 const mockCreateAcquisition = vi.mocked(api.createAcquisition);
 const mockUpdateAcquisition = vi.mocked(api.updateAcquisition);
-const mockDeleteAcquisition = vi.mocked(api.deleteAcquisition);
 const mockRollbackAcquisition = vi.mocked(api.rollbackAcquisition);
 const mockApproveAcquisition = vi.mocked(api.approveAcquisition);
 const mockCompleteAcquisition = vi.mocked(api.completeAcquisition);
@@ -464,35 +462,6 @@ describe('useAcquisitionForm', () => {
           'proposed',
           'Donor pulled out'
         );
-      });
-    });
-
-    it('delete mutation navigates back to list', async () => {
-      mockGetAcquisition.mockResolvedValue(acquisitionFixture as never);
-      mockDeleteAcquisition.mockResolvedValue({} as never);
-
-      const { result } = renderHook(
-        () => useAcquisitionForm('org-1', 'acq-1', false),
-        {
-          wrapper: createWrapper(
-            '/organizations/org-1/collections/acquisitions/acq-1'
-          ),
-        }
-      );
-
-      await waitFor(() => {
-        expect(result.current.acquisition).toBeDefined();
-      });
-
-      act(() => {
-        result.current.deleteMutation.mutate();
-      });
-
-      await waitFor(() => {
-        expect(mockDeleteAcquisition).toHaveBeenCalledWith('org-1', 'acq-1');
-      });
-      await waitFor(() => {
-        expect(lastLocationPath).toBe('/organizations/org-1/collections/acquisitions');
       });
     });
   });

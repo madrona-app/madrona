@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import * as apiClient from '../../lib/apiClient';
-import { getApprovals, getApprovalsCount } from '../../lib/api/approvals';
+import { getApprovals } from '../../lib/api/approvals';
 
 vi.mock('../../lib/apiClient', () => ({
   apiFetch: vi.fn(),
@@ -40,20 +40,6 @@ describe('api/approvals', () => {
       apiFetchMock.mockResolvedValueOnce(response);
       const result = await getApprovals('org-1');
       expect(result).toBe(response);
-    });
-  });
-
-  describe('getApprovalsCount', () => {
-    it('hits the count endpoint for the org', async () => {
-      await getApprovalsCount('org-1');
-      const url = apiFetchMock.mock.calls[0][0];
-      expect(url).toBe('/organizations/org-1/approvals/count');
-    });
-
-    it('returns the response from apiFetch', async () => {
-      apiFetchMock.mockResolvedValueOnce({ pending_count: 7 });
-      const result = await getApprovalsCount('org-1');
-      expect(result.pending_count).toBe(7);
     });
   });
 });

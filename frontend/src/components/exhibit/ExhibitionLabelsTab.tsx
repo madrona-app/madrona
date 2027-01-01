@@ -91,7 +91,7 @@ export function ExhibitionLabelsTab({
   });
 
   const templates = templatesData?.label_templates || [];
-  const labels = labelsData?.labels || [];
+  const labels = labelsData?.exhibition_labels || [];
 
   // Group labels by status
   const labelsByStatus = {
@@ -261,7 +261,7 @@ export function ExhibitionLabelsTab({
                           <Tag size={16} className="text-archive shrink-0" />
                           <div className="min-w-0">
                             <div className="text-sm text-ink truncate max-w-md">
-                              {label.display_text.split('\n')[0]}
+                              {(label.custom_text || label.generated_text || '').split('\n')[0]}
                             </div>
                             <div className="text-xs text-archive">
                               {label.label_type}

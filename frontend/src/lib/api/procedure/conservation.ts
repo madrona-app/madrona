@@ -58,39 +58,3 @@ export async function updateConservationTreatment(
   return validate(ConservationTreatmentSchema, data);
 }
 
-export async function approveConservationTreatment(
-  organizationId: string,
-  treatmentId: string,
-  note?: string
-): Promise<ConservationTreatment> {
-  const data = await apiFetch(`/organizations/${organizationId}/collections/conservation/${treatmentId}/approve`, {
-    method: 'POST',
-    body: JSON.stringify({ note }),
-  });
-  return validate(ConservationTreatmentSchema, data);
-}
-
-export async function startConservationTreatment(
-  organizationId: string,
-  treatmentId: string,
-  startDate?: string
-): Promise<ConservationTreatment> {
-  const data = await apiFetch(`/organizations/${organizationId}/collections/conservation/${treatmentId}/start`, {
-    method: 'POST',
-    body: JSON.stringify({ start_date: startDate }),
-  });
-  return validate(ConservationTreatmentSchema, data);
-}
-
-export async function completeConservationTreatment(
-  organizationId: string,
-  treatmentId: string,
-  endDate?: string
-): Promise<ConservationTreatment> {
-  const data = await apiFetch(`/organizations/${organizationId}/collections/conservation/${treatmentId}/complete`, {
-    method: 'POST',
-    body: JSON.stringify({ end_date: endDate }),
-  });
-  return validate(ConservationTreatmentSchema, data);
-}
-

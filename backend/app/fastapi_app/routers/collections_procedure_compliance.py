@@ -124,6 +124,7 @@ def _serialize_collections_review(cr: CollectionsReview) -> dict:
         "follow_up_actions": None,
         "status": cr.status,
         "lead_reviewer": str(cr.review_lead_id) if cr.review_lead_id else None,
+        "review_team": cr.review_team,
         "notes": cr.review_note,
         "created_by": str(cr.created_by_id) if cr.created_by_id else None,
         "created_at": cr.created_at.isoformat() if cr.created_at else None,

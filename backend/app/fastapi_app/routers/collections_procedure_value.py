@@ -30,7 +30,7 @@ def _parse_date(val):
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import or_
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.fastapi_app.integrity_errors import integrity_http_error
 from app.database import get_db
@@ -38,6 +38,7 @@ from app.fastapi_app.dependencies.auth import AuthContext, require_permission
 from app.models import CollectionObject, Valuation, ReproductionRequest
 from app.permissions import Permission
 from app.services.api_security import escape_ilike
+from app.services.archival_hierarchy import display_title
 from app.services.entity_notifications import notify_approval, notify_status_change
 from app.services.validation_utils import parse_uuid_or_raise
 from app.fastapi_app.schemas.collections_procedure_value import (
@@ -48,6 +49,7 @@ from app.fastapi_app.schemas.collections_procedure_value import (
     ReproductionRequestListResponse,
 )
 from app.fastapi_app.schemas.common import MessageResponse
+from app.services.collections.record_fields import apply_record_fields
 
 logger = logging.getLogger(__name__)
 
@@ -100,13 +102,26 @@ def _serialize_valuation(v: Valuation, object_number: str = None, object_title: 
     }
 
 
-def _serialize_reproduction_request(rr: ReproductionRequest) -> dict:
+def _serialize_reproduction_requests(db: Session, requests: list[ReproductionRequest]) -> list[dict]:
+    """Each request, with the number and title of the object it is for."""
+    objects = {
+        obj.object_id: obj
+        for obj in db.query(CollectionObject)
+        .options(selectinload(CollectionObject.title_links))
+        .filter(CollectionObject.object_id.in_({r.object_id for r in requests if r.object_id}))
+    }
+    return [_serialize_reproduction_request(r, objects.get(r.object_id)) for r in requests]
+
+
+def _serialize_reproduction_request(rr: ReproductionRequest, obj: CollectionObject | None) -> dict:
     return {
         "reproduction_id": str(rr.reproduction_id),
         "organization_id": str(rr.organization_id),
         "request_number": rr.request_number,
         "use_request_id": str(rr.use_request_id) if rr.use_request_id else None,
         "object_id": str(rr.object_id) if rr.object_id else None,
+        "object_number": obj.object_number if obj else None,
+        "object_title": display_title(obj) if obj else None,
         "requester_name": rr.requester_name,
         "requester_institution": rr.requester_institution,
         "requester_email": rr.requester_email,
@@ -417,11 +432,25 @@ def list_reproduction_requests(
     requests = query.order_by(ReproductionRequest.created_at.desc()).offset(offset).limit(limit).all()
 
     return {
-        "items": [_serialize_reproduction_request(r) for r in requests],
+        "items": _serialize_reproduction_requests(db, requests),
         "total": total,
         "limit": limit,
         "offset": offset,
     }
+
+
+# What the form may set. Clearing rights is a separate action with its own
+# permission, which records who cleared them and when.
+_REPRODUCTION_EDITABLE = frozenset({
+    "request_number", "object_id",
+    "requester_name", "requester_institution", "requester_email", "requester_phone",
+    "reproduction_type", "reproduction_purpose", "intended_use",
+    "quantity", "format_requested", "dimensions_requested",
+    "rights_restrictions", "credit_line_required",
+    "fee_type", "fee_amount", "fee_currency", "fee_paid", "payment_date",
+    "master_file_reference", "delivery_method", "delivery_date", "quality_approved",
+    "notes",
+})
 
 
 @router.post("/api/organizations/{org_id}/collections/reproduction-requests", status_code=201, response_model=ReproductionRequestOut, summary="Create reproduction request")
@@ -456,13 +485,16 @@ def create_reproduction_request(
 
     try:
         rr = _create_reproduction_request(db, org_id, body, auth.user_id, open_approval=True)
+        # Every other form field, through the same rules as update.
+        apply_record_fields(rr, ReproductionRequest, {k: v for k, v in body.items() if k in _REPRODUCTION_EDITABLE},
+                            frozenset(), blank_to_none=True)
         db.commit()
     except IntegrityError as exc:
         db.rollback()
         raise integrity_http_error(exc, "A request with this number may already exist") from None
 
     db.refresh(rr)
-    return _serialize_reproduction_request(rr)
+    return _serialize_reproduction_requests(db, [rr])[0]
 
 
 @router.get("/api/organizations/{org_id}/collections/reproduction-requests/{reproduction_id}", response_model=ReproductionRequestOut, summary="Get reproduction request")
@@ -480,7 +512,7 @@ def get_reproduction_request(
     if not rr:
         raise HTTPException(status_code=404, detail="Reproduction request not found")
 
-    return _serialize_reproduction_request(rr)
+    return _serialize_reproduction_requests(db, [rr])[0]
 
 
 @router.put("/api/organizations/{org_id}/collections/reproduction-requests/{reproduction_id}", response_model=ReproductionRequestOut, summary="Update reproduction request")
@@ -502,35 +534,23 @@ def update_reproduction_request(
     from app.services.lookup_fields import check_lookup_values
     check_lookup_values(db, org_id, ReproductionRequest, body, current=rr)
 
-    updatable = {
-        "requester_name", "requester_institution", "requester_email", "requester_phone",
-        "reproduction_type", "reproduction_purpose", "intended_use",
-        "quantity", "format_requested", "dimensions_requested",
-        "rights_restrictions", "credit_line_required",
-        "fee_type", "fee_currency", "fee_paid",
-        "master_file_reference", "delivery_method", "quality_approved",
-        "notes",
-    }
-
-    for key in updatable:
-        if key in body:
-            setattr(rr, key, body[key])
-
-    if "fee_amount" in body and body["fee_amount"] is not None:
-        rr.fee_amount = Decimal(str(body["fee_amount"]))
-    if "object_id" in body and body["object_id"] is not None:
-        rr.object_id = parse_uuid_or_raise(body["object_id"])
-    if "payment_date" in body:
-        rr.payment_date = body["payment_date"]
-    if "delivery_date" in body:
-        rr.delivery_date = body["delivery_date"]
+    if body.get("object_id"):
+        parse_uuid_or_raise(body["object_id"])
+    changes = {k: v for k, v in body.items() if k in _REPRODUCTION_EDITABLE}
+    if not changes.get("request_number"):  # required
+        changes.pop("request_number", None)
+    apply_record_fields(rr, ReproductionRequest, changes, frozenset(), blank_to_none=True)
 
     rr.updated_by = auth.user_id
     rr.updated_at = datetime.now(timezone.utc)
 
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise integrity_http_error(exc, "A request with this number may already exist") from None
     db.refresh(rr)
-    return _serialize_reproduction_request(rr)
+    return _serialize_reproduction_requests(db, [rr])[0]
 
 
 @router.delete("/api/organizations/{org_id}/collections/reproduction-requests/{reproduction_id}", response_model=MessageResponse, summary="Delete reproduction request")
@@ -595,7 +615,7 @@ def clear_reproduction_rights(
         logger.warning("Failed to send approval notification for reproduction request %s", reproduction_id)
 
     db.refresh(rr)
-    return _serialize_reproduction_request(rr)
+    return _serialize_reproduction_requests(db, [rr])[0]
 
 
 @router.post("/api/organizations/{org_id}/collections/reproduction-requests/{reproduction_id}/deliver", response_model=ReproductionRequestOut, summary="Deliver reproduction")
@@ -646,4 +666,4 @@ def deliver_reproduction(
         logger.warning("Failed to send status change notification for reproduction request %s", reproduction_id)
 
     db.refresh(rr)
-    return _serialize_reproduction_request(rr)
+    return _serialize_reproduction_requests(db, [rr])[0]

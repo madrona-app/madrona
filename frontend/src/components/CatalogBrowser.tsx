@@ -1,27 +1,27 @@
 import { useState } from 'react';
 import { ChevronRight, ChevronDown, Table, Layers, RefreshCw, Eye, Columns } from 'lucide-react';
 import { FaDatabase } from 'react-icons/fa';
-import type { CatalogObject, CatalogResult, ObjectDescription } from '../lib/api';
+import type { CatalogObject, ColumnMetadata } from '../lib/api';
 import { getConnectorCatalog, describeConnectorObject } from '../lib/api';
 import { logger } from '../lib/logger';
-import { formatNumber, formatTime } from '../lib/formatters';
 
 interface CatalogBrowserProps {
   instanceId: string;
-  onPreview?: (objectId: string, objectName: string) => void;
+  onPreview?: (object: CatalogObject) => void;
 }
 
 interface TreeNodeProps {
   object: CatalogObject;
   level: number;
   instanceId: string;
-  onPreview?: (objectId: string, objectName: string) => void;
+  onPreview?: (object: CatalogObject) => void;
 }
 
 function TreeNode({ object, level, instanceId, onPreview }: TreeNodeProps) {
   const [expanded, setExpanded] = useState(false);
-  const [children, _setChildren] = useState<CatalogObject[] | null>(object.children || null);
-  const [description, setDescription] = useState<ObjectDescription | null>(null);
+  const children = object.children;
+  const [columns, setColumns] = useState<ColumnMetadata[] | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
   const [loadingDescription, setLoadingDescription] = useState(false);
   const [showColumns, setShowColumns] = useState(false);
 
@@ -48,18 +48,19 @@ function TreeNode({ object, level, instanceId, onPreview }: TreeNodeProps) {
   };
 
   const handleDescribe = async () => {
-    if (description) {
+    if (columns) {
       setShowColumns(!showColumns);
       return;
     }
 
     try {
       setLoadingDescription(true);
-      const desc = await describeConnectorObject(instanceId, object.id);
-      setDescription(desc);
+      setFailed(null);
+      setColumns(await describeConnectorObject(instanceId, object));
       setShowColumns(true);
     } catch (err) {
       logger.error('Failed to describe object:', err);
+      setFailed(err instanceof Error ? err.message : 'Its columns could not be read');
     } finally {
       setLoadingDescription(false);
     }
@@ -103,13 +104,6 @@ function TreeNode({ object, level, instanceId, onPreview }: TreeNodeProps) {
           {object.type}
         </span>
 
-        {/* Row count if available */}
-        {object.row_count !== undefined && (
-          <span className="text-xs text-archive">
-            {formatNumber(object.row_count)} rows
-          </span>
-        )}
-
         {/* Actions for tables */}
         {isTable && (
           <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
@@ -128,7 +122,7 @@ function TreeNode({ object, level, instanceId, onPreview }: TreeNodeProps) {
             </button>
             {onPreview && (
               <button
-                onClick={() => onPreview(object.id, object.name)}
+                onClick={() => onPreview(object)}
                 aria-label={`Preview data for ${object.name}`}
                 className="p-1 hover:bg-bark/10 rounded text-bark hover:text-bark"
               >
@@ -139,18 +133,22 @@ function TreeNode({ object, level, instanceId, onPreview }: TreeNodeProps) {
         )}
       </div>
 
+      {failed && (
+        <p role="alert" className="text-sm text-semantic-error px-3 py-1">{failed}</p>
+      )}
+
       {/* Columns list */}
-      {showColumns && description && (
+      {showColumns && columns && (
         <div
           id={columnsId}
           className="bg-stone border-l-2 border-lichen ml-4 my-1 py-2"
           style={{ marginLeft: `${level * 20 + 32}px` }}
         >
           <div className="text-xs font-medium text-archive px-3 pb-1">
-            Columns ({description.columns.length})
+            Columns ({columns.length})
           </div>
           <div className="max-h-48 overflow-y-auto">
-            {description.columns.map((col) => (
+            {columns.map((col) => (
               <div
                 key={col.name}
                 className="flex items-center gap-2 px-3 py-1 text-sm"
@@ -188,7 +186,7 @@ function TreeNode({ object, level, instanceId, onPreview }: TreeNodeProps) {
 }
 
 export default function CatalogBrowser({ instanceId, onPreview }: CatalogBrowserProps) {
-  const [catalog, setCatalog] = useState<CatalogResult | null>(null);
+  const [catalog, setCatalog] = useState<CatalogObject[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [hasLoaded, setHasLoaded] = useState(false);
@@ -255,18 +253,8 @@ export default function CatalogBrowser({ instanceId, onPreview }: CatalogBrowser
         <div className="flex items-center gap-2">
           <FaDatabase size={18} className="text-accessible-gray" aria-hidden="true" />
           <span className="font-medium text-ink">Database Catalog</span>
-          {catalog?.objects && (
-            <span className="text-sm text-archive">
-              ({catalog.objects.length} {catalog.objects.length === 1 ? 'object' : 'objects'})
-            </span>
-          )}
         </div>
         <div className="flex items-center gap-2">
-          {catalog?.cached && catalog.cached_at && (
-            <span className="text-xs text-archive">
-              Cached {formatTime(catalog.cached_at)}
-            </span>
-          )}
           <button
             onClick={() => loadCatalog(true)}
             className="p-1.5 hover:bg-stone rounded text-archive hover:text-ink"
@@ -279,8 +267,8 @@ export default function CatalogBrowser({ instanceId, onPreview }: CatalogBrowser
 
       {/* Tree */}
       <div className="max-h-96 overflow-y-auto p-2">
-        {catalog?.objects && catalog.objects.length > 0 ? (
-          catalog.objects.map((obj) => (
+        {catalog && catalog.length > 0 ? (
+          catalog.map((obj) => (
             <TreeNode
               key={obj.id}
               object={obj}

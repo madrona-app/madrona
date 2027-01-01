@@ -7,6 +7,7 @@ import { formatErrorMessage } from '../../../lib/formErrors';
 import { useUnifiedSectionState, buildInitialExpandedSections } from '../../../hooks/useUnifiedSectionState';
 import type { FormData, SaveStatus, ExistingLoan, Contact } from './types';
 import { defaultFormData, SECTION_GROUPS, GROUP_ORDER, LOAN_OUT_SECTION_GROUPS, ALL_SECTION_IDS, CREATE_MODE_EXCLUDE } from './constants';
+import { today } from '../../../lib/days';
 
 interface UseLoanOutFormProps {
   orgId: string | undefined;
@@ -72,7 +73,7 @@ export function useLoanOutForm({ orgId, loanId, isCreateMode }: UseLoanOutFormPr
         venue_country: venue.country || '',
         loan_purpose: existingLoan.loan_purpose || 'exhibition',
         exhibition_title: existingLoan.exhibition_title || '',
-        request_date: existingLoan.request_date || new Date().toISOString().split('T')[0],
+        request_date: existingLoan.request_date || today(),
         loan_start_date: existingLoan.loan_start_date || '',
         loan_end_date: existingLoan.loan_end_date || '',
         loan_conditions: existingLoan.loan_conditions || '',

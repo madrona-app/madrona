@@ -530,7 +530,7 @@ export default function BarcodeScannerPage() {
                   <span className="font-mono text-xs text-ink truncate">{scan.barcode_value}</span>
                   {scan.entity_summary && (
                     <span className="text-xs text-archive truncate">
-                      {scan.entity_summary.object_number || scan.entity_summary.name || ''}
+                      {scan.entity_summary.object_number || scan.entity_summary.name || scan.entity_summary.part_name || ''}
                     </span>
                   )}
                   <span className="ml-auto text-[11px] text-archive shrink-0">{formatTime(scan.scanned_at)}</span>

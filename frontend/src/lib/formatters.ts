@@ -1,3 +1,4 @@
+import { toLocalDate } from './days';
 /**
  * Centralized locale-aware formatting utilities.
  *
@@ -26,7 +27,7 @@ export function formatDateShort(
 ): string {
   if (!value) return '\u2014';
   try {
-    const d = value instanceof Date ? value : new Date(value);
+    const d = toLocalDate(value);
     return d.toLocaleDateString(locale ?? browserLocale(), {
       year: 'numeric',
       month: 'short',
@@ -41,9 +42,7 @@ export function formatDateShort(
  * formatDateShort shows it. Read as a local day: `new Date("2026-03-28")`
  * is midnight UTC, which is the day before west of Greenwich. */
 export function formatDayShort(value: string | null | undefined, locale?: string): string {
-  const m = value ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(value) : null;
-  if (!m) return formatDateShort(value, locale);
-  return formatDateShort(new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])), locale);
+  return formatDateShort(value, locale);
 }
 
 /** "March 28, 2026" — or locale equivalent */
@@ -53,7 +52,7 @@ export function formatDateLong(
 ): string {
   if (!value) return '\u2014';
   try {
-    const d = value instanceof Date ? value : new Date(value);
+    const d = toLocalDate(value);
     return d.toLocaleDateString(locale ?? browserLocale(), {
       year: 'numeric',
       month: 'long',
@@ -71,7 +70,7 @@ export function formatDateMonth(
 ): string {
   if (!value) return '\u2014';
   try {
-    const d = value instanceof Date ? value : new Date(value);
+    const d = toLocalDate(value);
     return d.toLocaleDateString(locale ?? browserLocale(), {
       year: 'numeric',
       month: 'short',
@@ -88,7 +87,7 @@ export function formatDateTime(
 ): string {
   if (!value) return '\u2014';
   try {
-    const d = value instanceof Date ? value : new Date(value);
+    const d = toLocalDate(value);
     return d.toLocaleString(locale ?? browserLocale(), {
       year: 'numeric',
       month: 'short',
@@ -108,7 +107,7 @@ export function formatTime(
 ): string {
   if (!value) return '\u2014';
   try {
-    const d = value instanceof Date ? value : new Date(value);
+    const d = toLocalDate(value);
     return d.toLocaleTimeString(locale ?? browserLocale(), {
       hour: 'numeric',
       minute: '2-digit',
@@ -163,7 +162,7 @@ export function formatRelativeTime(
 ): string {
   if (!value) return 'Never';
 
-  const d = value instanceof Date ? value : new Date(value);
+  const d = toLocalDate(value);
   const diffSec = Math.floor((Date.now() - d.getTime()) / 1000);
 
   if (diffSec < 60) return 'Just now';

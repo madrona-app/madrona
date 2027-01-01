@@ -15,6 +15,7 @@ import { logger } from '../../../lib/logger';
 import type { MovementFormData, SaveStatus } from './types';
 import { SECTION_GROUPS, GROUP_ORDER, INITIAL_EXPANDED_SECTIONS } from './types';
 import { DEFAULT_FORM_DATA } from './constants';
+import { localDay } from '../../../lib/days';
 
 // =============================================================================
 // useSectionState
@@ -162,7 +163,7 @@ export function useMovementForm(
         reason: existingMovement.reason || 'storage',
         from_location_id: existingMovement.from_location_id || '',
         to_location_id: existingMovement.to_location_id || '',
-        movement_date: existingMovement.movement_date?.split('T')[0] || '',
+        movement_date: localDay(existingMovement.movement_date),
         status: existingMovement.status || 'completed',
         movement_note: existingMovement.movement_note || '',
         handler_id: existingMovement.handler_id || '',
@@ -274,8 +275,12 @@ export function useMovementForm(
 
     setSaveStatus('saving');
     setErrorMessage(null);
-    updateMutation.mutate(buildPayload());
-  }, [updateMutation, isCreateMode, buildPayload]);
+    const { movement_date, ...rest } = buildPayload();
+    // The form holds only the day: send it when it changed, so saving another
+    // field keeps the recorded time.
+    const sameDay = movement_date === localDay(existingMovement?.movement_date);
+    updateMutation.mutate(sameDay ? rest : { ...rest, movement_date });
+  }, [updateMutation, isCreateMode, buildPayload, existingMovement?.movement_date]);
 
   const handleCreateSave = useCallback(() => {
     if (!formDataRef.current.object_id || !formDataRef.current.to_location_id) {

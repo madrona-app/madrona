@@ -25,6 +25,7 @@ import { getFriendlyErrorMessage } from '../../lib/apiClient';
 import { useToast } from '../../contexts/ToastContext';
 import { formatDateShort } from '@/lib/formatters';
 import { RecordHistoryButton } from '../audit/RecordHistoryButton';
+import { isPastDay } from '../../lib/days';
 
 interface ConsentRecordsListProps {
   organizationId: string;
@@ -194,7 +195,7 @@ export function ConsentRecordsList({ organizationId, mediaId }: ConsentRecordsLi
                         <span className="text-stone-300">|</span>
                         <span
                           className={
-                            new Date(consent.expiry_date) < new Date()
+                            isPastDay(consent.expiry_date)
                               ? 'text-semantic-error'
                               : ''
                           }

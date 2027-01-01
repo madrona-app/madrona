@@ -10,7 +10,6 @@ vi.mock('../../../lib/api', () => ({
   getObjectExit: vi.fn(),
   createObjectExit: vi.fn(),
   updateObjectExit: vi.fn(),
-  deleteObjectExit: vi.fn(),
   rollbackObjectExit: vi.fn(),
   getObjectEntry: vi.fn(),
   generateDocument: vi.fn(),
@@ -20,7 +19,6 @@ vi.mock('../../../lib/api', () => ({
 const mockGetObjectExit = vi.mocked(api.getObjectExit);
 const mockCreateObjectExit = vi.mocked(api.createObjectExit);
 const mockUpdateObjectExit = vi.mocked(api.updateObjectExit);
-const mockDeleteObjectExit = vi.mocked(api.deleteObjectExit);
 const mockRollbackObjectExit = vi.mocked(api.rollbackObjectExit);
 const mockGetObjectEntry = vi.mocked(api.getObjectEntry);
 const mockGenerateDocument = vi.mocked(api.generateDocument);
@@ -122,7 +120,6 @@ describe('useExitForm', () => {
       expect((payload as Record<string, unknown>).recipient_name).toBe('Test Recipient');
       expect((payload as Record<string, unknown>).exit_date).toBe('2026-04-01');
       // Empty strings turn into nulls in build payload
-      expect((payload as Record<string, unknown>).tracking_number).toBeNull();
       expect((payload as Record<string, unknown>).exit_note).toBeNull();
     });
 
@@ -385,31 +382,6 @@ describe('useExitForm', () => {
         expect(mockRollbackObjectExit).toHaveBeenCalledWith(
           'org-1', 'exit-1', 'pending', 'Mistake'
         );
-      });
-    });
-
-    it('delete mutation navigates back to list on success', async () => {
-      mockGetObjectExit.mockResolvedValue(exitFixture as never);
-      mockDeleteObjectExit.mockResolvedValue({} as never);
-
-      const { result } = renderHook(
-        () => useExitForm('org-1', 'exit-1', false),
-        { wrapper: createWrapper('/organizations/org-1/collections/exits/exit-1') }
-      );
-
-      await waitFor(() => {
-        expect(result.current.exit).toBeDefined();
-      });
-
-      act(() => {
-        result.current.deleteMutation.mutate();
-      });
-
-      await waitFor(() => {
-        expect(mockDeleteObjectExit).toHaveBeenCalledWith('org-1', 'exit-1');
-      });
-      await waitFor(() => {
-        expect(lastLocationPath).toBe('/organizations/org-1/collections/exits');
       });
     });
 

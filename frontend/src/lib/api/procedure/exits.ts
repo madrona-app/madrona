@@ -60,29 +60,6 @@ export async function updateObjectExit(
   return validate(ObjectExitSchema, data);
 }
 
-export async function dispatchObjectExit(
-  organizationId: string,
-  exitId: string
-): Promise<ObjectExit> {
-  const data = await apiFetch(`/organizations/${organizationId}/collections/exits/${exitId}/dispatch`, {
-    method: 'POST',
-  });
-  return validate(ObjectExitSchema, data);
-}
-
-export async function acknowledgeObjectExit(
-  organizationId: string,
-  exitId: string,
-  acknowledgedBy?: string,
-  reference?: string
-): Promise<ObjectExit> {
-  const data = await apiFetch(`/organizations/${organizationId}/collections/exits/${exitId}/acknowledge`, {
-    method: 'POST',
-    body: JSON.stringify({ acknowledged_by: acknowledgedBy, reference }),
-  });
-  return validate(ObjectExitSchema, data);
-}
-
 export async function rollbackObjectExit(
   organizationId: string,
   exitId: string,

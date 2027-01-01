@@ -271,9 +271,9 @@ export const OrganizationBrandingSchema = z.object({
   letterhead_email: z.string().nullable().optional(),
   letterhead_website: z.string().nullable().optional(),
   footer_text: z.string().nullable().optional(),
-  primary_color: z.string(),
-  secondary_color: z.string(),
-  accent_color: z.string(),
+  primary_color: z.string().nullable().optional(),
+  secondary_color: z.string().nullable().optional(),
+  accent_color: z.string().nullable().optional(),
   signature_url: z.string().nullable().optional(),
   signature_s3_key: z.string().nullable().optional(),
   signature_name: z.string().nullable().optional(),
@@ -298,17 +298,15 @@ export const CollectionProfileSchema = z.object({
 export type CollectionProfile = z.infer<typeof CollectionProfileSchema>;
 
 export const BrandingLogoResponseSchema = z.object({
-  logo_url: z.string(),
+  logo_url: z.string().nullable().optional(),
   logo_s3_key: z.string(),
-  message: z.string(),
 }).passthrough();
 
 export type BrandingLogoResponse = z.infer<typeof BrandingLogoResponseSchema>;
 
 export const BrandingSignatureResponseSchema = z.object({
-  signature_url: z.string(),
+  signature_url: z.string().nullable().optional(),
   signature_s3_key: z.string(),
-  message: z.string(),
 }).passthrough();
 
 export type BrandingSignatureResponse = z.infer<typeof BrandingSignatureResponseSchema>;

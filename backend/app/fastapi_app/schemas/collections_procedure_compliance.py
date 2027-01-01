@@ -34,6 +34,7 @@ class CollectionsReviewOut(BaseModel):
     follow_up_actions: Any = None
     status: str | None = None
     lead_reviewer: str | None = None
+    review_team: Any = None
     notes: str | None = None
     created_by: str | None = None
     created_at: str | None = None

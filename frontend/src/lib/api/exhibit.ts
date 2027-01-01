@@ -4,10 +4,12 @@
  * content blocks, touring venues, and public gallery.
  */
 import { apiFetch, buildQueryString, validate } from './_utils';
+import type { Changes } from './_utils';
 import {
   ExhibitionSchema,
   ExhibitionsResponseSchema,
   CreateExhibitionResponseSchema,
+  UpdateExhibitionResponseSchema,
   ExhibitionObjectsResponseSchema,
   AddExhibitionObjectResponseSchema,
   UpdateExhibitionObjectResponseSchema,
@@ -79,8 +81,11 @@ export interface Exhibition {
   }>;
 }
 
+/** An exhibition as the list shows it. Open one for the rest. */
+export type ExhibitionListItem = Omit<Exhibition, 'curator_notes' | 'organizer_id' | 'authorizer_id' | 'authorization_date' | 'provisos' | 'outcome' | 'actual_start_date' | 'actual_end_date'>;
+
 export interface ExhibitionsResponse {
-  exhibitions: Exhibition[];
+  exhibitions: ExhibitionListItem[];
   total?: number;
 }
 
@@ -122,12 +127,12 @@ export async function updateExhibition(
   organizationId: string,
   exhibitionId: string,
   updates: Partial<Exhibition>
-): Promise<Exhibition> {
+): Promise<{ exhibition_id: string; message: string }> {
   const data = await apiFetch(`/organizations/${organizationId}/collections/exhibitions/${exhibitionId}`, {
     method: 'PATCH',
     body: JSON.stringify(updates),
   });
-  return validate(ExhibitionSchema, data) as any;
+  return validate(UpdateExhibitionResponseSchema, data);
 }
 
 export async function deleteExhibition(
@@ -291,9 +296,8 @@ export interface ExhibitionLabel {
   exhibition_object_id?: string;
   template_id?: string;
   label_type: string;
-  generated_text: string;
-  custom_text?: string;
-  display_text: string;
+  generated_text?: string | null;
+  custom_text?: string | null;
   status: 'draft' | 'review' | 'approved' | 'printed';
   reviewed_by?: string;
   reviewed_at?: string;
@@ -325,7 +329,7 @@ export async function createLabelTemplate(
 export async function updateLabelTemplate(
   organizationId: string,
   templateId: string,
-  template: Partial<LabelTemplate>
+  template: Changes<LabelTemplate>
 ): Promise<{ template_id: string; message: string }> {
   const data = await apiFetch(
     `/organizations/${organizationId}/exhibit/label-templates/${templateId}`,
@@ -349,7 +353,7 @@ export async function deleteLabelTemplate(
 export async function getExhibitionLabels(
   organizationId: string,
   exhibitionId: string
-): Promise<{ labels: ExhibitionLabel[] }> {
+): Promise<{ exhibition_labels: ExhibitionLabel[] }> {
   const data = await apiFetch(
     `/organizations/${organizationId}/exhibit/exhibitions/${exhibitionId}/labels`
   );
@@ -361,7 +365,7 @@ export async function generateExhibitionLabels(
   exhibitionId: string,
   templateId: string,
   exhibitionObjectIds?: string[]
-): Promise<{ generated_count: number; exhibition_object_ids: string[]; message: string }> {
+): Promise<{ labels_created: number; message: string }> {
   const data = await apiFetch(
     `/organizations/${organizationId}/exhibit/exhibitions/${exhibitionId}/labels/generate`,
     {
@@ -400,7 +404,7 @@ export interface FrameStyle {
   profile_type: 'flat' | 'stepped' | 'ornate' | 'float' | 'shadowbox';
   default_width_cm: number;
   default_depth_cm: number;
-  color?: string;
+  color_hex?: string;
   material?: string;
   preview_image_url?: string;
   is_system: boolean;
@@ -427,7 +431,7 @@ export async function createFrameStyle(
 export async function updateFrameStyle(
   organizationId: string,
   styleId: string,
-  style: Partial<FrameStyle>
+  style: Changes<FrameStyle>
 ): Promise<{ frame_style_id: string; message: string }> {
   const data = await apiFetch(
     `/organizations/${organizationId}/exhibit/frame-styles/${styleId}`,
@@ -563,8 +567,8 @@ export async function updateExhibitionContentBlock(
   organizationId: string,
   exhibitionId: string,
   blockId: string,
-  block: Partial<ExhibitionContentBlock>
-): Promise<{ block_id: string; message: string }> {
+  block: Changes<ExhibitionContentBlock>
+): Promise<{ message: string }> {
   const data = await apiFetch(
     `/organizations/${organizationId}/exhibit/exhibitions/${exhibitionId}/content-blocks/${blockId}`,
     {
@@ -656,8 +660,8 @@ export async function updateExhibitionVenue(
   organizationId: string,
   exhibitionId: string,
   exhibitionVenueId: string,
-  venue: Partial<ExhibitionVenue>
-): Promise<{ exhibition_venue_id: string; message: string }> {
+  venue: Changes<ExhibitionVenue>
+): Promise<{ message: string }> {
   const data = await apiFetch(
     `/organizations/${organizationId}/exhibit/exhibitions/${exhibitionId}/venues/${exhibitionVenueId}`,
     {

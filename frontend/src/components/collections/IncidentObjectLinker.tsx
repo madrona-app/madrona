@@ -69,7 +69,7 @@ export function IncidentObjectLinker({
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
               <span className="text-sm font-medium text-ink">
-                {link.object_number || 'Unknown Object'}
+                {link.object?.object_number || 'Unknown Object'}
               </span>
               {link.damage_extent && (
                 <span
@@ -82,8 +82,8 @@ export function IncidentObjectLinker({
                 </span>
               )}
             </div>
-            {link.object_title && (
-              <p className="text-xs text-archive">{link.object_title}</p>
+            {link.object?.object_name && (
+              <p className="text-xs text-archive">{link.object.object_name}</p>
             )}
             {link.damage_description && (
               <p className="text-xs text-archive mt-1">{link.damage_description}</p>

@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import type { SectionGroup } from '../../../components/record-detail';
 import type { StatusConfig, WorkflowStep, FormData } from './types';
+import { today } from '../../../lib/days';
 
 // Full the collections standard status configuration
 export const STATUS_CONFIG: Record<string, StatusConfig> = {
@@ -224,7 +225,7 @@ export const defaultFormData: FormData = {
   venue_country: '',
   loan_purpose: 'exhibition',
   exhibition_title: '',
-  request_date: new Date().toISOString().split('T')[0],
+  request_date: today(),
   loan_start_date: '',
   loan_end_date: '',
   loan_conditions: '',

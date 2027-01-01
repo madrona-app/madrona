@@ -16,8 +16,6 @@ export interface ChecklistItem {
   notes: string | null;
   sort_order: number;
   links_count: number;
-  created_at: string;
-  updated_at: string;
   completed_at: string | null;
   completed_by: string | null;
 }
@@ -26,8 +24,6 @@ export interface ChecklistItemLink {
   link_id: string;
   linked_entity_type: string;
   linked_entity_id: string;
-  entity_label?: string;
-  created_at: string;
 }
 
 export interface ExhibitionChecklist {
@@ -37,7 +33,6 @@ export interface ExhibitionChecklist {
   name: string;
   items: ChecklistItem[];
   created_at: string;
-  updated_at: string;
 }
 
 export interface ChecklistTemplate {

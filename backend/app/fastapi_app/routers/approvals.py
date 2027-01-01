@@ -402,7 +402,7 @@ def list_approval_assignees(
         "assignees": [
             {
                 "user_id": str(u.user_id),
-                "display_name": u.display_name,
+                "display_name": u.display_name or u.email,
                 "email": u.email,
             }
             for u in users

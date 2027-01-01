@@ -102,7 +102,7 @@ class PreservationActionPlanOut(BaseModel):
     policy_id: str
     media_id: str
     action_type: str | None = None
-    detail: str | None = None
+    detail: dict | None = None
     status: str | None = None
     scheduled_for: str | None = None
     started_at: str | None = None

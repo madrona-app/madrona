@@ -9,29 +9,17 @@ vi.mock('../../lib/api', () => ({
 import { previewConnectorData } from '../../lib/api';
 const mockPreview = vi.mocked(previewConnectorData);
 
-function renderModal(props?: Partial<Parameters<typeof DataPreviewModal>[0]>) {
-  return render(
-    <DataPreviewModal
-      isOpen
-      onClose={vi.fn()}
-      instanceId="i-1"
-      objectId="o-1"
-      objectName="Customers"
-      {...props}
-    />,
-  );
+const object = { id: 'o-1', name: 'Customers', type: 'table' as const, path: ['shop', 'Customers'] };
+
+function renderModal() {
+  return render(<DataPreviewModal onClose={vi.fn()} instanceId="i-1" object={object} />);
 }
 
 describe('DataPreviewModal', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it('renders nothing when isOpen=false', () => {
-    const { container } = renderModal({ isOpen: false });
-    expect(container.firstChild).toBeNull();
-  });
-
   it('shows the object name in the title', async () => {
-    mockPreview.mockResolvedValue({ columns: [], rows: [], total_count: 0 } as never);
+    mockPreview.mockResolvedValue({ columns: [], rows: [], truncated: false } as never);
     renderModal();
     await waitFor(() => {
       expect(screen.getByText(/Customers/)).toBeInTheDocument();
@@ -39,10 +27,10 @@ describe('DataPreviewModal', () => {
   });
 
   it('calls previewConnectorData when opened', async () => {
-    mockPreview.mockResolvedValue({ columns: ['id'], rows: [], total_count: 0 } as never);
+    mockPreview.mockResolvedValue({ columns: ['id'], rows: [], truncated: false } as never);
     renderModal();
     await waitFor(() => {
-      expect(mockPreview).toHaveBeenCalledWith('i-1', expect.objectContaining({ object_id: 'o-1', limit: 25, offset: 0 }));
+      expect(mockPreview).toHaveBeenCalledWith('i-1', object, 100);
     });
   });
 
@@ -50,7 +38,7 @@ describe('DataPreviewModal', () => {
     mockPreview.mockResolvedValue({
       columns: ['id', 'name'],
       rows: [{ id: '1', name: 'Alice' }, { id: '2', name: 'Bob' }],
-      total_count: 2,
+      truncated: false,
     } as never);
     renderModal();
     await waitFor(() => {
@@ -71,7 +59,7 @@ describe('DataPreviewModal', () => {
     mockPreview.mockResolvedValue({
       columns: ['email', 'phone'],
       rows: [{ email: 'a@x.com', phone: '555-1234' }],
-      total_count: 1,
+      truncated: false,
     } as never);
     renderModal();
     await waitFor(() => {
@@ -80,8 +68,9 @@ describe('DataPreviewModal', () => {
     });
   });
 
-  it('does not load data when isOpen=false', () => {
-    renderModal({ isOpen: false });
-    expect(mockPreview).not.toHaveBeenCalled();
+  it('says when there are more rows than it shows', async () => {
+    mockPreview.mockResolvedValue({ columns: ['id'], rows: [{ id: 1 }], truncated: true });
+    renderModal();
+    expect(await screen.findByText('The first 1 rows; there are more')).toBeInTheDocument();
   });
 });

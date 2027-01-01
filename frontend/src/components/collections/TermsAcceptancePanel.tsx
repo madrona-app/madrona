@@ -30,6 +30,7 @@ import {
 import {
   useRequiredField,
 } from '../workspace/requiredFields';
+import { today } from '../../lib/days';
 
 export interface TermsAcceptanceData {
   termsAccepted: boolean;
@@ -113,7 +114,7 @@ export function TermsAcceptancePanel({
     onChange({
       termsAccepted: accepted,
       acceptedDate: accepted && !data.acceptedDate
-        ? new Date().toISOString().split('T')[0]
+        ? today()
         : data.acceptedDate,
     });
   };

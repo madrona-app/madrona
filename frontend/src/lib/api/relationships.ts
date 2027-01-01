@@ -164,7 +164,6 @@ export interface EntityRelationship {
   created_by_source: 'manual' | 'migration' | 'rule' | 'auto_link';
   confidence: number | null;
   extra_data: Record<string, any> | null;
-  definition_id: string | null;
   created_at: string;
   created_by_user_id: string | null;
 }
@@ -183,7 +182,8 @@ export async function getEntityRelationships(
 ): Promise<EntityRelationshipListResponse> {
   const query = buildQueryString({ organization_id: organizationId, ...params });
   const data = await apiFetch(`/entities/${encodeURIComponent(entityKey)}/relationships${query}`);
-  return validate(EntityRelationshipListResponseSchema, data) as any;
+  const page = validate(EntityRelationshipListResponseSchema, data);
+  return { ...page, items: page.items.map((item) => item.relationship) } as any;
 }
 
 export async function createEntityRelationship(

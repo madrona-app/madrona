@@ -22,6 +22,7 @@ from app.models.contacts import ConstituentMedia
 from app.permissions import Permission
 from app.services.api_security import escape_ilike
 from app.services.deployment_identity import outbound_user_agent
+from app.services.variant_terms import replace_variant_terms
 from app.services.constituent_service import (
     ConstituentService,
     fetch_ulan_search,
@@ -138,6 +139,15 @@ router = APIRouter(tags=["collections-constituents"])
 # =============================================================================
 # HELPERS
 # =============================================================================
+
+
+def _set_verified(constituent, data: dict, user_id) -> None:
+    """The form's Verified box, recording who ticked it and when."""
+    if "is_verified" not in data or bool(data["is_verified"]) == bool(constituent.is_verified):
+        return
+    constituent.is_verified = bool(data["is_verified"])
+    constituent.verified_by = user_id if constituent.is_verified else None
+    constituent.verified_at = datetime.utcnow() if constituent.is_verified else None
 
 
 def _normalize_variant_names(variant_names):
@@ -277,6 +287,9 @@ def _serialize_constituent_brief(c: Constituent) -> dict:
         "display_name": c.display_name,
         "sort_name": c.sort_name,
         "dates": dates,
+        "birth_date_display": c.birth_date_display,
+        "death_date_display": c.death_date_display,
+        "role": c.role,
         "nationality": c.nationality,
         "email": c.email,
         "phone": c.phone,
@@ -458,6 +471,7 @@ def create_constituent(
     )
 
     constituent = _create_constituent(db, organization_id, data, auth.user_id, open_approval=True)
+    _set_verified(constituent, data, auth.user_id)
     db.commit()
 
     return _serialize_constituent(constituent)
@@ -933,6 +947,11 @@ def update_constituent(
     for field in updateable_fields:
         if field in data:
             setattr(constituent, field, coerce_value_for_column(Constituent, field, data[field]))
+    _set_verified(constituent, data, auth.user_id)
+    if "variant_names" in data:
+        replace_variant_terms(
+            db, constituent.organization_id, "constituent", constituent.constituent_id, data["variant_names"],
+        )
 
     constituent.updated_by = auth.user_id
     db.commit()

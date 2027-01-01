@@ -107,8 +107,8 @@ export function LabelTemplateEditor({
         template_fields: { fields, layout: 'vertical' },
         font_family: fontFamily,
         font_size_pt: fontSize,
-        width_cm: widthCm ? Number(widthCm) : undefined,
-        height_cm: heightCm ? Number(heightCm) : undefined,
+        width_cm: widthCm ? Number(widthCm) : null,
+        height_cm: heightCm ? Number(heightCm) : null,
         is_default: isDefault,
       }),
     onSuccess: () => {

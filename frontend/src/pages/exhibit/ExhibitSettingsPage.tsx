@@ -280,14 +280,14 @@ export default function ExhibitSettingsPage() {
                     <div>
                       <span className="text-ink/50">Depth:</span> {frame.default_depth_cm} cm
                     </div>
-                    {frame.color && (
+                    {frame.color_hex && (
                       <div className="flex items-center gap-1">
                         <span className="text-ink/50">Color:</span>
                         <span
                           className="w-3 h-3 rounded border border-lichen"
-                          style={{ backgroundColor: frame.color }}
+                          style={{ backgroundColor: frame.color_hex }}
                         />
-                        {frame.color}
+                        {frame.color_hex}
                       </div>
                     )}
                     {frame.material && (
@@ -493,7 +493,7 @@ function FrameStyleEditor({
   const [profileType, setProfileType] = useState(frame?.profile_type || 'flat');
   const [widthCm, setWidthCm] = useState(frame?.default_width_cm?.toString() || '5');
   const [depthCm, setDepthCm] = useState(frame?.default_depth_cm?.toString() || '2');
-  const [color, setColor] = useState(frame?.color || '');
+  const [color, setColor] = useState(frame?.color_hex || '');
   const [material, setMaterial] = useState(frame?.material || '');
   const [error, setError] = useState<string | null>(null);
 
@@ -505,7 +505,7 @@ function FrameStyleEditor({
         profile_type: profileType as FrameStyle['profile_type'],
         default_width_cm: Number(widthCm),
         default_depth_cm: Number(depthCm),
-        color: color || undefined,
+        color_hex: color || undefined,
         material: material || undefined,
       }),
     onSuccess: () => {
@@ -519,12 +519,12 @@ function FrameStyleEditor({
     mutationFn: () =>
       updateFrameStyle(organizationId, frame!.frame_style_id, {
         name,
-        description: description || undefined,
+        description: description || null,
         profile_type: profileType as FrameStyle['profile_type'],
         default_width_cm: Number(widthCm),
         default_depth_cm: Number(depthCm),
-        color: color || undefined,
-        material: material || undefined,
+        color_hex: color || undefined,
+        material: material || null,
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['frame-styles', organizationId] });

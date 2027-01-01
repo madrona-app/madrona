@@ -2,16 +2,13 @@
  * Deaccessions API
  */
 import { apiFetch, validate, buildQueryString } from '../_utils';
-import { z } from 'zod';
 import {
   DeaccessionSchema,
   PaginatedDeaccessionsSchema,
-  DeaccessionAuditSchema,
 } from '../../schemas';
 import type {
   Deaccession,
   PaginatedDeaccessions,
-  DeaccessionAudit,
 } from '../../schemas';
 
 export async function getDeaccessions(
@@ -58,52 +55,6 @@ export async function updateDeaccession(
     body: JSON.stringify(updates),
   });
   return validate(DeaccessionSchema, data);
-}
-
-export async function reviewDeaccession(
-  organizationId: string,
-  deaccessionId: string,
-  recommendation: 'approve' | 'reject' | 'defer' | 'modify',
-  note?: string
-): Promise<Deaccession> {
-  const data = await apiFetch(`/organizations/${organizationId}/collections/deaccessions/${deaccessionId}/review`, {
-    method: 'POST',
-    body: JSON.stringify({ recommendation, note }),
-  });
-  return validate(DeaccessionSchema, data);
-}
-
-export async function approveDeaccession(
-  organizationId: string,
-  deaccessionId: string,
-  boardReference?: string,
-  resolution?: string
-): Promise<Deaccession> {
-  const data = await apiFetch(`/organizations/${organizationId}/collections/deaccessions/${deaccessionId}/approve`, {
-    method: 'POST',
-    body: JSON.stringify({ board_reference: boardReference, resolution }),
-  });
-  return validate(DeaccessionSchema, data);
-}
-
-export async function completeDeaccession(
-  organizationId: string,
-  deaccessionId: string,
-  exitId?: string
-): Promise<Deaccession> {
-  const data = await apiFetch(`/organizations/${organizationId}/collections/deaccessions/${deaccessionId}/complete`, {
-    method: 'POST',
-    body: JSON.stringify({ exit_id: exitId }),
-  });
-  return validate(DeaccessionSchema, data);
-}
-
-export async function getDeaccessionAudit(
-  organizationId: string,
-  deaccessionId: string
-): Promise<DeaccessionAudit[]> {
-  const data = await apiFetch(`/organizations/${organizationId}/collections/deaccessions/${deaccessionId}/audit`);
-  return z.array(DeaccessionAuditSchema).parse(data);
 }
 
 export async function rollbackDeaccession(

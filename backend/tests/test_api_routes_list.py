@@ -5,7 +5,7 @@ button calling an address the server does not have fails a test. The check is
 only as good as the list.
 """
 
-from scripts.dump_api_routes import LIST, lines
+from scripts.dump_api_routes import LIST, REPLIES, lines, reply_lines
 
 
 def test_the_list_matches_the_server():
@@ -17,6 +17,17 @@ def test_the_list_matches_the_server():
         "frontend/src/test/server/api-routes.txt is out of date. "
         "Run: cd backend && python scripts/dump_api_routes.py\n"
         f"not listed: {missing[:10]}\nno longer answered: {gone[:10]}"
+    )
+
+
+def test_the_replies_match_the_server():
+    listed = REPLIES.read_text().splitlines()
+    current = reply_lines()
+    changed = sorted(set(current) ^ set(listed))
+    assert listed == current, (
+        "frontend/src/test/server/api-replies.txt is out of date. "
+        "Run: cd backend && python scripts/dump_api_routes.py\n"
+        f"changed: {[line[:120] for line in changed[:10]]}"
     )
 
 

@@ -56,6 +56,7 @@ import { getDisplayTitle, getCreatorDisplay } from '../../../components/collecti
 
 // Import hooks
 import {
+  countOf,
   useCollectionObjectData,
   useMediaMutations,
   useFormState,
@@ -1027,16 +1028,13 @@ function CollectionObjectWorkspacePageContent() {
             measurements: object.measurements,
             inscriptions: object.inscriptions,
           },
-          styles_periods: object.style_periods || [],
+          styles_periods: countOf(object.style_period_count),
           subjects: object.subjects,
-          people: {
-            contacts: object.creators,
-            person_authorities: object.person_authorities || [],
-          },
-          places: object.place_authorities || [],
-          related_objects: object.related_objects || [],
-          citations: object.citations || [],
-          events: [],
+          people: object.constituents || [],
+          places: countOf(object.place_count),
+          related_objects: countOf(object.relationship_count),
+          citations: countOf(object.citation_count),
+          events: countOf(object.event_count),
           condition: {
             condition_note: object.condition_note,
             completeness: object.completeness,

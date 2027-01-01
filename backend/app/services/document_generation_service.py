@@ -16,6 +16,7 @@ from abc import ABC, abstractmethod
 from datetime import datetime, date
 from typing import Any, BinaryIO
 from uuid import UUID
+from xml.sax.saxutils import escape
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4, LETTER
@@ -884,6 +885,22 @@ class PackingListGenerator(BrandedDocumentGenerator):
         return elements
 
 
+def _note_lines(notes: Any) -> list[str]:
+    """Findings or hazards as printable lines, whether stored as a sentence or as entries."""
+    if not notes:
+        return []
+    if isinstance(notes, str):
+        return [notes]
+    lines = []
+    for note in notes:
+        if isinstance(note, dict):
+            parts = (note.get(k) for k in ("type", "part", "condition", "description", "precautions"))
+            note = ": ".join(str(part) for part in parts if part)
+        if note:
+            lines.append(str(note))
+    return lines
+
+
 class ConditionReportGenerator(BrandedDocumentGenerator):
     """Generate printable condition report documents."""
 
@@ -996,16 +1013,16 @@ class ConditionReportGenerator(BrandedDocumentGenerator):
         elements.append(Paragraph("DETAILED FINDINGS", self.styles['heading1']))
 
         findings = self.condition_report.get('detailed_findings', self.condition_report.get('condition_description', ''))
-        if findings:
-            elements.append(Paragraph(findings, self.styles['normal']))
+        for finding in _note_lines(findings):
+            elements.append(Paragraph(escape(finding), self.styles['normal']))
 
         # Hazards
         hazards = self.condition_report.get('hazards', [])
         if hazards:
             elements.append(Spacer(1, 10))
             elements.append(Paragraph("<b>Hazards Identified:</b>", self.styles['normal']))
-            for hazard in hazards:
-                elements.append(Paragraph(f"\u2022 {hazard}", self.styles['normal']))
+            for hazard in _note_lines(hazards):
+                elements.append(Paragraph(f"\u2022 {escape(hazard)}", self.styles['normal']))
 
         elements.append(Spacer(1, 15))
 

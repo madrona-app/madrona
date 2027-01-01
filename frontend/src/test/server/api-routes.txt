@@ -1644,6 +1644,7 @@ POST /api/v1/runs/{run_id}/execute token
 POST /api/webhooks/ses
 GET /api/workflow-definitions
 GET /c/{org_slug}
+GET /c/{org_slug}/blog
 GET /c/{org_slug}/blog/{post_slug}
 GET /c/{org_slug}/events
 GET /c/{org_slug}/events/{slug}
@@ -1654,6 +1655,7 @@ GET /c/{org_slug}/guide/your-data
 GET /c/{org_slug}/library
 GET /c/{org_slug}/library/patron/{page}
 GET /c/{org_slug}/library/{record_id}
+GET /c/{org_slug}/member/{page}
 GET /c/{org_slug}/objects/{object_id}
 GET /c/{org_slug}/pages/{page_slug}
 GET /c/{org_slug}/visit

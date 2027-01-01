@@ -238,7 +238,7 @@ export const PreservationActionPlanOutSchema = z.object({
   policy_id: z.string(),
   media_id: z.string(),
   action_type: z.string().nullable().optional(),
-  detail: z.string().nullable().optional(),
+  detail: z.any().nullable().optional(),
   status: z.string().nullable().optional(),
   scheduled_for: z.string().nullable().optional(),
   started_at: z.string().nullable().optional(),
@@ -1574,6 +1574,15 @@ export const BrandingOutSchema = z.object({
 
 export type BrandingOut = z.infer<typeof BrandingOutSchema>;
 
+export const BrowserErrorReportSchema = z.object({
+  kind: z.string().nullable().optional(),
+  message: z.string().nullable().optional(),
+  stack: z.string().nullable().optional(),
+  path: z.string().nullable().optional(),
+}).passthrough();
+
+export type BrowserErrorReport = z.infer<typeof BrowserErrorReportSchema>;
+
 export const BudgetEnumItemSchema = z.object({
   value: z.string(),
   label: z.string(),
@@ -2139,6 +2148,7 @@ export const ChecklistItemOutSchema = z.object({
   responsible_role: z.string(),
   responsible_role_label: z.string(),
   assigned_user_id: z.string().nullable().optional(),
+  assigned_user_name: z.string().nullable().optional(),
   due_date: z.string().nullable().optional(),
   status: z.string(),
   status_label: z.string(),
@@ -2238,7 +2248,7 @@ export const CitationOutSchema = z.object({
   publication: z.string().nullable().optional(),
   publisher: z.string().nullable().optional(),
   publication_place: z.string().nullable().optional(),
-  publication_year: z.string().nullable().optional(),
+  publication_year: z.number().nullable().optional(),
   volume: z.string().nullable().optional(),
   issue: z.string().nullable().optional(),
   pages: z.string().nullable().optional(),
@@ -2502,12 +2512,20 @@ export const CollectionsReviewOutSchema = z.object({
   review_number: z.string().nullable().optional(),
   title: z.string(),
   review_type: z.string().nullable().optional(),
+  review_reason: z.string().nullable().optional(),
   scope: z.string().nullable().optional(),
+  scope_description: z.string().nullable().optional(),
   methodology: z.string().nullable().optional(),
   assessment_criteria: z.any().optional(),
   scoring_guidance: z.any().optional(),
   start_date: z.string().nullable().optional(),
   end_date: z.string().nullable().optional(),
+  planned_start_date: z.string().nullable().optional(),
+  planned_end_date: z.string().nullable().optional(),
+  actual_start_date: z.string().nullable().optional(),
+  actual_end_date: z.string().nullable().optional(),
+  approved_by: z.string().nullable().optional(),
+  approval_date: z.string().nullable().optional(),
   objects_total: z.number().nullable().optional(),
   objects_reviewed: z.number().nullable().optional(),
   findings_summary: z.string().nullable().optional(),
@@ -2515,6 +2533,7 @@ export const CollectionsReviewOutSchema = z.object({
   follow_up_actions: z.any().optional(),
   status: z.string().nullable().optional(),
   lead_reviewer: z.string().nullable().optional(),
+  review_team: z.any().optional(),
   notes: z.string().nullable().optional(),
   created_by: z.string().nullable().optional(),
   created_at: z.string().nullable().optional(),
@@ -2731,6 +2750,20 @@ export const ConsentClearedResponseSchema = z.object({
 }).passthrough();
 
 export type ConsentClearedResponse = z.infer<typeof ConsentClearedResponseSchema>;
+
+export const ConsentDocumentUploadedResponseSchema = z.object({
+  consent_id: z.string(),
+  document_key: z.string(),
+}).passthrough();
+
+export type ConsentDocumentUploadedResponse = z.infer<typeof ConsentDocumentUploadedResponseSchema>;
+
+export const ConsentDocumentUrlResponseSchema = z.object({
+  document_url: z.string(),
+  expires_in: z.number(),
+}).passthrough();
+
+export type ConsentDocumentUrlResponse = z.infer<typeof ConsentDocumentUrlResponseSchema>;
 
 export const ConservationTreatmentListResponseSchema = z.object({
   items: z.array(z.any()).optional(),
@@ -3372,7 +3405,7 @@ export const PipelineDestinationBodySchema = z.object({
   parameters: z.any().nullable().optional(),
   ordering: z.number().optional(),
   publish_deletes: z.boolean().optional(),
-  delete_strategy: z.string().nullable().optional(),
+  delete_strategy: z.enum(['remove', 'mark', 'archive']).nullable().optional(),
 }).passthrough();
 
 export type PipelineDestinationBody = z.infer<typeof PipelineDestinationBodySchema>;
@@ -4885,7 +4918,7 @@ export const EmergencyPlanOutSchema = z.object({
   title: z.string(),
   plan_version: z.string().nullable().optional(),
   facility_name: z.string().nullable().optional(),
-  facility_address: z.string().nullable().optional(),
+  facility_address: z.any().optional(),
   covered_locations: z.any().optional(),
   risk_assessments: z.any().optional(),
   emergency_contacts: z.any().optional(),
@@ -5281,6 +5314,70 @@ export const ErrorDetailSchema = z.object({
 
 export type ErrorDetail = z.infer<typeof ErrorDetailSchema>;
 
+export const ErrorGroupOutSchema = z.object({
+  fingerprint: z.string(),
+  source: z.string(),
+  kind: z.string(),
+  location: z.string().nullable().optional(),
+  route: z.string().nullable().optional(),
+  method: z.string().nullable().optional(),
+  count: z.number(),
+  organizations: z.number(),
+  first_seen: z.string(),
+  last_seen: z.string(),
+  release: z.string().nullable().optional(),
+}).passthrough();
+
+export type ErrorGroupOut = z.infer<typeof ErrorGroupOutSchema>;
+
+export const ErrorPageSchema = z.object({
+  limit: z.number(),
+  offset: z.number(),
+  has_more: z.boolean(),
+}).passthrough();
+
+export type ErrorPage = z.infer<typeof ErrorPageSchema>;
+
+export const ErrorGroupsResponseSchema = z.object({
+  items: z.array(ErrorGroupOutSchema),
+  total: z.number(),
+  days: z.number(),
+  retention_days: z.number(),
+  alerts_to: z.number(),
+  page: ErrorPageSchema,
+}).passthrough();
+
+export type ErrorGroupsResponse = z.infer<typeof ErrorGroupsResponseSchema>;
+
+export const ErrorOccurrenceOutSchema = z.object({
+  id: z.string(),
+  occurred_at: z.string(),
+  source: z.string(),
+  kind: z.string(),
+  location: z.string().nullable().optional(),
+  route: z.string().nullable().optional(),
+  method: z.string().nullable().optional(),
+  message: z.string().nullable().optional(),
+  stack: z.string().nullable().optional(),
+  release: z.string().nullable().optional(),
+  request_id: z.string().nullable().optional(),
+  user_agent: z.string().nullable().optional(),
+  organization_id: z.string().nullable().optional(),
+  organization_name: z.string().nullable().optional(),
+  user_id: z.string().nullable().optional(),
+  alerted: z.boolean(),
+}).passthrough();
+
+export type ErrorOccurrenceOut = z.infer<typeof ErrorOccurrenceOutSchema>;
+
+export const ErrorOccurrencesResponseSchema = z.object({
+  fingerprint: z.string(),
+  items: z.array(ErrorOccurrenceOutSchema),
+  total: z.number(),
+}).passthrough();
+
+export type ErrorOccurrencesResponse = z.infer<typeof ErrorOccurrencesResponseSchema>;
+
 export const ErrorResponseSchema = z.object({
   error: ErrorDetailSchema,
 }).passthrough();
@@ -5351,7 +5448,7 @@ export const EventObjectLinkOutSchema = z.object({
   object_id: z.string(),
   role: z.string().nullable().optional(),
   planned_use: z.string().nullable().optional(),
-  requirements: z.string().nullable().optional(),
+  requirements: z.record(z.string(), z.any()).nullable().optional(),
   notes: z.string().nullable().optional(),
   display_order: z.number().nullable().optional(),
   created_at: z.string().nullable().optional(),
@@ -5747,6 +5844,9 @@ export type ExhibitionUpdatedResponse = z.infer<typeof ExhibitionUpdatedResponse
 export const ExhibitionVenueOutSchema = z.object({
   exhibition_venue_id: z.string(),
   venue_id: z.string().nullable().optional(),
+  venue_name: z.string().nullable().optional(),
+  contact_id: z.string().nullable().optional(),
+  loan_agreement_id: z.string().nullable().optional(),
   external_venue_name: z.string().nullable().optional(),
   external_venue_address: z.string().nullable().optional(),
   tour_order: z.number().nullable().optional(),
@@ -6259,6 +6359,897 @@ export const HideValueResponseSchema = z.object({
 
 export type HideValueResponse = z.infer<typeof HideValueResponseSchema>;
 
+export const _InSchema = z.object({
+}).passthrough();
+
+export type _In = z.infer<typeof _InSchema>;
+
+export const IllLenderInSchema = z.object({
+  library_id: z.string(),
+  status: z.enum(['available', 'out', 'not_lent', 'unknown']).optional(),
+  call_number: z.string().nullable().optional(),
+  location: z.string().nullable().optional(),
+}).passthrough();
+
+export type IllLenderIn = z.infer<typeof IllLenderInSchema>;
+
+export const IllActionSchema = z.object({
+  note: z.string().nullable().optional(),
+  reason: z.enum(['not_on_shelf', 'in_use', 'not_lent', 'not_owned', 'poor_condition', 'on_order', 'closed', 'other']).nullable().optional(),
+  due_on: z.string().nullable().optional(),
+  item_barcode: z.string().nullable().optional(),
+  outside_id: z.string().nullable().optional(),
+  side: z.enum(['borrower', 'lender']).nullable().optional(),
+  lenders: z.array(IllLenderInSchema).nullable().optional(),
+  keep_order: z.boolean().optional(),
+  status: z.enum(['review', 'asking', 'unfilled', 'sending', 'shipped', 'received', 'returned', 'done', 'cancelled', 'lost']).nullable().optional(),
+  lender_id: z.string().nullable().optional(),
+}).passthrough();
+
+export type IllAction = z.infer<typeof IllActionSchema>;
+
+export const IllLibraryNameSchema = z.object({
+  library_id: z.string(),
+  name: z.string(),
+  code: z.string(),
+}).passthrough();
+
+export type IllLibraryName = z.infer<typeof IllLibraryNameSchema>;
+
+export const IllAttemptOutSchema = z.object({
+  library: IllLibraryNameSchema,
+  status: z.enum(['queued', 'asked', 'yes', 'no', 'expired', 'withdrawn']),
+  call_number: z.string().nullable().optional(),
+  location: z.string().nullable().optional(),
+  asked_at: z.string().nullable().optional(),
+  respond_by: z.string().nullable().optional(),
+  answered_at: z.string().nullable().optional(),
+  reason: z.enum(['not_on_shelf', 'in_use', 'not_lent', 'not_owned', 'poor_condition', 'on_order', 'closed', 'other']).nullable().optional(),
+  note: z.string().nullable().optional(),
+}).passthrough();
+
+export type IllAttemptOut = z.infer<typeof IllAttemptOutSchema>;
+
+export const IllCatalogSchema = z.object({
+  connector_instance_id: z.string(),
+  name: z.string(),
+  system_label: z.string(),
+  is_active: z.boolean(),
+  libraries: z.array(z.string()),
+  divided: z.boolean(),
+  asked: z.boolean(),
+  harvest: z.enum(['none', 'oai', 'url', 'upload']),
+  status: z.enum(['off', 'waiting', 'running', 'done', 'failed']),
+  message: z.string().nullable().optional(),
+  read: z.number(),
+  records: z.number(),
+  without_copies: z.number(),
+  shared: z.boolean(),
+  finished_at: z.string().nullable().optional(),
+  succeeded_at: z.string().nullable().optional(),
+  next_at: z.string().nullable().optional(),
+  files: z.array(z.string()),
+  works: z.boolean().nullable().optional(),
+  check_message: z.string().nullable().optional(),
+  checked_at: z.string().nullable().optional(),
+}).passthrough();
+
+export type IllCatalog = z.infer<typeof IllCatalogSchema>;
+
+export const IllCatalogListSchema = z.object({
+  items: z.array(IllCatalogSchema),
+}).passthrough();
+
+export type IllCatalogList = z.infer<typeof IllCatalogListSchema>;
+
+export const IllCatalogStateSchema = z.object({
+  connection_id: z.string(),
+  name: z.string(),
+  shared: z.boolean(),
+  state: z.enum(['searching', 'found', 'failed']),
+  found: z.number(),
+  shown: z.number(),
+  message: z.string().nullable().optional(),
+}).passthrough();
+
+export type IllCatalogState = z.infer<typeof IllCatalogStateSchema>;
+
+export const IllClosureCreateSchema = z.object({
+  starts_on: z.string(),
+  ends_on: z.string().nullable().optional(),
+  reason: z.string().nullable().optional(),
+}).passthrough();
+
+export type IllClosureCreate = z.infer<typeof IllClosureCreateSchema>;
+
+export const IllClosureOutSchema = z.object({
+  closure_id: z.string(),
+  library_id: z.string().nullable().optional(),
+  starts_on: z.string(),
+  ends_on: z.string(),
+  reason: z.string().nullable().optional(),
+}).passthrough();
+
+export type IllClosureOut = z.infer<typeof IllClosureOutSchema>;
+
+export const IllConnectionSchema = z.object({
+  connector_instance_id: z.string(),
+  name: z.string(),
+  system: z.string(),
+  system_label: z.string(),
+  is_active: z.boolean(),
+  libraries: z.array(z.string()),
+}).passthrough();
+
+export type IllConnection = z.infer<typeof IllConnectionSchema>;
+
+export const IllConnectionCreateSchema = z.object({
+  type: z.enum(['library-system', 'ill-system']),
+  name: z.string(),
+  config: z.record(z.string(), z.any()),
+}).passthrough();
+
+export type IllConnectionCreate = z.infer<typeof IllConnectionCreateSchema>;
+
+export const IllConnectionListSchema = z.object({
+  items: z.array(IllConnectionSchema),
+}).passthrough();
+
+export type IllConnectionList = z.infer<typeof IllConnectionListSchema>;
+
+export const IllConnectionOutSchema = z.object({
+  connector_instance_id: z.string(),
+  type: z.enum(['library-system', 'ill-system']),
+  name: z.string(),
+  is_active: z.boolean(),
+  config: z.record(z.string(), z.any()),
+}).passthrough();
+
+export type IllConnectionOut = z.infer<typeof IllConnectionOutSchema>;
+
+export const IllConnectionUpdateSchema = z.object({
+  name: z.string().nullable().optional(),
+  is_active: z.boolean().nullable().optional(),
+  config: z.record(z.string(), z.any()).nullable().optional(),
+}).passthrough();
+
+export type IllConnectionUpdate = z.infer<typeof IllConnectionUpdateSchema>;
+
+export const IllCountsSchema = z.object({
+  borrowing: z.any(),
+  lending: z.any(),
+}).passthrough();
+
+export type IllCounts = z.infer<typeof IllCountsSchema>;
+
+export const IllDirectoryChangeSchema = z.object({
+  column: z.string(),
+  before: z.string(),
+  after: z.string(),
+}).passthrough();
+
+export type IllDirectoryChange = z.infer<typeof IllDirectoryChangeSchema>;
+
+export const IllDirectoryRowSchema = z.object({
+  line: z.number(),
+  code: z.string(),
+  name: z.string(),
+  what: z.enum(['add', 'change']),
+  changes: z.array(IllDirectoryChangeSchema),
+}).passthrough();
+
+export type IllDirectoryRow = z.infer<typeof IllDirectoryRowSchema>;
+
+export const IllDirectoryProblemSchema = z.object({
+  line: z.number(),
+  code: z.string().nullable().optional(),
+  message: z.string(),
+}).passthrough();
+
+export type IllDirectoryProblem = z.infer<typeof IllDirectoryProblemSchema>;
+
+export const IllDirectoryLoadSchema = z.object({
+  dry_run: z.boolean(),
+  add: z.number(),
+  change: z.number(),
+  same: z.number(),
+  rows: z.array(IllDirectoryRowSchema),
+  problems: z.array(IllDirectoryProblemSchema),
+  ignored: z.array(z.string()),
+  strangers: z.array(z.string()),
+}).passthrough();
+
+export type IllDirectoryLoad = z.infer<typeof IllDirectoryLoadSchema>;
+
+export const IllEventOutSchema = z.object({
+  at: z.string(),
+  what: z.string(),
+  library: z.string().nullable().optional(),
+  who: z.string().nullable().optional(),
+  detail: z.record(z.string(), z.any()),
+}).passthrough();
+
+export type IllEventOut = z.infer<typeof IllEventOutSchema>;
+
+export const IllHoldingSchema = z.object({
+  library_id: z.string(),
+  library: z.string(),
+  code: z.string(),
+  connection_id: z.string(),
+  record_id: z.string().nullable().optional(),
+  call_number: z.string().nullable().optional(),
+  location: z.string().nullable().optional(),
+  copies: z.number(),
+  available: z.number(),
+  status: z.enum(['available', 'out', 'not_lent', 'unknown']),
+  due: z.string().nullable().optional(),
+  checked: z.boolean(),
+  as_of: z.string().nullable().optional(),
+}).passthrough();
+
+export type IllHolding = z.infer<typeof IllHoldingSchema>;
+
+export const IllHoldingsSchema = z.object({
+  holdings: z.array(IllHoldingSchema),
+}).passthrough();
+
+export type IllHoldings = z.infer<typeof IllHoldingsSchema>;
+
+export const _LibraryFieldsSchema = z.object({
+  name: z.string().nullable().optional(),
+  code: z.string().nullable().optional(),
+  kind: z.enum(['public', 'school', 'academic', 'special', 'other']).nullable().optional(),
+  connector_instance_id: z.string().nullable().optional(),
+  branch_codes: z.array(z.string()).nullable().optional(),
+  outside: z.boolean().nullable().optional(),
+  system_id: z.string().nullable().optional(),
+  symbol: z.string().nullable().optional(),
+  lends: z.boolean().nullable().optional(),
+  borrows: z.boolean().nullable().optional(),
+  is_active: z.boolean().nullable().optional(),
+  contact_name: z.string().nullable().optional(),
+  email: z.string().nullable().optional(),
+  phone: z.string().nullable().optional(),
+  website: z.string().nullable().optional(),
+  street: z.string().nullable().optional(),
+  city: z.string().nullable().optional(),
+  state: z.string().nullable().optional(),
+  postal_code: z.string().nullable().optional(),
+  courier_stop: z.string().nullable().optional(),
+  delivery_note: z.string().nullable().optional(),
+  hours: z.record(z.string(), z.string()).nullable().optional(),
+  lending_policy: z.string().nullable().optional(),
+  loan_days: z.number().nullable().optional(),
+  max_renewals: z.number().nullable().optional(),
+  renewal_days: z.number().nullable().optional(),
+  lend_at_once: z.number().nullable().optional(),
+  formats_not_lent: z.array(z.string()).nullable().optional(),
+  notify: z.enum(['each', 'daily', 'never']).nullable().optional(),
+  reader_requests: z.enum(['off', 'review', 'direct']).nullable().optional(),
+  email_readers: z.boolean().nullable().optional(),
+  reader_limit: z.number().nullable().optional(),
+  admin_note: z.string().nullable().optional(),
+}).passthrough();
+
+export type _LibraryFields = z.infer<typeof _LibraryFieldsSchema>;
+
+export const IllLibraryCreateSchema = z.object({
+  name: z.string().nullable().optional(),
+  code: z.string().nullable().optional(),
+  kind: z.enum(['public', 'school', 'academic', 'special', 'other']).nullable().optional(),
+  connector_instance_id: z.string().nullable().optional(),
+  branch_codes: z.array(z.string()).nullable().optional(),
+  outside: z.boolean().nullable().optional(),
+  system_id: z.string().nullable().optional(),
+  symbol: z.string().nullable().optional(),
+  lends: z.boolean().nullable().optional(),
+  borrows: z.boolean().nullable().optional(),
+  is_active: z.boolean().nullable().optional(),
+  contact_name: z.string().nullable().optional(),
+  email: z.string().nullable().optional(),
+  phone: z.string().nullable().optional(),
+  website: z.string().nullable().optional(),
+  street: z.string().nullable().optional(),
+  city: z.string().nullable().optional(),
+  state: z.string().nullable().optional(),
+  postal_code: z.string().nullable().optional(),
+  courier_stop: z.string().nullable().optional(),
+  delivery_note: z.string().nullable().optional(),
+  hours: z.record(z.string(), z.string()).nullable().optional(),
+  lending_policy: z.string().nullable().optional(),
+  loan_days: z.number().nullable().optional(),
+  max_renewals: z.number().nullable().optional(),
+  renewal_days: z.number().nullable().optional(),
+  lend_at_once: z.number().nullable().optional(),
+  formats_not_lent: z.array(z.string()).nullable().optional(),
+  notify: z.enum(['each', 'daily', 'never']).nullable().optional(),
+  reader_requests: z.enum(['off', 'review', 'direct']).nullable().optional(),
+  email_readers: z.boolean().nullable().optional(),
+  reader_limit: z.number().nullable().optional(),
+  admin_note: z.string().nullable().optional(),
+}).passthrough();
+
+export type IllLibraryCreate = z.infer<typeof IllLibraryCreateSchema>;
+
+export const IllLibrarySummarySchema = z.object({
+  library_id: z.string(),
+  name: z.string(),
+  code: z.string(),
+  kind: z.enum(['public', 'school', 'academic', 'special', 'other']),
+  city: z.string().nullable().optional(),
+  state: z.string().nullable().optional(),
+  lends: z.boolean(),
+  borrows: z.boolean(),
+  is_active: z.boolean(),
+  outside: z.boolean(),
+  closed_until: z.string().nullable().optional(),
+  searched: z.boolean(),
+  contact_name: z.string().nullable().optional(),
+  email: z.string().nullable().optional(),
+  phone: z.string().nullable().optional(),
+  courier_stop: z.string().nullable().optional(),
+}).passthrough();
+
+export type IllLibrarySummary = z.infer<typeof IllLibrarySummarySchema>;
+
+export const IllLibraryListSchema = z.object({
+  items: z.array(IllLibrarySummarySchema),
+  closures: z.array(IllClosureOutSchema),
+}).passthrough();
+
+export type IllLibraryList = z.infer<typeof IllLibraryListSchema>;
+
+export const IllStaffMemberSchema = z.object({
+  user_id: z.string(),
+  name: z.string(),
+  email: z.string(),
+  is_manager: z.boolean(),
+}).passthrough();
+
+export type IllStaffMember = z.infer<typeof IllStaffMemberSchema>;
+
+export const IllLibraryOutSchema = z.object({
+  library_id: z.string(),
+  name: z.string(),
+  code: z.string(),
+  kind: z.enum(['public', 'school', 'academic', 'special', 'other']),
+  city: z.string().nullable().optional(),
+  state: z.string().nullable().optional(),
+  lends: z.boolean(),
+  borrows: z.boolean(),
+  is_active: z.boolean(),
+  outside: z.boolean(),
+  closed_until: z.string().nullable().optional(),
+  searched: z.boolean(),
+  contact_name: z.string().nullable().optional(),
+  email: z.string().nullable().optional(),
+  phone: z.string().nullable().optional(),
+  courier_stop: z.string().nullable().optional(),
+  connector_instance_id: z.string().nullable().optional(),
+  connection_name: z.string().nullable().optional(),
+  branch_codes: z.array(z.string()),
+  system_id: z.string().nullable().optional(),
+  system_name: z.string().nullable().optional(),
+  symbol: z.string().nullable().optional(),
+  website: z.string().nullable().optional(),
+  street: z.string().nullable().optional(),
+  postal_code: z.string().nullable().optional(),
+  delivery_note: z.string().nullable().optional(),
+  hours: z.record(z.string(), z.string()),
+  lending_policy: z.string().nullable().optional(),
+  loan_days: z.number().nullable().optional(),
+  max_renewals: z.number().nullable().optional(),
+  renewal_days: z.number().nullable().optional(),
+  lend_at_once: z.number().nullable().optional(),
+  formats_not_lent: z.array(z.string()),
+  notify: z.enum(['each', 'daily', 'never']),
+  reader_requests: z.enum(['off', 'review', 'direct']).nullable().optional(),
+  email_readers: z.boolean().nullable().optional(),
+  reader_limit: z.number().nullable().optional(),
+  checks_cards: z.boolean(),
+  closures: z.array(IllClosureOutSchema),
+  staff: z.array(IllStaffMemberSchema),
+  admin_note: z.string().nullable().optional(),
+  may_edit: z.boolean(),
+  may_manage: z.boolean(),
+  created_at: z.string(),
+  updated_at: z.string(),
+}).passthrough();
+
+export type IllLibraryOut = z.infer<typeof IllLibraryOutSchema>;
+
+export const IllLibraryUpdateSchema = z.object({
+  name: z.string().nullable().optional(),
+  code: z.string().nullable().optional(),
+  kind: z.enum(['public', 'school', 'academic', 'special', 'other']).nullable().optional(),
+  connector_instance_id: z.string().nullable().optional(),
+  branch_codes: z.array(z.string()).nullable().optional(),
+  outside: z.boolean().nullable().optional(),
+  system_id: z.string().nullable().optional(),
+  symbol: z.string().nullable().optional(),
+  lends: z.boolean().nullable().optional(),
+  borrows: z.boolean().nullable().optional(),
+  is_active: z.boolean().nullable().optional(),
+  contact_name: z.string().nullable().optional(),
+  email: z.string().nullable().optional(),
+  phone: z.string().nullable().optional(),
+  website: z.string().nullable().optional(),
+  street: z.string().nullable().optional(),
+  city: z.string().nullable().optional(),
+  state: z.string().nullable().optional(),
+  postal_code: z.string().nullable().optional(),
+  courier_stop: z.string().nullable().optional(),
+  delivery_note: z.string().nullable().optional(),
+  hours: z.record(z.string(), z.string()).nullable().optional(),
+  lending_policy: z.string().nullable().optional(),
+  loan_days: z.number().nullable().optional(),
+  max_renewals: z.number().nullable().optional(),
+  renewal_days: z.number().nullable().optional(),
+  lend_at_once: z.number().nullable().optional(),
+  formats_not_lent: z.array(z.string()).nullable().optional(),
+  notify: z.enum(['each', 'daily', 'never']).nullable().optional(),
+  reader_requests: z.enum(['off', 'review', 'direct']).nullable().optional(),
+  email_readers: z.boolean().nullable().optional(),
+  reader_limit: z.number().nullable().optional(),
+  admin_note: z.string().nullable().optional(),
+}).passthrough();
+
+export type IllLibraryUpdate = z.infer<typeof IllLibraryUpdateSchema>;
+
+export const IllMyLibrarySchema = z.object({
+  library_id: z.string(),
+  name: z.string(),
+  code: z.string(),
+  is_manager: z.boolean(),
+}).passthrough();
+
+export type IllMyLibrary = z.infer<typeof IllMyLibrarySchema>;
+
+export const IllMeSchema = z.object({
+  everything: z.boolean(),
+  libraries: z.array(IllMyLibrarySchema),
+  in_use: z.boolean(),
+}).passthrough();
+
+export type IllMe = z.infer<typeof IllMeSchema>;
+
+export const IllMessageOutSchema = z.object({
+  message_id: z.string(),
+  at: z.string(),
+  library: z.string().nullable().optional(),
+  who: z.string().nullable().optional(),
+  side: z.enum(['borrower', 'lender']).nullable().optional(),
+  body: z.string(),
+}).passthrough();
+
+export type IllMessageOut = z.infer<typeof IllMessageOutSchema>;
+
+export const IllOutsideSchema = z.object({
+  side: z.enum(['borrower', 'lender']),
+  library: z.string(),
+  how: z.enum(['iso18626', 'illiad', 'openurl']).nullable().optional(),
+  system: z.string().nullable().optional(),
+  number: z.string().nullable().optional(),
+  status: z.string().nullable().optional(),
+  link: z.string().nullable().optional(),
+  unsent: z.array(z.any()),
+}).passthrough();
+
+export type IllOutside = z.infer<typeof IllOutsideSchema>;
+
+export const IllPersonSchema = z.object({
+  user_id: z.string(),
+  name: z.string(),
+  email: z.string(),
+}).passthrough();
+
+export type IllPerson = z.infer<typeof IllPersonSchema>;
+
+export const IllPeopleSchema = z.object({
+  items: z.array(IllPersonSchema),
+}).passthrough();
+
+export type IllPeople = z.infer<typeof IllPeopleSchema>;
+
+export const IllPreferencesSchema = z.object({
+  preferred: z.array(IllLibraryNameSchema),
+  blocked: z.array(IllLibraryNameSchema),
+  may_edit: z.boolean(),
+}).passthrough();
+
+export type IllPreferences = z.infer<typeof IllPreferencesSchema>;
+
+export const IllPreferencesSetSchema = z.object({
+  preferred: z.array(z.string()),
+  blocked: z.array(z.string()),
+}).passthrough();
+
+export type IllPreferencesSet = z.infer<typeof IllPreferencesSetSchema>;
+
+export const IllPrintSchema = z.object({
+  kind: z.enum(['list', 'straps', 'labels']),
+  requests: z.array(z.string()),
+  paper: z.enum(['letter', 'a4']).optional(),
+  sheet: z.string().nullable().optional(),
+  start_at: z.number().optional(),
+  reader: z.boolean().optional(),
+}).passthrough();
+
+export type IllPrint = z.infer<typeof IllPrintSchema>;
+
+export const IllReportAboutSchema = z.object({
+  key: z.string(),
+  title: z.string(),
+  about: z.string(),
+  period: z.boolean(),
+}).passthrough();
+
+export type IllReportAbout = z.infer<typeof IllReportAboutSchema>;
+
+export const IllReportColumnSchema = z.object({
+  key: z.string(),
+  label: z.string(),
+  kind: z.enum(['text', 'number', 'days', 'percent', 'date']),
+}).passthrough();
+
+export type IllReportColumn = z.infer<typeof IllReportColumnSchema>;
+
+export const IllReportListSchema = z.object({
+  items: z.array(IllReportAboutSchema),
+}).passthrough();
+
+export type IllReportList = z.infer<typeof IllReportListSchema>;
+
+export const IllReportOutSchema = z.object({
+  key: z.string(),
+  title: z.string(),
+  about: z.string(),
+  period: z.boolean(),
+  start: z.string(),
+  end: z.string(),
+  columns: z.array(IllReportColumnSchema),
+  rows: z.array(z.record(z.string(), z.any())),
+  totals: z.record(z.string(), z.any()).nullable().optional(),
+  count: z.number(),
+}).passthrough();
+
+export type IllReportOut = z.infer<typeof IllReportOutSchema>;
+
+export const _ForWhomSchema = z.object({
+  patron_name: z.string().nullable().optional(),
+  patron_barcode: z.string().nullable().optional(),
+  patron_email: z.string().nullable().optional(),
+  patron_phone: z.string().nullable().optional(),
+  needed_by: z.string().nullable().optional(),
+  note: z.string().nullable().optional(),
+  staff_note: z.string().nullable().optional(),
+}).passthrough();
+
+export type _ForWhom = z.infer<typeof _ForWhomSchema>;
+
+export const _WantedSchema = z.object({
+  title: z.string(),
+  author: z.string().nullable().optional(),
+  format: z.string().optional(),
+  publisher: z.string().nullable().optional(),
+  year: z.number().nullable().optional(),
+  edition: z.string().nullable().optional(),
+  isbns: z.array(z.string()).optional(),
+  oclc: z.string().nullable().optional(),
+  lccn: z.string().nullable().optional(),
+  lenders: z.array(IllLenderInSchema).optional(),
+}).passthrough();
+
+export type _Wanted = z.infer<typeof _WantedSchema>;
+
+export const IllRequestCreateSchema = z.object({
+  title: z.string(),
+  author: z.string().nullable().optional(),
+  format: z.string().optional(),
+  publisher: z.string().nullable().optional(),
+  year: z.number().nullable().optional(),
+  edition: z.string().nullable().optional(),
+  isbns: z.array(z.string()).optional(),
+  oclc: z.string().nullable().optional(),
+  lccn: z.string().nullable().optional(),
+  lenders: z.array(IllLenderInSchema).optional(),
+  patron_name: z.string().nullable().optional(),
+  patron_barcode: z.string().nullable().optional(),
+  patron_email: z.string().nullable().optional(),
+  patron_phone: z.string().nullable().optional(),
+  needed_by: z.string().nullable().optional(),
+  note: z.string().nullable().optional(),
+  staff_note: z.string().nullable().optional(),
+  borrower_id: z.string(),
+  keep_order: z.boolean().optional(),
+}).passthrough();
+
+export type IllRequestCreate = z.infer<typeof IllRequestCreateSchema>;
+
+export const IllRequestRowSchema = z.object({
+  request_id: z.string(),
+  number: z.number(),
+  status: z.enum(['review', 'asking', 'unfilled', 'sending', 'shipped', 'received', 'returned', 'done', 'cancelled', 'lost']),
+  title: z.string(),
+  author: z.string().nullable().optional(),
+  format: z.string(),
+  format_label: z.string(),
+  year: z.number().nullable().optional(),
+  borrower: IllLibraryNameSchema,
+  lender: IllLibraryNameSchema.nullable().optional(),
+  patron_name: z.string().nullable().optional(),
+  sees_reader: z.boolean(),
+  placed_by: z.enum(['staff', 'patron']),
+  reader_checked: z.boolean(),
+  needed_by: z.string().nullable().optional(),
+  respond_by: z.string().nullable().optional(),
+  due_on: z.string().nullable().optional(),
+  overdue: z.boolean(),
+  call_number: z.string().nullable().optional(),
+  location: z.string().nullable().optional(),
+  renewal: z.enum(['asked', 'yes', 'no']).nullable().optional(),
+  unread: z.boolean(),
+  sides: z.array(z.enum(['borrower', 'lender'])),
+  to_do: z.array(z.enum(['borrower', 'lender'])),
+  created_at: z.string(),
+  updated_at: z.string(),
+}).passthrough();
+
+export type IllRequestRow = z.infer<typeof IllRequestRowSchema>;
+
+export const IllRequestListSchema = z.object({
+  items: z.array(IllRequestRowSchema),
+  total: z.number(),
+}).passthrough();
+
+export type IllRequestList = z.infer<typeof IllRequestListSchema>;
+
+export const IllRequestOutSchema = z.object({
+  request_id: z.string(),
+  number: z.number(),
+  status: z.enum(['review', 'asking', 'unfilled', 'sending', 'shipped', 'received', 'returned', 'done', 'cancelled', 'lost']),
+  title: z.string(),
+  author: z.string().nullable().optional(),
+  format: z.string(),
+  format_label: z.string(),
+  year: z.number().nullable().optional(),
+  borrower: IllLibraryNameSchema,
+  lender: IllLibraryNameSchema.nullable().optional(),
+  patron_name: z.string().nullable().optional(),
+  sees_reader: z.boolean(),
+  placed_by: z.enum(['staff', 'patron']),
+  reader_checked: z.boolean(),
+  needed_by: z.string().nullable().optional(),
+  respond_by: z.string().nullable().optional(),
+  due_on: z.string().nullable().optional(),
+  overdue: z.boolean(),
+  call_number: z.string().nullable().optional(),
+  location: z.string().nullable().optional(),
+  renewal: z.enum(['asked', 'yes', 'no']).nullable().optional(),
+  unread: z.boolean(),
+  sides: z.array(z.enum(['borrower', 'lender'])),
+  to_do: z.array(z.enum(['borrower', 'lender'])),
+  created_at: z.string(),
+  updated_at: z.string(),
+  publisher: z.string().nullable().optional(),
+  edition: z.string().nullable().optional(),
+  isbns: z.array(z.string()),
+  oclc: z.string().nullable().optional(),
+  lccn: z.string().nullable().optional(),
+  note: z.string().nullable().optional(),
+  item_barcode: z.string().nullable().optional(),
+  renewals: z.number(),
+  collected_at: z.string().nullable().optional(),
+  shipped_at: z.string().nullable().optional(),
+  received_at: z.string().nullable().optional(),
+  returned_at: z.string().nullable().optional(),
+  closed_at: z.string().nullable().optional(),
+  patron_barcode: z.string().nullable().optional(),
+  patron_email: z.string().nullable().optional(),
+  patron_phone: z.string().nullable().optional(),
+  staff_note: z.string().nullable().optional(),
+  attempts: z.array(IllAttemptOutSchema),
+  events: z.array(IllEventOutSchema),
+  messages: z.array(IllMessageOutSchema),
+  usual_due_on: z.string().nullable().optional(),
+  outside: IllOutsideSchema.nullable().optional(),
+  may: z.array(z.enum(['approve', 'lenders', 'cancel', 'pass_on', 'receive', 'collect', 'ask_renewal', 'return', 'will_send', 'cannot', 'ship', 'renew', 'refuse_renewal', 'complete', 'lost', 'message', 'undo'])),
+}).passthrough();
+
+export type IllRequestOut = z.infer<typeof IllRequestOutSchema>;
+
+export const IllRequestUpdateSchema = z.object({
+  patron_name: z.string().nullable().optional(),
+  patron_barcode: z.string().nullable().optional(),
+  patron_email: z.string().nullable().optional(),
+  patron_phone: z.string().nullable().optional(),
+  needed_by: z.string().nullable().optional(),
+  note: z.string().nullable().optional(),
+  staff_note: z.string().nullable().optional(),
+  due_on: z.string().nullable().optional(),
+  item_barcode: z.string().nullable().optional(),
+}).passthrough();
+
+export type IllRequestUpdate = z.infer<typeof IllRequestUpdateSchema>;
+
+export const IllRouteLenderSchema = z.object({
+  library_id: z.string(),
+  name: z.string(),
+  code: z.string(),
+  status: z.enum(['available', 'out', 'not_lent', 'unknown']),
+  call_number: z.string().nullable().optional(),
+  location: z.string().nullable().optional(),
+  preferred: z.boolean(),
+  closed_until: z.string().nullable().optional(),
+  why: z.enum(['own', 'not_lending', 'blocked', 'format', 'not_lent', 'limit']).nullable().optional(),
+}).passthrough();
+
+export type IllRouteLender = z.infer<typeof IllRouteLenderSchema>;
+
+export const IllRouteSchema = z.object({
+  lenders: z.array(IllRouteLenderSchema),
+  left_out: z.array(IllRouteLenderSchema),
+}).passthrough();
+
+export type IllRoute = z.infer<typeof IllRouteSchema>;
+
+export const IllRouteInSchema = z.object({
+  borrower_id: z.string(),
+  format: z.string().optional(),
+  lenders: z.array(IllLenderInSchema),
+}).passthrough();
+
+export type IllRouteIn = z.infer<typeof IllRouteInSchema>;
+
+export const IllTitleSchema = z.object({
+  key: z.string(),
+  title: z.string(),
+  subtitle: z.string().nullable().optional(),
+  author: z.string().nullable().optional(),
+  format: z.string(),
+  format_label: z.string(),
+  year: z.number().nullable().optional(),
+  first_year: z.number().nullable().optional(),
+  edition: z.string().nullable().optional(),
+  publisher: z.string().nullable().optional(),
+  language: z.string().nullable().optional(),
+  isbns: z.array(z.string()),
+  lccn: z.string().nullable().optional(),
+  oclc: z.string().nullable().optional(),
+  summary: z.string().nullable().optional(),
+  subjects: z.array(z.string()),
+  holdings: z.array(IllHoldingSchema),
+  libraries: z.number(),
+  available_at: z.number(),
+}).passthrough();
+
+export type IllTitle = z.infer<typeof IllTitleSchema>;
+
+export const IllSearchResultsSchema = z.object({
+  titles: z.array(IllTitleSchema),
+  total: z.number(),
+  catalogs: z.array(IllCatalogStateSchema),
+  searching: z.number(),
+  more: z.boolean(),
+  done: z.boolean(),
+}).passthrough();
+
+export type IllSearchResults = z.infer<typeof IllSearchResultsSchema>;
+
+export const IllSettingsOutSchema = z.object({
+  respond_days: z.number(),
+  outside_days: z.number(),
+  loan_days: z.number(),
+  renewal_days: z.number(),
+  max_renewals: z.number(),
+  max_lenders: z.number(),
+  spread_requests: z.boolean(),
+  editions_apart: z.boolean(),
+  forget_patron_days: z.number(),
+  reader_pages: z.boolean(),
+  reader_requests: z.enum(['off', 'review', 'direct']),
+  reader_limit: z.number(),
+  reader_note: z.string().nullable().optional(),
+  email_readers: z.boolean(),
+  reader_address: z.string(),
+}).passthrough();
+
+export type IllSettingsOut = z.infer<typeof IllSettingsOutSchema>;
+
+export const IllSettingsUpdateSchema = z.object({
+  respond_days: z.number().nullable().optional(),
+  outside_days: z.number().nullable().optional(),
+  loan_days: z.number().nullable().optional(),
+  renewal_days: z.number().nullable().optional(),
+  max_renewals: z.number().nullable().optional(),
+  max_lenders: z.number().nullable().optional(),
+  spread_requests: z.boolean().nullable().optional(),
+  editions_apart: z.boolean().nullable().optional(),
+  forget_patron_days: z.number().nullable().optional(),
+  reader_pages: z.boolean().nullable().optional(),
+  reader_requests: z.enum(['off', 'review', 'direct']).nullable().optional(),
+  reader_limit: z.number().nullable().optional(),
+  reader_note: z.string().nullable().optional(),
+  email_readers: z.boolean().nullable().optional(),
+}).passthrough();
+
+export type IllSettingsUpdate = z.infer<typeof IllSettingsUpdateSchema>;
+
+export const IllSheetSchema = z.object({
+  key: z.string(),
+  name: z.string(),
+  per_sheet: z.number(),
+}).passthrough();
+
+export type IllSheet = z.infer<typeof IllSheetSchema>;
+
+export const IllSheetListSchema = z.object({
+  items: z.array(IllSheetSchema),
+}).passthrough();
+
+export type IllSheetList = z.infer<typeof IllSheetListSchema>;
+
+export const IllStaffSetSchema = z.object({
+  staff: z.array(z.any()),
+}).passthrough();
+
+export type IllStaffSet = z.infer<typeof IllStaffSetSchema>;
+
+export const IllSystemSchema = z.object({
+  connector_instance_id: z.string(),
+  name: z.string(),
+  kind: z.enum(['iso18626', 'illiad', 'openurl']),
+  is_active: z.boolean(),
+  libraries: z.array(z.string()),
+  address: z.string().nullable().optional(),
+  waiting: z.number(),
+  failed: z.number(),
+}).passthrough();
+
+export type IllSystem = z.infer<typeof IllSystemSchema>;
+
+export const IllSystemListSchema = z.object({
+  items: z.array(IllSystemSchema),
+}).passthrough();
+
+export type IllSystemList = z.infer<typeof IllSystemListSchema>;
+
+export const IllSystemTriedSchema = z.object({
+  ok: z.boolean(),
+  message: z.string(),
+}).passthrough();
+
+export type IllSystemTried = z.infer<typeof IllSystemTriedSchema>;
+
+export const IllTryCardsSchema = z.object({
+  ok: z.boolean(),
+  message: z.string(),
+}).passthrough();
+
+export type IllTryCards = z.infer<typeof IllTryCardsSchema>;
+
+export const IllTryConnectionSchema = z.object({
+  config: z.record(z.string(), z.any()),
+  connector_instance_id: z.string().nullable().optional(),
+}).passthrough();
+
+export type IllTryConnection = z.infer<typeof IllTryConnectionSchema>;
+
+export const IllTryResultSchema = z.object({
+  cards: IllTryCardsSchema.nullable().optional(),
+  harvest: IllTryCardsSchema.nullable().optional(),
+  ok: z.boolean(),
+  message: z.string(),
+  found: z.number().nullable().optional(),
+  read: z.number().nullable().optional(),
+  copies: z.number().nullable().optional(),
+  knows_availability: z.boolean().nullable().optional(),
+  library_codes: z.array(z.string()).optional(),
+  sample: z.array(z.string()).optional(),
+}).passthrough();
+
+export type IllTryResult = z.infer<typeof IllTryResultSchema>;
+
 export const ImportUlanResponseSchema = z.object({
   constituent_id: z.string(),
   name: z.string().nullable().optional(),
@@ -6668,6 +7659,34 @@ export const InteractionRecordResponseSchema = z.object({
 
 export type InteractionRecordResponse = z.infer<typeof InteractionRecordResponseSchema>;
 
+export const InterestHighlightOutSchema = z.object({
+  kind: z.enum(['creator', 'style_period', 'subject', 'creation_place', 'material', 'exhibition']),
+  label: z.string(),
+}).passthrough();
+
+export type InterestHighlightOut = z.infer<typeof InterestHighlightOutSchema>;
+
+export const InterestObjectOutSchema = z.object({
+  object_id: z.string(),
+  object_number: z.string().nullable().optional(),
+  title: z.string().nullable().optional(),
+  how: z.enum(['asked', 'scanned', 'opened']),
+  last_at: z.string(),
+}).passthrough();
+
+export type InterestObjectOut = z.infer<typeof InterestObjectOutSchema>;
+
+export const InterestOutSchema = z.object({
+  kind: z.enum(['creator', 'style_period', 'subject', 'creation_place', 'material', 'exhibition']),
+  label: z.string(),
+  record_id: z.string().nullable().optional(),
+  object_count: z.number(),
+  last_at: z.string(),
+  objects: z.array(InterestObjectOutSchema),
+}).passthrough();
+
+export type InterestOut = z.infer<typeof InterestOutSchema>;
+
 export const InvitationOutSchema = z.object({
   invitation_id: z.string(),
   organization_id: z.string(),
@@ -6743,6 +7762,51 @@ export const JobListResponseSchema = z.object({
 }).passthrough();
 
 export type JobListResponse = z.infer<typeof JobListResponseSchema>;
+
+export const KeptPostedVisitorOutSchema = z.object({
+  visitor_id: z.string(),
+  email: z.string(),
+  display_name: z.string().nullable().optional(),
+  locale: z.string().nullable().optional(),
+  visit_count: z.number(),
+  last_seen_at: z.string(),
+  keep_posted_since: z.string().nullable().optional(),
+}).passthrough();
+
+export type KeptPostedVisitorOut = z.infer<typeof KeptPostedVisitorOutSchema>;
+
+export const KeptPostedVisitorDetailSchema = z.object({
+  visitor_id: z.string(),
+  email: z.string(),
+  display_name: z.string().nullable().optional(),
+  locale: z.string().nullable().optional(),
+  visit_count: z.number(),
+  last_seen_at: z.string(),
+  keep_posted_since: z.string().nullable().optional(),
+  interests: z.array(InterestOutSchema),
+}).passthrough();
+
+export type KeptPostedVisitorDetail = z.infer<typeof KeptPostedVisitorDetailSchema>;
+
+export const KeptPostedVisitorRowSchema = z.object({
+  visitor_id: z.string(),
+  email: z.string(),
+  display_name: z.string().nullable().optional(),
+  locale: z.string().nullable().optional(),
+  visit_count: z.number(),
+  last_seen_at: z.string(),
+  keep_posted_since: z.string().nullable().optional(),
+  highlights: z.array(InterestHighlightOutSchema),
+}).passthrough();
+
+export type KeptPostedVisitorRow = z.infer<typeof KeptPostedVisitorRowSchema>;
+
+export const KeptPostedVisitorListSchema = z.object({
+  total: z.number(),
+  visitors: z.array(KeptPostedVisitorRowSchema),
+}).passthrough();
+
+export type KeptPostedVisitorList = z.infer<typeof KeptPostedVisitorListSchema>;
 
 export const LabelApprovedResponseSchema = z.object({
   label_id: z.string(),
@@ -9774,7 +10838,7 @@ export const LoanOutObjectOutSchema = z.object({
   installation_requirements: z.string().nullable().optional(),
   special_conditions: z.string().nullable().optional(),
   handling_requirements: z.string().nullable().optional(),
-  environmental_requirements: z.string().nullable().optional(),
+  environmental_requirements: z.any().optional(),
   photography_restrictions: z.string().nullable().optional(),
   condition_out_note: z.string().nullable().optional(),
   condition_return_note: z.string().nullable().optional(),
@@ -9836,7 +10900,7 @@ export const LocationFullOutSchema = z.object({
   alternate_names: z.any().optional(),
   location_type: z.string().nullable().optional(),
   is_external: z.boolean().nullable().optional(),
-  address: z.string().nullable().optional(),
+  address: z.any().optional(),
   contact_name: z.string().nullable().optional(),
   contact_email: z.string().nullable().optional(),
   contact_phone: z.string().nullable().optional(),
@@ -10342,7 +11406,7 @@ export const MediaRightsOutSchema = z.object({
   start_date: z.string().nullable().optional(),
   end_date: z.string().nullable().optional(),
   territory: z.string().nullable().optional(),
-  usage_restrictions: z.string().nullable().optional(),
+  usage_restrictions: z.array(z.string()).nullable().optional(),
   is_active: z.boolean().nullable().optional(),
   created_at: z.string().nullable().optional(),
 }).passthrough();
@@ -10425,6 +11489,11 @@ export const TopMediaItemSchema = z.object({
   title: z.string().nullable().optional(),
   filename: z.string().nullable().optional(),
   event_count: z.number(),
+  views: z.number().optional(),
+  downloads: z.number().optional(),
+  embeds: z.number().optional(),
+  api_accesses: z.number().optional(),
+  shares: z.number().optional(),
 }).passthrough();
 
 export type TopMediaItem = z.infer<typeof TopMediaItemSchema>;
@@ -10459,6 +11528,7 @@ export const MediaVersionOutSchema = z.object({
   change_note: z.string().nullable().optional(),
   created_by: z.string().nullable().optional(),
   created_at: z.string().nullable().optional(),
+  url: z.string().nullable().optional(),
 }).passthrough();
 
 export type MediaVersionOut = z.infer<typeof MediaVersionOutSchema>;
@@ -10478,6 +11548,7 @@ const MenuItemOutBaseSchema = z.object({
   url: z.string().nullable().optional(),
   description: z.string().nullable().optional(),
   image_media_id: z.string().nullable().optional(),
+  image_url: z.string().nullable().optional(),
   highlight: z.boolean().nullable().optional(),
 }).passthrough();
 
@@ -10807,6 +11878,13 @@ export const NearestEntitiesResponseSchema = z.object({
 }).passthrough();
 
 export type NearestEntitiesResponse = z.infer<typeof NearestEntitiesResponseSchema>;
+
+export const NoticeLinkSchema = z.object({
+  label: z.string(),
+  url: z.string(),
+}).passthrough();
+
+export type NoticeLink = z.infer<typeof NoticeLinkSchema>;
 
 export const NotificationActorOutSchema = z.object({
   user_id: z.string().nullable().optional(),
@@ -11288,11 +12366,11 @@ export const ObjectRightOutSchema = z.object({
   is_orphan_work: z.boolean().nullable().optional(),
   due_diligence_conducted: z.boolean().nullable().optional(),
   due_diligence_date: z.string().nullable().optional(),
-  due_diligence_steps: z.string().nullable().optional(),
+  due_diligence_steps: z.any().optional(),
   orphan_works_license_number: z.string().nullable().optional(),
   orphan_works_license_date: z.string().nullable().optional(),
   orphan_works_license_expiry: z.string().nullable().optional(),
-  permissions_granted: z.string().nullable().optional(),
+  permissions_granted: z.any().optional(),
   agreement_reference: z.string().nullable().optional(),
   documentation_references: z.any().optional(),
   next_review_date: z.string().nullable().optional(),
@@ -11553,6 +12631,17 @@ export const OrgStorageListResponseSchema = z.object({
 
 export type OrgStorageListResponse = z.infer<typeof OrgStorageListResponseSchema>;
 
+export const OrgUserDepartmentOutSchema = z.object({
+  department_id: z.string(),
+  department_name: z.string(),
+  department_code: z.string().nullable().optional(),
+  department_color: z.string().nullable().optional(),
+  role: z.string(),
+  is_primary: z.boolean(),
+}).passthrough();
+
+export type OrgUserDepartmentOut = z.infer<typeof OrgUserDepartmentOutSchema>;
+
 export const OrgUserOutSchema = z.object({
   membership_id: z.string(),
   user_id: z.string(),
@@ -11565,6 +12654,7 @@ export const OrgUserOutSchema = z.object({
   user_status: z.string(),
   created_at: z.string(),
   app_roles: z.record(z.string(), AppRoleOutSchema).nullable().optional(),
+  department_memberships: z.array(OrgUserDepartmentOutSchema).nullable().optional(),
 }).passthrough();
 
 export type OrgUserOut = z.infer<typeof OrgUserOutSchema>;
@@ -11576,6 +12666,13 @@ export const OrgUsersResponseSchema = z.object({
 }).passthrough();
 
 export type OrgUsersResponse = z.infer<typeof OrgUsersResponseSchema>;
+
+export const OrganizationNoticeSchema = z.object({
+  text: z.string(),
+  links: z.array(NoticeLinkSchema).optional(),
+}).passthrough();
+
+export type OrganizationNotice = z.infer<typeof OrganizationNoticeSchema>;
 
 export const OrganizationOutSchema = z.object({
   organization_id: z.string(),
@@ -11689,6 +12786,7 @@ export const PageSummaryOutSchema = z.object({
   published_at: z.string().nullable().optional(),
   author_id: z.string().nullable().optional(),
   featured_image_media_id: z.string().nullable().optional(),
+  featured_image_url: z.string().nullable().optional(),
   excerpt: z.string().nullable().optional(),
   template: z.string().nullable().optional(),
   sort_order: z.number().nullable().optional(),
@@ -11705,11 +12803,13 @@ export const PageDetailOutSchema = z.object({
   published_at: z.string().nullable().optional(),
   author_id: z.string().nullable().optional(),
   featured_image_media_id: z.string().nullable().optional(),
+  featured_image_url: z.string().nullable().optional(),
   excerpt: z.string().nullable().optional(),
   template: z.string().nullable().optional(),
   sort_order: z.number().nullable().optional(),
   meta_title: z.string().nullable().optional(),
   meta_description: z.string().nullable().optional(),
+  og_image_url: z.string().nullable().optional(),
   parent_page_id: z.string().nullable().optional(),
   blocks: z.array(ContentBlockOutSchema).nullable().optional(),
   ancestors: z.array(PageAncestorOutSchema).nullable().optional(),
@@ -11873,6 +12973,8 @@ export const RoleOutSchema = z.object({
   role_id: z.string(),
   role_key: z.string(),
   display_name: z.string(),
+  is_system: z.boolean().optional(),
+  inherits_from: z.array(z.string()).optional(),
 }).passthrough();
 
 export type RoleOut = z.infer<typeof RoleOutSchema>;
@@ -11914,6 +13016,8 @@ export const PipelineDestinationOutSchema = z.object({
   enabled: z.boolean(),
   parameters: z.any().optional(),
   ordering: z.number(),
+  publish_deletes: z.boolean().optional(),
+  delete_strategy: z.string().nullable().optional(),
 }).passthrough();
 
 export type PipelineDestinationOut = z.infer<typeof PipelineDestinationOutSchema>;
@@ -11936,6 +13040,10 @@ export const PipelineOutSchema = z.object({
   destinations: z.array(PipelineDestinationOutSchema),
   dataset_id: z.string().nullable().optional(),
   status: z.string().nullable().optional(),
+  delete_detection_enabled: z.boolean().optional(),
+  delete_detection_method: z.string().nullable().optional(),
+  target_profile: z.string().nullable().optional(),
+  profile_validation_mode: z.string().nullable().optional(),
   created_at: z.string(),
 }).passthrough();
 
@@ -11998,14 +13106,15 @@ export type PlacementUpdateResponse = z.infer<typeof PlacementUpdateResponseSche
 
 export const PlatformAuditLogOutSchema = z.object({
   audit_log_id: z.string(),
-  organization_id: z.string(),
-  acting_user_id: z.string(),
+  organization_id: z.string().nullable().optional(),
+  acting_user_id: z.string().nullable().optional(),
+  acting_user_email: z.string().nullable().optional(),
   target_user_id: z.string().nullable().optional(),
+  target_user_email: z.string().nullable().optional(),
   action: z.string(),
   details: z.any().nullable().optional(),
   created_at: z.string(),
   organization_name: z.string().nullable().optional(),
-  acting_user_email: z.string().nullable().optional(),
 }).passthrough();
 
 export type PlatformAuditLogOut = z.infer<typeof PlatformAuditLogOutSchema>;
@@ -12028,9 +13137,33 @@ export const PlatformOrganizationOutSchema = z.object({
   apps: z.array(OrgAppInfoSchema).optional(),
   contract_end_date: z.string().nullable().optional(),
   status: z.string().optional(),
+  organization_status: z.string().nullable().optional(),
+  is_internal: z.boolean().optional(),
+  is_demo: z.boolean().optional(),
+  timezone: z.string().nullable().optional(),
+  notice: OrganizationNoticeSchema.nullable().optional(),
 }).passthrough();
 
 export type PlatformOrganizationOut = z.infer<typeof PlatformOrganizationOutSchema>;
+
+export const PlatformOrganizationUserOutSchema = z.object({
+  user_id: z.string(),
+  email: z.string().nullable().optional(),
+  name: z.string().nullable().optional(),
+  role: z.string().nullable().optional(),
+  status: z.string(),
+  user_status: z.string().nullable().optional(),
+  is_platform_admin: z.boolean().optional(),
+  created_at: z.string().nullable().optional(),
+}).passthrough();
+
+export type PlatformOrganizationUserOut = z.infer<typeof PlatformOrganizationUserOutSchema>;
+
+export const PlatformOrganizationUsersResponseSchema = z.object({
+  users: z.array(PlatformOrganizationUserOutSchema),
+}).passthrough();
+
+export type PlatformOrganizationUsersResponse = z.infer<typeof PlatformOrganizationUsersResponseSchema>;
 
 export const PlatformOrganizationsResponseSchema = z.object({
   organizations: z.array(PlatformOrganizationOutSchema),
@@ -12061,11 +13194,13 @@ export const PostDetailOutSchema = z.object({
   published_at: z.string().nullable().optional(),
   author_id: z.string().nullable().optional(),
   featured_image_media_id: z.string().nullable().optional(),
+  featured_image_url: z.string().nullable().optional(),
   excerpt: z.string().nullable().optional(),
   template: z.string().nullable().optional(),
   sort_order: z.number().nullable().optional(),
   meta_title: z.string().nullable().optional(),
   meta_description: z.string().nullable().optional(),
+  og_image_url: z.string().nullable().optional(),
   parent_page_id: z.string().nullable().optional(),
   blocks: z.array(ContentBlockOutSchema).nullable().optional(),
   ancestors: z.array(PageAncestorOutSchema).nullable().optional(),
@@ -12092,6 +13227,7 @@ export const PostSummaryOutSchema = z.object({
   published_at: z.string().nullable().optional(),
   author_id: z.string().nullable().optional(),
   featured_image_media_id: z.string().nullable().optional(),
+  featured_image_url: z.string().nullable().optional(),
   excerpt: z.string().nullable().optional(),
   template: z.string().nullable().optional(),
   sort_order: z.number().nullable().optional(),
@@ -12253,6 +13389,33 @@ export const ProfileComparisonOutSchema = z.object({
 
 export type ProfileComparisonOut = z.infer<typeof ProfileComparisonOutSchema>;
 
+export const ProfileFieldOutSchema = z.object({
+  name: z.string(),
+  type: z.string(),
+  required: z.boolean(),
+  description: z.string().optional(),
+}).passthrough();
+
+export type ProfileFieldOut = z.infer<typeof ProfileFieldOutSchema>;
+
+export const ProfileOutSchema = z.object({
+  name: z.string(),
+  version: z.string(),
+  description: z.string(),
+  canonical_type: z.string().nullable().optional(),
+  required_fields: z.array(ProfileFieldOutSchema),
+  recommended_fields: z.array(ProfileFieldOutSchema),
+  optional_fields: z.array(ProfileFieldOutSchema),
+}).passthrough();
+
+export type ProfileOut = z.infer<typeof ProfileOutSchema>;
+
+export const ProfileListResponseSchema = z.object({
+  profiles: z.array(ProfileOutSchema),
+}).passthrough();
+
+export type ProfileListResponse = z.infer<typeof ProfileListResponseSchema>;
+
 export const ProjectionProfileResponseSchema = z.object({
   organization_id: z.string(),
   config: z.any(),
@@ -12270,6 +13433,7 @@ export const ProvisionOrganizationBodySchema = z.object({
   admin: z.any(),
   onboarding: z.any().nullable().optional(),
   with_demo_data: z.boolean().optional(),
+  send_welcome_email: z.boolean().optional(),
 }).passthrough();
 
 export type ProvisionOrganizationBody = z.infer<typeof ProvisionOrganizationBodySchema>;
@@ -12304,6 +13468,7 @@ export const ProvisioningJobDetailResponseSchema = z.object({
   organization_id: z.string().nullable().optional(),
   organization_slug: z.string().nullable().optional(),
   admin_user_id: z.string().nullable().optional(),
+  admin_status: z.string().nullable().optional(),
   current_step: z.string().nullable().optional(),
   error_message: z.string().nullable().optional(),
   error_step: z.string().nullable().optional(),
@@ -12478,6 +13643,109 @@ export const RLSCanaryResponseSchema = z.object({
 }).passthrough();
 
 export type RLSCanaryResponse = z.infer<typeof RLSCanaryResponseSchema>;
+
+export const ReaderLibrarySchema = z.object({
+  library_id: z.string(),
+  name: z.string(),
+  city: z.string().nullable().optional(),
+  state: z.string().nullable().optional(),
+  phone: z.string().nullable().optional(),
+  email: z.string().nullable().optional(),
+  website: z.string().nullable().optional(),
+  closed_until: z.string().nullable().optional(),
+  requests: z.boolean(),
+  checks_cards: z.boolean(),
+}).passthrough();
+
+export type ReaderLibrary = z.infer<typeof ReaderLibrarySchema>;
+
+export const ReaderLinksSchema = z.object({
+  email: z.string(),
+}).passthrough();
+
+export type ReaderLinks = z.infer<typeof ReaderLinksSchema>;
+
+export const ReaderPagesSchema = z.object({
+  name: z.string(),
+  note: z.string().nullable().optional(),
+  libraries: z.array(ReaderLibrarySchema),
+  library_catalog: z.boolean().optional(),
+}).passthrough();
+
+export type ReaderPages = z.infer<typeof ReaderPagesSchema>;
+
+export const ReaderRequestOutSchema = z.object({
+  request_id: z.string(),
+  number: z.number(),
+  status: z.enum(['review', 'asking', 'unfilled', 'sending', 'shipped', 'received', 'returned', 'done', 'cancelled', 'lost']),
+  title: z.string(),
+  author: z.string().nullable().optional(),
+  format_label: z.string(),
+  year: z.number().nullable().optional(),
+  library: ReaderLibrarySchema,
+  lender: z.string().nullable().optional(),
+  needed_by: z.string().nullable().optional(),
+  due_on: z.string().nullable().optional(),
+  overdue: z.boolean(),
+  collected: z.boolean(),
+  renewal: z.enum(['asked', 'yes', 'no']).nullable().optional(),
+  asked_at: z.string(),
+  closed_at: z.string().nullable().optional(),
+  may: z.array(z.enum(['cancel', 'renew'])),
+}).passthrough();
+
+export type ReaderRequestOut = z.infer<typeof ReaderRequestOutSchema>;
+
+export const ReaderPlacedSchema = z.object({
+  request: ReaderRequestOutSchema,
+  key: z.string(),
+  emailed: z.boolean(),
+}).passthrough();
+
+export type ReaderPlaced = z.infer<typeof ReaderPlacedSchema>;
+
+export const ReaderRequestCreateSchema = z.object({
+  title: z.string(),
+  author: z.string().nullable().optional(),
+  format: z.string().optional(),
+  publisher: z.string().nullable().optional(),
+  year: z.number().nullable().optional(),
+  edition: z.string().nullable().optional(),
+  isbns: z.array(z.string()).optional(),
+  oclc: z.string().nullable().optional(),
+  lccn: z.string().nullable().optional(),
+  lenders: z.array(IllLenderInSchema).optional(),
+  library_id: z.string(),
+  card: z.string().nullable().optional(),
+  pin: z.string().nullable().optional(),
+  name: z.string().nullable().optional(),
+  email: z.string().nullable().optional(),
+  phone: z.string().nullable().optional(),
+  needed_by: z.string().nullable().optional(),
+  note: z.string().nullable().optional(),
+}).passthrough();
+
+export type ReaderRequestCreate = z.infer<typeof ReaderRequestCreateSchema>;
+
+export const ReaderRequestListSchema = z.object({
+  items: z.array(ReaderRequestOutSchema),
+}).passthrough();
+
+export type ReaderRequestList = z.infer<typeof ReaderRequestListSchema>;
+
+export const ReaderSessionSchema = z.object({
+  reader: z.any().nullable().optional(),
+}).passthrough();
+
+export type ReaderSession = z.infer<typeof ReaderSessionSchema>;
+
+export const ReaderSignInSchema = z.object({
+  library_id: z.string(),
+  card: z.string(),
+  pin: z.string(),
+}).passthrough();
+
+export type ReaderSignIn = z.infer<typeof ReaderSignInSchema>;
 
 export const ReconcileResponseSchema = z.object({
   message: z.string(),
@@ -12721,6 +13989,8 @@ export const ReproductionRequestOutSchema = z.object({
   request_number: z.string().nullable().optional(),
   use_request_id: z.string().nullable().optional(),
   object_id: z.string().nullable().optional(),
+  object_number: z.string().nullable().optional(),
+  object_title: z.string().nullable().optional(),
   requester_name: z.string().nullable().optional(),
   requester_institution: z.string().nullable().optional(),
   requester_email: z.string().nullable().optional(),
@@ -12735,7 +14005,7 @@ export const ReproductionRequestOutSchema = z.object({
   rights_check_date: z.string().nullable().optional(),
   rights_cleared_by: z.string().nullable().optional(),
   rights_restrictions: z.string().nullable().optional(),
-  credit_line_required: z.boolean().nullable().optional(),
+  credit_line_required: z.string().nullable().optional(),
   object_right_id: z.string().nullable().optional(),
   fee_type: z.string().nullable().optional(),
   fee_amount: z.number().nullable().optional(),
@@ -12969,6 +14239,8 @@ export const RoleLabelOutSchema = z.object({
   display_name: z.string(),
   default_name: z.string(),
   is_custom: z.boolean(),
+  app_key: z.string().nullable().optional(),
+  is_app_custom: z.boolean().optional(),
 }).passthrough();
 
 export type RoleLabelOut = z.infer<typeof RoleLabelOutSchema>;
@@ -13010,6 +14282,37 @@ export const RolesResponseSchema = z.object({
 }).passthrough();
 
 export type RolesResponse = z.infer<typeof RolesResponseSchema>;
+
+export const RollbackBodySchema = z.object({
+  force_partial: z.boolean().optional(),
+  skip_republish: z.boolean().optional(),
+}).passthrough();
+
+export type RollbackBody = z.infer<typeof RollbackBodySchema>;
+
+export const RollbackCheckResponseSchema = z.object({
+  can_rollback: z.boolean(),
+  partial: z.boolean(),
+  total_changes: z.number(),
+  rollbackable_changes: z.number(),
+  conflict_entities: z.array(z.string()),
+  reason: z.string().nullable().optional(),
+}).passthrough();
+
+export type RollbackCheckResponse = z.infer<typeof RollbackCheckResponseSchema>;
+
+export const RollbackResponseSchema = z.object({
+  rollback_run_id: z.string(),
+  status: z.string(),
+  reverted_creates: z.number(),
+  reverted_updates: z.number(),
+  reverted_deletes: z.number(),
+  skipped_conflicts: z.number(),
+  republish_status: z.string().nullable().optional(),
+  error: z.string().nullable().optional(),
+}).passthrough();
+
+export type RollbackResponse = z.infer<typeof RollbackResponseSchema>;
 
 export const RootResponseSchema = z.object({
   name: z.string(),
@@ -13086,6 +14389,9 @@ export const RunDetailOutSchema = z.object({
   sources: z.array(StepOutSchema).nullable().optional(),
   destinations: z.array(StepOutSchema).nullable().optional(),
   run_status: z.string().nullable().optional(),
+  rolled_back_at: z.string().nullable().optional(),
+  rolled_back_by_run_id: z.string().nullable().optional(),
+  rollback_of_run_id: z.string().nullable().optional(),
 }).passthrough();
 
 export type RunDetailOut = z.infer<typeof RunDetailOutSchema>;
@@ -13108,6 +14414,9 @@ export const RunExecuteResponseSchema = z.object({
   sources: z.array(StepOutSchema).nullable().optional(),
   destinations: z.array(StepOutSchema).nullable().optional(),
   run_status: z.string().nullable().optional(),
+  rolled_back_at: z.string().nullable().optional(),
+  rolled_back_by_run_id: z.string().nullable().optional(),
+  rollback_of_run_id: z.string().nullable().optional(),
 }).passthrough();
 
 export type RunExecuteResponse = z.infer<typeof RunExecuteResponseSchema>;
@@ -13566,7 +14875,7 @@ export const ShipmentItemOutSchema = z.object({
   part_id: z.string().nullable().optional(),
   crate_id: z.string().nullable().optional(),
   crate_number: z.string().nullable().optional(),
-  item_number: z.string().nullable().optional(),
+  item_number: z.number().nullable().optional(),
   insurance_value: z.string().nullable().optional(),
   insurance_currency: z.string().nullable().optional(),
   status: z.string().nullable().optional(),
@@ -13623,12 +14932,12 @@ export const ShipmentOutSchema = z.object({
   ship_from_contact: z.any().nullable().optional(),
   ship_from_location_id: z.string().nullable().optional(),
   ship_from_location: z.any().nullable().optional(),
-  ship_from_address: z.string().nullable().optional(),
+  ship_from_address: z.record(z.string(), z.any()).nullable().optional(),
   ship_to_contact_id: z.string().nullable().optional(),
   ship_to_contact: z.any().nullable().optional(),
   ship_to_location_id: z.string().nullable().optional(),
   ship_to_location: z.any().nullable().optional(),
-  ship_to_address: z.string().nullable().optional(),
+  ship_to_address: z.record(z.string(), z.any()).nullable().optional(),
   requested_date: z.string().nullable().optional(),
   estimated_dispatch_date: z.string().nullable().optional(),
   estimated_arrival_date: z.string().nullable().optional(),
@@ -14366,6 +15675,7 @@ export const UpdateOrganizationResponseSchema = z.object({
   status: z.string().nullable().optional(),
   is_demo: z.boolean().nullable().optional(),
   timezone: z.string().nullable().optional(),
+  notice: OrganizationNoticeSchema.nullable().optional(),
 }).passthrough();
 
 export type UpdateOrganizationResponse = z.infer<typeof UpdateOrganizationResponseSchema>;
@@ -14423,6 +15733,10 @@ export const UpdatePipelineBodySchema = z.object({
   status: z.string().nullable().optional(),
   sources: z.array(PipelineSourceBodySchema).nullable().optional(),
   destinations: z.array(PipelineDestinationBodySchema).nullable().optional(),
+  delete_detection_enabled: z.boolean().nullable().optional(),
+  delete_detection_method: z.enum(['full_sync', 'incremental']).nullable().optional(),
+  target_profile: z.string().nullable().optional(),
+  profile_validation_mode: z.enum(['strict', 'warn', 'none']).nullable().optional(),
 }).passthrough();
 
 export type UpdatePipelineBody = z.infer<typeof UpdatePipelineBodySchema>;
@@ -14654,7 +15968,7 @@ export const UseRequestOutSchema = z.object({
   requester_name: z.string().nullable().optional(),
   requester_title: z.string().nullable().optional(),
   requester_institution: z.string().nullable().optional(),
-  requester_address: z.string().nullable().optional(),
+  requester_address: z.any().optional(),
   requester_email: z.string().nullable().optional(),
   requester_phone: z.string().nullable().optional(),
   access_date_start: z.string().nullable().optional(),
@@ -14673,7 +15987,7 @@ export const UseRequestOutSchema = z.object({
   credit_line: z.string().nullable().optional(),
   exhibition_title: z.string().nullable().optional(),
   exhibition_venue: z.string().nullable().optional(),
-  exhibition_dates: z.string().nullable().optional(),
+  exhibition_dates: z.any().optional(),
   exhibition_organizer: z.string().nullable().optional(),
   insurance_value: z.number().nullable().optional(),
   insurance_currency: z.string().nullable().optional(),
@@ -14894,6 +16208,21 @@ export const VerifyMigrationResponseSchema = z.object({
 
 export type VerifyMigrationResponse = z.infer<typeof VerifyMigrationResponseSchema>;
 
+export const VisitSummaryRequestSchema = z.object({
+  session_id: z.string(),
+  email: z.string(),
+  keep_posted: z.boolean().optional(),
+}).passthrough();
+
+export type VisitSummaryRequest = z.infer<typeof VisitSummaryRequestSchema>;
+
+export const VisitSummaryResponseSchema = z.object({
+  visit_id: z.string(),
+  keep_posted: z.boolean(),
+}).passthrough();
+
+export type VisitSummaryResponse = z.infer<typeof VisitSummaryResponseSchema>;
+
 export const VisitorChatBodySchema = z.object({
   message: z.string(),
   session_id: z.string(),
@@ -14922,6 +16251,29 @@ export const VisitorIdentifyResponseSchema = z.object({
 
 export type VisitorIdentifyResponse = z.infer<typeof VisitorIdentifyResponseSchema>;
 
+export const VisitorLinkRequestSchema = z.object({
+  visitor_id: z.string(),
+  key: z.string(),
+}).passthrough();
+
+export type VisitorLinkRequest = z.infer<typeof VisitorLinkRequestSchema>;
+
+export const VisitorLinkResponseSchema = z.object({
+  done: z.boolean(),
+}).passthrough();
+
+export type VisitorLinkResponse = z.infer<typeof VisitorLinkResponseSchema>;
+
+export const VisitorOwnDataResponseSchema = z.object({
+  kept: z.boolean(),
+  keep_posted: z.boolean(),
+  visit_count: z.number(),
+  history_months: z.number(),
+  interests: z.array(InterestOutSchema),
+}).passthrough();
+
+export type VisitorOwnDataResponse = z.infer<typeof VisitorOwnDataResponseSchema>;
+
 export const VisitorProfileResponseSchema = z.object({
   visitor_id: z.string().nullable().optional(),
   email: z.string().nullable().optional(),
@@ -14936,6 +16288,14 @@ export const VisitorProfileResponseSchema = z.object({
 }).passthrough();
 
 export type VisitorProfileResponse = z.infer<typeof VisitorProfileResponseSchema>;
+
+export const VisitorSelfRequestSchema = z.object({
+  visitor_id: z.string().nullable().optional(),
+  key: z.string().nullable().optional(),
+  session_id: z.string().nullable().optional(),
+}).passthrough();
+
+export type VisitorSelfRequest = z.infer<typeof VisitorSelfRequestSchema>;
 
 export const VisualSearchResponseSchema = z.object({
   query: z.string(),

@@ -5,6 +5,7 @@ import { Shield, Plus, Search, CheckCircle, Clock, AlertTriangle, FileText, X, S
 import { getIndemnityArrangements } from '../../lib/api';
 import { formatDateShort, formatCurrency as fmtCurrency, formatNumber } from '@/lib/formatters';
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
+import { daysUntil } from '../../lib/days';
 
 const PROGRAM_LABELS: Record<string, string> = {
   us_arts: 'US Arts & Artifacts Indemnity',
@@ -150,10 +151,7 @@ export default function IndemnityArrangementsPage() {
   const pendingCount = indemnities.filter(i => i.status === 'submitted' || i.status === 'under_review').length;
   const expiringCount = indemnities.filter(i => {
     if (!i.coverage_end_date || (i.status !== 'active' && i.status !== 'approved')) return false;
-    const endDate = new Date(i.coverage_end_date);
-    const thirtyDaysFromNow = new Date();
-    thirtyDaysFromNow.setDate(thirtyDaysFromNow.getDate() + 30);
-    return endDate <= thirtyDaysFromNow;
+    return daysUntil(i.coverage_end_date) <= 30;
   }).length;
   const totalCoverage = indemnities
     .filter(i => i.status === 'active' || i.status === 'approved')

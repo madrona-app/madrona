@@ -76,18 +76,6 @@ export async function approveLoanIn(
   return validate(LoanInSchema, data);
 }
 
-export async function receiveLoanIn(
-  organizationId: string,
-  loanId: string,
-  receiptDate?: string
-): Promise<LoanIn> {
-  const data = await apiFetch(`/organizations/${organizationId}/collections/loans-in/${loanId}/receive`, {
-    method: 'POST',
-    body: JSON.stringify({ receipt_date: receiptDate }),
-  });
-  return validate(LoanInSchema, data);
-}
-
 export async function rollbackLoanIn(
   organizationId: string,
   loanId: string,
@@ -193,18 +181,6 @@ export async function updateLoanOut(
   return validate(LoanOutSchema, data);
 }
 
-export async function approveLoanOut(
-  organizationId: string,
-  loanId: string,
-  boardApprovalRequired?: boolean
-): Promise<LoanOut> {
-  const data = await apiFetch(`/organizations/${organizationId}/collections/loans-out/${loanId}/approve`, {
-    method: 'POST',
-    body: JSON.stringify({ board_approval_required: boardApprovalRequired }),
-  });
-  return validate(LoanOutSchema, data);
-}
-
 export async function dispatchLoanOut(
   organizationId: string,
   loanId: string,
@@ -221,8 +197,8 @@ export async function addLoanOutObject(
   organizationId: string,
   loanId: string,
   objectData: { object_id: string; notes?: string }
-): Promise<{ loan_object_id: string }> {
-  return await apiFetch(`/organizations/${organizationId}/collections/loans-out/${loanId}/objects`, {
+): Promise<void> {
+  await apiFetch(`/organizations/${organizationId}/collections/loans-out/${loanId}/objects`, {
     method: 'POST',
     body: JSON.stringify(objectData),
   });

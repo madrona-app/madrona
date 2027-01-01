@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { ToastProvider } from '../../../contexts/ToastContext';
 import { ConsentRecordsList } from '../../../components/dam/ConsentRecordsList';
 
 const { listMediaConsentsMock, deleteMediaConsentMock, getConsentDocumentUrlMock } = vi.hoisted(() => ({
@@ -48,7 +49,9 @@ function createClient() {
 function renderList() {
   return render(
     <QueryClientProvider client={createClient()}>
-      <ConsentRecordsList organizationId="org-1" mediaId="m-1" />
+      <ToastProvider>
+        <ConsentRecordsList organizationId="org-1" mediaId="m-1" />
+      </ToastProvider>
     </QueryClientProvider>,
   );
 }

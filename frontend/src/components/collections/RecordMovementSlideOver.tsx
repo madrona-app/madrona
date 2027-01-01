@@ -5,6 +5,7 @@ import { SlideOver } from '../ui/SlideOver';
 import { LocationPickerButton } from './LocationPickerModal';
 import { createMovement } from '../../lib/api';
 import type { Location } from '../../lib/schemas';
+import { today } from '../../lib/days';
 
 const MOVEMENT_REASON_OPTIONS = [
   { value: 'storage', label: 'Storage' },
@@ -67,7 +68,7 @@ export function RecordMovementSlideOver({
   const [formData, setFormData] = useState({
     to_location_id: '',
     reason: 'storage',
-    movement_date: new Date().toISOString().split('T')[0],
+    movement_date: today(),
     movement_note: '',
   });
 
@@ -93,7 +94,7 @@ export function RecordMovementSlideOver({
       setFormData({
         to_location_id: '',
         reason: 'storage',
-        movement_date: new Date().toISOString().split('T')[0],
+        movement_date: today(),
         movement_note: '',
       });
       setSelectedPartId('');
@@ -124,7 +125,7 @@ export function RecordMovementSlideOver({
     },
   });
 
-  const today = new Date().toISOString().split('T')[0];
+  const todayDay = today();
 
   const handleSubmit = () => {
     if (isMultiPart && !selectedPartId) {
@@ -137,7 +138,7 @@ export function RecordMovementSlideOver({
       return;
     }
 
-    if (formData.movement_date && formData.movement_date > today) {
+    if (formData.movement_date && formData.movement_date > todayDay) {
       setError('Movement date cannot be in the future');
       return;
     }
@@ -304,7 +305,7 @@ export function RecordMovementSlideOver({
             id={`${fid}-movement-date`}
             type="date"
             value={formData.movement_date}
-            max={today}
+            max={todayDay}
             onChange={(e) => setFormData(prev => ({ ...prev, movement_date: e.target.value }))}
             className="w-full px-3 py-2 border border-lichen rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2 focus-visible:border-bark"
           />

@@ -12,6 +12,7 @@ import { logger } from '../../lib/logger';
 import { getFriendlyErrorMessage } from '../../lib/apiClient';
 import { useToast } from '../../contexts/ToastContext';
 import { ModalPortal } from '../ModalPortal';
+import { today } from '../../lib/days';
 
 interface AddConsentModalProps {
   isOpen: boolean;
@@ -69,7 +70,7 @@ export function AddConsentModal({
     subject_role: existingConsent?.subject_role || '',
     consent_type: existingConsent?.consent_type || 'model_release',
     consent_scope: existingConsent?.consent_scope || 'internal',
-    consent_date: existingConsent?.consent_date?.split('T')[0] || new Date().toISOString().split('T')[0],
+    consent_date: existingConsent?.consent_date?.split('T')[0] || today(),
     expiry_date: existingConsent?.expiry_date?.split('T')[0] || '',
     notes: existingConsent?.notes || '',
   });
@@ -81,12 +82,12 @@ export function AddConsentModal({
     mutationFn: async (data: typeof form) => {
       const payload = {
         subject_name: data.subject_name,
-        subject_role: data.subject_role || undefined,
+        subject_role: data.subject_role || null,
         consent_type: data.consent_type,
         consent_scope: data.consent_scope,
-        consent_date: data.consent_date || undefined,
-        expiry_date: data.expiry_date || undefined,
-        notes: data.notes || undefined,
+        consent_date: data.consent_date || null,
+        expiry_date: data.expiry_date || null,
+        notes: data.notes || null,
       };
 
       if (isEditing) {

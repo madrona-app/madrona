@@ -993,7 +993,7 @@ export default function BulkActionDialog({
                   <>
                     <XCircle size={32} className="text-semantic-error mx-auto mb-2" />
                     <h3 className="text-lg font-medium text-ink">Action Failed</h3>
-                    <p className="text-sm text-semantic-error">{executeData.error}</p>
+                    <p className="text-sm text-semantic-error">{executeData.success_count} of {executeData.total_count} objects were processed.</p>
                   </>
                 )}
               </div>

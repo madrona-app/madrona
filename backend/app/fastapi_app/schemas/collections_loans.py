@@ -186,7 +186,7 @@ class LoanOutObjectOut(BaseModel):
     installation_requirements: str | None = None
     special_conditions: str | None = None
     handling_requirements: str | None = None
-    environmental_requirements: str | None = None
+    environmental_requirements: Any = None
     photography_restrictions: str | None = None
     condition_out_note: str | None = None
     condition_return_note: str | None = None

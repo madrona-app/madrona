@@ -181,6 +181,7 @@ class Constituent(Base):
         "VariantTerm",
         primaryjoin="and_(VariantTerm.entity_id == Constituent.constituent_id, VariantTerm.entity_type == 'constituent')",
         foreign_keys="VariantTerm.entity_id",
+        order_by="VariantTerm.display_order",
         viewonly=True,
     )
 

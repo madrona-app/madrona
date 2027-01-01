@@ -273,21 +273,6 @@ export class ApiHelpers {
   }
 
   /**
-   * Delete a deaccession via API.
-   */
-  async deleteDeaccession(deaccessionId: string): Promise<void> {
-    const response = await this.request.delete(
-      `${this.baseUrl}/api/organizations/${this.orgId}/collections/deaccessions/${deaccessionId}`,
-      { headers: await this.mutatingHeaders() }
-    );
-
-    if (!response.ok() && response.status() !== 404) {
-      const body = await response.text();
-      throw new Error(`Failed to delete deaccession: ${response.status()} - ${body}`);
-    }
-  }
-
-  /**
    * Create a shipment via API. Returns its id and its generated number.
    */
   async createShipment(

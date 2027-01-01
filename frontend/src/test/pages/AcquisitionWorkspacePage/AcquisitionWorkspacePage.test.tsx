@@ -9,7 +9,6 @@ vi.mock('../../../lib/api', () => ({
   getAcquisition: vi.fn(),
   createAcquisition: vi.fn(),
   updateAcquisition: vi.fn(),
-  deleteAcquisition: vi.fn(),
   rollbackAcquisition: vi.fn(),
   approveAcquisition: vi.fn(),
   completeAcquisition: vi.fn(),
@@ -188,8 +187,6 @@ const defaultWp = {
   isRestricted: () => false,
   hasRestrictions: false,
   dialogs: {
-    showDeleteConfirm: false,
-    setShowDeleteConfirm: vi.fn(),
     showCreateTask: false,
     setShowCreateTask: vi.fn(),
   },
@@ -369,23 +366,6 @@ describe('AcquisitionWorkspacePage', () => {
     renderPage('/organizations/org-1/collections/acquisitions/acq-1');
     await waitFor(() => {
       expect(screen.getByTestId('record-detail-wrapper')).toBeInTheDocument();
-    });
-  });
-
-  it('renders ConfirmDialog when delete dialog is open', async () => {
-    vi.mocked(useWorkspacePageMod.useWorkspacePage).mockReturnValue({
-      ...defaultWp,
-      dialogs: {
-        showDeleteConfirm: true,
-        setShowDeleteConfirm: vi.fn(),
-        showCreateTask: false,
-        setShowCreateTask: vi.fn(),
-      },
-    });
-    mockGetAcquisition.mockResolvedValue(acquisitionFixture as never);
-    renderPage();
-    await waitFor(() => {
-      expect(screen.getByTestId('confirm-dialog')).toBeInTheDocument();
     });
   });
 

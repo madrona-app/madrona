@@ -502,6 +502,15 @@ def create_movement(
             "message": "Destination location not found",
         })
 
+    if data.get("from_location_id") and not db.query(Location.location_id).filter(
+        Location.location_id == UUID(data["from_location_id"]),
+        Location.organization_id == organization_id,
+    ).first():
+        raise HTTPException(status_code=404, detail={
+            "code": "not_found",
+            "message": "Starting location not found",
+        })
+
     # Create via the shared service — the same code the draft applier runs. It
     # owns reference-number generation, part resolution, the location/part/
     # object mutations, and occupancy counts. This router is the thin adapter:
@@ -651,8 +660,13 @@ def update_movement(
         movement.movement_note = data.get("movement_note")
     if "status" in data:
         movement.status = data["status"]
-    if "movement_date" in data:
-        movement.movement_date = datetime.fromisoformat(data["movement_date"].replace("Z", "+00:00")) if data["movement_date"] else None
+    if data.get("movement_date"):
+        from app.services.collections.creation.movement import movement_moment
+        # The form sends the day back with every save; only a different day
+        # replaces the recorded time.
+        recorded = movement.movement_date
+        if recorded is None or str(data["movement_date"]) != recorded.astimezone(timezone.utc).date().isoformat():
+            movement.movement_date = movement_moment(data["movement_date"], datetime.now(timezone.utc))
     if "from_location_id" in data:
         movement.from_location_id = UUID(data["from_location_id"]) if data["from_location_id"] else None
     if "to_location_id" in data:

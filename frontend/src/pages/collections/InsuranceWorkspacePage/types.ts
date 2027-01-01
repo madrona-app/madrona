@@ -7,6 +7,7 @@ import {
   LinkIcon,
   History,
 } from 'lucide-react';
+import { today } from '../../../lib/days';
 
 export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 
@@ -33,7 +34,7 @@ export const defaultFormData: FormData = {
   policy_type: 'blanket',
   provider_name: '',
   broker_name: '',
-  effective_date: new Date().toISOString().split('T')[0],
+  effective_date: today(),
   expiration_date: '',
   coverage_limit: '',
   coverage_limit_currency: 'USD',

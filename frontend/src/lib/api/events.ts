@@ -10,8 +10,6 @@ import {
   PaginatedEventsSchema,
   EventObjectLinksResponseSchema,
   EventObjectLinkSchema,
-  EventParticipantsResponseSchema,
-  EventParticipantSchema,
   CollectionsImpactSchema,
   ObjectEventsResponseSchema,
 } from '../schemas';
@@ -20,8 +18,6 @@ import type {
   PaginatedEvents,
   EventObjectLink,
   EventObjectLinksResponse,
-  EventParticipant,
-  EventParticipantsResponse,
   CollectionsImpact,
   ObjectEventsResponse,
 } from '../schemas';
@@ -162,48 +158,6 @@ export async function removeEventObject(
 ): Promise<void> {
   await apiFetch(
     `/organizations/${organizationId}/collections/events/${eventId}/objects/${linkId}`,
-    { method: 'DELETE' }
-  );
-}
-
-// Event Participants
-
-export async function getEventParticipants(
-  organizationId: string,
-  eventId: string
-): Promise<EventParticipantsResponse> {
-  const data = await apiFetch(
-    `/organizations/${organizationId}/collections/events/${eventId}/participants`
-  );
-  return validate(EventParticipantsResponseSchema, data);
-}
-
-export async function addEventParticipant(
-  organizationId: string,
-  eventId: string,
-  payload: {
-    contact_id: string;
-    role?: string;
-    notes?: string;
-  }
-): Promise<EventParticipant> {
-  const data = await apiFetch(
-    `/organizations/${organizationId}/collections/events/${eventId}/participants`,
-    {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }
-  );
-  return validate(EventParticipantSchema, data);
-}
-
-export async function removeEventParticipant(
-  organizationId: string,
-  eventId: string,
-  participantId: string
-): Promise<void> {
-  await apiFetch(
-    `/organizations/${organizationId}/collections/events/${eventId}/participants/${participantId}`,
     { method: 'DELETE' }
   );
 }

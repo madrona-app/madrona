@@ -99,6 +99,7 @@ class ChecklistItemOut(BaseModel):
     responsible_role: str
     responsible_role_label: str
     assigned_user_id: str | None = None
+    assigned_user_name: str | None = None
     due_date: str | None = None
     status: str
     status_label: str

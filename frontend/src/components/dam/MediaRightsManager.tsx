@@ -17,6 +17,7 @@ import { AddRightsModal } from './AddRightsModal';
 import ConfirmDialog from '../ConfirmDialog';
 import { formatDateShort } from '@/lib/formatters';
 import { RecordHistoryButton } from '../audit/RecordHistoryButton';
+import { isPastDay } from '../../lib/days';
 
 interface MediaRightsManagerProps {
   organizationId: string;
@@ -175,7 +176,7 @@ export function MediaRightsManager({ organizationId, mediaId }: MediaRightsManag
                         <span className="text-stone-300">|</span>
                         <span
                           className={
-                            new Date(r.end_date) < new Date() ? 'text-semantic-error' : ''
+                            isPastDay(r.end_date) ? 'text-semantic-error' : ''
                           }
                         >
                           Until: {formatDateShort(r.end_date)}

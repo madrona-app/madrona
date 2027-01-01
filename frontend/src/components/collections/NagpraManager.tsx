@@ -30,6 +30,7 @@ import {
 import type { NagpraConsultationEvent } from '../../lib/schemas';
 import ConfirmDialog from '../ConfirmDialog';
 import { RecordHistoryButton } from '../audit/RecordHistoryButton';
+import { today } from '../../lib/days';
 
 interface NagpraManagerProps {
   organizationId: string;
@@ -543,7 +544,7 @@ function CreateEventForm({
   isSubmitting: boolean;
 }) {
   const fid = useId();
-  const [eventDate, setEventDate] = useState(new Date().toISOString().split('T')[0]);
+  const [eventDate, setEventDate] = useState(today());
   const [eventType, setEventType] = useState('meeting');
   const [direction, setDirection] = useState('outgoing');
   const [subject, setSubject] = useState('');

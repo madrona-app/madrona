@@ -80,13 +80,13 @@ def _serialize_version(version: ChecklistTemplateVersion, include_items: bool = 
         "change_notes": version.change_notes,
         "created_at": version.created_at.isoformat() if version.created_at else None,
         "created_by": str(version.created_by) if version.created_by else None,
+        "item_count": len(version.items),
     }
     if include_items:
         data["items"] = [
             _serialize_template_item(i)
             for i in sorted(version.items, key=lambda x: (ChecklistPhase.ALL.index(x.phase), x.sort_order))
         ]
-        data["item_count"] = len(version.items)
     return data
 
 
@@ -138,6 +138,9 @@ def _serialize_checklist_item(item: ChecklistItem) -> dict:
         "responsible_role": item.responsible_role,
         "responsible_role_label": ChecklistRole.LABELS.get(item.responsible_role, item.responsible_role),
         "assigned_user_id": str(item.assigned_user_id) if item.assigned_user_id else None,
+        "assigned_user_name": (
+            item.assigned_user.display_name or item.assigned_user.email if item.assigned_user else None
+        ),
         "due_date": item.due_date.isoformat() if item.due_date else None,
         "status": item.status,
         "status_label": ChecklistItemStatus.LABELS.get(item.status, item.status),
@@ -670,7 +673,10 @@ def list_exhibition_checklists(
     checklists = db.execute(
         select(ExhibitionChecklist)
         .where(ExhibitionChecklist.exhibition_id == exhibition_id)
-        .options(selectinload(ExhibitionChecklist.items).selectinload(ChecklistItem.links))
+        .options(
+            selectinload(ExhibitionChecklist.items).selectinload(ChecklistItem.links),
+            selectinload(ExhibitionChecklist.items).selectinload(ChecklistItem.assigned_user),
+        )
         .order_by(ExhibitionChecklist.created_at)
     ).scalars().all()
 

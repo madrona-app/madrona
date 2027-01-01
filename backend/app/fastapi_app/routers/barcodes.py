@@ -25,6 +25,7 @@ from app.models import (
     BarcodeLabel,
     BarcodeScan,
     CollectionObject,
+    Crate,
     Location,
     ObjectPart,
     Organization,
@@ -323,6 +324,10 @@ def _get_entity_summary(db: Session, entity_type: str, entity_id) -> dict:
         ).first()
         if loc:
             return {"name": loc.name, "code": loc.code}
+    elif entity_type == "crate":
+        crate = db.query(Crate).filter(Crate.crate_id == entity_id).first()
+        if crate:
+            return {"name": crate.crate_number}
     return {}
 
 
