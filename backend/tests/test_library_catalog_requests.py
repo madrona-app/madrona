@@ -548,7 +548,7 @@ class TestRecordSettingsAndPages:
         for page in ("sign-in", "welcome", "account", "requests"):
             res = client.get(f"/c/{lib.slug}/library/patron/{page}")
             assert res.status_code == 200, page
-            assert '<meta name="robots" content="noindex">' in res.text
+            assert 'name="robots" content="noindex"' in res.text
         assert client.get(f"/c/{lib.slug}/library/patron/elsewhere").status_code == 404
         # Requests off, accounts on: the patron still signs in.
         db_session.query(LibrarySettings).filter(LibrarySettings.organization_id == lib.oid).update(
