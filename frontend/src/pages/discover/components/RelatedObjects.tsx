@@ -4,6 +4,7 @@ import { Image } from 'lucide-react';
 import { getRelatedObjects } from '../../../lib/api';
 import type { DiscoverRelatedHit } from '../../../types/discover';
 import { ResponsiveImage } from '../../../components/ui/ResponsiveImage';
+import { objectPath } from '../objectPath';
 
 interface RelatedObjectsProps {
   orgSlug: string;
@@ -13,7 +14,7 @@ interface RelatedObjectsProps {
 function RelatedCard({ hit, orgSlug }: { hit: DiscoverRelatedHit; orgSlug: string }) {
   return (
     <Link
-      to={`/c/${orgSlug}/objects/${encodeURIComponent(hit.object_number || hit.object_id)}`}
+      to={objectPath(orgSlug, hit)}
       className="group block"
     >
       <div className="aspect-square bg-stone/30 rounded-lg overflow-hidden mb-2">

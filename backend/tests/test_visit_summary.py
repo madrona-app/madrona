@@ -415,13 +415,10 @@ def test_the_link_keeps_its_key_out_of_server_logs(museum):
 
 @pytest.fixture
 def index_html(monkeypatch, tmp_path):
-    from app.fastapi_app.routers import discover_ssr
-
     html = "<html><head></head><body></body></html>"
     index = tmp_path / "index.html"
     index.write_text(html)
     monkeypatch.setenv("FRONTEND_DIST_PATH", str(index))
-    monkeypatch.setattr(discover_ssr, "_index_html_cache", html)
 
 
 def test_the_pages_are_served_and_kept_out_of_search(client, db_session, museum, index_html):

@@ -15,6 +15,7 @@ import {
 import type { MemberCollectionItem } from '../../../lib/api/discoverMembers';
 import { ApiError } from '../../../lib/apiClient';
 import { ResultsActions } from '../components/ResultsActions';
+import { objectPath } from '../objectPath';
 import { MemberPageLayout, MEMBER_LINK_CLASS } from './MemberPageLayout';
 import { SignedOut } from './MyCollectionsPage';
 import { itemCountText, objectTitle } from './memberText';
@@ -122,12 +123,11 @@ function CollectionDetail({ orgSlug, collectionId }: { orgSlug: string; collecti
         <ul className="flex flex-col gap-3">
           {data.items.map((item, index) => {
             const title = objectTitle(item);
-            const ref = item.object.object_number || item.object_id;
             return (
               <li key={item.object_id} className="p-4 rounded border border-lichen bg-parchment flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                   <h3 className="text-base font-medium">
-                    <Link to={`/c/${orgSlug}/objects/${encodeURIComponent(ref)}`} className={MEMBER_LINK_CLASS}>
+                    <Link to={objectPath(orgSlug, { object_number: item.object.object_number, object_id: item.object_id })} className={MEMBER_LINK_CLASS}>
                       {title}
                     </Link>
                   </h3>

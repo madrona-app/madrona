@@ -1,11 +1,18 @@
 """
-Server-side OG meta tag injection for Discover pages (FastAPI).
+Each public page's own title, description, image and address, in the HTML.
 
-Social crawlers (Facebook, Twitter/X, Slack, iMessage) don't execute JavaScript.
-This router intercepts /c/* requests and injects Open Graph tags into
-the built index.html before serving it.
+The public site (/c/*) is the app, and the app's page is the same few lines
+for every record until its JavaScript runs. Link previews (Slack, iMessage,
+Facebook) and many search and AI crawlers never run it. So nginx passes /c/*
+here, and this router adds the record's tags to the app's page and serves it.
 
-Migrated from app/api/discover_ssr.py.
+The app's page
+--------------
+It is part of the frontend's build and names that build's files, so a copy
+from any other build opens to nothing. It is therefore asked of the web server
+that has it (APP_SHELL_URL) for every page, and never kept. If it can't be
+had, these routes answer 503, and nginx then serves the plain page itself: a
+public page always opens, at worst without its tags.
 
 Access control note
 -------------------
@@ -21,7 +28,7 @@ made them look working. The code-level gates are the access control:
     and blog posts, and every query below is scoped to it;
   * objects pass the Discover record gates (resolve_discover_object), media
     must be published, and pages, venues, exhibitions and events must be
-    public.
+    public, and no longer drafts.
 
 tests/test_anonymous_routes_app_role.py runs these routes under the
 production roles.
@@ -31,8 +38,10 @@ import logging
 import os
 import re
 from html import escape
+from urllib.parse import quote
 from uuid import UUID
 
+import httpx
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
@@ -52,103 +61,113 @@ from app.models import (
     Venue,
 )
 from app.services.discover_media import sign_public_image
+from app.services.discovery_service import get_media_url, public_object_path
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["discover-ssr"])
 
 
-# Cache the built index.html content (read once in production)
-_index_html_cache: str | None = None
+# No kept-alive connections: the web server may be replaced between two pages.
+# trust_env off: it is on the install's own network, not through its proxy.
+_shell_client = httpx.Client(
+    timeout=2.0, trust_env=False, limits=httpx.Limits(max_keepalive_connections=0),
+)
 
 
 def _read_index_html() -> str | None:
-    """Read the built frontend index.html file."""
-    global _index_html_cache
-
-    settings = get_settings()
-    if not settings.is_development and _index_html_cache is not None:
-        return _index_html_cache
-
-    dist_path = os.environ.get(
-        "FRONTEND_DIST_PATH",
-        os.path.join(os.path.dirname(__file__), "..", "..", "..", "frontend", "dist", "index.html"),
-    )
-    dist_path = os.path.abspath(dist_path)
-
+    """The app's page from the web server, or, where no address for it is set,
+    from a build on this machine. None if there is none to be had."""
+    url = get_settings().app_shell_url
     try:
-        with open(dist_path, "r") as f:
-            html = f.read()
-        if not settings.is_development:
-            _index_html_cache = html
-        return html
-    except FileNotFoundError:
-        logger.warning("Frontend dist not found at %s, SSR OG tags disabled", dist_path)
+        if url:
+            response = _shell_client.get(url)
+            response.raise_for_status()
+            html = response.content.decode("utf-8")
+        else:
+            path = os.environ.get("FRONTEND_DIST_PATH") or os.path.join(
+                os.path.dirname(__file__), "..", "..", "..", "frontend", "dist", "index.html",
+            )
+            with open(path, encoding="utf-8") as f:
+                html = f.read()
+    except (httpx.HTTPError, httpx.InvalidURL, OSError, UnicodeDecodeError) as e:
+        logger.warning("No app page for the public site's tags (APP_SHELL_URL=%r): %s", url, e)
         return None
+    if "</head>" not in html:
+        logger.warning("What APP_SHELL_URL=%r answers is not the app's page", url)
+        return None
+    return html
+
+
+def _html(content: str, status_code: int = 200) -> HTMLResponse:
+    # Never cached, as nginx serves the app's page: see its `location = /index.html`.
+    return HTMLResponse(content, status_code=status_code,
+                        headers={"Cache-Control": "no-cache, must-revalidate"})
+
+
+def _no_shell() -> Response:
+    """nginx answers a 503 from here with the plain page."""
+    return Response("The app's page is not available", status_code=503)
+
+
+# What is added is marked, so that the app can take it out when the visitor
+# goes on to another page without loading it (components/ServerHead.tsx).
+_MARK = "data-page-head"
+
+
+def _add_to_head(html: str, lines: list[str]) -> str:
+    return html.replace("</head>", "    " + "\n    ".join(lines) + "\n  </head>", 1)
+
+
+def _noindex(html: str, status_code: int = 200) -> HTMLResponse:
+    """The app, kept out of search engines."""
+    return _html(_add_to_head(html, [f'<meta {_MARK} name="robots" content="noindex" />']), status_code)
 
 
 def _serve_404(html: str | None) -> Response:
-    """Serve a 404 response with noindex meta tag."""
-    if not html:
-        return Response("Not found", status_code=404)
-    noindex_tag = '<meta name="robots" content="noindex">'
-    html = html.replace("</head>", f"    {noindex_tag}\n  </head>", 1)
-    return HTMLResponse(html, status_code=404)
+    return _noindex(html, 404) if html else _no_shell()
 
 
 def _inject_og_tags(html: str, tags: dict[str, str]) -> str:
-    """Inject OG meta tags into HTML <head>."""
-    meta_lines = []
-
+    """Put a page's title, description, image and address into <head>."""
     title = tags.get("title", "")
     description = tags.get("description", "")
     image = tags.get("image", "")
     url = tags.get("url", "")
     site_name = tags.get("site_name", "")
+    org_slug = tags.get("org_slug", "")
+    lines: list[str] = []
+
+    def meta(kind: str, name: str, content: str) -> None:
+        if content:
+            lines.append(f'<meta {_MARK} {kind}="{name}" content="{escape(content)}" />')
+
+    def link(rel: str, href: str, more: str = "") -> None:
+        lines.append(f'<link {_MARK} rel="{rel}" {more}href="{escape(href)}" />')
 
     if title:
-        html = re.sub(r"<title>[^<]*</title>", f"<title>{escape(title)}</title>", html, count=1)
-        meta_lines.append(f'<meta property="og:title" content="{escape(title)}" />')
-        meta_lines.append(f'<meta name="twitter:title" content="{escape(title)}" />')
-
-    if description:
-        meta_lines.append(f'<meta property="og:description" content="{escape(description)}" />')
-        meta_lines.append(f'<meta name="twitter:description" content="{escape(description)}" />')
-        meta_lines.append(f'<meta name="description" content="{escape(description)}" />')
-
-    if image:
-        meta_lines.append(f'<meta property="og:image" content="{escape(image)}" />')
-        meta_lines.append(f'<meta name="twitter:image" content="{escape(image)}" />')
-        meta_lines.append('<meta name="twitter:card" content="summary_large_image" />')
-    else:
-        meta_lines.append('<meta name="twitter:card" content="summary" />')
-
+        # A function, not a string: a backslash in a title is not a group.
+        html = re.sub(r"<title>[^<]*</title>", lambda _: f"<title>{escape(title)}</title>", html, count=1)
+    meta("property", "og:title", title)
+    meta("name", "twitter:title", title)
+    meta("property", "og:description", description)
+    meta("name", "twitter:description", description)
+    meta("name", "description", description)
+    meta("property", "og:image", image)
+    meta("name", "twitter:image", image)
+    meta("name", "twitter:card", "summary_large_image" if image else "summary")
+    meta("property", "og:url", url)
+    meta("property", "og:type", tags.get("type", "website"))
+    meta("property", "og:site_name", site_name)
     if url:
-        meta_lines.append(f'<meta property="og:url" content="{escape(url)}" />')
-        meta_lines.append(f'<link rel="canonical" href="{escape(url)}" />')
-
-    meta_lines.append('<meta property="og:type" content="website" />')
-
-    if site_name:
-        meta_lines.append(f'<meta property="og:site_name" content="{escape(site_name)}" />')
-
-    org_slug = tags.get("org_slug", "")
-    if org_slug:
-        base = url.rsplit("/c/", 1)[0] if url else ""
-        if base:
-            meta_lines.append(
-                f'<link rel="alternate" type="application/rss+xml" '
-                f'title="{escape(site_name or org_slug)} Blog" '
-                f'href="{escape(base)}/api/content/{escape(org_slug)}/feed.xml" />'
-            )
-            meta_lines.append(
-                f'<link rel="sitemap" type="application/xml" '
-                f'href="{escape(base)}/api/content/{escape(org_slug)}/sitemap.xml" />'
-            )
-
-    injection = "\n    ".join(meta_lines)
-    html = html.replace("</head>", f"    {injection}\n  </head>", 1)
-    return html
+        link("canonical", url)
+        if org_slug:
+            feeds = f"{url.rsplit('/c/', 1)[0]}/api/content/{org_slug}"
+            if tags.get("feed"):
+                link("alternate", f"{feeds}/feed.xml",
+                     f'type="application/rss+xml" title="{escape(site_name or org_slug)} Blog" ')
+            link("sitemap", f"{feeds}/sitemap.xml", 'type="application/xml" ')
+    return _add_to_head(html, lines)
 
 
 def _get_org_by_slug(db: Session, slug: str, *, content: bool = False) -> Organization | None:
@@ -224,16 +243,6 @@ def _resolve_object(db: Session, org: Organization, identifier: str) -> Collecti
     return resolve_discover_object(db, org, identifier)
 
 
-def _get_ssr_media_url(db: Session, media_id, organization_id):
-    if not media_id:
-        return None
-    media = db.query(Media).filter(
-        Media.media_id == media_id,
-        Media.organization_id == organization_id,
-    ).first()
-    return sign_public_image(media, db, organization_id=organization_id)
-
-
 def _check_redirect(db: Session, path: str):
     """Check for URL redirects."""
     match = re.match(r"^/c/([^/]+)(/.+)$", path)
@@ -278,7 +287,7 @@ def discover_collection_page(
 
     html = _read_index_html()
     if not html:
-        return Response("Not found", status_code=404)
+        return _no_shell()
 
     settings = get_settings()
     base_url = settings.app_base_url.rstrip("/")
@@ -291,17 +300,22 @@ def discover_collection_page(
         DiscoverConfig.organization_id == org.organization_id,
     ).first()
 
-    title = (config.page_title if config and config.page_title else org.name) or "Explore the Collection"
-    description = (config.page_subtitle if config else None) or f"Browse the collection of {org.name}"
-
-    image_url = None
-    if config and config.hero_media_id:
-        media = db.query(Media).filter(
-            Media.media_id == config.hero_media_id,
-            Media.organization_id == org.organization_id,
-            Media.is_published == True,
+    # A home page built in Content names the site, as it does once loaded.
+    home = None
+    if config and config.homepage_page_id and _get_org_by_slug(db, org_slug, content=True):
+        home = db.query(Page).filter(
+            Page.page_id == config.homepage_page_id,
+            Page.organization_id == org.organization_id,
+            Page.status == "published",
         ).first()
-        image_url = sign_public_image(media, db, organization_id=org.organization_id)
+    title = (home and (home.meta_title or home.title)) or (config and config.page_title) or org.name
+    description = (
+        (home and (home.meta_description or home.excerpt))
+        or (config and config.page_subtitle)
+        or f"Browse the collection of {org.name}"
+    )
+
+    image_url = get_media_url(config.hero_media_id, org.organization_id, db) if config else None
 
     tags = {
         "title": title,
@@ -313,7 +327,7 @@ def discover_collection_page(
     if image_url:
         tags["image"] = image_url
 
-    return HTMLResponse(_inject_og_tags(html, tags))
+    return _html(_inject_og_tags(html, tags))
 
 
 @router.get("/c/{org_slug}/objects/{object_id}", summary="Discover object page")
@@ -330,7 +344,7 @@ def discover_object_page(
 
     html = _read_index_html()
     if not html:
-        return Response("Not found", status_code=404)
+        return _no_shell()
 
     settings = get_settings()
     base_url = settings.app_base_url.rstrip("/")
@@ -365,8 +379,7 @@ def discover_object_page(
         desc_parts.append(obj.brief_description)
     description = " — ".join(desc_parts)[:200] if desc_parts else f"View this object from {org.name}"
 
-    canonical_id = obj.object_number or str(obj.object_id)
-    canonical_url = f"{base_url}/c/{org_slug}/objects/{canonical_id}"
+    canonical_url = base_url + public_object_path(org_slug, obj.object_number, obj.object_id)
 
     image_url = _get_primary_image_url(db, obj.object_id, org.organization_id)
 
@@ -380,7 +393,7 @@ def discover_object_page(
     if image_url:
         tags["image"] = image_url
 
-    return HTMLResponse(_inject_og_tags(html, tags))
+    return _html(_inject_og_tags(html, tags))
 
 
 @router.get("/c/{org_slug}/pages/{page_slug}", summary="Discover cms page")
@@ -397,7 +410,7 @@ def discover_cms_page(
 
     html = _read_index_html()
     if not html:
-        return Response("Not found", status_code=404)
+        return _no_shell()
 
     settings = get_settings()
     base_url = settings.app_base_url.rstrip("/")
@@ -419,13 +432,7 @@ def discover_cms_page(
     title = page.meta_title or page.title
     description = page.meta_description or page.excerpt or ""
 
-    image_url = None
-    if page.featured_image_media_id:
-        media = db.query(Media).filter(
-            Media.media_id == page.featured_image_media_id,
-            Media.organization_id == org.organization_id,
-        ).first()
-        image_url = sign_public_image(media, db, organization_id=org.organization_id)
+    image_url = get_media_url(page.featured_image_media_id, org.organization_id, db)
 
     tags = {
         "title": f"{title} | {org.name}",
@@ -437,7 +444,37 @@ def discover_cms_page(
     if image_url:
         tags["image"] = image_url
 
-    return HTMLResponse(_inject_og_tags(html, tags))
+    return _html(_inject_og_tags(html, tags))
+
+
+@router.get("/c/{org_slug}/blog", summary="Discover blog")
+def discover_blog_list(
+    org_slug: str,
+    request: Request,
+    db: Session = Depends(get_admin_db),
+):
+    """Serve the list of blog posts with OG tags."""
+    redirect = _check_redirect(db, request.url.path)
+    if redirect:
+        return redirect
+
+    html = _read_index_html()
+    if not html:
+        return _no_shell()
+
+    org = _get_org_by_slug(db, org_slug, content=True)
+    if not org:
+        return _serve_404(html)
+
+    base_url = get_settings().app_base_url.rstrip("/")
+    return _html(_inject_og_tags(html, {
+        "title": f"Blog | {org.name}",
+        "description": f"Latest news and articles from {org.name}.",
+        "url": f"{base_url}/c/{org_slug}/blog",
+        "site_name": org.name,
+        "org_slug": org_slug,
+        "feed": "1",
+    }))
 
 
 @router.get("/c/{org_slug}/blog/{post_slug}", summary="Discover blog post")
@@ -454,7 +491,7 @@ def discover_blog_post(
 
     html = _read_index_html()
     if not html:
-        return Response("Not found", status_code=404)
+        return _no_shell()
 
     settings = get_settings()
     base_url = settings.app_base_url.rstrip("/")
@@ -476,31 +513,21 @@ def discover_blog_post(
     title = post.meta_title or post.title
     description = post.meta_description or post.excerpt or ""
 
-    image_url = None
-    if post.featured_image_media_id:
-        media = db.query(Media).filter(
-            Media.media_id == post.featured_image_media_id,
-            Media.organization_id == org.organization_id,
-        ).first()
-        image_url = sign_public_image(media, db, organization_id=org.organization_id)
+    image_url = get_media_url(post.featured_image_media_id, org.organization_id, db)
 
     tags = {
         "title": f"{title} | {org.name}",
         "description": description,
         "url": f"{base_url}/c/{org_slug}/blog/{post_slug}",
+        "type": "article",
+        "feed": "1",
         "site_name": org.name,
         "org_slug": org_slug,
     }
     if image_url:
         tags["image"] = image_url
 
-    injected = _inject_og_tags(html, tags)
-    injected = injected.replace(
-        '<meta property="og:type" content="website" />',
-        '<meta property="og:type" content="article" />',
-    )
-
-    return HTMLResponse(injected)
+    return _html(_inject_og_tags(html, tags))
 
 
 @router.get("/c/{org_slug}/visit", summary="Discover venue list")
@@ -516,7 +543,7 @@ def discover_venue_list(
 
     html = _read_index_html()
     if not html:
-        return Response("Not found", status_code=404)
+        return _no_shell()
 
     settings = get_settings()
     base_url = settings.app_base_url.rstrip("/")
@@ -526,14 +553,14 @@ def discover_venue_list(
         return _serve_404(html)
 
     tags = {
-        "title": f"Visit | {org.name}",
+        "title": f"Plan Your Visit | {org.name}",
         "description": f"Plan your visit to {org.name}. View locations, hours, and admission information.",
         "url": f"{base_url}/c/{org_slug}/visit",
         "site_name": org.name,
         "org_slug": org_slug,
     }
 
-    return HTMLResponse(_inject_og_tags(html, tags))
+    return _html(_inject_og_tags(html, tags))
 
 
 @router.get("/c/{org_slug}/visit/{venue_slug}", summary="Discover venue detail")
@@ -550,7 +577,7 @@ def discover_venue_detail(
 
     html = _read_index_html()
     if not html:
-        return Response("Not found", status_code=404)
+        return _no_shell()
 
     settings = get_settings()
     base_url = settings.app_base_url.rstrip("/")
@@ -568,7 +595,7 @@ def discover_venue_detail(
     if not venue:
         return _serve_404(html)
 
-    image_url = _get_ssr_media_url(db, venue.hero_media_id, org.organization_id)
+    image_url = get_media_url(venue.hero_media_id, org.organization_id, db)
 
     tags = {
         "title": f"{venue.name} | {org.name}",
@@ -580,7 +607,7 @@ def discover_venue_detail(
     if image_url:
         tags["image"] = image_url
 
-    return HTMLResponse(_inject_og_tags(html, tags))
+    return _html(_inject_og_tags(html, tags))
 
 
 @router.get("/c/{org_slug}/exhibitions", summary="Discover exhibition list")
@@ -596,7 +623,7 @@ def discover_exhibition_list(
 
     html = _read_index_html()
     if not html:
-        return Response("Not found", status_code=404)
+        return _no_shell()
 
     settings = get_settings()
     base_url = settings.app_base_url.rstrip("/")
@@ -607,13 +634,13 @@ def discover_exhibition_list(
 
     tags = {
         "title": f"Exhibitions | {org.name}",
-        "description": f"Explore current and upcoming exhibitions at {org.name}.",
+        "description": f"Explore current, upcoming, and past exhibitions at {org.name}.",
         "url": f"{base_url}/c/{org_slug}/exhibitions",
         "site_name": org.name,
         "org_slug": org_slug,
     }
 
-    return HTMLResponse(_inject_og_tags(html, tags))
+    return _html(_inject_og_tags(html, tags))
 
 
 @router.get("/c/{org_slug}/exhibitions/{slug}", summary="Discover exhibition detail")
@@ -630,7 +657,7 @@ def discover_exhibition_detail(
 
     html = _read_index_html()
     if not html:
-        return Response("Not found", status_code=404)
+        return _no_shell()
 
     settings = get_settings()
     base_url = settings.app_base_url.rstrip("/")
@@ -650,9 +677,7 @@ def discover_exhibition_detail(
     if not exhibition:
         return _serve_404(html)
 
-    image_url = _get_ssr_media_url(
-        db, exhibition.hero_media_id or exhibition.thumbnail_media_id, org.organization_id,
-    )
+    image_url = get_media_url(exhibition.hero_media_id or exhibition.thumbnail_media_id, org.organization_id, db)
 
     desc = exhibition.short_description or exhibition.description or ""
     tags = {
@@ -665,7 +690,7 @@ def discover_exhibition_detail(
     if image_url:
         tags["image"] = image_url
 
-    return HTMLResponse(_inject_og_tags(html, tags))
+    return _html(_inject_og_tags(html, tags))
 
 
 @router.get("/c/{org_slug}/events", summary="Discover event list")
@@ -681,7 +706,7 @@ def discover_event_list(
 
     html = _read_index_html()
     if not html:
-        return Response("Not found", status_code=404)
+        return _no_shell()
 
     settings = get_settings()
     base_url = settings.app_base_url.rstrip("/")
@@ -692,13 +717,13 @@ def discover_event_list(
 
     tags = {
         "title": f"Events | {org.name}",
-        "description": f"Upcoming events, programs, and activities at {org.name}.",
+        "description": f"Upcoming events at {org.name}. Programs, lectures, workshops, and more.",
         "url": f"{base_url}/c/{org_slug}/events",
         "site_name": org.name,
         "org_slug": org_slug,
     }
 
-    return HTMLResponse(_inject_og_tags(html, tags))
+    return _html(_inject_og_tags(html, tags))
 
 
 @router.get("/c/{org_slug}/events/{slug}", summary="Discover event detail")
@@ -715,7 +740,7 @@ def discover_event_detail(
 
     html = _read_index_html()
     if not html:
-        return Response("Not found", status_code=404)
+        return _no_shell()
 
     settings = get_settings()
     base_url = settings.app_base_url.rstrip("/")
@@ -728,12 +753,13 @@ def discover_event_detail(
         Event.organization_id == org.organization_id,
         Event.slug == slug,
         Event.audience == "public",
+        Event.status != "draft",
     ).first()
 
     if not event:
         return _serve_404(html)
 
-    image_url = _get_ssr_media_url(db, event.hero_media_id, org.organization_id)
+    image_url = get_media_url(event.hero_media_id, org.organization_id, db)
 
     desc = event.short_description or event.description or ""
     tags = {
@@ -746,7 +772,7 @@ def discover_event_detail(
     if image_url:
         tags["image"] = image_url
 
-    return HTMLResponse(_inject_og_tags(html, tags))
+    return _html(_inject_og_tags(html, tags))
 
 
 # ============================================================================
@@ -765,7 +791,7 @@ def _inject_json_ld(html: str, data: dict) -> str:
     import json
 
     payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
-    return html.replace("</head>", f'<script type="application/ld+json">{payload}</script>\n  </head>', 1)
+    return _add_to_head(html, [f'<script {_MARK} type="application/ld+json">{payload}</script>'])
 
 
 def _record_json_ld(db: Session, record, url: str, image: str | None) -> dict:
@@ -819,12 +845,12 @@ def discover_library_catalog_page(
         return redirect
     html = _read_index_html()
     if not html:
-        return Response("Not found", status_code=404)
+        return _no_shell()
     org = get_library_catalog_org(db, org_slug)
     if not org:
         return _serve_404(html)
     base_url = get_settings().app_base_url.rstrip("/")
-    return HTMLResponse(_inject_og_tags(html, {
+    return _html(_inject_og_tags(html, {
         "title": f"Library catalog | {org.name}",
         "description": f"Search the library of {org.name}.",
         "url": f"{base_url}/c/{org_slug}/library",
@@ -855,8 +881,7 @@ def discover_library_patron_page(
     )
     if not html or not enabled:
         return _serve_404(html)
-    noindex = '<meta name="robots" content="noindex">'
-    return HTMLResponse(html.replace("</head>", f"    {noindex}\n  </head>", 1))
+    return _noindex(html)
 
 
 @router.get("/c/{org_slug}/library/{record_id}", summary="Discover library record")
@@ -875,7 +900,7 @@ def discover_library_record_page(
         return redirect
     html = _read_index_html()
     if not html:
-        return Response("Not found", status_code=404)
+        return _no_shell()
     org = get_library_catalog_org(db, org_slug)
     try:
         rid = UUID(record_id)
@@ -914,17 +939,29 @@ def discover_library_record_page(
     if image:
         tags["image"] = image
     page = _inject_og_tags(html, tags)
-    return HTMLResponse(_inject_json_ld(page, _record_json_ld(db, record, tags["url"], image)))
+    return _html(_inject_json_ld(page, _record_json_ld(db, record, tags["url"], image)))
 
 
 # ============================================================================
-# Catch-all: any unmatched /c/<org_slug>/... path returns 404
+# Pages for one visitor, kept out of search engines
 # ============================================================================
 
 
-def _noindex(html: str) -> HTMLResponse:
-    noindex = '<meta name="robots" content="noindex">'
-    return HTMLResponse(html.replace("</head>", f"    {noindex}\n  </head>", 1))
+@router.get("/c/{org_slug}/member/{page:path}", summary="Discover member page")
+def discover_member_page(org_slug: str, page: str, db: Session = Depends(get_admin_db)):
+    """Saved collections: signing in, the link from the email, and the
+    member's own, while the museum offers them."""
+    from app.services.discovery_service import get_portal_org
+
+    html = _read_index_html()
+    org = get_portal_org(db, org_slug)
+    known = page in ("sign-in", "welcome", "collections") or re.fullmatch(r"collections/[^/]+", page)
+    offered = org is not None and db.query(DiscoverConfig.member_collections_enabled).filter(
+        DiscoverConfig.organization_id == org.organization_id,
+    ).scalar()
+    if not html or not known or not offered:
+        return _serve_404(html)
+    return _noindex(html)
 
 
 @router.get("/c/{org_slug}/guide", summary="Discover gallery guide page")
@@ -954,12 +991,30 @@ def discover_guide_your_data(org_slug: str, db: Session = Depends(get_admin_db))
     return _noindex(html)
 
 
+# ============================================================================
+# Everything else under /c/
+# ============================================================================
+
+
+@router.get("/c/", include_in_schema=False)
 @router.get("/c/{org_slug}/{rest:path}", summary="Discover catch all")
 def discover_catch_all(
-    org_slug: str,
-    rest: str,
+    request: Request,
+    org_slug: str = "",
+    rest: str = "",
     db: Session = Depends(get_admin_db),
 ):
-    """Catch-all for unmatched public site paths -- returns HTTP 404."""
-    html = _read_index_html()
-    return _serve_404(html)
+    """An address with a slash at the end goes to the one without, and one
+    made from an object number with a slash in it, which printed labels carry,
+    to the object's page. Any other is not a page of the public site: 404."""
+    asked = request.scope["path"]
+    path = asked.rstrip("/")
+    if org_slug and path != asked:
+        query = f"?{request.url.query}" if request.url.query else ""
+        return RedirectResponse(url=quote(path) + query, status_code=301)
+    if rest.startswith("objects/"):
+        org = _get_org_by_slug(db, org_slug)
+        obj = org and _resolve_object(db, org, rest.removeprefix("objects/"))
+        if obj:
+            return RedirectResponse(public_object_path(org_slug, obj.object_number, obj.object_id), status_code=302)
+    return _serve_404(_read_index_html())

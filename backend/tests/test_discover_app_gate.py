@@ -19,12 +19,9 @@ INDEX_HTML = "<html><head><title>x</title></head><body></body></html>"
 
 @pytest.fixture()
 def ssr_html(monkeypatch, tmp_path):
-    from app.fastapi_app.routers import discover_ssr
-
     index = tmp_path / "index.html"
     index.write_text(INDEX_HTML)
     monkeypatch.setenv("FRONTEND_DIST_PATH", str(index))
-    monkeypatch.setattr(discover_ssr, "_index_html_cache", INDEX_HTML)
 
 
 def _portal(db_session, *, discover: bool | None):

@@ -46,7 +46,7 @@ def test_every_backend_location_names_the_browsers_address(conf):
     # A name can hold braces, as a regex's {8} does: it runs to the line's end.
     blocks = re.findall(r"^    location ([^\n]+) \{\n(.*?)^    \}", conf, re.MULTILINE | re.DOTALL)
     backend = {name: body for name, body in blocks if "$backend_upstream" in body}
-    assert {"/api", "/auth", "/socket.io/"} <= set(backend)
+    assert {"^~ /api", "^~ /c/", "/auth", "/socket.io/"} <= set(backend)
     # IIIF shares one location with the permanent addresses of records.
     assert [name for name in backend if "iiif/" in name and "object" in name], set(backend)
     assert len(backend) == conf.count("proxy_pass http://$backend_upstream")
@@ -78,8 +78,8 @@ def _location(conf: str, path: str) -> str:
 _NOT_PASSED_ON = (
     # For the installation's own network: health, metrics, upload callbacks.
     "/health", "/metrics", "/hooks/",
-    # The app has pages of its own at these.
-    "/c/", "/organizations/",
+    # The app has pages of its own here.
+    "/organizations/",
     # Set in the backend, but not offered.
     "/.well-known/security.txt",
 )
@@ -123,3 +123,29 @@ def test_live_updates_accept_the_pages_own_address(scheme, host):
 def test_live_updates_refuse_another_site():
     assert not _allowed("https://other.example.net", "collections.example.org", "https")
     assert not _allowed("http://collections.example.org", "collections.example.org", "https")
+
+
+def test_a_public_page_opens_whatever_the_backend_does(conf):
+    """The backend only adds a public page's tags. Down, slow, failing, over
+    its limit or with no page to add them to (503), the visitor gets the app."""
+    block = _location(conf, "/c/city-museum/objects/12.jpg")
+    assert "$backend_upstream" in block
+    assert "proxy_intercept_errors on;" in block
+    assert re.search(r"error_page 429 500 502 503 504 =200 /index\.html;", block)
+    assert "404" not in block
+    assert all(int(s) <= 5 for s in re.findall(r"proxy_\w+_timeout (\d+)s;", block))
+
+
+def test_an_address_that_ends_like_a_file_still_reaches_the_backend(conf):
+    """An object may be numbered "12.jpg". The app's own files are not there."""
+    for path in ("/api/discover/city-museum/objects/12.jpg", "/c/city-museum/objects/12.jpg", "/public/v1/a.png"):
+        assert "$backend_upstream" in _location(conf, path), path
+    assert "$backend_upstream" not in _location(conf, "/assets/main.js")
+
+
+def test_compose_tells_the_backend_where_the_apps_page_is(conf):
+    services = yaml.safe_load((_ROOT / "docker-compose.yml").read_text())["services"]
+    assert services["backend"]["environment"]["APP_SHELL_URL"] == "${APP_SHELL_URL:-http://frontend/index.html}"
+    assert set(services["frontend"]["networks"]) & set(services["backend"]["networks"])
+    # Nginx answers that address from disk: passed on, it would go in circles.
+    assert re.search(r"location = /index\.html \{(?:(?!proxy_pass).)*?^    \}", conf, re.DOTALL | re.MULTILINE)

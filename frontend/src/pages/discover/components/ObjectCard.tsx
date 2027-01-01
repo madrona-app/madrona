@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { Image } from 'lucide-react';
 import type { DiscoverHit } from '../../../types/discover';
 import { ResponsiveImage } from '../../../components/ui/ResponsiveImage';
+import { objectPath } from '../objectPath';
 
 interface ObjectCardProps {
   hit: DiscoverHit;
@@ -23,7 +24,7 @@ export function ObjectCard({ hit, orgSlug, viewMode, resultsSearch }: ObjectCard
   if (viewMode === 'list') {
     return (
       <Link
-        to={`/c/${orgSlug}/objects/${encodeURIComponent(hit.object_number || hit.object_id)}`}
+        to={objectPath(orgSlug, hit)}
         state={linkState}
         className="flex gap-4 p-4 bg-parchment rounded-lg border border-lichen hover:border-bark/30 hover:shadow-sm transition-all group"
       >
@@ -63,7 +64,7 @@ export function ObjectCard({ hit, orgSlug, viewMode, resultsSearch }: ObjectCard
 
   return (
     <Link
-      to={`/c/${orgSlug}/objects/${encodeURIComponent(hit.object_number || hit.object_id)}`}
+      to={objectPath(orgSlug, hit)}
       state={linkState}
       className="group block"
     >
