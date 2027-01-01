@@ -9,7 +9,10 @@ import {
 import type { MediaConsent } from '../../lib/schemas';
 import { useAccessibleModal, getModalAriaProps } from '../../hooks/useAccessibleModal';
 import { logger } from '../../lib/logger';
+import { getFriendlyErrorMessage } from '../../lib/apiClient';
+import { useToast } from '../../contexts/ToastContext';
 import { ModalPortal } from '../ModalPortal';
+import { today } from '../../lib/days';
 
 interface AddConsentModalProps {
   isOpen: boolean;
@@ -44,6 +47,7 @@ export function AddConsentModal({
   onClose,
 }: AddConsentModalProps) {
   const queryClient = useQueryClient();
+  const { showToast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const isEditing = !!existingConsent;
   const fid = useId();
@@ -66,7 +70,7 @@ export function AddConsentModal({
     subject_role: existingConsent?.subject_role || '',
     consent_type: existingConsent?.consent_type || 'model_release',
     consent_scope: existingConsent?.consent_scope || 'internal',
-    consent_date: existingConsent?.consent_date?.split('T')[0] || new Date().toISOString().split('T')[0],
+    consent_date: existingConsent?.consent_date?.split('T')[0] || today(),
     expiry_date: existingConsent?.expiry_date?.split('T')[0] || '',
     notes: existingConsent?.notes || '',
   });
@@ -78,12 +82,12 @@ export function AddConsentModal({
     mutationFn: async (data: typeof form) => {
       const payload = {
         subject_name: data.subject_name,
-        subject_role: data.subject_role || undefined,
+        subject_role: data.subject_role || null,
         consent_type: data.consent_type,
         consent_scope: data.consent_scope,
-        consent_date: data.consent_date || undefined,
-        expiry_date: data.expiry_date || undefined,
-        notes: data.notes || undefined,
+        consent_date: data.consent_date || null,
+        expiry_date: data.expiry_date || null,
+        notes: data.notes || null,
       };
 
       if (isEditing) {
@@ -100,6 +104,11 @@ export function AddConsentModal({
           await uploadConsentDocument(organizationId, mediaId, result.consent_id, documentFile);
         } catch (err) {
           logger.error('Failed to upload document:', err);
+          showToast({
+            type: 'error',
+            title: 'The consent record is saved, but not its document',
+            message: `${getFriendlyErrorMessage(err)} Edit the record to try again.`,
+          });
         }
         setUploadingDoc(false);
       }
@@ -238,8 +247,7 @@ export function AddConsentModal({
           </div>
 
           {/* Document Upload */}
-          {!isEditing && (
-            <div>
+          <div>
               <span className="block text-sm font-medium text-ink mb-1">Consent Document</span>
               <input
                 ref={fileInputRef}
@@ -268,12 +276,13 @@ export function AddConsentModal({
                 >
                   <Upload size={20} className="text-archive" />
                   <span className="text-sm text-archive">
-                    Click to upload signed consent form
+                    {existingConsent?.consent_document_key
+                      ? 'Click to replace the signed consent form'
+                      : 'Click to upload signed consent form'}
                   </span>
                 </button>
               )}
-            </div>
-          )}
+          </div>
 
           {/* Notes */}
           <div>

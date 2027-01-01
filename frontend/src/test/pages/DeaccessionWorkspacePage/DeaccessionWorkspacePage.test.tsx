@@ -9,7 +9,6 @@ vi.mock('../../../lib/api', () => ({
   getDeaccession: vi.fn(),
   createDeaccession: vi.fn(),
   updateDeaccession: vi.fn(),
-  deleteDeaccession: vi.fn(),
   rollbackDeaccession: vi.fn(),
   getContact: vi.fn(),
   getAllLookups: vi.fn().mockResolvedValue([]),
@@ -180,8 +179,6 @@ const defaultWp = {
   isRestricted: () => false,
   hasRestrictions: false,
   dialogs: {
-    showDeleteConfirm: false,
-    setShowDeleteConfirm: vi.fn(),
     showCreateTask: false,
     setShowCreateTask: vi.fn(),
   },
@@ -406,23 +403,6 @@ describe('DeaccessionWorkspacePage', () => {
     renderPage('/organizations/org-1/collections/deaccessions/deacc-1');
     await waitFor(() => {
       expect(screen.getByTestId('record-detail-wrapper')).toBeInTheDocument();
-    });
-  });
-
-  it('renders ConfirmDialog when delete dialog is open', async () => {
-    vi.mocked(useWorkspacePageMod.useWorkspacePage).mockReturnValue({
-      ...defaultWp,
-      dialogs: {
-        showDeleteConfirm: true,
-        setShowDeleteConfirm: vi.fn(),
-        showCreateTask: false,
-        setShowCreateTask: vi.fn(),
-      },
-    });
-    mockGetDeaccession.mockResolvedValue(deaccessionFixture as never);
-    renderPage();
-    await waitFor(() => {
-      expect(screen.getByTestId('confirm-dialog')).toBeInTheDocument();
     });
   });
 

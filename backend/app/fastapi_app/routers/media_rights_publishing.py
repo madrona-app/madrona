@@ -1,14 +1,13 @@
 """
 Media Rights, Publishing, Consent, Usage Analytics, and Expiration Alerts API endpoints (FastAPI).
 
-Phase 9b — 20 routes:
+Phase 9b — 22 routes:
   - Publishing (4 routes): publish, unpublish, review-metadata, clear-metadata-review
   - Rights CRUD (4 routes)
-  - Consent CRUD + revoke (5 routes)
+  - Consent CRUD + revoke (5 routes), and its signed document (2 routes)
   - Usage Analytics (3 routes): log, stats, report
   - Expiration Alerts (4 routes): list, summary, dismiss, acknowledge
 
-Consent document upload/download deferred to Phase 9c (requires S3/file upload).
 Migrated from app/api/media.py.
 """
 
@@ -16,7 +15,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -34,6 +33,8 @@ from app.models import (
 from app.fastapi_app.schemas.common import SuccessResponse
 from app.fastapi_app.schemas.media_rights_publishing import (
     ClearMetadataReviewResponse,
+    ConsentDocumentUploadedResponse,
+    ConsentDocumentUrlResponse,
     ExpirationAlertActionResponse,
     ExpirationAlertListResponse,
     ExpirationAlertSummaryResponse,
@@ -54,6 +55,12 @@ from app.fastapi_app.schemas.media_rights_publishing import (
 )
 from app.permissions import Permission
 from app.services.contact_links import contact_display_name, validate_org_contact_id
+from app.services.uploads import (
+    StorageLimitExceeded,
+    get_org_media_url,
+    normalize_upload_content_type,
+    upload_org_media,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -528,6 +535,87 @@ def delete_media_consent(
     return {"success": True, "consent_id": str(consent_id)}
 
 
+# What a signed consent form arrives as: a PDF or Word file, or a picture of it.
+_CONSENT_DOCUMENT_TYPES = {
+    "application/pdf", "application/msword",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "image/jpeg", "image/png",
+}
+_CONSENT_DOCUMENT_SECONDS = 300
+
+
+def _consent_or_404(db: Session, org_id: UUID, media_id: UUID, consent_id: UUID) -> MediaConsent:
+    _get_media_or_404(db, org_id, media_id)
+    consent = db.query(MediaConsent).filter(
+        MediaConsent.consent_id == consent_id,
+        MediaConsent.media_id == media_id,
+    ).first()
+    if not consent:
+        raise HTTPException(status_code=404, detail="Consent record not found")
+    return consent
+
+
+@router.post("/api/organizations/{org_id}/media/{media_id}/consent/{consent_id}/document", response_model=ConsentDocumentUploadedResponse, status_code=201, summary="Upload the signed consent document")
+def upload_consent_document(
+    org_id: UUID,
+    media_id: UUID,
+    consent_id: UUID,
+    file: UploadFile = File(...),
+    auth: AuthContext = Depends(require_permission(Permission.MEDIA_EDIT)),
+    db: Session = Depends(get_db),
+):
+    """Keep the signed document with the consent record, in place of any before it."""
+    consent = _consent_or_404(db, org_id, media_id, consent_id)
+
+    content_type = normalize_upload_content_type(file.content_type, file.filename)
+    if content_type not in _CONSENT_DOCUMENT_TYPES:
+        raise HTTPException(status_code=400, detail={
+            "code": "invalid_file_type",
+            "message": "The document must be a PDF, a Word file, a JPEG or a PNG.",
+        })
+    try:
+        s3_key, _ = upload_org_media(
+            organization_id=str(org_id),
+            file_data=file.file,
+            content_type=content_type,
+            filename=file.filename,
+            subfolder="consent",
+            db_session=db,
+        )
+    except StorageLimitExceeded as e:
+        raise HTTPException(status_code=413, detail={"code": "STORAGE_LIMIT_EXCEEDED", "message": str(e)})
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail={"code": "invalid_file", "message": str(e)})
+
+    consent.consent_document_key = s3_key
+    consent.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    return {"consent_id": str(consent_id), "document_key": s3_key}
+
+
+@router.get("/api/organizations/{org_id}/media/{media_id}/consent/{consent_id}/document", response_model=ConsentDocumentUrlResponse, summary="Get the signed consent document")
+def get_consent_document(
+    org_id: UUID,
+    media_id: UUID,
+    consent_id: UUID,
+    auth: AuthContext = Depends(require_permission(Permission.MEDIA_VIEW)),
+    db: Session = Depends(get_db),
+):
+    """A link to the signed document that works for five minutes."""
+    consent = _consent_or_404(db, org_id, media_id, consent_id)
+    key = consent.consent_document_key
+    # The record's key can be set through the API, so a key outside this
+    # organization's own files is treated as no document at all.
+    if not key or ".." in key or not key.startswith(f"orgs/{org_id}/"):
+        raise HTTPException(status_code=404, detail={"code": "not_found", "message": "No document with this consent record"})
+    url = get_org_media_url(
+        key, organization_id=str(org_id), db_session=db, expiry_seconds=_CONSENT_DOCUMENT_SECONDS,
+    )
+    if not url:
+        raise HTTPException(status_code=503, detail={"code": "unavailable", "message": "The document is temporarily unavailable"})
+    return {"document_url": url, "expires_in": _CONSENT_DOCUMENT_SECONDS}
+
+
 @router.post("/api/organizations/{org_id}/media/{media_id}/consent/{consent_id}/revoke", response_model=MediaConsentRevokedResponse, summary="Revoke media consent")
 def revoke_media_consent(
     org_id: UUID,
@@ -698,7 +786,16 @@ def get_media_usage_report(
 
     media_ids = [row[0] for row in top_media]
     media_lookup = {}
+    by_kind: dict[tuple[UUID, str], int] = {}
     if media_ids:
+        for mid, kind, count in db.query(
+            MediaUsageEvent.media_id, MediaUsageEvent.event_type, func.count(MediaUsageEvent.event_id)
+        ).filter(
+            MediaUsageEvent.organization_id == org_id,
+            MediaUsageEvent.created_at >= cutoff,
+            MediaUsageEvent.media_id.in_(media_ids),
+        ).group_by(MediaUsageEvent.media_id, MediaUsageEvent.event_type):
+            by_kind[mid, kind] = count
         media_items = db.query(Media).filter(Media.media_id.in_(media_ids)).all()
         media_lookup = {m.media_id: m for m in media_items}
 
@@ -708,6 +805,11 @@ def get_media_usage_report(
             "title": media_lookup[mid].title if mid in media_lookup else None,
             "filename": media_lookup[mid].filename if mid in media_lookup else None,
             "event_count": count,
+            "views": by_kind.get((mid, "view"), 0),
+            "downloads": by_kind.get((mid, "download"), 0),
+            "embeds": by_kind.get((mid, "embed"), 0),
+            "api_accesses": by_kind.get((mid, "api_access"), 0),
+            "shares": by_kind.get((mid, "share"), 0),
         }
         for mid, count in top_media
     ]

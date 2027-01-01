@@ -1,4 +1,3 @@
-import ConfirmDialog from '../../../components/ConfirmDialog';
 import { ContactSelectorSlideOver } from '../../../components/collections/ConstituentSelectorSlideOver';
 import { StatusAdvancementDialog } from '../../../components/collections/StatusAdvancementDialog';
 import { CreateTaskSlideOver } from '../../../components/work/CreateTaskSlideOver';
@@ -11,8 +10,6 @@ interface DialogsProps {
   loanId: string | undefined;
   loan: LoanIn | undefined;
   formData: FormData;
-  showDeleteConfirm: boolean;
-  setShowDeleteConfirm: (show: boolean) => void;
   showLenderSelector: boolean;
   setShowLenderSelector: (show: boolean) => void;
   showAuthorizerSelector: boolean;
@@ -30,7 +27,6 @@ interface DialogsProps {
     targetStatusLabel: string;
   }) => void;
   statusMutation: UseMutationResult<LoanIn, Error, LoanInStatus, unknown>;
-  deleteMutation: UseMutationResult<{ success: boolean }, Error, void, unknown>;
   updateField: <K extends keyof FormData>(field: K, value: FormData[K]) => void;
   validateStatusChange: (targetStatus: LoanInStatus) => { valid: boolean; errors: string[]; warnings: string[] };
 }
@@ -40,8 +36,6 @@ export function LoanDialogs({
   loanId,
   loan,
   formData: _formData,
-  showDeleteConfirm,
-  setShowDeleteConfirm,
   showLenderSelector,
   setShowLenderSelector,
   showAuthorizerSelector,
@@ -51,22 +45,11 @@ export function LoanDialogs({
   statusAdvancementDialog,
   setStatusAdvancementDialog,
   statusMutation,
-  deleteMutation,
   updateField,
   validateStatusChange,
 }: DialogsProps) {
   return (
     <>
-      <ConfirmDialog
-        isOpen={showDeleteConfirm}
-        onClose={() => setShowDeleteConfirm(false)}
-        onConfirm={() => deleteMutation.mutate()}
-        title="Delete Loan Record"
-        message={<>Are you sure you want to delete <strong>{loan?.loan_number || 'this loan record'}</strong>? This action cannot be undone.</>}
-        confirmText="Delete"
-        confirmStyle="danger"
-      />
-
       <ContactSelectorSlideOver
         isOpen={showLenderSelector}
         onClose={() => setShowLenderSelector(false)}

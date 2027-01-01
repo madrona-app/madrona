@@ -23,6 +23,8 @@ from app.permissions import Permission
 from app.services.api_security import escape_ilike
 from app.services.rls import set_rls_context_for_session
 from app.services.field_access_service import apply_field_access, get_write_restricted_fields
+from app.services.coerce import coerce_value_for_column
+from app.services.contact_links import validate_org_contact_id
 from app.services.entity_notifications import notify_status_change
 from app.fastapi_app.schemas.collections_contacts import (
     ConditionReportOut,
@@ -80,15 +82,22 @@ def create_condition_report(
     approval_rule = check_approval_required(org_uuid, 'condition_report', 'create', db)
     initial_status = "draft"
 
-    from app.services.constituent_service import find_or_create_staff_constituent
-    _examiner = find_or_create_staff_constituent(db, org_uuid, auth.user_id)
+    examiner_id = validate_org_contact_id(db, org_uuid, body.examiner_id, "examiner_id")
+    if examiner_id is None:
+        from app.services.constituent_service import find_or_create_staff_constituent
+        staff = find_or_create_staff_constituent(db, org_uuid, auth.user_id)
+        examiner_id = staff.constituent_id if staff else None
     report = ConditionReport(
         organization_id=org_uuid,
         report_number=report_number,
         report_type=body.report_type,
-        report_date=datetime.now(timezone.utc).date(),
-        # examiner_id references a constituent (the staff constituent for this user).
-        examiner_id=_examiner.constituent_id if _examiner else None,
+        report_date=coerce_value_for_column(ConditionReport, "report_date", body.report_date or None) or datetime.now(timezone.utc).date(),
+        check_reason=body.check_reason or None,
+        completeness=body.completeness or None,
+        completeness_date=coerce_value_for_column(ConditionReport, "completeness_date", body.completeness_date or None),
+        next_check_date=coerce_value_for_column(ConditionReport, "next_check_date", body.next_check_date or None),
+        # examiner_id references a constituent: the one chosen, else the staff constituent for this user.
+        examiner_id=examiner_id,
         examiner_name=body.examiner_name or None,
         object_id=body.object_id,
         linked_entity_type=body.linked_entity_type or None,
@@ -237,6 +246,10 @@ def update_condition_report(
     validate_enum_fields(ConditionReport, updates)
     from app.services.lookup_fields import check_lookup_values
     check_lookup_values(db, org_uuid, ConditionReport, updates, current=report)
+    if updates.get("examiner_id"):
+        validate_org_contact_id(db, org_uuid, updates["examiner_id"], "examiner_id")
+    if "report_date" in updates and not updates["report_date"]:
+        del updates["report_date"]  # a report always has a date
     for key, value in updates.items():
         if hasattr(report, key) and key not in protected_fields:
             if key in check_constraint_fields and value == "":
@@ -244,7 +257,7 @@ def update_condition_report(
             if key.endswith("_id") and value:
                 setattr(report, key, UUID(str(value)) if not isinstance(value, UUID) else value)
             else:
-                setattr(report, key, value)
+                setattr(report, key, coerce_value_for_column(ConditionReport, key, None if key.endswith("_date") and value == "" else value))
 
     has_object = report.object_id is not None
     has_linked_entity = report.linked_entity_type is not None and report.linked_entity_id is not None

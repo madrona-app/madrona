@@ -4,11 +4,7 @@
  */
 import { formatDayShort, formatTime } from './formatters';
 
-/** Today as "2026-12-01", in the browser's own day. */
-export function today(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
+export { today } from './days';
 
 /** The same day `months` later, or the month's last day if it is shorter:
  * 31 January plus one month is 28 (or 29) February. */

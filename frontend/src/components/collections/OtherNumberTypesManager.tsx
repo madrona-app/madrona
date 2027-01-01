@@ -58,7 +58,7 @@ export function OtherNumberTypesManager({ organizationId }: OtherNumberTypesMana
   });
 
   const updateMutation = useMutation({
-    mutationFn: ({ id, updates }: { id: string; updates: { name?: string; code?: string; description?: string; is_active?: boolean } }) =>
+    mutationFn: ({ id, updates }: { id: string; updates: { name?: string; code?: string; description?: string | null; is_active?: boolean } }) =>
       updateOtherNumberType(organizationId, id, updates),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['other-number-types', organizationId] });
@@ -84,7 +84,7 @@ export function OtherNumberTypesManager({ organizationId }: OtherNumberTypesMana
         updates: {
           name: editing.name,
           code: editing.code,
-          description: editing.description || undefined,
+          description: editing.description || null,
         },
       });
     } else {

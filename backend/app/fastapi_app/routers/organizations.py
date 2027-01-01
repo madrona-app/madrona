@@ -235,6 +235,7 @@ def update_organization(
         "name": org.name,
         "slug": org.slug,
         "timezone": org.timezone,
+        "created_at": org.created_at.isoformat(),
         "updated_at": org.updated_at.isoformat(),
         "message": "Organization updated successfully",
     }

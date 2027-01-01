@@ -1,5 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query';
 import type { MediaRightsRecord } from '../../../lib/api';
+import { isPastDay } from '../../../lib/days';
 
 // Rights status computation
 export type RightsStatus = 'ready' | 'restricted' | 'incomplete' | 'blocked';
@@ -27,8 +28,7 @@ export function computeRightsStatus(rights: MediaRightsRecord[]): RightsStatusIn
     };
   }
 
-  const now = new Date();
-  const hasExpired = activeRights.some(r => r.end_date && new Date(r.end_date) < now);
+  const hasExpired = activeRights.some(r => isPastDay(r.end_date));
   if (hasExpired) {
     return {
       status: 'blocked',

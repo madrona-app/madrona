@@ -20,6 +20,7 @@ import {
 import { cn } from '../../lib/utils';
 import { FieldDiffList } from '../../components/audit';
 import { formatDateShort, formatTime as fmtTime } from '@/lib/formatters';
+import { toLocalDate } from '../../lib/days';
 
 // ============================================================================
 // Constants
@@ -213,7 +214,7 @@ export default function EntityAuditPage() {
   const queryParams = {
     ...(entityType && { entity_type: entityType }),
     ...(changeType && { change_type: changeType }),
-    ...(sinceDate && { since: new Date(sinceDate).toISOString() }),
+    ...(sinceDate && { since: toLocalDate(sinceDate).toISOString() }),
     ...(untilDate && { until: new Date(untilDate + 'T23:59:59').toISOString() }),
     limit,
     offset,

@@ -59,7 +59,7 @@ export function AITagMappingsManager({ organizationId }: AITagMappingsManagerPro
       (m) =>
         m.ai_tag_value.toLowerCase().includes(lower) ||
         m.mapped_value.toLowerCase().includes(lower) ||
-        m.definition_display_name?.toLowerCase().includes(lower)
+        m.definition?.display_name?.toLowerCase().includes(lower)
     );
   }, [mappings, search]);
 

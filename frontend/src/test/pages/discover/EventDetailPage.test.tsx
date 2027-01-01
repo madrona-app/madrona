@@ -50,26 +50,26 @@ function renderPage(orgSlug = 'museum-org', slug = 'spring-event') {
 
 const sampleInfo = { organization_name: 'Museum Org' };
 
+// As the backend sends it: the event itself, not wrapped in `data`.
 const sampleEvent = {
-  data: {
-    event_id: 'e-1',
-    title: 'Spring Concert',
-    slug: 'spring-event',
-    event_type: 'performance',
-    short_description: 'Live music event',
-    description: 'A wonderful evening of music',
-    start_at: '2024-04-15T19:00:00Z',
-    end_at: '2024-04-15T21:00:00Z',
-    venue_name: 'Main Hall',
-    location_name: null,
-    hero_image_url: null,
-    registration_url: 'https://example.com/register',
-    price: '25',
-    capacity: 100,
-    tags: ['music', 'family-friendly'],
-    is_free: false,
-    is_featured: false,
-  },
+  event_id: 'e-1',
+  title: 'Spring Concert',
+  slug: 'spring-event',
+  event_type: 'performance',
+  short_description: 'Live music event',
+  description: 'A wonderful evening of music',
+  start_at: '2024-04-15T19:00:00Z',
+  end_at: '2024-04-15T21:00:00Z',
+  venue_name: 'Main Hall',
+  venue_slug: 'main-hall',
+  location_name: null,
+  hero_image_url: null,
+  registration_url: 'https://example.com/register',
+  price: '25',
+  capacity: 100,
+  tags: ['music', 'family-friendly'],
+  is_free: false,
+  is_featured: false,
 };
 
 describe('EventDetailPage', () => {
@@ -114,6 +114,14 @@ describe('EventDetailPage', () => {
     await waitFor(() => {
       expect(screen.getAllByText(/main hall/i).length).toBeGreaterThan(0);
     });
+  });
+
+  it("leads to the venue's page", async () => {
+    mockGetDiscoverInfo.mockResolvedValue(sampleInfo as never);
+    mockApiFetch.mockResolvedValue(sampleEvent as never);
+    renderPage();
+    const links = await screen.findAllByRole('link', { name: /main hall/i });
+    links.forEach((link) => expect(link).toHaveAttribute('href', '/c/museum-org/visit/main-hall'));
   });
 
   it('renders back to events link', async () => {

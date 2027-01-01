@@ -36,6 +36,7 @@ export function useSectionSummaries(formData: FormData): Record<string, string |
         formData.authorization_date ? `Authorized: ${formData.authorization_date}` : null,
         formData.provisos ? truncate(formData.provisos) : null,
       ]),
+      readiness: undefined,
       checklist: undefined,
       budget: undefined,
       logistics: undefined,
@@ -62,6 +63,7 @@ export function useHasContent(formData: FormData): Record<string, boolean> {
     interpretive: false,
     touring: false,
     authorization: !!(formData.provisos || formData.authorization_date),
+    readiness: false,
     checklist: false,
     budget: false,
     logistics: false,
@@ -123,7 +125,7 @@ export function useFormState({
         is_public: exhibition.is_public || false,
         public_url_slug: exhibition.public_url_slug || '',
         authorization_date: exhibition.authorization_date || '',
-        authorizer_name: '',
+        authorizer_id: exhibition.authorizer_id || '',
       };
       setFormData(newFormData);
       formDataRef.current = newFormData;

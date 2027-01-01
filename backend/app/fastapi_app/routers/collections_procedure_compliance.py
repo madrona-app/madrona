@@ -2,7 +2,7 @@
 Collections Compliance API endpoints (FastAPI).
 
 Provides CRUD for:
-- Collections Reviews (Procedure 20) — 6 routes
+- Collections Reviews (Procedure 20) — 9 routes
 - Audit Campaigns + Results (Procedure 21) — 6 routes
 
 Migrated from app/api/collections_cdwa_procedure.py.
@@ -14,7 +14,7 @@ Key side effects:
 """
 
 import logging
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -44,6 +44,7 @@ from app.services.audit_checklist_service import (
     recompute_campaign_counters,
 )
 from app.services.api_security import escape_ilike
+from app.services.entity_notifications import notify_approval, notify_status_change
 from app.services.validation_utils import parse_uuid_or_raise
 from app.fastapi_app.schemas.collections_procedure_compliance import (
     CollectionsReviewOut,
@@ -106,6 +107,16 @@ def _serialize_collections_review(cr: CollectionsReview) -> dict:
         "scoring_guidance": cr.scoring_guidance,
         "start_date": cr.planned_start_date.isoformat() if cr.planned_start_date else None,
         "end_date": cr.planned_end_date.isoformat() if cr.planned_end_date else None,
+        # Scope and dates again, under the names the record screen reads and
+        # sends. Without them it showed the fields empty after a save, and the
+        # next save then cleared them.
+        "scope_description": cr.scope_description,
+        "planned_start_date": cr.planned_start_date.isoformat() if cr.planned_start_date else None,
+        "planned_end_date": cr.planned_end_date.isoformat() if cr.planned_end_date else None,
+        "actual_start_date": cr.actual_start_date.isoformat() if cr.actual_start_date else None,
+        "actual_end_date": cr.actual_end_date.isoformat() if cr.actual_end_date else None,
+        "approved_by": str(cr.approved_by_id) if cr.approved_by_id else None,
+        "approval_date": cr.approval_date.isoformat() if cr.approval_date else None,
         "objects_total": cr.objects_total,
         "objects_reviewed": cr.objects_reviewed,
         "findings_summary": cr.findings_summary,
@@ -113,6 +124,7 @@ def _serialize_collections_review(cr: CollectionsReview) -> dict:
         "follow_up_actions": None,
         "status": cr.status,
         "lead_reviewer": str(cr.review_lead_id) if cr.review_lead_id else None,
+        "review_team": cr.review_team,
         "notes": cr.review_note,
         "created_by": str(cr.created_by_id) if cr.created_by_id else None,
         "created_at": cr.created_at.isoformat() if cr.created_at else None,
@@ -331,14 +343,17 @@ def create_collections_review(
         review_number=review_number,
         title=body["title"],
         review_type=body["review_type"],
-        scope_description=body.get("scope"),
+        review_reason=body.get("review_reason"),
+        scope_description=body.get("scope_description") or body.get("scope"),
         methodology=body.get("methodology"),
         assessment_criteria=body.get("assessment_criteria"),
         scoring_guidance=body.get("scoring_guidance"),
-        planned_start_date=body.get("start_date"),
-        planned_end_date=body.get("end_date"),
+        planned_start_date=body.get("planned_start_date") or body.get("start_date"),
+        planned_end_date=body.get("planned_end_date") or body.get("end_date"),
         objects_total=body.get("objects_total", 0),
         objects_reviewed=0,
+        findings_summary=body.get("findings_summary"),
+        recommendations=body.get("recommendations"),
         status=body.get("status", "draft"),
         review_lead_id=lead_reviewer,
         review_note=body.get("notes"),
@@ -416,6 +431,87 @@ def update_collections_review(
     db.commit()
     db.refresh(review)
     return _serialize_collections_review(review)
+
+
+def _review_in_status(
+    db: Session, org_id: UUID, review_id: UUID, status: str, action: str,
+) -> CollectionsReview:
+    """The review, provided it is at the step this action starts from."""
+    review = db.query(CollectionsReview).filter(
+        CollectionsReview.review_id == review_id,
+        CollectionsReview.organization_id == org_id,
+    ).first()
+    if not review:
+        raise HTTPException(status_code=404, detail="Collections review not found")
+    if review.status != status:
+        raise HTTPException(status_code=400, detail=f"Cannot {action} review with status '{review.status}'")
+    return review
+
+
+def _move_review(db: Session, review: CollectionsReview, status: str, user_id) -> dict:
+    """Move a review on to its next status, and tell the people who follow it."""
+    old_status = review.status
+    review.status = status
+    review.updated_by_id = user_id
+    review.updated_at = datetime.now(timezone.utc)
+    db.commit()
+
+    try:
+        if status == "approved":
+            notify_approval(
+                review.organization_id, "collections_review", review.review_id, review.title,
+                user_id, entity=review,
+            )
+        else:
+            notify_status_change(
+                review.organization_id, "collections_review", review.review_id, review.title,
+                old_status, status, user_id, entity=review,
+            )
+    except Exception:
+        logger.warning("Failed to send notification for collections review %s", review.review_id)
+
+    db.refresh(review)
+    return _serialize_collections_review(review)
+
+
+@router.post("/api/organizations/{org_id}/collections/reviews/{review_id}/approve", response_model=CollectionsReviewOut, summary="Approve collections review")
+def approve_collections_review(
+    org_id: UUID,
+    review_id: UUID,
+    auth: AuthContext = Depends(require_permission(Permission.REVIEWS_APPROVE)),
+    db: Session = Depends(get_db),
+):
+    """Approve a draft collections review."""
+    review = _review_in_status(db, org_id, review_id, "draft", "approve")
+    review.approved_by_id = auth.user_id
+    review.approval_date = date.today()
+    return _move_review(db, review, "approved", auth.user_id)
+
+
+@router.post("/api/organizations/{org_id}/collections/reviews/{review_id}/start", response_model=CollectionsReviewOut, summary="Start collections review")
+def start_collections_review(
+    org_id: UUID,
+    review_id: UUID,
+    auth: AuthContext = Depends(require_permission(Permission.REVIEWS_EDIT)),
+    db: Session = Depends(get_db),
+):
+    """Start an approved collections review."""
+    review = _review_in_status(db, org_id, review_id, "approved", "start")
+    review.actual_start_date = review.actual_start_date or date.today()
+    return _move_review(db, review, "in_progress", auth.user_id)
+
+
+@router.post("/api/organizations/{org_id}/collections/reviews/{review_id}/complete", response_model=CollectionsReviewOut, summary="Complete collections review")
+def complete_collections_review(
+    org_id: UUID,
+    review_id: UUID,
+    auth: AuthContext = Depends(require_permission(Permission.REVIEWS_EDIT)),
+    db: Session = Depends(get_db),
+):
+    """Mark a collections review under way as completed."""
+    review = _review_in_status(db, org_id, review_id, "in_progress", "complete")
+    review.actual_end_date = review.actual_end_date or date.today()
+    return _move_review(db, review, "completed", auth.user_id)
 
 
 @router.get("/api/organizations/{org_id}/collections/reviews/{review_id}/assessments", response_model=AssessmentListResponse, summary="List review assessments")

@@ -93,6 +93,34 @@ class RunDetailOut(BaseModel):
     sources: list[StepOut] | None = None
     destinations: list[StepOut] | None = None
     run_status: str | None = None
+    rolled_back_at: str | None = None
+    rolled_back_by_run_id: str | None = None
+    rollback_of_run_id: str | None = None
+
+
+class RollbackBody(BaseModel):
+    force_partial: bool = False
+    skip_republish: bool = False
+
+
+class RollbackCheckResponse(BaseModel):
+    can_rollback: bool
+    partial: bool
+    total_changes: int
+    rollbackable_changes: int
+    conflict_entities: list[str]
+    reason: str | None = None
+
+
+class RollbackResponse(BaseModel):
+    rollback_run_id: str
+    status: str
+    reverted_creates: int
+    reverted_updates: int
+    reverted_deletes: int
+    skipped_conflicts: int
+    republish_status: str | None = None
+    error: str | None = None
 
 
 class RunCreateResponse(BaseModel):

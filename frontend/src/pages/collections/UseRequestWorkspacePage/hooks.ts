@@ -6,7 +6,6 @@ import { useLookupValues } from '../../../hooks/useLookupValues';
 import {
   createUseRequest,
   updateUseRequest,
-  deleteUseRequest,
   approveUseRequest,
   denyUseRequest,
   completeUseRequest,
@@ -15,6 +14,7 @@ import { formatErrorMessage } from '../../../lib/formErrors';
 import { validateCreateForm } from '../../../lib/formValidation';
 import type { SaveStatus, FormData } from './types';
 import { SECTION_GROUPS, GROUP_ORDER, INITIAL_EXPANDED_SECTIONS, defaultFormData } from './types';
+import { today } from '../../../lib/days';
 
 // =============================================================================
 // useFormState
@@ -50,7 +50,7 @@ export function useFormState({
     if (request) {
       const data: FormData = {
         request_number: (request.request_number as string) || '',
-        request_date: (request.request_date as string) || new Date().toISOString().split('T')[0],
+        request_date: (request.request_date as string) || today(),
         use_type: (request.use_type as string) || 'research',
         use_subtype: (request.use_subtype as string) || '',
         use_purpose: (request.use_purpose as string) || '',
@@ -114,15 +114,6 @@ export function useFormState({
     onError: (error: Error) => {
       setErrorMessage(formatErrorMessage(error.message, 'use_request'));
       setSaveStatus('error');
-    },
-  });
-
-  // Delete mutation
-  const deleteMutation = useMutation({
-    mutationFn: () => deleteUseRequest(orgId!, requestId!),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['use-requests', orgId] });
-      navigate(`/organizations/${orgId}/collections/use-requests`);
     },
   });
 
@@ -252,7 +243,6 @@ export function useFormState({
     queryClient,
     triggerSave,
     handleCreate,
-    deleteMutation,
     approveMutation,
     denyMutation,
     completeMutation,

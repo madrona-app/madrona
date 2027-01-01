@@ -10,7 +10,6 @@ vi.mock('../../../lib/api', () => ({
   getDeaccession: vi.fn(),
   createDeaccession: vi.fn(),
   updateDeaccession: vi.fn(),
-  deleteDeaccession: vi.fn(),
   rollbackDeaccession: vi.fn(),
   getContact: vi.fn(),
   getAllLookups: vi.fn().mockResolvedValue([]),
@@ -30,7 +29,6 @@ vi.mock('../../../hooks/useLookupValues', () => ({
 const mockGetDeaccession = vi.mocked(api.getDeaccession);
 const mockCreateDeaccession = vi.mocked(api.createDeaccession);
 const mockUpdateDeaccession = vi.mocked(api.updateDeaccession);
-const mockDeleteDeaccession = vi.mocked(api.deleteDeaccession);
 const mockRollbackDeaccession = vi.mocked(api.rollbackDeaccession);
 const mockGetContact = vi.mocked(api.getContact);
 
@@ -482,37 +480,6 @@ describe('useDeaccessionForm', () => {
           'deacc-1',
           'pending_board',
           'Need re-review'
-        );
-      });
-    });
-
-    it('delete mutation navigates back to list', async () => {
-      mockGetDeaccession.mockResolvedValue(deaccessionFixture as never);
-      mockDeleteDeaccession.mockResolvedValue({} as never);
-
-      const { result } = renderHook(
-        () => useDeaccessionForm('org-1', 'deacc-1', false),
-        {
-          wrapper: createWrapper(
-            '/organizations/org-1/collections/deaccessions/deacc-1'
-          ),
-        }
-      );
-
-      await waitFor(() => {
-        expect(result.current.deaccession).toBeDefined();
-      });
-
-      act(() => {
-        result.current.deleteMutation.mutate();
-      });
-
-      await waitFor(() => {
-        expect(mockDeleteDeaccession).toHaveBeenCalledWith('org-1', 'deacc-1');
-      });
-      await waitFor(() => {
-        expect(lastLocationPath).toBe(
-          '/organizations/org-1/collections/deaccessions'
         );
       });
     });

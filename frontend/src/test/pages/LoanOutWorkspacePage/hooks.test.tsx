@@ -17,7 +17,6 @@ vi.mock('../../../lib/api', () => ({
   getLoanOut: vi.fn(),
   createLoanOut: vi.fn(),
   updateLoanOut: vi.fn(),
-  deleteLoanOut: vi.fn(),
   getContact: vi.fn(),
   // Used by LookupValues elsewhere — kept defined for safety
   getAllLookups: vi.fn(),
@@ -41,7 +40,6 @@ vi.mock('../../../components/record-detail', async () => {
 const mockGetLoanOut = vi.mocked(api.getLoanOut);
 const mockCreateLoanOut = vi.mocked(api.createLoanOut);
 const mockUpdateLoanOut = vi.mocked(api.updateLoanOut);
-const mockDeleteLoanOut = vi.mocked(api.deleteLoanOut);
 const mockGetContact = vi.mocked(api.getContact);
 const mockApiFetch = vi.mocked(apiFetch);
 
@@ -250,22 +248,6 @@ describe('useLoanOutForm', () => {
       expect(path).toBe('/organizations/org-1/collections/loans-out/loan-1/status');
       expect((init as RequestInit)?.method).toBe('POST');
       expect((init as RequestInit)?.body).toBe(JSON.stringify({ status: 'approved' }));
-    });
-
-    it('deleteMutation calls deleteLoanOut', async () => {
-      mockDeleteLoanOut.mockResolvedValue({ success: true } as never);
-
-      const { result } = renderHook(
-        () => useLoanOutForm({ orgId: 'org-1', loanId: 'loan-1', isCreateMode: false }),
-        { wrapper: makeWrapper() }
-      );
-
-      act(() => {
-        result.current.deleteMutation.mutate();
-      });
-      await waitFor(() => {
-        expect(mockDeleteLoanOut).toHaveBeenCalledWith('org-1', 'loan-1');
-      });
     });
 
     it('surfaces error message on create failure', async () => {

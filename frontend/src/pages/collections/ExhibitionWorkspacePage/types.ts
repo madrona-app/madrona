@@ -29,7 +29,7 @@ export interface FormData {
   public_url_slug: string;
   // Authorization fields
   authorization_date: string;
-  authorizer_name: string;
+  authorizer_id: string;
 }
 
 export const defaultFormData: FormData = {
@@ -49,7 +49,7 @@ export const defaultFormData: FormData = {
   is_public: false,
   public_url_slug: '',
   authorization_date: '',
-  authorizer_name: '',
+  authorizer_id: '',
 };
 
 // Section groups for nav
@@ -83,6 +83,7 @@ export const EXHIBITION_SECTION_GROUPS: SectionGroup[] = [
     icon: ClipboardList,
     defaultExpanded: false,
     sections: [
+      { id: 'readiness', label: 'Readiness', dataKey: 'readiness' },
       { id: 'checklist', label: 'Checklist', dataKey: 'checklist' },
       { id: 'budget', label: 'Budget', dataKey: 'budget' },
       { id: 'logistics', label: 'Logistics', dataKey: 'logistics' },
@@ -120,6 +121,7 @@ export const SECTION_GROUPS: Record<string, string> = {
   labels: 'content',
   interpretive: 'content',
   touring: 'content',
+  readiness: 'planning',
   checklist: 'planning',
   budget: 'planning',
   logistics: 'planning',
@@ -136,7 +138,7 @@ export const GROUP_ORDER = ['overview', 'content', 'planning', 'publishing', 'ad
 export const ALL_SECTION_IDS = [
   'details', 'dates', 'authorization',
   'objects', 'labels', 'interpretive', 'touring',
-  'checklist', 'budget', 'logistics', 'loans',
+  'readiness', 'checklist', 'budget', 'logistics', 'loans',
   'exports',
   'notes', 'discussion', 'history',
 ];
@@ -149,6 +151,7 @@ export const INITIAL_EXPANDED_SECTIONS: Record<string, boolean> = {
   labels: false,
   interpretive: false,
   touring: false,
+  readiness: false,
   checklist: false,
   budget: false,
   logistics: false,

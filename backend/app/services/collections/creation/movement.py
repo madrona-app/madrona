@@ -92,6 +92,25 @@ def _resolve_part(session, organization_id: UUID, obj, part_id) -> ObjectPart | 
     )
 
 
+def movement_moment(value, now: datetime) -> datetime:
+    """When the move happened, from a form's date or a full date and time.
+
+    A plain date is kept as noon UTC, which is that same day in nearly every
+    time zone; today's date keeps the time it was recorded, so moves made on
+    one day stay in order.
+    """
+    if not value:
+        return now
+    if isinstance(value, datetime):
+        return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+    text = value.isoformat() if isinstance(value, date) else str(value)
+    if len(text) == 10:
+        day = date.fromisoformat(text)
+        return now if day == now.date() else datetime(day.year, day.month, day.day, 12, tzinfo=timezone.utc)
+    moment = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+
+
 def create_movement(
     session,
     organization_id: UUID,
@@ -137,6 +156,19 @@ def create_movement(
 
     part = _resolve_part(session, organization_id, obj, p.get("part_id"))
     from_location_id = part.current_location_id if part else obj.current_location_id
+    if from_location_id is None and p.get("from_location_id"):
+        # Where it was is not on record: take what the person says.
+        known = (
+            session.query(Location.location_id)
+            .filter(
+                Location.location_id == _as_uuid(p["from_location_id"]),
+                Location.organization_id == organization_id,
+            )
+            .first()
+        )
+        if known is None:
+            raise ValueError(f"from location {p['from_location_id']} not found")
+        from_location_id = known[0]
 
     now = datetime.now(timezone.utc)
     mov = Movement(
@@ -146,7 +178,7 @@ def create_movement(
         part_id=part.part_id if part else None,
         from_location_id=from_location_id,
         to_location_id=to_location_uuid,
-        movement_date=now,
+        movement_date=movement_moment(p.get("movement_date"), now),
         reason=p["reason"],
         movement_note=p.get("movement_note"),
         location_fitness=p.get("location_fitness"),
@@ -176,7 +208,7 @@ def create_movement(
     )
 
     # Update the part's current location (and the object's, for the primary
-    # part, for backwards compatibility).
+    # part or an object recorded without parts).
     old_location_id = from_location_id
     if part:
         part.current_location_id = to_location_uuid
@@ -184,7 +216,7 @@ def create_movement(
         part.current_location_fitness = p.get("location_fitness")
         part.updated_by = actor
 
-    if part and part.part_number is None:
+    if part is None or part.part_number is None:
         obj.current_location_id = to_location_uuid
         obj.current_location_date = now
         obj.current_location_fitness = p.get("location_fitness")

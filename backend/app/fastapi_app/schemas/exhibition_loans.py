@@ -5,6 +5,8 @@ from typing import Any
 
 from pydantic import BaseModel
 
+from app.fastapi_app.schemas.common import FieldAccessOut
+
 
 class ExhibitionLoanObjectOut(BaseModel):
     loan_object_id: str
@@ -13,7 +15,7 @@ class ExhibitionLoanObjectOut(BaseModel):
     object_title: str | None = None
 
 
-class ExhibitionLoanOut(BaseModel):
+class ExhibitionLoanOut(FieldAccessOut):
     link_id: str
     exhibition_id: str
     loan_id: str | None = None

@@ -16,6 +16,7 @@ import { formatCurrency } from '../../lib/formatters';
 import ConfirmDialog from '../ConfirmDialog';
 import { logger } from '../../lib/logger';
 import { MadronaLoader } from '../ui/MadronaLoader';
+import { today } from '../../lib/days';
 
 // === Types ===
 type BudgetCategory =
@@ -321,7 +322,7 @@ export function ExhibitionBudgetTab({ organizationId, exhibitionId, isEditing }:
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `budget-export-${new Date().toISOString().split('T')[0]}.csv`;
+      a.download = `budget-export-${today()}.csv`;
       a.click();
       URL.revokeObjectURL(url);
     } catch (err) {

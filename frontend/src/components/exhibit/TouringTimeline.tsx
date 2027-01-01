@@ -1,6 +1,7 @@
 import { MapPin, Building } from 'lucide-react';
 import { formatDateMonth, formatDateShort } from '../../lib/formatters';
 import type { ExhibitionVenue } from '../../lib/api';
+import { toLocalDate } from '../../lib/days';
 
 interface TouringTimelineProps {
   venues: ExhibitionVenue[];
@@ -29,8 +30,8 @@ export function TouringTimeline({ venues }: TouringTimelineProps) {
     return null;
   }
 
-  const minDate = new Date(Math.min(...allDates.map((d) => new Date(d).getTime())));
-  const maxDate = new Date(Math.max(...allDates.map((d) => new Date(d).getTime())));
+  const minDate = new Date(Math.min(...allDates.map((d) => toLocalDate(d).getTime())));
+  const maxDate = new Date(Math.max(...allDates.map((d) => toLocalDate(d).getTime())));
 
   // Add padding
   minDate.setMonth(minDate.getMonth() - 1);
@@ -42,7 +43,7 @@ export function TouringTimeline({ venues }: TouringTimelineProps) {
 
   const getPosition = (date: string | undefined): number | null => {
     if (!date) return null;
-    const d = new Date(date);
+    const d = toLocalDate(date);
     const days = Math.ceil((d.getTime() - minDate.getTime()) / (1000 * 60 * 60 * 24));
     return (days / totalDays) * 100;
   };

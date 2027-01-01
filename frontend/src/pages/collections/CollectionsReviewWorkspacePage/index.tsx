@@ -33,7 +33,6 @@ import {
   getCollectionsReview,
   getReviewAssessments,
 } from '../../../lib/api';
-import ConfirmDialog from '../../../components/ConfirmDialog';
 
 import { useFormState, useSectionState, useSectionSummaries, useHasContent } from './hooks';
 import {
@@ -98,7 +97,6 @@ function CollectionsReviewWorkspacePageContent() {
     queryClient,
     triggerSave,
     handleCreate,
-    deleteMutation,
     approveMutation,
     startMutation,
     completeMutation,
@@ -562,7 +560,7 @@ function CollectionsReviewWorkspacePageContent() {
         )}
 
         {/* Team - only show in view/edit mode, not create mode */}
-        {!isCreateMode && reviewRecord && ((reviewRecord.review_lead_id as string) || ((reviewRecord.review_team as unknown[]) && (reviewRecord.review_team as unknown[]).length > 0)) && (
+        {!isCreateMode && reviewRecord && ((reviewRecord.lead_reviewer as string) || ((reviewRecord.review_team as unknown[]) && (reviewRecord.review_team as unknown[]).length > 0)) && (
           <WorkspaceSection
             id="team"
             title="Team"
@@ -575,11 +573,11 @@ function CollectionsReviewWorkspacePageContent() {
             summary={sectionSummaries.team}
           >
             <dl className="space-y-4">
-              {reviewRecord.review_lead_id && (
+              {reviewRecord.lead_reviewer && (
                 <div>
                   <dt className="text-sm font-medium text-archive">Review Lead</dt>
                   <dd className="mt-1 text-ink">
-                    {(reviewRecord.review_lead_id as string).slice(0, 8)}...
+                    {(reviewRecord.lead_reviewer as string).slice(0, 8)}...
                   </dd>
                 </div>
               )}
@@ -643,20 +641,6 @@ function CollectionsReviewWorkspacePageContent() {
         </div>
       )}
 
-      {/* Delete confirmation */}
-      <ConfirmDialog
-        isOpen={dialogs.showDeleteConfirm}
-        onClose={() => dialogs.setShowDeleteConfirm(false)}
-        onConfirm={() => {
-          deleteMutation.mutate();
-          dialogs.setShowDeleteConfirm(false);
-        }}
-        title="Delete Collections Review"
-        message={<>Are you sure you want to delete <strong>{formData.title || 'this collections review'}</strong>? This action cannot be undone.</>}
-        confirmText="Delete"
-        confirmStyle="danger"
-      />
-
       {/* CreateTaskSlideOver */}
       {orgId && reviewId && reviewRecord && (
         <CreateTaskSlideOver
@@ -687,10 +671,8 @@ function CollectionsReviewWorkspacePageContent() {
           permissions={{
             canCreateTask: true,
             canViewHistory: true,
-            canDelete: canEdit,
           }}
           callbacks={{
-            onDelete: () => dialogs.setShowDeleteConfirm(true),
             onCreateTask: () => dialogs.setShowCreateTask(true),
           }}
           isEditing={isEditing}

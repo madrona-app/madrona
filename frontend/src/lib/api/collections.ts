@@ -3,6 +3,7 @@
 // =============================================================================
 
 import { apiFetch, validate, buildQueryString, ApiError } from './_utils';
+import type { Changes } from './_utils';
 
 import {
   CollectionObjectSchema,
@@ -10,7 +11,6 @@ import {
   LocationSchema,
   MovementSchema,
   CollectionsSearchResponseSchema,
-  VocabularyTermSchema,
   VocabularyTermHierarchySchema,
   OtherNumberTypeSchema,
   OtherNumberTypesResponseSchema,
@@ -128,7 +128,7 @@ export async function createOtherNumberType(
 export async function updateOtherNumberType(
   organizationId: string,
   typeId: string,
-  updates: { name?: string; code?: string; description?: string; sort_order?: number; is_active?: boolean }
+  updates: Changes<{ name: string; code: string; description: string; sort_order: number; is_active: boolean }>
 ): Promise<OtherNumberType> {
   const data = await apiFetch(`/organizations/${organizationId}/collections/settings/other-number-types/${typeId}`, {
     method: 'PUT',
@@ -350,16 +350,16 @@ export async function updateObjectPart(
   organizationId: string,
   objectId: string,
   partId: string,
-  updates: {
-    name?: string;
-    description?: string;
-    current_location_id?: string | null;
-    current_location_fitness?: string | null;
-    current_location_note?: string | null;
-    home_location_id?: string | null;
-    barcode?: string | null;
-    display_order?: number;
-  }
+  updates: Changes<{
+    name: string;
+    description: string;
+    current_location_id: string | null;
+    current_location_fitness: string | null;
+    current_location_note: string | null;
+    home_location_id: string | null;
+    barcode: string | null;
+    display_order: number;
+  }>
 ): Promise<ObjectPart> {
   const data = await apiFetch(`/organizations/${organizationId}/collections/objects/${objectId}/parts/${partId}`, {
     method: 'PUT',
@@ -401,14 +401,6 @@ export async function searchVocabulary(
   return await apiFetch(`/organizations/${organizationId}/collections/vocabulary/search${queryString}`);
 }
 
-export async function getVocabularyTerm(
-  organizationId: string,
-  termId: string
-): Promise<VocabularyTerm> {
-  const data = await apiFetch(`/organizations/${organizationId}/collections/vocabulary/${termId}`);
-  return validate(VocabularyTermSchema, data);
-}
-
 /**
  * Cache a Getty vocabulary term locally.
  * Used when selecting a remote term from search results.
@@ -431,23 +423,6 @@ export async function cacheVocabularyTerm(
     method: 'POST',
     body: JSON.stringify(term),
   });
-}
-
-export async function createCustomVocabularyTerm(
-  organizationId: string,
-  term: {
-    vocabulary_type: 'custom';
-    preferred_label: string;
-    alternate_labels?: string[];
-    scope_note?: string;
-    broader_term_id?: string;
-  }
-): Promise<VocabularyTerm> {
-  const data = await apiFetch(`/organizations/${organizationId}/collections/vocabulary`, {
-    method: 'POST',
-    body: JSON.stringify(term),
-  });
-  return validate(VocabularyTermSchema, data);
 }
 
 /**

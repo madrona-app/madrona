@@ -6,6 +6,7 @@ import {
   DollarSign,
   History,
 } from 'lucide-react';
+import { today } from '../../../lib/days';
 
 export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 
@@ -33,7 +34,7 @@ export const defaultFormData: FormData = {
   internal_reference: '',
   exhibition_id: '',
   loan_in_id: '',
-  application_date: new Date().toISOString().split('T')[0],
+  application_date: today(),
   requested_coverage: '',
   awarded_coverage: '',
   coverage_currency: 'USD',

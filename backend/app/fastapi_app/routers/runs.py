@@ -8,6 +8,7 @@ Migrated from:
 """
 
 import logging
+from dataclasses import asdict
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -32,6 +33,9 @@ from app.fastapi_app.schemas.runs import (
     RunCreateResponse,
     RunExecuteResponse,
     RetryDestinationResponse,
+    RollbackBody,
+    RollbackCheckResponse,
+    RollbackResponse,
     JobListResponse,
     JobOut,
     DatasetOut as RunsDatasetOut,
@@ -54,7 +58,16 @@ from app.models import (
 )
 from app.permissions import Permission
 from app.services.api_security import sanitize_error_message
-from app.services.pipeline import execute_run, republish_run, retry_destination_publish, PipelineError, RunConflictError
+from app.services.pipeline import (
+    PipelineError,
+    RollbackError,
+    RunConflictError,
+    check_rollback_feasibility,
+    execute_run,
+    republish_run,
+    retry_destination_publish,
+    rollback_run,
+)
 from app.services.audit_service import log_audit_event
 from app.services.rate_limiter import execute_limiter
 
@@ -95,6 +108,9 @@ def serialize_run(run: Run, include_steps: bool = False) -> dict:
         "error": run.error,
         "error_stage": run.error_stage,
         "error_at": run.error_at.isoformat() if run.error_at else None,
+        "rolled_back_at": run.rolled_back_at.isoformat() if run.rolled_back_at else None,
+        "rolled_back_by_run_id": str(run.rolled_back_by_run_id) if run.rolled_back_by_run_id else None,
+        "rollback_of_run_id": str(run.rollback_of_run_id) if run.rollback_of_run_id else None,
     }
 
     # Add target_url from parameters if available
@@ -659,6 +675,89 @@ def republish_run_endpoint(
             "code": "database_error",
             "message": "Database error during republish",
         })
+
+
+# =============================================================================
+# Undo a run: what it would change, and doing it
+# =============================================================================
+
+def _run_or_404(db: Session, organization_id: UUID, run_id: UUID) -> Run:
+    run = db.query(Run).filter_by(run_id=run_id, organization_id=organization_id).first()
+    if not run:
+        raise HTTPException(status_code=404, detail={
+            "code": "run_not_found",
+            "message": f"Run not found: {run_id}",
+        })
+    return run
+
+
+@router.get("/api/organizations/{organization_id}/runs/{run_id}/rollback/check", response_model=RollbackCheckResponse, summary="Check whether a run can be rolled back")
+def check_run_rollback(
+    organization_id: UUID,
+    run_id: UUID,
+    auth: AuthContext = Depends(require_permission(Permission.RUNS_ROLLBACK)),
+    db: Session = Depends(get_db),
+):
+    """What rolling this run back would undo, and which records have changed since."""
+    _run_or_404(db, organization_id, run_id)
+    return asdict(check_rollback_feasibility(db, organization_id, run_id))
+
+
+@router.post("/api/organizations/{organization_id}/runs/{run_id}/rollback", response_model=RollbackResponse, summary="Roll back a run")
+def rollback_run_endpoint(
+    organization_id: UUID,
+    run_id: UUID,
+    body: RollbackBody | None = None,
+    auth: AuthContext = Depends(require_permission(Permission.RUNS_ROLLBACK)),
+    db: Session = Depends(get_db),
+):
+    """Undo what a run created, updated and deleted.
+
+    Refused when later runs have changed the same records, unless
+    ``force_partial`` is set: those records are then left as they are.
+    """
+    body = body or RollbackBody()
+    _run_or_404(db, organization_id, run_id)
+
+    if not execute_limiter.allow(organization_id=str(organization_id), endpoint="rollback"):
+        raise HTTPException(status_code=429, detail={
+            "code": "rate_limit_exceeded",
+            "message": "Too many rollback requests. Please wait before trying again.",
+            "retry_after": 60,
+        })
+
+    try:
+        result = rollback_run(
+            db, organization_id, run_id,
+            force_partial=body.force_partial, skip_republish=body.skip_republish,
+        )
+    except RollbackError as e:
+        db.rollback()
+        raise HTTPException(status_code=409, detail={
+            "code": "rollback_not_possible",
+            "message": sanitize_error_message(e),
+        })
+    except SQLAlchemyError:
+        db.rollback()
+        logger.exception("Database error rolling back run %s", run_id)
+        raise HTTPException(status_code=500, detail={
+            "code": "database_error",
+            "message": "Database error during rollback",
+        })
+
+    log_audit_event(
+        session=db,
+        organization_id=organization_id,
+        acting_user_id=auth.user_id,
+        action="run.rollback",
+        details={
+            "run_id": str(run_id),
+            "rollback_run_id": str(result.rollback_run_id),
+            "force_partial": body.force_partial,
+        },
+    )
+    db.commit()
+    return {**asdict(result), "rollback_run_id": str(result.rollback_run_id)}
 
 
 # =============================================================================

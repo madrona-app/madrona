@@ -29,6 +29,9 @@ import {
   updateConnectorInstance,
   deleteConnectorInstance,
   testConnectorConnection,
+  getConnectorCatalog,
+  describeConnectorObject,
+  previewConnectorData,
   getEntityTypes,
   getEntity,
   getRunChanges,
@@ -784,37 +787,67 @@ describe('API Functions', () => {
     });
   });
 
-  describe('Connector Connection Test API', () => {
-    describe('testConnectorConnection', () => {
-      it('calls test endpoint', async () => {
-        const mockResult = {
-          success: true,
-          message: 'Connection successful',
-        };
-        vi.mocked(apiClient.apiFetch).mockResolvedValueOnce(mockResult);
+  describe('Connector databases', () => {
+    const error = { code: 'AUTH_FAILED', message: 'password authentication failed', vendorCode: '28P01', retryable: false };
 
-        const result = await testConnectorConnection('conn-1');
-
-        expect(apiClient.apiFetch).toHaveBeenCalledWith(
-          '/connector-instances/conn-1/test',
-          { method: 'POST' }
-        );
-        expect(result.success).toBe(true);
+    it('reports a working connection', async () => {
+      vi.mocked(apiClient.apiFetch).mockResolvedValueOnce({
+        ok: true, latencyMs: 12.5, server: { vendor: 'postgres', version: '16.2' }, capabilities: {}, error: null,
       });
-
-      it('handles connection failure response', async () => {
-        const mockResult = {
-          success: false,
-          message: 'Connection failed: invalid credentials',
-          error: 'auth_error',
-        };
-        vi.mocked(apiClient.apiFetch).mockResolvedValueOnce(mockResult);
-
-        const result = await testConnectorConnection('conn-1');
-
-        expect(result.success).toBe(false);
-        expect(result.message).toContain('Connection failed');
+      expect(await testConnectorConnection('conn-1')).toEqual({
+        success: true, message: 'Connection successful', latency_ms: 12.5, server_version: '16.2', error: undefined,
       });
+      expect(apiClient.apiFetch).toHaveBeenCalledWith('/connector-instances/conn-1/test', { method: 'POST' });
+    });
+
+    it('says why a connection failed', async () => {
+      vi.mocked(apiClient.apiFetch).mockResolvedValueOnce({ ok: false, latencyMs: 3, server: {}, capabilities: {}, error });
+      expect(await testConnectorConnection('conn-1')).toMatchObject({ success: false, error: error.message });
+    });
+
+    const schema = { kind: 'schema', name: 'public', path: ['museum', 'public'], objectId: 's' };
+    const table = { kind: 'table', name: 'objects', path: ['museum', 'public', 'objects'], objectId: 't' };
+    const objects = { id: 't', name: 'objects', type: 'table' as const, path: table.path };
+
+    it('puts each table inside its schema', async () => {
+      vi.mocked(apiClient.apiFetch).mockResolvedValueOnce({ sourceId: 'conn-1', vendor: 'postgres', items: [schema, table] });
+      expect(await getConnectorCatalog('conn-1')).toEqual([
+        { id: 's', name: 'public', type: 'schema', path: schema.path, children: [objects] },
+      ]);
+    });
+
+    it('fails with the reason when a catalog could not be read', async () => {
+      vi.mocked(apiClient.apiFetch).mockResolvedValueOnce({ sourceId: 'conn-1', vendor: 'postgres', items: [], error });
+      await expect(getConnectorCatalog('conn-1')).rejects.toThrow(error.message);
+    });
+
+    it('asks for a table by where it is', async () => {
+      vi.mocked(apiClient.apiFetch).mockResolvedValueOnce({
+        objectId: 't', kind: 'table', name: 'objects', path: table.path,
+        columns: [{ name: 'id', type: 'integer', nullable: false, nativeType: 'int4', primaryKey: true }],
+      });
+      expect(await describeConnectorObject('conn-1', objects)).toEqual([
+        { name: 'id', type: 'integer', nullable: false, primary_key: true },
+      ]);
+      expect(apiClient.apiFetch).toHaveBeenCalledWith(
+        '/connector-instances/conn-1/catalog/t?path=museum.public.objects&kind=table');
+    });
+
+    it('previews the rows of a table and the documents of a collection', async () => {
+      vi.mocked(apiClient.apiFetch).mockResolvedValueOnce({
+        objectId: 't', kind: 'table', truncated: true, meta: {}, rows: [{ id: 1, title: 'Boat' }],
+      });
+      expect(await previewConnectorData('conn-1', objects, 1)).toEqual({
+        columns: ['id', 'title'], rows: [{ id: 1, title: 'Boat' }], truncated: true,
+      });
+      expect(apiClient.apiFetch).toHaveBeenCalledWith(
+        '/connector-instances/conn-1/preview?path=museum.public.objects&kind=table',
+        { method: 'POST', body: JSON.stringify({ objectId: 't', limit: 1 }) });
+
+      vi.mocked(apiClient.apiFetch).mockResolvedValueOnce({
+        objectId: 't', kind: 'collection', truncated: false, meta: {}, docs: [{ a: 1 }, { b: 2 }],
+      });
+      expect((await previewConnectorData('conn-1', objects, 5)).columns).toEqual(['a', 'b']);
     });
   });
 

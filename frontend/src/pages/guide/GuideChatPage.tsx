@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Bot, Copy, Check, MessageSquare, Plus, RotateCcw, Send, Trash2 } from 'lucide-react';
-import { apiFetch, API_BASE_URL } from '../../lib/apiClient';
+import { apiFetch, API_BASE_URL, getCsrfToken } from '../../lib/apiClient';
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
 import { ChatMarkdown } from '../../components/ui/ChatMarkdown';
 import { formatTime, formatDateShort } from '@/lib/formatters';
@@ -149,7 +149,7 @@ export default function GuideChatPage() {
     try {
       const res = await fetch(`${API_BASE_URL}/guide/chat/conversations/${convId}/chat`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': getCsrfToken() ?? '' },
         credentials: 'include',
         body: JSON.stringify({ message: userMessage }),
       });

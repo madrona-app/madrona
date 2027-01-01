@@ -500,15 +500,15 @@ function ReproductionRequestWorkspacePageContent() {
             <EditableCheckbox
               label="Rights have been cleared"
               value={formData.rights_cleared}
-              isEditing={isEditing}
-              onChange={(v) => updateField('rights_cleared', v)}
+              isEditing={false}
+              onChange={() => {}}
             />
             <EditableField
               label="Rights Check Date"
               value={formData.rights_check_date}
-              isEditing={isEditing}
-              onChange={(v) => updateField('rights_check_date', v)}
-              type="date"
+              isEditing={false}
+              onChange={() => {}}
+              emptyText="Set when the rights are cleared"
             />
             <EditableField
               label="Rights Restrictions"

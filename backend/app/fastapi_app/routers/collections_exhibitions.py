@@ -300,7 +300,7 @@ async def create_exhibition(
             raise HTTPException(status_code=400, detail={"code": "bad_request", "message": "title is required"})
 
         # Validate venue if provided
-        venue_id = data.get("venue_id")
+        venue_id = data.get("venue_id") or None
         if venue_id:
             venue = (
                 db.query(Venue)
@@ -324,14 +324,17 @@ async def create_exhibition(
             organizer_id=data.get("organizer_id") or user_id,
             provisos=data.get("provisos"),
             status=initial_status,
+            outcome=data.get("outcome"),
+            authorizer_id=data.get("authorizer_id") or None,
+            is_public=bool(data.get("is_public")),
+            public_url_slug=data.get("public_url_slug") or None,
             created_by=user_id,
         )
 
         # Parse dates if provided
-        if data.get("planned_start_date"):
-            exhibition.planned_start_date = datetime.fromisoformat(data["planned_start_date"]).date()
-        if data.get("planned_end_date"):
-            exhibition.planned_end_date = datetime.fromisoformat(data["planned_end_date"]).date()
+        for field in ("planned_start_date", "planned_end_date", "actual_start_date", "actual_end_date", "authorization_date"):
+            if data.get(field):
+                setattr(exhibition, field, datetime.fromisoformat(data[field]).date())
 
         db.add(exhibition)
         db.flush()
@@ -423,6 +426,7 @@ def get_exhibition(
         "is_public": exhibition.is_public,
         "public_url_slug": exhibition.public_url_slug,
         "created_at": exhibition.created_at.isoformat() if exhibition.created_at else None,
+        "updated_at": exhibition.updated_at.isoformat() if exhibition.updated_at else None,
         # Procedure: Use status history
         "status_history": [
             {
@@ -556,7 +560,7 @@ async def update_exhibition(
         if "curator_notes" in data:
             exhibition.curator_notes = data["curator_notes"]
         if "venue_id" in data:
-            exhibition.venue_id = data["venue_id"]
+            exhibition.venue_id = data["venue_id"] or None
 
         # procedure fields
         if "exhibition_number" in data:
@@ -572,7 +576,7 @@ async def update_exhibition(
 
         # Authorization
         if "authorizer_id" in data:
-            exhibition.authorizer_id = data["authorizer_id"]
+            exhibition.authorizer_id = data["authorizer_id"] or None
         if "authorization_date" in data:
             exhibition.authorization_date = (
                 datetime.fromisoformat(data["authorization_date"]).date()
@@ -621,7 +625,7 @@ async def update_exhibition(
         if "is_public" in data:
             exhibition.is_public = data["is_public"]
         if "public_url_slug" in data:
-            exhibition.public_url_slug = data["public_url_slug"]
+            exhibition.public_url_slug = data["public_url_slug"] or None
 
         db.commit()
 

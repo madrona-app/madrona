@@ -298,6 +298,10 @@ export interface ContentPage {
   author_name?: string | null;
   featured_image_media_id: string | null;
   og_image_media_id?: string | null;
+  /** Where a visitor's page can fetch the picture; published pages only. */
+  featured_image_url?: string | null;
+  /** The picture a shared link shows; published pages only. */
+  og_image_url?: string | null;
   excerpt: string | null;
   meta_title?: string | null;
   meta_description?: string | null;
@@ -449,6 +453,7 @@ export interface PublicMenuItem {
   url?: string | null;
   description?: string | null;
   image_media_id?: string | null;
+  image_url?: string | null;
   highlight?: boolean;
   children?: PublicMenuItem[];
 }

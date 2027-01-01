@@ -32,8 +32,6 @@ import {
   CollectionProfileSchema,
   BrandingLogoResponseSchema,
   BrandingSignatureResponseSchema,
-  DocumentTemplateSchema,
-  DocumentPreviewResponseSchema,
   FieldAccessPoliciesResponseSchema,
   FieldAccessGrantsResponseSchema,
   UpdateFieldGrantsResponseSchema,
@@ -64,8 +62,6 @@ import {
   type CollectionProfile,
   type BrandingLogoResponse,
   type BrandingSignatureResponse,
-  type DocumentTemplate,
-  type DocumentPreviewResponse,
   type FieldAccessPolicy,
   type FieldAccessGrant,
   type FieldGrantInput,
@@ -107,8 +103,6 @@ export type {
   OrganizationBranding,
   BrandingLogoResponse,
   BrandingSignatureResponse,
-  DocumentTemplate,
-  DocumentPreviewResponse,
   FieldAccessPolicy,
   FieldAccessGrant,
   FieldGrantInput,
@@ -490,66 +484,6 @@ export async function deleteBrandingSignature(
 // DOCUMENT TEMPLATES
 // ============================================================================
 
-export async function getDocumentTemplates(
-  organizationId: string,
-  params?: {
-    template_type?: string;
-    active_only?: boolean;
-  }
-): Promise<DocumentTemplate[]> {
-  const query = buildQueryString(params || {});
-  const data = await apiFetch(`/organizations/${organizationId}/document-templates${query}`);
-  return validate(z.array(DocumentTemplateSchema), data);
-}
-
-export async function getDocumentTemplate(
-  organizationId: string,
-  templateId: string
-): Promise<DocumentTemplate> {
-  const data = await apiFetch(`/organizations/${organizationId}/document-templates/${templateId}`);
-  return validate(DocumentTemplateSchema, data);
-}
-
-export async function createDocumentTemplate(
-  organizationId: string,
-  template: {
-    template_type: string;
-    name: string;
-    description?: string;
-    is_default?: boolean;
-    config?: Record<string, unknown>;
-    terms_and_conditions?: string;
-  }
-): Promise<DocumentTemplate> {
-  const data = await apiFetch(`/organizations/${organizationId}/document-templates`, {
-    method: 'POST',
-    body: JSON.stringify(template),
-  });
-  return validate(DocumentTemplateSchema, data);
-}
-
-export async function updateDocumentTemplate(
-  organizationId: string,
-  templateId: string,
-  updates: Partial<DocumentTemplate>
-): Promise<DocumentTemplate> {
-  const data = await apiFetch(`/organizations/${organizationId}/document-templates/${templateId}`, {
-    method: 'PUT',
-    body: JSON.stringify(updates),
-  });
-  return validate(DocumentTemplateSchema, data);
-}
-
-export async function deleteDocumentTemplate(
-  organizationId: string,
-  templateId: string
-): Promise<MessageResponse> {
-  const data = await apiFetch(`/organizations/${organizationId}/document-templates/${templateId}`, {
-    method: 'DELETE',
-  });
-  return validate(MessageResponseSchema, data);
-}
-
 // ============================================================================
 // DOCUMENT GENERATION
 // ============================================================================
@@ -612,23 +546,6 @@ export async function generateDocument(
   }
 
   throw new Error('Document generation timed out');
-}
-
-export async function previewDocument(
-  organizationId: string,
-  documentType: DocumentType,
-  data: Record<string, unknown>,
-  templateId?: string
-): Promise<DocumentPreviewResponse> {
-  const result = await apiFetch(`/organizations/${organizationId}/documents/preview`, {
-    method: 'POST',
-    body: JSON.stringify({
-      document_type: documentType,
-      template_id: templateId,
-      data,
-    }),
-  });
-  return validate(DocumentPreviewResponseSchema, result);
 }
 
 // ============================================================================

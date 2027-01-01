@@ -1,417 +1,347 @@
 """
-Smoke tests for the Exhibit Exports API module.
+An exhibition's downloads and its readiness, at the addresses the app uses and
+under the database role production uses.
 
-Covers:
-- List exports (empty and after creation)
-- Export generation endpoints (elevation PDF, installation spec, etc.)
-- Execution Pack endpoints (checklist PDF, shipment PDF, object-list CSV/PDF, budget CSV)
-- Execution dashboard
-- 404 for nonexistent exhibition
-- 401 when unauthenticated
+The earlier tests of these passed while none of them worked in the app: they
+called addresses without /api, which the web server never passes on, and
+replaced the PDF writers with mocks.
 
-Uses SQLite in-memory database via the conftest fixtures.
+Invariants under test:
+  * all eight downloads and the readiness summary answer under /api, to someone
+    who may view exhibitions, and to nobody else;
+  * another museum's exhibition is not found;
+  * the lists hold the objects staff added to the exhibition, which the app
+    keeps as ExhibitionObject, and not only those placed on a wall;
+  * a title in any script, or with a < in it, downloads and names the file;
+  * a role that may not see who lends doesn't see it in a download.
 """
 
-import json
+import base64
+import re
 import uuid
-from unittest.mock import patch, MagicMock
+import zlib
+from contextlib import contextmanager
+from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
+from types import SimpleNamespace
+from urllib.parse import unquote
 
 import pytest
+from sqlalchemy import text
 
-from app.models import Exhibition, ExhibitionFloorPlan, Export, FloorPlan, Venue
+from tests.conftest import AuthenticatedClient, _create_permission, _create_role_permission, enable_app
 
-
-# ============================================================================
-# Helpers
-# ============================================================================
-
-def _post_json(auth_client, url, data):
-    """Helper for POST with JSON body."""
-    return auth_client.post(url, data=json.dumps(data), content_type="application/json")
+TITLE = "Boats & <Ships> 海"
+WALL_DOCUMENTS = ("elevation-pdf", "installation-spec", "object-checklist")
+PACK = ("checklist-pdf", "shipment-pdf", "object-list-csv", "object-list-pdf", "budget-csv")
+DOWNLOADS = WALL_DOCUMENTS + tuple(f"execution-pack/{name}" for name in PACK)
 
 
-def _collections_exports_url(org, exhibition_id, suffix=""):
-    """Build URL under the collections/exhibitions exports path."""
-    base = f"/organizations/{org.organization_id}/collections/exhibitions/{exhibition_id}/exports"
-    return f"{base}{suffix}"
+@contextmanager
+def _as_owner(rls_db_session):
+    from tests.conftest import _RLS_TEST_ROLE
+
+    connection = rls_db_session.connection()
+    connection.execute(text("RESET ROLE"))
+    try:
+        yield rls_db_session
+    finally:
+        connection.execute(text(f"SET ROLE {_RLS_TEST_ROLE}"))
 
 
-def _exhibit_exports_url(org, exhibition_id, suffix=""):
-    """Build URL under the exhibit/exhibitions exports path."""
-    base = f"/organizations/{org.organization_id}/exhibit/exhibitions/{exhibition_id}/exports"
-    return f"{base}{suffix}"
+def _member(db, client, org_id, *permissions):
+    from app.models import OrganizationMembership, Role, User
+    from app.services.auth_utils import generate_access_token
+
+    tag = uuid.uuid4().hex[:8]
+    role = Role(role_key=f"exports-{tag}", display_name="Exports", is_system=False)
+    user = User(email=f"exports-{tag}@example.com", display_name="Ada Registrar", status="active")
+    db.add_all([role, user])
+    db.flush()
+    for key in permissions:
+        _create_role_permission(db, role, _create_permission(db, key))
+    db.add(OrganizationMembership(organization_id=org_id, user_id=user.user_id, role="member",
+                                  role_id=role.role_id, status="active"))
+    db.flush()
+    token = generate_access_token(user_id=str(user.user_id), email=user.email,
+                                  active_organization_id=str(org_id), expires_minutes=60)
+    return SimpleNamespace(client=AuthenticatedClient(client, token), user_id=user.user_id, role=role)
 
 
-def _execution_dashboard_url(org, exhibition_id):
-    """Build URL for execution dashboard."""
-    return f"/organizations/{org.organization_id}/exhibit/exhibitions/{exhibition_id}/execution-dashboard"
+def _organization(db, name):
+    from app.models import Organization
+
+    org = Organization(name=name, slug=f"exports-{uuid.uuid4().hex[:8]}", status="active", is_demo=False)
+    db.add(org)
+    db.flush()
+    enable_app(db, org.organization_id, "collections")
+    return org.organization_id
 
 
-def _create_exhibition(db_session, org):
-    """Insert an Exhibition directly via the ORM and return it."""
-    exhibition = Exhibition(
-        organization_id=org.organization_id,
-        title="Test Exhibition",
-        description="For export testing",
-        status="in_preparation",
-        exhibition_type="temporary",
+@pytest.fixture
+def show(rls_db_session, rls_client):
+    """An exhibition as the app makes one: a list of objects, none on a wall."""
+    from app.models import (
+        ChecklistItem, CollectionObject, Constituent, EntityCurrent, Exhibition, ExhibitionBudgetLine,
+        ExhibitionChecklist, ExhibitionLoan, ExhibitionLoanObject, ExhibitionObject, ObjectTitle,
+        Shipment, ShipmentItem, ShipmentLeg, ShipmentReference,
     )
-    db_session.add(exhibition)
-    db_session.commit()
-    db_session.refresh(exhibition)
-    return exhibition
 
+    today = date.today()
+    with _as_owner(rls_db_session) as db:
+        oid = _organization(db, "Exports Museum")
+        staff = _member(db, rls_client, oid, "exhibit.view", "collections.view")
+        exhibition = Exhibition(organization_id=oid, title=TITLE, status="in_preparation", exhibition_type="temporary")
+        db.add(exhibition)
+        db.flush()
+        eid = exhibition.exhibition_id
 
-# ============================================================================
-# _get_exhibition_data — the shared loader behind every export
-# ============================================================================
+        sloop = CollectionObject(organization_id=oid, object_number="1985/12", object_type="model",
+                                 object_name="Ship model", creators=[{"name": "Ana Díaz"}, {"name": "B. Roe"}])
+        bell = CollectionObject(organization_id=oid, object_number="1990.4", object_type="bell", object_name="Ship's bell")
+        db.add_all([sloop, bell])
+        db.flush()
+        db.add(ObjectTitle(organization_id=oid, object_id=sloop.object_id, title="Sloop <Sylph>", is_preferred=True))
+        db.add(EntityCurrent(organization_id=oid, entity_key="tms:77", source_system="tms", source_id="77", entity_type="object",
+                             payload_hash="x", extracted_at=datetime.now(timezone.utc), last_seen_at=datetime.now(timezone.utc),
+                             payload={"object_number": "X.77", "title": "Imported chart", "artist": "C. Hale"}))
+        db.add_all([
+            ExhibitionObject(organization_id=oid, exhibition_id=eid, object_id=bell.object_id, display_order=2),
+            ExhibitionObject(organization_id=oid, exhibition_id=eid, object_id=sloop.object_id, display_order=1,
+                             section="Harbor", object_status="confirmed", installation_notes="Needs a plinth"),
+            ExhibitionObject(organization_id=oid, exhibition_id=eid, entity_key="tms:77", display_order=3),
+        ])
 
-class TestGetExhibitionData:
-    """Exercise the real loader. Every export test below mocks it.
+        lender = ExhibitionLoan(organization_id=oid, exhibition_id=eid, party_name="Port Museum", status="on_loan")
+        borrower = ExhibitionLoan(organization_id=oid, exhibition_id=eid, party_name="Borrowing Museum",
+                                  loan_id=uuid.uuid4(), loan_type="loan_out", status="on_loan")
+        db.add_all([lender, borrower])
+        db.flush()
+        db.add_all([
+            ExhibitionLoanObject(link_id=lender.link_id, object_id=sloop.object_id),
+            ExhibitionLoanObject(link_id=borrower.link_id, object_id=bell.object_id),
+        ])
 
-    That mocking is why all three PDF exports could return 500 for every
-    exhibition while sixteen tests stayed green: the loader queried
-    `FloorPlan.exhibition_id`, which is not a column — floor plans belong to a
-    venue and reach an exhibition through exhibition_floor_plans — so it raised
-    AttributeError before touching a row. A test that patches the loader cannot
-    see that, and one of them carried a comment noting the missing column
-    rather than treating it as the bug it was.
+        carrier = Constituent(organization_id=oid, constituent_type="organization", name="Coastal Art Freight")
+        db.add(carrier)
+        db.flush()
+        for number, direction in (("SHIP-1", "inbound"), ("SHIP-2", None)):
+            shipment = Shipment(organization_id=oid, shipment_number=number, shipment_type="courier_delivery",
+                                direction=direction, purpose="exhibition", status="in_transit",
+                                estimated_arrival_date=today + timedelta(days=2))
+            db.add(shipment)
+            db.flush()
+            db.add_all([
+                ShipmentReference(organization_id=oid, shipment_id=shipment.shipment_id,
+                                  procedure_type="exhibition_venue", procedure_id=eid),
+                ShipmentLeg(organization_id=oid, shipment_id=shipment.shipment_id, leg_number=1,
+                            carrier_id=carrier.constituent_id, tracking_number=f"TRACK-{number}"),
+                ShipmentLeg(organization_id=oid, shipment_id=shipment.shipment_id, leg_number=2,
+                            carrier_name="Harbor Vans"),
+            ])
+            if direction:
+                db.add(ShipmentItem(organization_id=oid, shipment_id=shipment.shipment_id, object_id=sloop.object_id,
+                                    packing_notes="Keep upright", status="pending"))
 
-    These two tests call it for real. The first would have caught the original
-    fault on its own: the query was malformed at construction, so it failed
-    with no data present at all.
-    """
-
-    def test_loads_an_exhibition_with_no_floor_plans(self, auth_setup, db_session):
-        from app.fastapi_app.routers.exhibit_exports import _get_exhibition_data
-
-        _, org, _ = auth_setup
-        exhibition = _create_exhibition(db_session, org)
-
-        data, floor_plans, placements = _get_exhibition_data(
-            db_session, org.organization_id, exhibition.exhibition_id
+        checklist = ExhibitionChecklist(exhibition_id=eid, name="Main")
+        db.add(checklist)
+        db.flush()
+        db.add_all([
+            ChecklistItem(checklist_id=checklist.checklist_id, phase="install", title="Hang the sails", status="blocked",
+                          responsible_role="preparator", assigned_user_id=staff.user_id),
+            ChecklistItem(checklist_id=checklist.checklist_id, phase="planning", title="Sign the loan", status="done",
+                          responsible_role="registrar"),
+        ])
+        db.add(ExhibitionBudgetLine(exhibition_id=eid, category="shipping", description="=Crates", vendor="+Vans",
+                                    estimated_amount=Decimal("1000"), actual_amount=Decimal("1250"), currency_code="USD"))
+        db.commit()
+        return SimpleNamespace(
+            org_id=oid, id=eid, staff=staff, object_id=sloop.object_id,
+            url=f"/api/organizations/{oid}/exhibit/exhibitions/{eid}",
         )
 
-        assert data["exhibition_id"] == str(exhibition.exhibition_id)
-        assert data["title"] == "Test Exhibition"
-        assert floor_plans == []
-        assert placements == []
 
-    def test_returns_floor_plans_linked_through_the_join_table(self, auth_setup, db_session):
-        from app.fastapi_app.routers.exhibit_exports import _get_exhibition_data
-
-        _, org, _ = auth_setup
-        exhibition = _create_exhibition(db_session, org)
-
-        venue = Venue(organization_id=org.organization_id, name="Test Venue")
-        db_session.add(venue)
-        db_session.flush()
-
-        floor_plan = FloorPlan(
-            venue_id=venue.venue_id,
-            name="Main Hall",
-            geometry={"type": "rectangular", "width_cm": 800, "depth_cm": 600},
-        )
-        db_session.add(floor_plan)
-        db_session.flush()
-
-        db_session.add(ExhibitionFloorPlan(
-            exhibition_id=exhibition.exhibition_id,
-            floor_plan_id=floor_plan.floor_plan_id,
-        ))
-        db_session.commit()
-
-        _, floor_plans, _ = _get_exhibition_data(
-            db_session, org.organization_id, exhibition.exhibition_id
-        )
-
-        assert [fp["name"] for fp in floor_plans] == ["Main Hall"]
+def _pdf_text(pdf: bytes) -> str:
+    """The text ReportLab wrote, without a PDF reader: the streams are
+    Flate inside ASCII85, the strings (…) Tj. It writes an escaped character
+    as a piece of its own, so the spaces around one don't count."""
+    out = []
+    for stream in re.findall(rb"stream\r?\n(.*?)endstream", pdf, re.DOTALL):
+        try:
+            page = zlib.decompress(base64.a85decode(stream.strip(), adobe=False) if not stream.strip().endswith(b"~>")
+                                   else base64.a85decode(b"<~" + stream.strip(), adobe=True))
+        except (ValueError, zlib.error):
+            continue
+        for raw in re.findall(rb"\(((?:\\.|[^\\()])*)\) Tj", page):
+            raw = re.sub(rb"\\([0-7]{3})", lambda m: bytes([int(m.group(1), 8)]), raw)
+            out.append(re.sub(rb"\\(.)", rb"\1", raw).decode("latin-1"))
+    return re.sub(r" ?([<>]) ?", r"\1", " ".join(out)).replace(">", "> ").replace("<", " <").replace("  ", " ")
 
 
-# ============================================================================
-# List Exports
-# ============================================================================
-
-class TestListExports:
-    def test_list_exports_empty(self, auth_setup, db_session):
-        """GET .../exports returns empty list when no exports exist."""
-        auth_client, org, _ = auth_setup
-        exhibition = _create_exhibition(db_session, org)
-
-        url = _collections_exports_url(org, exhibition.exhibition_id)
-        resp = auth_client.get(url)
-        assert resp.status_code == 200
-        data = resp.get_json()
-        assert "exports" in data
-        assert data["exports"] == []
-
-    def test_list_exports_exhibition_not_found(self, auth_setup):
-        """GET .../exports for nonexistent exhibition returns 404."""
-        auth_client, org, _ = auth_setup
-        fake_id = str(uuid.uuid4())
-        url = _collections_exports_url(org, fake_id)
-        resp = auth_client.get(url)
-        assert resp.status_code == 404
-
-    def test_list_exports_unauthenticated(self, client, auth_setup, db_session):
-        """GET .../exports without auth token returns 401."""
-        _, org, _ = auth_setup
-        exhibition = _create_exhibition(db_session, org)
-        url = _collections_exports_url(org, exhibition.exhibition_id)
-        resp = client.get(url)
-        assert resp.status_code == 401
+def _post(who, show, name, body=None):
+    return who.client.post(f"{show.url}/exports/{name}", json=body or {})
 
 
-# ============================================================================
-# Elevation PDF Export
-# ============================================================================
-
-class TestElevationPdfExport:
-    @patch("app.fastapi_app.routers.exhibit_exports._record_export")
-    @patch("app.fastapi_app.routers.exhibit_exports.ElevationPDFGenerator")
-    @patch("app.fastapi_app.routers.exhibit_exports._get_exhibition_data")
-    def test_generate_elevation_pdf(self, mock_get_data, mock_gen_cls, mock_record, auth_setup, db_session):
-        """POST .../exports/elevation-pdf returns a PDF response."""
-        auth_client, org, _ = auth_setup
-        exhibition = _create_exhibition(db_session, org)
-
-        # Mocked to keep this test on the endpoint's own behaviour. The loader
-        # itself is covered for real by TestGetExhibitionData above — it used to
-        # be mocked because it was broken, which hid the break.
-        mock_get_data.return_value = (
-            {
-                "exhibition_id": str(exhibition.exhibition_id),
-                "title": "Test Exhibition",
-                "description": "For export testing",
-                "status": "in_preparation",
-            },
-            [{"floor_plan_id": str(uuid.uuid4()), "name": "Main Hall",
-              "geometry": {"type": "rectangular", "width_cm": 800, "depth_cm": 600},
-              "wall_color": "#FFFFFF", "ceiling_height_cm": 300}],
-            [],
-        )
-
-        # Mock the PDF generator
-        mock_instance = MagicMock()
-        mock_instance.generate.return_value = b"%PDF-1.4 fake content"
-        mock_gen_cls.return_value = mock_instance
-
-        # Mock _record_export to avoid Export model constructor issue
-        mock_record.return_value = MagicMock()
-
-        url = _collections_exports_url(org, exhibition.exhibition_id, "/elevation-pdf")
-        resp = _post_json(auth_client, url, {"scale": 25})
-        assert resp.status_code == 200
-        assert resp.headers["content-type"] == "application/pdf"
-        assert b"%PDF" in resp.content
-
-    def test_elevation_pdf_exhibition_not_found(self, auth_setup):
-        """POST .../exports/elevation-pdf for missing exhibition returns 404."""
-        auth_client, org, _ = auth_setup
-        fake_id = str(uuid.uuid4())
-        url = _collections_exports_url(org, fake_id, "/elevation-pdf")
-        resp = _post_json(auth_client, url, {})
-        assert resp.status_code == 404
-
-    def test_elevation_pdf_unauthenticated(self, client, auth_setup, db_session):
-        """POST .../exports/elevation-pdf without auth returns 401."""
-        _, org, _ = auth_setup
-        exhibition = _create_exhibition(db_session, org)
-        url = _collections_exports_url(org, exhibition.exhibition_id, "/elevation-pdf")
-        resp = client.post(url, data=json.dumps({}), content_type="application/json")
-        assert resp.status_code == 401
+@pytest.mark.parametrize("name", DOWNLOADS)
+def test_every_download_opens_and_is_named_after_the_exhibition(show, name):
+    answer = _post(show.staff, show, name)
+    assert answer.status_code == 200, answer.text[:300]
+    kind = "csv" if name.endswith("-csv") else "pdf"
+    assert answer.content.startswith(b"%PDF") if kind == "pdf" else answer.headers["content-type"].startswith("text/csv")
+    header = answer.headers["content-disposition"]
+    full = unquote(re.search(r"filename\*=UTF-8''(\S+)", header).group(1))
+    assert "Boats & Ships 海" in full and full.endswith(f"{date.today().isoformat()}.{kind}"), header
+    assert re.search(r'filename="[\x20-\x7e]+\.' + kind + '"', header)
 
 
-# ============================================================================
-# Installation Spec Export
-# ============================================================================
-
-class TestInstallationSpecExport:
-    @patch("app.fastapi_app.routers.exhibit_exports._record_export")
-    @patch("app.fastapi_app.routers.exhibit_exports.InstallationSpecGenerator")
-    @patch("app.fastapi_app.routers.exhibit_exports._get_exhibition_data")
-    def test_generate_installation_spec(self, mock_get_data, mock_gen_cls, mock_record, auth_setup, db_session):
-        """POST .../exports/installation-spec returns a PDF response."""
-        auth_client, org, _ = auth_setup
-        exhibition = _create_exhibition(db_session, org)
-
-        mock_get_data.return_value = (
-            {
-                "exhibition_id": str(exhibition.exhibition_id),
-                "title": "Test Exhibition",
-                "description": "For export testing",
-                "status": "in_preparation",
-            },
-            [{"floor_plan_id": str(uuid.uuid4()), "name": "Gallery A",
-              "geometry": {"type": "rectangular", "width_cm": 600, "depth_cm": 400},
-              "wall_color": "#FFFFFF", "ceiling_height_cm": 300}],
-            [],
-        )
-
-        mock_instance = MagicMock()
-        mock_instance.generate.return_value = b"%PDF-1.4 install spec"
-        mock_gen_cls.return_value = mock_instance
-
-        mock_record.return_value = MagicMock()
-
-        url = _collections_exports_url(org, exhibition.exhibition_id, "/installation-spec")
-        resp = _post_json(auth_client, url, {})
-        assert resp.status_code == 200
-        assert resp.headers["content-type"] == "application/pdf"
+@pytest.mark.parametrize("name", DOWNLOADS)
+def test_downloads_need_the_exhibition_permission(show, rls_client, rls_db_session, name):
+    with _as_owner(rls_db_session) as db:
+        other_job = _member(db, rls_client, show.org_id, "collections.view")
+        db.commit()
+    assert _post(other_job, show, name).status_code == 403
+    assert rls_client.post(f"{show.url}/exports/{name}", json={}).status_code == 401
 
 
-# ============================================================================
-# Object Checklist Export
-# ============================================================================
-
-class TestObjectChecklistExport:
-    @patch("app.fastapi_app.routers.exhibit_exports.ObjectChecklistGenerator")
-    @patch("app.fastapi_app.routers.exhibit_exports._get_exhibition_data")
-    def test_generate_object_checklist(self, mock_get_data, mock_gen_cls, auth_setup, db_session):
-        """POST .../exports/object-checklist returns a PDF response."""
-        auth_client, org, _ = auth_setup
-        exhibition = _create_exhibition(db_session, org)
-
-        # Mock _get_exhibition_data since the route passes `db` (the extension) not `session`
-        mock_get_data.return_value = (
-            {
-                "exhibition_id": str(exhibition.exhibition_id),
-                "title": "Test Exhibition",
-                "description": "For export testing",
-                "status": "in_preparation",
-            },
-            [],  # floor_plans
-            [],  # placements
-        )
-
-        mock_instance = MagicMock()
-        mock_instance.generate.return_value = b"%PDF-1.4 checklist"
-        mock_gen_cls.return_value = mock_instance
-
-        url = _collections_exports_url(org, exhibition.exhibition_id, "/object-checklist")
-        resp = _post_json(auth_client, url, {"include_images": False})
-        assert resp.status_code == 200
-        assert resp.headers["content-type"] == "application/pdf"
+@pytest.mark.parametrize("name", DOWNLOADS)
+def test_another_museums_exhibition_is_not_found(show, rls_client, rls_db_session, name):
+    with _as_owner(rls_db_session) as db:
+        elsewhere = _organization(db, "Elsewhere")
+        stranger = _member(db, rls_client, elsewhere, "exhibit.view")
+        db.commit()
+    assert _post(stranger, show, name).status_code in (403, 404)
+    own = SimpleNamespace(url=f"/api/organizations/{elsewhere}/exhibit/exhibitions/{show.id}")
+    answer = _post(stranger, own, name)
+    assert answer.status_code == 404
+    assert answer.get_json()["error"]["message"] == "Exhibition not found"
 
 
-# ============================================================================
-# Execution Pack - Checklist PDF
-# ============================================================================
+def test_the_object_list_is_the_exhibitions_own(show):
+    import csv
+    import io
 
-class TestExecutionPackChecklistPdf:
-    @patch("app.fastapi_app.routers.exhibit_exports.ChecklistPDFGenerator")
-    def test_export_checklist_pdf(self, mock_gen_cls, auth_setup, db_session):
-        """POST .../execution-pack/checklist-pdf returns a PDF."""
-        auth_client, org, _ = auth_setup
-        exhibition = _create_exhibition(db_session, org)
+    body = _post(show.staff, show, "execution-pack/object-list-csv").text
+    assert f"# Exhibition: {TITLE}" in body and "# Object Count: 3" in body
+    table = body.split("\n\n", 1)[1]
+    rows = list(csv.DictReader(io.StringIO(table)))
+    assert [r["Object Identifier"] for r in rows] == ["1985/12", "1990.4", "X.77"]
+    assert rows[0] == {
+        "Object Identifier": "1985/12", "Title": "Sloop <Sylph>", "Artist": "Ana Díaz; B. Roe",
+        "Lender": "Port Museum", "Packing Notes": "Keep upright", "Section": "Harbor", "Status": "Confirmed",
+    }
+    # Who borrows an object is not its lender.
+    assert (rows[1]["Title"], rows[1]["Lender"]) == ("Ship's bell", "")
+    assert (rows[2]["Title"], rows[2]["Artist"]) == ("Imported chart", "C. Hale")
 
-        mock_instance = MagicMock()
-        mock_instance.generate.return_value = b"%PDF-1.4 checklist-pack"
-        mock_gen_cls.return_value = mock_instance
-
-        url = _exhibit_exports_url(org, exhibition.exhibition_id, "/execution-pack/checklist-pdf")
-        resp = _post_json(auth_client, url, {})
-        assert resp.status_code == 200
-        assert resp.headers["content-type"] == "application/pdf"
-
-    def test_checklist_pdf_exhibition_not_found(self, auth_setup):
-        """POST .../execution-pack/checklist-pdf for missing exhibition returns 404."""
-        auth_client, org, _ = auth_setup
-        fake_id = str(uuid.uuid4())
-        url = _exhibit_exports_url(org, fake_id, "/execution-pack/checklist-pdf")
-        resp = _post_json(auth_client, url, {})
-        assert resp.status_code == 404
+    printed = _pdf_text(_post(show.staff, show, "execution-pack/object-list-pdf").content)
+    for expected in ("1985/12", "Sloop <Sylph>", "Port Museum", "Keep upright", "X.77", "Boats & <Ships>"):
+        assert expected in printed, printed
 
 
-# ============================================================================
-# Execution Pack - Shipment PDF
-# ============================================================================
+def test_a_role_that_may_not_see_lenders_does_not(show, monkeypatch):
+    asked = []
 
-class TestExecutionPackShipmentPdf:
-    @patch("app.fastapi_app.routers.exhibit_exports.ShipmentSummaryPDFGenerator")
-    def test_export_shipment_pdf(self, mock_gen_cls, auth_setup, db_session):
-        """POST .../execution-pack/shipment-pdf returns a PDF."""
-        auth_client, org, _ = auth_setup
-        exhibition = _create_exhibition(db_session, org)
+    def restricted(_db, org_id, user_id, entity_type, *_rest):
+        asked.append((org_id, user_id, entity_type))
+        return {"party_name"}
 
-        mock_instance = MagicMock()
-        mock_instance.generate.return_value = b"%PDF-1.4 shipments"
-        mock_gen_cls.return_value = mock_instance
-
-        url = _exhibit_exports_url(org, exhibition.exhibition_id, "/execution-pack/shipment-pdf")
-        resp = _post_json(auth_client, url, {})
-        assert resp.status_code == 200
-        assert resp.headers["content-type"] == "application/pdf"
+    monkeypatch.setattr("app.fastapi_app.routers.exhibit_exports.get_restricted_fields", restricted)
+    body = _post(show.staff, show, "execution-pack/object-list-csv").text
+    assert "1985/12" in body and "Port Museum" not in body
+    assert asked == [(show.org_id, show.staff.user_id, "exhibition_loan")]
+    assert "Port Museum" not in _pdf_text(_post(show.staff, show, "execution-pack/object-list-pdf").content)
 
 
-# ============================================================================
-# Execution Pack - Object List CSV
-# ============================================================================
+def test_the_installation_checklist_lists_what_is_not_on_a_wall(show, rls_db_session):
+    printed = _pdf_text(_post(show.staff, show, "object-checklist").content)
+    for expected in ("1985/12", "Sloop <Sylph>", "Harbor", "Needs a plinth", "Imported chart"):
+        assert expected in printed, printed
+    assert "Not placed on a wall" not in printed
+    # "o" is an open box in the symbol font, "n" the filled square ReportLab
+    # puts in place of a character it has none for (here, once: 海).
+    assert printed.count(" o ") == 3 and printed.count(" n ") == 1, printed
+    for name in ("elevation-pdf", "installation-spec"):
+        assert "No objects have been placed on a wall" in _pdf_text(_post(show.staff, show, name).content)
 
-class TestExecutionPackObjectListCsv:
-    @patch("app.fastapi_app.routers.exhibit_exports.export_to_csv")
-    def test_export_object_list_csv(self, mock_csv, auth_setup, db_session):
-        """POST .../execution-pack/object-list-csv returns CSV content."""
-        auth_client, org, _ = auth_setup
-        exhibition = _create_exhibition(db_session, org)
+    from app.models import FloorPlan, Placement, Venue
 
-        mock_csv.return_value = b"Object Identifier,Title\nP-abc,Test\n"
+    with _as_owner(rls_db_session) as db:
+        venue = Venue(organization_id=show.org_id, name="Hall")
+        db.add(venue)
+        db.flush()
+        plan = FloorPlan(venue_id=venue.venue_id, name="Room 1", geometry={"type": "rectangular"})
+        db.add(plan)
+        db.flush()
+        place = dict(exhibition_id=show.id, floor_plan_id=plan.floor_plan_id, width_cm=40, height_cm=30,
+                     position_x=100, position_y=150)
+        db.add_all([
+            Placement(**place, source_type="collections", source_id=show.object_id, display_title="Sloop on the wall",
+                      wall_id="north", placement_status="approved"),
+            Placement(**place, source_type="external", display_title="Wall text", wall_id="south",
+                      placement_status="draft"),
+        ])
+        db.commit()
 
-        url = _exhibit_exports_url(org, exhibition.exhibition_id, "/execution-pack/object-list-csv")
-        resp = _post_json(auth_client, url, {})
-        assert resp.status_code == 200
-        assert "text/csv" in resp.headers["content-type"]
+    printed = _pdf_text(_post(show.staff, show, "object-checklist").content)
+    assert "Sloop on the wall" in printed and "Wall text" in printed
+    assert "Not placed on a wall" in printed and "Ship's bell" in printed
+    assert "Sloop <Sylph>" not in printed, "listed twice"
+    body = _post(show.staff, show, "execution-pack/object-list-csv").text
+    assert "# Object Count: 4" in body and "Placement Status" in body
+    assert re.search(r"1985/12,Sloop <Sylph>,.*,Confirmed,Approved", body)
+    assert re.search(r"Wall text,.*,Draft", body)
+    for name in ("elevation-pdf", "installation-spec"):
+        assert "No objects have been placed" not in _pdf_text(_post(show.staff, show, name).content)
 
 
-# ============================================================================
-# Execution Pack - Budget CSV
-# ============================================================================
-
-class TestExecutionPackBudgetCsv:
-    def test_export_budget_csv(self, auth_setup, db_session):
-        """POST .../execution-pack/budget-csv returns CSV content."""
-        auth_client, org, _ = auth_setup
-        exhibition = _create_exhibition(db_session, org)
-
-        url = _exhibit_exports_url(org, exhibition.exhibition_id, "/execution-pack/budget-csv")
-        resp = _post_json(auth_client, url, {"include_line_items": True})
-        assert resp.status_code == 200
-        assert "text/csv" in resp.headers["content-type"]
+def test_the_shipment_summary_names_the_carrier(show):
+    printed = _pdf_text(_post(show.staff, show, "execution-pack/shipment-pdf").content)
+    for expected in ("Inbound", "SHIP-1", "Coastal Art", "Harbor Vans", "TRACK-SHIP-1", "Direction not set", "SHIP-2"):
+        assert expected in printed, printed
+    assert "courier_delivery" not in printed
 
 
-# ============================================================================
-# Execution Dashboard
-# ============================================================================
+def test_the_task_checklist_and_its_phases(show):
+    printed = _pdf_text(_post(show.staff, show, "execution-pack/checklist-pdf").content)
+    assert "Hang the sails" in printed and "Ada Registrar" in printed and "Sign the loan" in printed
+    printed = _pdf_text(_post(show.staff, show, "execution-pack/checklist-pdf", {"phase": "install"}).content)
+    assert "Hang the sails" in printed and "Sign the loan" not in printed
 
-class TestExecutionDashboard:
-    def test_execution_dashboard(self, auth_setup, db_session):
-        """GET .../execution-dashboard returns aggregated metrics."""
-        auth_client, org, _ = auth_setup
-        exhibition = _create_exhibition(db_session, org)
 
-        url = _execution_dashboard_url(org, exhibition.exhibition_id)
-        resp = auth_client.get(url)
-        assert resp.status_code == 200
-        data = resp.get_json()
-        assert "exhibition" in data
-        assert "checklist" in data
-        assert "shipments" in data
-        assert "loans" in data
-        assert "budget" in data
-        assert data["exhibition"]["title"] == "Test Exhibition"
+def test_the_budget_totals_and_never_a_formula(show):
+    body = _post(show.staff, show, "execution-pack/budget-csv").text
+    assert "'=Crates,1000.00,1250.00,'+Vans,USD" in body and "GRAND TOTAL,,1000.00,1250.00" in body
+    body = _post(show.staff, show, "execution-pack/budget-csv", {"include_line_items": False}).text
+    assert "Crates" not in body and "GRAND TOTAL" in body
 
-    def test_execution_dashboard_not_found(self, auth_setup):
-        """GET .../execution-dashboard for nonexistent exhibition returns 404."""
-        auth_client, org, _ = auth_setup
-        fake_id = str(uuid.uuid4())
-        url = _execution_dashboard_url(org, fake_id)
-        resp = auth_client.get(url)
-        assert resp.status_code == 404
 
-    def test_execution_dashboard_unauthenticated(self, client, auth_setup, db_session):
-        """GET .../execution-dashboard without auth returns 401."""
-        _, org, _ = auth_setup
-        exhibition = _create_exhibition(db_session, org)
-        url = _execution_dashboard_url(org, exhibition.exhibition_id)
-        resp = client.get(url)
-        assert resp.status_code == 401
+def test_an_empty_exhibition_downloads_and_says_so(show, rls_db_session):
+    from app.models import Exhibition
+
+    with _as_owner(rls_db_session) as db:
+        empty = Exhibition(organization_id=show.org_id, title="Empty", status="proposed", exhibition_type="temporary")
+        db.add(empty)
+        db.commit()
+        at = SimpleNamespace(url=f"/api/organizations/{show.org_id}/exhibit/exhibitions/{empty.exhibition_id}")
+    for name in DOWNLOADS:
+        assert _post(show.staff, at, name).status_code == 200, name
+    for name in ("object-checklist", "execution-pack/object-list-pdf"):
+        assert "No objects have been added" in _pdf_text(_post(show.staff, at, name).content)
+
+
+def test_readiness(show, rls_client, rls_db_session):
+    answer = show.staff.client.get(f"{show.url}/execution-dashboard")
+    assert answer.status_code == 200, answer.text[:300]
+    data = answer.get_json()
+    assert data["checklist"]["total"] == 2 and data["checklist"]["blocked"] == 1
+    assert data["shipments"]["in_transit"] == 2
+    assert data["shipments"]["upcoming"][0]["carrier"] == "Coastal Art Freight\nHarbor Vans"
+    assert data["loans"] == {"total": 2, "active": 2, "missing_agreements": 2, "missing_insurance": 2}
+    assert data["budget"]["delta"] == 250.0
+
+    with _as_owner(rls_db_session) as db:
+        other_job = _member(db, rls_client, show.org_id, "collections.view")
+        db.commit()
+    assert other_job.client.get(f"{show.url}/execution-dashboard").status_code == 403
+    missing = f"/api/organizations/{show.org_id}/exhibit/exhibitions/{uuid.uuid4()}/execution-dashboard"
+    assert show.staff.client.get(missing).status_code == 404

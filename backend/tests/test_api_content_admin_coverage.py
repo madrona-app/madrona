@@ -379,6 +379,32 @@ class TestUpdatePage:
         )
         assert resp.status_code == 422
 
+    def test_update_page_clears_what_is_sent_as_null(self, auth_setup, db_session):
+        """The editor sends null for a picture taken off the page, a parent
+        removed and a planned publication called off. All were ignored."""
+        from app.models import Media
+
+        auth_client, org, _ = auth_setup
+        media = Media(organization_id=org.organization_id, filename="a.jpg", media_type="image",
+                      mime_type="image/jpeg", s3_key="k", file_size=1)
+        db_session.add(media)
+        db_session.commit()
+        parent = auth_client.post(f"{_base(org)}/pages", json={"title": "Parent"}).get_json()["data"]["page_id"]
+        made = auth_client.post(f"{_base(org)}/pages", json={"title": "P"}).get_json()["data"]["page_id"]
+        url = f"{_base(org)}/pages/{made}"
+        filled = {
+            "featured_image_media_id": str(media.media_id), "og_image_media_id": str(media.media_id),
+            "parent_page_id": parent, "publish_at": "2030-01-01T00:00:00+00:00",
+        }
+        set_ = auth_client.put(url, json=filled).get_json()["data"]
+        assert all(set_[field] for field in filled)
+
+        kept = auth_client.put(url, json={"title": "Q"}).get_json()["data"]
+        assert all(kept[field] for field in filled)
+
+        cleared = auth_client.put(url, json=dict.fromkeys(filled)).get_json()["data"]
+        assert {field: cleared[field] for field in filled} == dict.fromkeys(filled)
+
     def test_update_page_clears_publish_at(self, auth_setup):
         auth_client, org, _ = auth_setup
         create = auth_client.post(

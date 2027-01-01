@@ -338,14 +338,11 @@ export const CollectionObjectSchema = z.object({
   technique_count: z.number().nullable().optional(),
 
   // Relationship link tables (populated in full serialization)
-  style_periods: z.array(z.any()).nullable().optional(),
-  person_authorities: z.array(z.any()).nullable().optional(),
-  place_authorities: z.array(z.any()).nullable().optional(),
-  related_objects: z.array(z.any()).nullable().optional(),
   relationship_count: z.number().nullable().optional(),
   citation_count: z.number().nullable().optional(),
+  style_period_count: z.number().nullable().optional(),
+  place_count: z.number().nullable().optional(),
   event_count: z.number().nullable().optional(),
-  citations: z.array(z.any()).nullable().optional(),
 });
 
 export type CollectionObject = z.infer<typeof CollectionObjectSchema>;
@@ -1022,32 +1019,6 @@ export const EventObjectLinksResponseSchema = z.object({
 
 export type EventObjectLinksResponse = z.infer<typeof EventObjectLinksResponseSchema>;
 
-export const EventParticipantSchema = z.object({
-  participant_id: z.string(),
-  organization_id: z.string(),
-  event_id: z.string(),
-  contact_id: z.string(),
-  role: z.string().nullable().optional(),
-  notes: z.string().nullable().optional(),
-  created_at: z.string().nullable().optional(),
-  contact: z.object({
-    contact_id: z.string(),
-    display_name: z.string(),
-    contact_type: z.string().nullable().optional(),
-    email: z.string().nullable().optional(),
-    phone: z.string().nullable().optional(),
-  }).nullable().optional(),
-});
-
-export type EventParticipant = z.infer<typeof EventParticipantSchema>;
-
-export const EventParticipantsResponseSchema = z.object({
-  participants: z.array(EventParticipantSchema),
-  total: z.number(),
-});
-
-export type EventParticipantsResponse = z.infer<typeof EventParticipantsResponseSchema>;
-
 export const CollectionsImpactSchema = z.object({
   needs_movement_plan: z.boolean(),
   needs_condition_checks: z.boolean(),
@@ -1217,7 +1188,8 @@ export const DiscoverStatsSchema = z.object({
   pending_schedules: z.number(),
 }).passthrough();
 
-export const DiscoverPreviewResultSchema = DiscoverObjectDetailSchema.extend({
+export const DiscoverPreviewResultSchema = DiscoverObjectDetailSchema.omit({ canonical_url: true }).extend({
+  creators: z.array(z.object({ name: z.string() }).passthrough()),
   is_currently_discoverable: z.boolean(),
   unpublished_media_count: z.number(),
   preview_warnings: z.array(z.string()),
@@ -1265,6 +1237,11 @@ export const PublicStaffMemberSchema = z.object({
 export const PublicVenueSchema = z.object({
   venue_id: z.string(),
   name: z.string(),
+}).passthrough();
+
+export const PublicExhibitionSchema = z.object({
+  exhibition_id: z.string(),
+  title: z.string(),
 }).passthrough();
 
 export const DiscoverRelatedHitSchema = z.object({

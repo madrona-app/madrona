@@ -2,7 +2,16 @@
 
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+
+
+class FieldAccessOut(BaseModel):
+    """A record passed through `apply_field_access`, naming the fields this person may not change."""
+    restricted_fields: list[str] = Field(
+        default_factory=list,
+        validation_alias="_restricted_fields",
+        serialization_alias="_restricted_fields",
+    )
 
 
 class PaginationOut(BaseModel):

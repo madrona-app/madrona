@@ -6,11 +6,9 @@ import {
   getObjectExit,
   createObjectExit,
   updateObjectExit,
-  deleteObjectExit,
   rollbackObjectExit,
   getObjectEntry,
   generateDocument,
-  getContact,
 } from '../../../lib/api';
 import type { SaveStatus, FormData } from './types';
 import { SECTION_GROUPS, GROUP_ORDER, INITIAL_EXPANDED_SECTIONS } from './types';
@@ -105,12 +103,6 @@ export function useExitForm(
     enabled: !isCreateMode && !!orgId && !!exitId,
   });
 
-  const { data: courierContact } = useQuery({
-    queryKey: ['contact', orgId, formData.courier_id],
-    queryFn: () => getContact(orgId!, formData.courier_id),
-    enabled: !!orgId && !!formData.courier_id,
-  });
-
   const { data: linkedEntry } = useQuery({
     queryKey: ['object-entry', orgId, exit?.entry_id],
     queryFn: () => getObjectEntry(orgId!, exit!.entry_id!),
@@ -124,11 +116,6 @@ export function useExitForm(
         exit_reason: exit.exit_reason || 'other',
         exit_method: exit.exit_method || '',
         recipient_name: exit.recipient_name || '',
-        packing_method: exit.packing_method || '',
-        shipping_method: exit.shipping_method || '',
-        shipping_company: exit.shipping_company || '',
-        tracking_number: exit.tracking_number || '',
-        courier_id: exit.courier_id || '',
         condition_at_exit: exit.condition_at_exit || '',
         authorization_id: exit.authorization_id || '',
         authorization_date: exit.authorization_date || '',
@@ -182,14 +169,6 @@ export function useExitForm(
     onSuccess: (updatedExit) => {
       queryClient.setQueryData(['object-exit', orgId, exitId], updatedExit);
       queryClient.invalidateQueries({ queryKey: ['object-exits', orgId] });
-    },
-  });
-
-  const deleteMutation = useMutation({
-    mutationFn: () => deleteObjectExit(orgId!, exitId!),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['object-exits', orgId] });
-      navigate(`/organizations/${orgId}/collections/exits`);
     },
   });
 
@@ -258,14 +237,12 @@ export function useExitForm(
     exit,
     isLoading,
     error,
-    courierContact,
     linkedEntry,
     queryClient,
     triggerSave,
     handleCreate,
     statusMutation,
     rollbackMutation,
-    deleteMutation,
     generatePdfMutation,
   };
 }

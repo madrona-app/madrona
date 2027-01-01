@@ -11,6 +11,7 @@ import {
 import type { Valuation } from '../../../lib/schemas';
 import type { FormData } from './types';
 import { SECTION_GROUPS, GROUP_ORDER, INITIAL_EXPANDED_SECTIONS, defaultFormData } from './types';
+import { today } from '../../../lib/days';
 
 // =============================================================================
 // useSectionSummaries
@@ -84,7 +85,7 @@ export function useFormState({
       valuation_type: server.valuation_type || 'insurance',
       valuation_amount: server.valuation_amount?.toString() || '',
       valuation_currency: server.valuation_currency || 'USD',
-      valuation_date: server.valuation_date?.split('T')[0] || new Date().toISOString().split('T')[0],
+      valuation_date: server.valuation_date?.split('T')[0] || today(),
       valuation_method: server.valuation_method || '',
       is_current: server.is_current ?? true,
       object_id: server.object_id || '',

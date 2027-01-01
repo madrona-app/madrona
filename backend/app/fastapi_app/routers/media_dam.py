@@ -140,67 +140,12 @@ def download_with_conversion(
     Organization.media_rights_enforcement and the
     /api/organizations/{org_id}/settings/media-rights-enforcement endpoint.
     """
-    from app.services.media_rights_enforcement import is_rights_enforcement_enabled
+    from app.services.download_access import download_refusal
 
     media = _get_media_or_404(db, org_id, media_id)
-    enforcement_on = is_rights_enforcement_enabled(org_id, db)
-    user_id_str = str(auth.user_id)
-
-    # RBAC gate, independent of the rights-enforcement toggle.
-    #
-    # media.download_original and media.download_derivatives exist and are
-    # deliberately withheld from some roles (viewer holds derivatives but not
-    # originals), yet this endpoint only ever required media.view — it builds
-    # its presigned URL inline instead of going through get_org_media_url,
-    # which is the one place _check_media_url_permission runs. A viewer could
-    # therefore download originals.
-    #
-    # The rights-enforcement toggle is not the right home for this. It exists
-    # because compute_download_access needs MediaRights rows populated before
-    # it can judge anything; a role check needs no such data, and leaving it
-    # behind the toggle means the permission means nothing by default. Note
-    # compute_download_access never consults these permissions either — it
-    # reasons purely about rights records — so with the toggle ON originals
-    # were still ungated by role.
-    from app.services.rbac_service import check_permission as _check_perm
-    from app.services.rbac_service import is_platform_admin as _is_platform_admin
-
-    _needed = (
-        Permission.MEDIA_DOWNLOAD_DERIVATIVES if derivative_type
-        else Permission.MEDIA_DOWNLOAD_ORIGINAL
-    )
-    # require_permission() lets platform admins past every other gate in the
-    # app; checking in the handler skips that, which would single this route
-    # out as the one place they are refused.
-    if not _is_platform_admin(auth.user_id, session=db) and not _check_perm(
-        user_id_str, str(org_id), _needed, session=db
-    ):
-        raise HTTPException(status_code=403, detail={
-            "code": "forbidden",
-            "message": (
-                "Permission denied to download derivatives" if derivative_type
-                else "Permission denied to download the original file"
-            ),
-        })
-
-    # When enforcement is on, additionally gate by unpublished-perm / rights.
-    if enforcement_on:
-        is_published = bool(getattr(media, "is_published", False))
-
-        if not is_published:
-            from app.services.rbac_service import check_permission
-            if not check_permission(user_id_str, str(org_id), Permission.MEDIA_VIEW_UNPUBLISHED, session=db):
-                raise HTTPException(status_code=403, detail={"code": "forbidden", "message": "Permission denied to view unpublished media"})
-
-        if not derivative_type:
-            from app.services.download_access import compute_download_access
-            from app.services.rbac_service import get_user_permissions as _get_perms
-            user_perms = _get_perms(user_id_str, str(org_id), session=db)
-            access = compute_download_access(media_id, org_id, list(user_perms), db)
-            if access == "blocked":
-                raise HTTPException(status_code=403, detail={"code": "download_blocked", "message": "Rights expired or restricted — download unavailable", "download_access": "blocked"})
-            if access == "request":
-                raise HTTPException(status_code=403, detail={"code": "download_request_required", "message": "Please submit a download request", "download_access": "request"})
+    refusal = download_refusal(db, org_id, media, auth.user_id, derivative=bool(derivative_type))
+    if refusal:
+        raise HTTPException(status_code=403, detail=refusal)
 
     # Derivative branch — return presigned URL for the derivative file.
     if derivative_type:

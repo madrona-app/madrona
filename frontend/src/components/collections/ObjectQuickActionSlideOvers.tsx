@@ -27,6 +27,7 @@ import {
   addLoanOutObject,
   addIncidentObject,
 } from '../../lib/api';
+import { today } from '../../lib/days';
 
 // ============================================================================
 // SHARED TYPES
@@ -80,7 +81,7 @@ export function ConditionReportSlideOver({
   const [formData, setFormData] = useState({
     report_type: 'routine',
     overall_condition: '',
-    report_date: new Date().toISOString().split('T')[0],
+    report_date: today(),
     condition_summary: '',
   });
   const [error, setError] = useState<string | null>(null);
@@ -90,7 +91,7 @@ export function ConditionReportSlideOver({
       setFormData({
         report_type: 'routine',
         overall_condition: '',
-        report_date: new Date().toISOString().split('T')[0],
+        report_date: today(),
         condition_summary: '',
       });
       setError(null);
@@ -182,7 +183,7 @@ export function ConditionReportSlideOver({
               id={`${fid}-report-date`}
               type="date"
               value={formData.report_date}
-              max={new Date().toISOString().split('T')[0]}
+              max={today()}
               onChange={(e) => setFormData(prev => ({ ...prev, report_date: e.target.value }))}
               className="w-full px-3 py-2 border border-lichen rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2 focus-visible:border-bark"
             />
@@ -260,7 +261,7 @@ export function IncidentReportSlideOver({
 
   const [formData, setFormData] = useState({
     incident_type: 'damage',
-    incident_date: new Date().toISOString().split('T')[0],
+    incident_date: today(),
     description: '',
   });
   const [error, setError] = useState<string | null>(null);
@@ -269,7 +270,7 @@ export function IncidentReportSlideOver({
     if (isOpen) {
       setFormData({
         incident_type: 'damage',
-        incident_date: new Date().toISOString().split('T')[0],
+        incident_date: today(),
         description: '',
       });
       setError(null);
@@ -375,7 +376,7 @@ export function IncidentReportSlideOver({
               id={`${fid}-incident-date`}
               type="date"
               value={formData.incident_date}
-              max={new Date().toISOString().split('T')[0]}
+              max={today()}
               onChange={(e) => setFormData(prev => ({ ...prev, incident_date: e.target.value }))}
               className="w-full px-3 py-2 border border-lichen rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2 focus-visible:border-bark"
             />
@@ -595,7 +596,7 @@ export function ValuationSlideOver({
     valuation_type: 'insurance',
     valuation_amount: '',
     valuation_currency: 'USD',
-    valuation_date: new Date().toISOString().split('T')[0],
+    valuation_date: today(),
     is_current: true,
     notes: '',
   });
@@ -607,7 +608,7 @@ export function ValuationSlideOver({
         valuation_type: 'insurance',
         valuation_amount: '',
         valuation_currency: 'USD',
-        valuation_date: new Date().toISOString().split('T')[0],
+        valuation_date: today(),
         is_current: true,
         notes: '',
       });
@@ -702,7 +703,7 @@ export function ValuationSlideOver({
               id={`${fid}-valuation-date`}
               type="date"
               value={formData.valuation_date}
-              max={new Date().toISOString().split('T')[0]}
+              max={today()}
               onChange={(e) => setFormData(prev => ({ ...prev, valuation_date: e.target.value }))}
               className="w-full px-3 py-2 border border-lichen rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2 focus-visible:border-bark"
             />

@@ -26,6 +26,7 @@ import { ModalPortal } from '../ModalPortal';
 import { RecordHistoryButton } from '../audit/RecordHistoryButton';
 import { StatusDropdown } from './ExhibitionChecklistTab/StatusDropdown';
 import { RowActionMenu } from './RowActionMenu';
+import { isPastDay } from '../../lib/days';
 
 // === Types ===
 type InfoRequestType =
@@ -139,7 +140,7 @@ interface InfoRequestRowProps {
 }
 
 function InfoRequestRow({ request, onStatusChange, onEdit, onDelete, canEdit }: InfoRequestRowProps) {
-  const isOverdue = request.due_date && new Date(request.due_date) < new Date() && request.status === 'requested';
+  const isOverdue = isPastDay(request.due_date) && request.status === 'requested';
   const TypeIcon = REQUEST_TYPE_CONFIG[request.request_type]?.icon || FileText;
 
   return (

@@ -1,11 +1,10 @@
 /**
  * Flow domain module — Runs, Pipelines, Connectors, Datasets, Entities,
- * Profiles, Schedules, Jobs, Transformers, Projections, and Data Onboarding.
+ * Profiles, Schedules, Jobs, and Projections.
  */
 import { z } from 'zod';
 import { apiFetch, validate, buildQueryString, API_BASE_URL, getCsrfToken } from './_utils';
-import type { JsonValue, JsonObject } from '../../types/api';
-import type { ProjectionsResponse } from '../../types/projection';
+import type { JsonValue } from '../../types/api';
 import {
   RunSchema,
   PaginatedRunsSchema,
@@ -23,13 +22,11 @@ import {
   ExtractionSchemaResponseSchema,
   PipelineScheduleSchema,
   JobsResponseSchema,
-  TransformerSchema,
   ProfileSchemaZ,
-  ConnectionTestResultSchema,
-  CatalogResultSchema,
-  ObjectDescriptionSchema,
-  PreviewResultSchema,
-  ActionResultSchema,
+  ConnectorTestReplySchema,
+  ConnectorCatalogReplySchema,
+  ConnectorObjectReplySchema,
+  ConnectorPreviewReplySchema,
   ProjectionProfilesResponseSchema,
   ProjectionProfileUpdateResponseSchema,
   type Run,
@@ -359,9 +356,7 @@ export interface ConnectionTestResult {
   message: string;
   latency_ms?: number;
   server_version?: string;
-  server_info?: Record<string, any>;
   error?: string;
-  error_code?: string;
 }
 
 /** A catalog object (schema, table, collection, etc.) */
@@ -369,83 +364,34 @@ export interface CatalogObject {
   id: string;
   name: string;
   type: 'schema' | 'table' | 'view' | 'collection' | 'database';
-  schema?: string;
-  parent_id?: string;
-  row_count?: number;
-  size_bytes?: number;
-  description?: string;
+  /** Where it is: database, schema, name */
+  path: string[];
   children?: CatalogObject[];
-}
-
-/** Result of catalog discovery */
-export interface CatalogResult {
-  objects: CatalogObject[];
-  cached: boolean;
-  cached_at?: string;
-  connector_type?: string;
 }
 
 /** Column/field metadata from describing an object */
 export interface ColumnMetadata {
   name: string;
   type: string;
-  native_type?: string;
   nullable: boolean;
-  primary_key?: boolean;
-  max_length?: number;
-  description?: string;
+  primary_key: boolean;
 }
 
-/** Result of describing a catalog object */
-export interface ObjectDescription {
-  object_id: string;
-  object_name: string;
-  object_type: string;
-  schema?: string;
-  columns: ColumnMetadata[];
-  row_count?: number;
-  size_bytes?: number;
-}
-
-/** Filter for data preview */
-export interface PreviewFilter {
-  column: string;
-  operator: 'equals' | 'not_equals' | 'gt' | 'gte' | 'lt' | 'lte' | 'contains' | 'is_null' | 'is_not_null';
-  value?: JsonValue;
-}
-
-/** Sort specification for data preview */
-export interface PreviewSort {
-  column: string;
-  direction: 'asc' | 'desc';
-}
-
-/** Result of data preview */
+/** The first rows of a table */
 export interface PreviewResult {
   columns: string[];
-  rows: JsonObject[];
-  total_rows?: number;
+  rows: Record<string, unknown>[];
+  /** There are more rows than these */
   truncated: boolean;
-  query_time_ms?: number;
 }
 
-/** Available action definition */
-export interface ConnectorAction {
-  name: string;
-  display_name: string;
-  description: string;
-  input_schema?: JsonObject;
-  output_schema?: JsonObject;
+/** A database that couldn't be read answers with why, in a reply that is otherwise a success. */
+function orThrow<T extends { error?: { message: string } | null }>(reply: T): T {
+  if (reply.error) throw new Error(reply.error.message);
+  return reply;
 }
 
-/** Result of executing an action */
-export interface ActionResult {
-  success: boolean;
-  action: string;
-  result?: JsonValue;
-  error?: string;
-  duration_ms?: number;
-}
+const placeOf = (object: CatalogObject) => buildQueryString({ path: object.path.join('.'), kind: object.type });
 
 /**
  * Test connection for a connector instance
@@ -454,74 +400,71 @@ export const testConnectorConnection = async (instanceId: string): Promise<Conne
   const data = await apiFetch(`/connector-instances/${instanceId}/test`, {
     method: 'POST',
   });
-  return validate(ConnectionTestResultSchema, data);
+  const reply = validate(ConnectorTestReplySchema, data);
+  const version = reply.server.version;
+  return {
+    success: reply.ok,
+    message: reply.ok ? 'Connection successful' : 'Connection test failed',
+    latency_ms: reply.latencyMs,
+    server_version: typeof version === 'string' ? version : undefined,
+    error: reply.error?.message,
+  };
 };
 
 /**
- * Get catalog (schemas/tables/collections) for a connector instance
+ * The databases, schemas and tables of a connector instance, each inside the one it is in
  */
 export const getConnectorCatalog = async (
   instanceId: string,
   options?: { refresh?: boolean }
-): Promise<CatalogResult> => {
-  const query = options?.refresh ? '?refresh=true' : '';
-  const data = await apiFetch(`/connector-instances/${instanceId}/catalog${query}`);
-  return validate(CatalogResultSchema, data) as any;
+): Promise<CatalogObject[]> => {
+  // The browser keeps a catalog for five minutes; refreshing asks again.
+  const data = await apiFetch(`/connector-instances/${instanceId}/catalog`, options?.refresh ? { cache: 'reload' } : {});
+  const objects = orThrow(validate(ConnectorCatalogReplySchema, data)).items.map(
+    (item): CatalogObject => ({ id: item.objectId, name: item.name, type: item.kind, path: item.path }),
+  );
+  const byPath = new Map(objects.map((o) => [JSON.stringify(o.path), o]));
+  return objects.filter((object) => {
+    const parent = byPath.get(JSON.stringify(object.path.slice(0, -1)));
+    if (!parent) return true;
+    (parent.children ??= []).push(object);
+    return false;
+  });
 };
 
 /**
- * Describe a specific catalog object (get columns/fields)
+ * The columns (or, in a document database, the fields) of a table
  */
 export const describeConnectorObject = async (
   instanceId: string,
-  objectId: string
-): Promise<ObjectDescription> => {
-  const data = await apiFetch(`/connector-instances/${instanceId}/catalog/${encodeURIComponent(objectId)}`);
-  return validate(ObjectDescriptionSchema, data);
+  object: CatalogObject
+): Promise<ColumnMetadata[]> => {
+  const data = await apiFetch(
+    `/connector-instances/${instanceId}/catalog/${encodeURIComponent(object.id)}${placeOf(object)}`);
+  const reply = orThrow(validate(ConnectorObjectReplySchema, data));
+  return [
+    ...(reply.columns ?? []).map((c) => ({
+      name: c.name, type: c.type, nullable: c.nullable, primary_key: c.primaryKey ?? false,
+    })),
+    ...(reply.fields ?? []).map((f) => ({ name: f.name, type: f.type, nullable: true, primary_key: false })),
+  ];
 };
 
 /**
- * Preview data from a catalog object
+ * The first rows of a table
  */
 export const previewConnectorData = async (
   instanceId: string,
-  params: {
-    object_id: string;
-    columns?: string[];
-    filters?: PreviewFilter[];
-    sort?: PreviewSort[];
-    limit?: number;
-    offset?: number;
-  }
+  object: CatalogObject,
+  limit: number,
 ): Promise<PreviewResult> => {
-  const data = await apiFetch(`/connector-instances/${instanceId}/preview`, {
+  const data = await apiFetch(`/connector-instances/${instanceId}/preview${placeOf(object)}`, {
     method: 'POST',
-    body: JSON.stringify(params),
+    body: JSON.stringify({ objectId: object.id, limit }),
   });
-  return validate(PreviewResultSchema, data) as any;
-};
-
-/**
- * Get available actions for a connector instance
- */
-export const getConnectorActions = async (instanceId: string): Promise<ConnectorAction[]> => {
-  const data = await apiFetch(`/connector-instances/${instanceId}/actions`);
-  return validate(z.object({ actions: z.array(z.object({ name: z.string(), display_name: z.string(), description: z.string() }).passthrough()) }).passthrough(), data).actions;
-};
-
-/**
- * Execute a specific action on a connector instance
- */
-export const executeConnectorAction = async (
-  instanceId: string,
-  actionName: string,
-  params?: Record<string, any>
-): Promise<ActionResult> => {
-  const data = await apiFetch(`/connector-instances/${instanceId}/actions/${actionName}`, {
-    method: 'POST',
-    body: JSON.stringify(params || {}),
-  });
-  return validate(ActionResultSchema, data);
+  const reply = orThrow(validate(ConnectorPreviewReplySchema, data));
+  const rows = reply.rows ?? reply.docs ?? [];
+  return { columns: [...new Set(rows.flatMap(Object.keys))], rows, truncated: reply.truncated ?? false };
 };
 
 // ============================================================================
@@ -629,7 +572,8 @@ export interface Profile {
   name: string;
   version: string;
   description: string;
-  canonical_type: string;
+  /** Null for a profile that isn't tied to one kind of record. */
+  canonical_type: string | null;
   required_fields: ProfileField[];
   recommended_fields: ProfileField[];
   optional_fields: ProfileField[];
@@ -642,11 +586,6 @@ export interface ProfileListResponse {
 export const getProfiles = async (): Promise<Profile[]> => {
   const data = await apiFetch('/profiles');
   return validate(z.object({ profiles: z.array(ProfileSchemaZ) }).passthrough(), data).profiles as any;
-};
-
-export const getProfile = async (profileName: string): Promise<Profile> => {
-  const data = await apiFetch(`/profiles/${profileName}`);
-  return validate(ProfileSchemaZ, data) as any;
 };
 
 // ============================================================================
@@ -839,46 +778,6 @@ export const exportEntities = async (
 };
 
 // ============================================================================
-// Transformers
-// ============================================================================
-
-export interface Transformer {
-  transformer_id: string;
-  dataset_id: string;
-  target_format: string;
-  status: 'draft' | 'active' | 'archived';
-  ai_provider: string | null;
-  sample_count: number | null;
-  code_length: number;
-  generated_at: string;
-  activated_at: string | null;
-}
-
-export const listTransformers = async (datasetId: string): Promise<Transformer[]> => {
-  const data = await apiFetch(`/datasets/${datasetId}/transformers`);
-  return validate(z.object({ transformers: z.array(TransformerSchema) }).passthrough(), data).transformers as any;
-};
-
-export const generateTransformer = async (
-  datasetId: string,
-  targetFormat: 'dublin-core' | 'lido' | 'schema-org',
-  sampleCount: number = 3
-): Promise<Transformer> => {
-  const data = await apiFetch(`/datasets/${datasetId}/transformers/generate`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ target_format: targetFormat, sample_count: sampleCount }),
-  });
-  return validate(TransformerSchema, data) as any;
-};
-
-export const activateTransformer = async (transformerId: string): Promise<void> => {
-  await apiFetch(`/datasets/transformers/${transformerId}/activate`, {
-    method: 'POST',
-  });
-};
-
-// ============================================================================
 // Profile Settings
 // ============================================================================
 
@@ -919,15 +818,6 @@ export const getDatasetSchema = async (datasetId: string): Promise<{
       schema_version: z.string(),
     }).passthrough(),
   }).passthrough(), data);
-};
-
-export const getDatasetProjections = async (datasetId: string): Promise<ProjectionsResponse> => {
-  try {
-    return await apiFetch(`/datasets/${datasetId}/projections`);
-  } catch {
-    // Return empty projections if endpoint doesn't exist yet
-    return {};
-  }
 };
 
 // ============================================================================
@@ -1010,159 +900,3 @@ export const PROJECTION_PATH_SUGGESTIONS = [
   { path: 'identifiers[0].value', description: 'First identifier value' },
   { path: 'classifications[0].label', description: 'First classification label' },
 ];
-
-// =============================================================================
-// Data Onboarding API
-// =============================================================================
-
-export interface OnboardingProfile {
-  name: string;
-  version: string;
-  description: string;
-  canonical_type: string;
-  required_properties: string[];
-  recommended_properties: string[];
-  total_properties: number;
-}
-
-export interface FieldAnalysis {
-  field_name: string;
-  record_count: number;
-  present_count: number;
-  coverage_percent: number;
-  sample_values: JsonValue[];
-  value_types: string[];
-}
-
-export interface MappingSuggestion {
-  source_field: string;
-  target_field: string;
-  confidence: number;
-  reason: string;
-}
-
-export interface OnboardingAnalysis {
-  record_count: number;
-  target_profile: string;
-  target_profile_version: string;
-  source_fields: FieldAnalysis[];
-  required_fields_coverage: Record<string, number>;
-  recommended_fields_coverage: Record<string, number>;
-  suggested_mappings: MappingSuggestion[];
-  unmapped_source_fields: string[];
-  unmapped_target_fields: string[];
-  valid_count: number;
-  invalid_count: number;
-  common_issues: JsonObject[];
-  readiness_score: number;
-}
-
-export interface OnboardingPreview {
-  record_count: number;
-  sample_records: JsonObject[];
-  validation_results: JsonObject[];
-  would_pass_count: number;
-  would_fail_count: number;
-  enrichment_suggestions: JsonObject[];
-  success_rate: number;
-}
-
-export interface OnboardingResult {
-  status: string;
-  total_records: number;
-  successful_count: number;
-  failed_count: number;
-  skipped_count: number;
-  enriched_count: number;
-  success_rate: number;
-  errors: JsonObject[];
-  onboarded_records?: JsonObject[];
-}
-
-export async function getOnboardingProfiles(): Promise<{ profiles: OnboardingProfile[] }> {
-  const data = await apiFetch('/onboarding/profiles');
-  return validate(z.object({ profiles: z.array(z.object({ name: z.string(), version: z.string(), description: z.string(), canonical_type: z.string() }).passthrough()) }).passthrough(), data) as any;
-}
-
-export async function analyzeForOnboarding(
-  records: JsonObject[],
-  targetProfile: string
-): Promise<OnboardingAnalysis> {
-  const data = await apiFetch('/onboarding/analyze', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ records, target_profile: targetProfile }),
-  });
-  return validate(z.object({ record_count: z.number(), target_profile: z.string(), readiness_score: z.number() }).passthrough(), data) as unknown as OnboardingAnalysis;
-}
-
-export async function previewOnboarding(
-  records: JsonObject[],
-  targetProfile: string,
-  fieldMappings: Record<string, string>,
-  options?: {
-    sample_size?: number;
-    include_enrichment?: boolean;
-  }
-): Promise<OnboardingPreview> {
-  const data = await apiFetch('/onboarding/preview', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      records,
-      target_profile: targetProfile,
-      field_mappings: fieldMappings,
-      ...options,
-    }),
-  });
-  return validate(z.object({ record_count: z.number(), success_rate: z.number() }).passthrough(), data) as unknown as OnboardingPreview;
-}
-
-export async function executeOnboarding(
-  records: JsonObject[],
-  targetProfile: string,
-  fieldMappings: Record<string, string>,
-  options?: {
-    auto_enrich?: boolean;
-    enrich_fields?: string[];
-    skip_invalid?: boolean;
-    min_enrichment_confidence?: number;
-  }
-): Promise<OnboardingResult> {
-  const data = await apiFetch('/onboarding/execute', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      records,
-      target_profile: targetProfile,
-      field_mappings: fieldMappings,
-      ...options,
-    }),
-  });
-  return validate(z.object({ status: z.string(), total_records: z.number(), success_rate: z.number() }).passthrough(), data) as unknown as OnboardingResult;
-}
-
-export async function suggestMappings(
-  sourceFields: string[],
-  targetProfile: string
-): Promise<{
-  suggestions: MappingSuggestion[];
-  unmapped_fields: string[];
-  target_profile: string;
-  available_target_fields: string[];
-}> {
-  const data = await apiFetch('/onboarding/suggest-mappings', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      source_fields: sourceFields,
-      target_profile: targetProfile,
-    }),
-  });
-  return validate(z.object({
-    suggestions: z.array(z.object({ source_field: z.string(), target_field: z.string(), confidence: z.number(), reason: z.string() })),
-    unmapped_fields: z.array(z.string()),
-    target_profile: z.string(),
-    available_target_fields: z.array(z.string()),
-  }).passthrough(), data);
-}

@@ -9,6 +9,7 @@ import {
   CheckCircle,
   PlayCircle,
 } from 'lucide-react';
+import { today } from '../../../lib/days';
 
 export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 
@@ -43,7 +44,7 @@ export const defaultFormData: ConservationFormData = {
   object_id: '',
   conservator_id: '',
   treatment_type: 'remedial',
-  proposal_date: new Date().toISOString().split('T')[0],
+  proposal_date: today(),
   proposal_summary: '',
   proposal_document_ref: '',
   estimated_duration_days: '',

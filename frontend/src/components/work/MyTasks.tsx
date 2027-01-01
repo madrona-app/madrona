@@ -37,6 +37,7 @@ import { useActiveProduct } from '../../hooks/useActiveProduct';
 import { AuthContext } from '../../contexts/AuthContext';
 import { formatDateShort } from '../../lib/formatters';
 import { useFocusWhen } from '../workspace/useFocusWhen';
+import { daysUntil } from '../../lib/days';
 
 // Icon mapping for record types
 const RECORD_TYPE_ICONS: Record<string, LucideIcon> = {
@@ -143,15 +144,13 @@ export function MyTasks({
 
   const formatDueDate = (dateStr?: string) => {
     if (!dateStr) return null;
-    const date = new Date(dateStr);
-    const now = new Date();
-    const diffDays = Math.ceil((date.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+    const diffDays = daysUntil(dateStr);
 
     if (diffDays < 0) return { label: 'Overdue', urgent: true };
     if (diffDays === 0) return { label: 'Due today', urgent: true };
     if (diffDays === 1) return { label: 'Due tomorrow', urgent: false };
     if (diffDays <= 7) return { label: `Due in ${diffDays} days`, urgent: false };
-    return { label: formatDateShort(date), urgent: false };
+    return { label: formatDateShort(dateStr), urgent: false };
   };
 
   // Build the correct path for each record type

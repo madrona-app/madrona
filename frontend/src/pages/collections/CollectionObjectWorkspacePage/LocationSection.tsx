@@ -194,11 +194,11 @@ export function LocationSection({
                 <InlineBarcode value={object?.object_id || ''} />
               </div>
               <EditableCheckbox
-                value={isEditing ? (formData?.is_discoverable ?? false) : (object?.is_discoverable ?? false)}
+                value={object?.is_discoverable ?? false}
                 label="Publicly Discoverable"
-                isEditing={isEditing}
-                onChange={(v) => updateField('is_discoverable', v)}
-                description="Make this object visible in public search results."
+                isEditing={false}
+                onChange={() => {}}
+                description="Change this with the publish switch at the top of the page."
               />
             </div>
           </div>

@@ -15,7 +15,7 @@ import {
   Calendar,
   Box,
 } from 'lucide-react';
-import { getMediaUsageReport } from '../../lib/api';
+import { getMediaUsageReport, mediaThumbnailUrl } from '../../lib/api';
 import { formatNumber, formatDateShort } from '@/lib/formatters';
 
 type Period = 7 | 30 | 90;
@@ -35,6 +35,7 @@ const MEDIA_TYPE_ICONS = {
 export default function MediaAnalyticsPage() {
   const { orgId } = useParams<{ orgId: string }>();
   const [period, setPeriod] = useState<Period>(30);
+  const [withoutPicture, setWithoutPicture] = useState(new Set<string>());
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['media-usage-report', orgId, period],
@@ -221,10 +222,11 @@ export default function MediaAnalyticsPage() {
                             <span className="absolute -top-1 -left-1 w-5 h-5 bg-stone/50 rounded-full text-xs flex items-center justify-center font-medium">
                               {index + 1}
                             </span>
-                            {item.thumbnail_url ? (
+                            {!withoutPicture.has(item.media_id) ? (
                               <img
-                                src={item.thumbnail_url}
+                                src={mediaThumbnailUrl(orgId!, item.media_id)}
                                 alt=""
+                                onError={() => setWithoutPicture((ids) => new Set(ids).add(item.media_id))}
                                 className="w-10 h-10 object-cover rounded"
                               />
                             ) : (

@@ -10,6 +10,7 @@ from __future__ import annotations
 from uuid import UUID
 
 from app.models import Constituent
+from app.services.variant_terms import replace_variant_terms
 
 
 def create_constituent(
@@ -57,8 +58,11 @@ def create_constituent(
         gender=p.get("gender"),
         birth_date_display=p.get("birth_date_display"),
         birth_place=p.get("birth_place"),
+        birth_place_tgn_id=p.get("birth_place_tgn_id"),
         death_date_display=p.get("death_date_display"),
         death_place=p.get("death_place"),
+        death_place_tgn_id=p.get("death_place_tgn_id"),
+        active_date_display=p.get("active_date_display"),
         biography=p.get("biography"),
         biography_source=p.get("biography_source"),
         ulan_id=p.get("ulan_id"),
@@ -69,24 +73,15 @@ def create_constituent(
         notes=p.get("notes"),
         internal_notes=p.get("internal_notes"),
         cataloger_notes=p.get("cataloger_notes"),
+        is_active=p.get("is_active", True) is not False,
+        status=p.get("status") or "active",
         created_by=actor,
     )
     session.add(constituent)
     session.flush()
 
-    from app.models import VariantTerm
-
-    for idx, vn in enumerate(p.get("variant_names") or []):
-        session.add(
-            VariantTerm(
-                organization_id=constituent.organization_id,
-                entity_type="constituent",
-                entity_id=constituent.constituent_id,
-                term=vn.get("name", ""),
-                term_type=vn.get("type"),
-                language=vn.get("language"),
-                display_order=idx,
-            )
-        )
+    replace_variant_terms(
+        session, constituent.organization_id, "constituent", constituent.constituent_id, p.get("variant_names"),
+    )
 
     return constituent

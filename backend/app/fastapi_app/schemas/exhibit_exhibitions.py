@@ -144,6 +144,8 @@ class ExhibitionLabelOut(BaseModel):
     generated_text: str | None = None
     custom_text: str | None = None
     status: str | None = None
+    approved_at: str | None = None
+    last_printed_at: str | None = None
     print_count: int | None = None
     created_at: str | None = None
 
@@ -196,6 +198,9 @@ class ContentBlockCreatedResponse(BaseModel):
 class ExhibitionVenueOut(BaseModel):
     exhibition_venue_id: str
     venue_id: str | None = None
+    venue_name: str | None = None
+    contact_id: str | None = None
+    loan_agreement_id: str | None = None
     external_venue_name: str | None = None
     external_venue_address: str | None = None
     tour_order: int | None = None

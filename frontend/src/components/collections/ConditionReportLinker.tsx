@@ -6,6 +6,7 @@ import { getObjectProcedures, createConditionReport } from '../../lib/api';
 import { formatDateShort } from '../../lib/formatters';
 import SlideOver from '../ui/SlideOver';
 import { MadronaLoader } from '../ui/MadronaLoader';
+import { today } from '../../lib/days';
 
 interface ConditionReportLinkerProps {
   organizationId: string;
@@ -174,7 +175,7 @@ function AddConditionReportSlideOver({
   const navigate = useNavigate();
   const [reportType, setReportType] = useState('periodic');
   const [overallCondition, setOverallCondition] = useState('');
-  const [reportDate, setReportDate] = useState(new Date().toISOString().split('T')[0]);
+  const [reportDate, setReportDate] = useState(today());
   const [error, setError] = useState<string | null>(null);
 
   // Create condition report mutation

@@ -9,6 +9,7 @@ Migrated from app/api/barcodes.py.
 
 import uuid as uuid_mod
 from datetime import date, datetime, timedelta, timezone
+from urllib.parse import unquote
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -24,6 +25,7 @@ from app.models import (
     BarcodeLabel,
     BarcodeScan,
     CollectionObject,
+    Crate,
     Location,
     ObjectPart,
     Organization,
@@ -188,19 +190,22 @@ def _build_public_url(request: Request, db: Session, org_id, entity_type: str, e
     ).first()
     if not org:
         return None
-    identifier = obj.object_number or str(obj.object_id)
+    from app.services.discovery_service import public_object_path
+
     base = str(request.base_url).rstrip("/")
-    return f"{base}/c/{org.slug}/objects/{identifier}"
+    return base + public_object_path(org.slug, obj.object_number, obj.object_id)
 
 
 def _extract_barcode_from_url(value: str, db: Session, org_id) -> str | None:
     """If value is a public Discover URL, extract the object identifier and resolve it."""
     import re
-    # Match /c/<slug>/objects/<identifier> in a URL
-    m = re.search(r"/c/[^/]+/objects/([^/?#]+)", value)
+    # Match /c/<slug>/objects/<identifier> in a URL. To its end: labels printed
+    # before 1985/12 had an address of its own (public_object_path) hold the
+    # number as it is, and "1985" alone may be another object.
+    m = re.search(r"/c/[^/]+/objects/([^?#]+)", value)
     if not m:
         return None
-    identifier = m.group(1)
+    identifier = unquote(m.group(1)).rstrip("/")
     # Try to find the object by object_number or object_id
     obj = db.query(CollectionObject).filter(
         CollectionObject.organization_id == str(org_id),
@@ -208,12 +213,13 @@ def _extract_barcode_from_url(value: str, db: Session, org_id) -> str | None:
     ).first()
     if not obj:
         try:
-            obj = db.query(CollectionObject).filter(
-                CollectionObject.organization_id == str(org_id),
-                CollectionObject.object_id == identifier,
-            ).first()
-        except Exception:
-            pass
+            object_id = UUID(identifier)
+        except ValueError:
+            return None
+        obj = db.query(CollectionObject).filter(
+            CollectionObject.organization_id == str(org_id),
+            CollectionObject.object_id == object_id,
+        ).first()
     if not obj:
         return None
     # Check if the object has an active barcode label
@@ -318,6 +324,10 @@ def _get_entity_summary(db: Session, entity_type: str, entity_id) -> dict:
         ).first()
         if loc:
             return {"name": loc.name, "code": loc.code}
+    elif entity_type == "crate":
+        crate = db.query(Crate).filter(Crate.crate_id == entity_id).first()
+        if crate:
+            return {"name": crate.crate_number}
     return {}
 
 

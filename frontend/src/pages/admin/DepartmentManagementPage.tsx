@@ -673,9 +673,9 @@ export default function DepartmentManagementPage() {
       await updateDepartment(orgId, selectedDepartment.department_id, {
         name: form.name,
         code: form.code,
-        description: form.description || undefined,
+        description: form.description || null,
         parent_id: form.parent_id || null,
-        color: form.color || undefined,
+        color: form.color || null,
         sort_order: form.sort_order,
       });
       setShowEditModal(false);

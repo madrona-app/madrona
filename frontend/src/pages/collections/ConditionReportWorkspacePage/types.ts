@@ -1,9 +1,11 @@
 import type { SectionGroup } from '../../../components/record-detail';
+import type { ConditionReport } from '../../../lib/schemas';
 import {
   FileText,
   Wrench,
   History,
 } from 'lucide-react';
+import { today } from '../../../lib/days';
 
 export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 
@@ -28,10 +30,27 @@ export interface FormData {
   report_note: string;
 }
 
+type Hazards = ConditionReport['hazards'];
+
+/** Hazards as the text the form edits, one per line. */
+export function hazardsToText(hazards: Hazards): string {
+  return (hazards ?? [])
+    .map((h) => [h.type, h.description, h.precautions].filter(Boolean).join(': '))
+    .filter(Boolean)
+    .join('\n');
+}
+
+/** The text back as entries. An entry whose line was not changed keeps its type and precautions. */
+export function textToHazards(text: string, before?: Hazards): Hazards {
+  const kept = new Map((before ?? []).map((h) => [hazardsToText([h]), h]));
+  const lines = text.split('\n').map((line) => line.trim()).filter(Boolean);
+  return lines.length ? lines.map((line) => kept.get(line) ?? { description: line }) : null;
+}
+
 export const defaultFormData: FormData = {
   report_type: 'periodic',
   check_reason: '',
-  report_date: new Date().toISOString().split('T')[0],
+  report_date: today(),
   examiner_id: '',
   object_id: '',
   overall_condition: '',

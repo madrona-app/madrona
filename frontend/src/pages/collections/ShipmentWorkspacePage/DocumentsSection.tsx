@@ -68,7 +68,7 @@ function toLinkedMedia(documents: DocumentData[]): LinkedMediaItem[] {
       alt_text: null,
       description: null,
       url: null,
-      thumbnail_url: `/api/media/${doc.media_id}/thumbnail?size=200`,
+      thumbnail_url: null,
       created_at: '',
       updated_at: '',
     } as Media,

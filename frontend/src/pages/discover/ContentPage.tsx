@@ -127,8 +127,7 @@ export default function ContentPage() {
   const hasBreadcrumbs = ancestors.length > 0;
 
   const canonicalUrl = `${window.location.origin}/c/${orgSlug}/pages/${pageSlug}`;
-  const ogImageId = (page as unknown as { og_image_media_id?: string })?.og_image_media_id || page.featured_image_media_id;
-  const ogImageUrl = ogImageId ? `${window.location.origin}/api/media/${ogImageId}/thumbnail?size=1200` : undefined;
+  const ogImageUrl = page.og_image_url || undefined;
 
   return (
     <CollectionSiteShell info={info} orgSlug={orgSlug!}>

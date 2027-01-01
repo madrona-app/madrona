@@ -271,9 +271,9 @@ export const OrganizationBrandingSchema = z.object({
   letterhead_email: z.string().nullable().optional(),
   letterhead_website: z.string().nullable().optional(),
   footer_text: z.string().nullable().optional(),
-  primary_color: z.string(),
-  secondary_color: z.string(),
-  accent_color: z.string(),
+  primary_color: z.string().nullable().optional(),
+  secondary_color: z.string().nullable().optional(),
+  accent_color: z.string().nullable().optional(),
   signature_url: z.string().nullable().optional(),
   signature_s3_key: z.string().nullable().optional(),
   signature_name: z.string().nullable().optional(),
@@ -298,47 +298,18 @@ export const CollectionProfileSchema = z.object({
 export type CollectionProfile = z.infer<typeof CollectionProfileSchema>;
 
 export const BrandingLogoResponseSchema = z.object({
-  logo_url: z.string(),
+  logo_url: z.string().nullable().optional(),
   logo_s3_key: z.string(),
-  message: z.string(),
 }).passthrough();
 
 export type BrandingLogoResponse = z.infer<typeof BrandingLogoResponseSchema>;
 
 export const BrandingSignatureResponseSchema = z.object({
-  signature_url: z.string(),
+  signature_url: z.string().nullable().optional(),
   signature_s3_key: z.string(),
-  message: z.string(),
 }).passthrough();
 
 export type BrandingSignatureResponse = z.infer<typeof BrandingSignatureResponseSchema>;
-
-// Document templates
-export const DocumentTemplateSchema = z.object({
-  template_id: z.string(),
-  organization_id: z.string().nullable().optional(),
-  template_type: z.string(),
-  name: z.string(),
-  description: z.string().nullable().optional(),
-  is_default: z.boolean(),
-  is_active: z.boolean(),
-  is_system: z.boolean(),
-  config: z.record(z.string(), z.unknown()),
-  terms_and_conditions: z.string().nullable().optional(),
-  created_at: z.string(),
-  updated_at: z.string(),
-}).passthrough();
-
-export type DocumentTemplate = z.infer<typeof DocumentTemplateSchema>;
-
-// Document preview
-export const DocumentPreviewResponseSchema = z.object({
-  pdf_base64: z.string(),
-  filename: z.string(),
-  size_bytes: z.number(),
-}).passthrough();
-
-export type DocumentPreviewResponse = z.infer<typeof DocumentPreviewResponseSchema>;
 
 // Field access
 export const FieldAccessPolicySchema = z.object({

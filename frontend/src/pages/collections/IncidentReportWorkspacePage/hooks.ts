@@ -6,13 +6,13 @@ import { useLookupValues } from '../../../hooks/useLookupValues';
 import {
   createIncidentReport,
   updateIncidentReport,
-  deleteIncidentReport,
   closeIncidentReport,
 } from '../../../lib/api';
 import { formatErrorMessage } from '../../../lib/formErrors';
 import { validateCreateForm } from '../../../lib/formValidation';
 import type { SaveStatus, FormData } from './types';
 import { SECTION_GROUPS, GROUP_ORDER, INITIAL_EXPANDED_SECTIONS, defaultFormData } from './types';
+import { today } from '../../../lib/days';
 
 // =============================================================================
 // useFormState
@@ -48,7 +48,7 @@ export function useFormState({
     if (report) {
       const data: FormData = {
         report_number: (report.report_number as string) || '',
-        report_date: (report.report_date as string) || new Date().toISOString().split('T')[0],
+        report_date: (report.report_date as string) || today(),
         incident_type: (report.incident_type as string) || 'damage',
         incident_subtype: (report.incident_subtype as string) || '',
         incident_date: (report.incident_date as string) || '',
@@ -106,15 +106,6 @@ export function useFormState({
     onError: (error: Error) => {
       setErrorMessage(formatErrorMessage(error.message, 'incident_report'));
       setSaveStatus('error');
-    },
-  });
-
-  // Delete mutation
-  const deleteMutation = useMutation({
-    mutationFn: () => deleteIncidentReport(orgId!, reportId!),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['incident-reports', orgId] });
-      navigate(`/organizations/${orgId}/collections/incidents`);
     },
   });
 
@@ -231,7 +222,6 @@ export function useFormState({
     queryClient,
     triggerSave,
     handleCreate,
-    deleteMutation,
     submitMutation,
     investigateMutation,
     resolveMutation,

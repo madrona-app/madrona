@@ -384,3 +384,125 @@ def _quote(value):
     from urllib.parse import quote
 
     return quote(value, safe="")
+
+
+# ---------------------------------------------------------------------------
+# Pictures
+# ---------------------------------------------------------------------------
+
+
+class TestPagePictures:
+    """A page names its pictures by media id, and a visitor cannot fetch a file
+    by id. Each picture's address has to come with the page."""
+
+    def _picture(self, db_session, org, name, *, published=True, rendition=True, media_type="image", size=900_000_000):
+        from app.models import Media, MediaDerivative
+
+        folder = f"orgs/{org.organization_id}/media/images"
+        media = Media(organization_id=org.organization_id, filename=f"{name}.tif", media_type=media_type,
+                      mime_type="image/tiff", s3_key=f"{folder}/{name}-master.tif", file_size=size, is_published=published)
+        db_session.add(media)
+        db_session.flush()
+        if rendition:
+            for kind in ("thumbnail", "large"):
+                db_session.add(MediaDerivative(media_id=media.media_id, organization_id=org.organization_id,
+                                               derivative_type=kind, format="jpeg", width=800, height=600, file_size=9,
+                                               s3_key=f"{folder}/{name}-{kind}.jpeg"))
+        db_session.commit()
+        return str(media.media_id)
+
+    def _blocks(self, db_session, org, page, *blocks):
+        from app.models import ContentBlock
+
+        for order, (kind, content) in enumerate(blocks):
+            db_session.add(ContentBlock(page_id=page.page_id, organization_id=org.organization_id,
+                                        block_type=kind, content=content, sort_order=order))
+        db_session.commit()
+
+    def test_featured_and_social_pictures(self, client, db_session, public_org):
+        post = _seed_page(db_session, public_org, slug="news", title="News", page_type="post")
+        about = _seed_page(db_session, public_org, slug="about", title="About")
+        post.featured_image_media_id = self._picture(db_session, public_org, "front")
+        about.featured_image_media_id = self._picture(db_session, public_org, "hall")
+        about.og_image_media_id = self._picture(db_session, public_org, "card")
+        db_session.commit()
+        base = f"/api/content/{public_org.slug}"
+
+        assert "front-large" in client.get(f"{base}/posts").json["data"][0]["featured_image_url"]
+        assert "hall-large" in client.get(f"{base}/pages").json["data"][0]["featured_image_url"]
+        page = client.get(f"{base}/pages/about").json["data"]
+        assert "hall-large" in page["featured_image_url"]
+        assert "card-large" in page["og_image_url"]
+        # With no picture chosen for sharing, a shared link shows the page's own.
+        assert "front-large" in client.get(f"{base}/posts/news").json["data"]["og_image_url"]
+
+    def test_menu_pictures(self, client, db_session, public_org):
+        menu = Menu(organization_id=public_org.organization_id, location="header", name="Main")
+        db_session.add(menu)
+        db_session.flush()
+        db_session.add(MenuItem(menu_id=menu.menu_id, organization_id=public_org.organization_id, label="Visit",
+                                link_type="url", url="/visit", sort_order=0,
+                                image_media_id=self._picture(db_session, public_org, "door")))
+        db_session.commit()
+        menus = client.get(f"/api/content/{public_org.slug}/menus/header")
+        assert "door-thumbnail" in menus.text
+
+    def test_blocks_that_name_several_pictures(self, client, db_session, public_org):
+        page = _seed_page(db_session, public_org, slug="about", title="About")
+        one, two, hidden = (
+            self._picture(db_session, public_org, "one"),
+            self._picture(db_session, public_org, "two"),
+            self._picture(db_session, public_org, "hidden", published=False),
+        )
+        logo = self._picture(db_session, public_org, "logo", rendition=False, size=2000)
+        self._blocks(
+            db_session, public_org, page,
+            ("gallery", {"media_ids": [one, two, hidden, "not-an-id"], "columns": 3}),
+            ("gallery", {"media_ids": f"{one}, {two}"}),
+            ("testimonial", {"items": [{"quote": "Lovely", "logo_media_id": logo}, {"quote": "Yes"}]}),
+            ("sponsor_grid", {"logos": [{"name": "Harbor Bank", "media_id": logo}]}),
+            ("tabs", {"tabs": [{"label": "Photos", "blocks": [
+                {"block_type": "gallery", "content": {"media_ids": [two]}},
+                {"block_type": "image", "content": {"media_id": one}},
+            ]}]}),
+            ("gallery", {}),
+        )
+        data = client.get(f"/api/content/{public_org.slug}/pages/about").json["data"]
+        listed, typed, quotes, sponsors, tabs, empty = [b["content"] for b in data["blocks"]]
+
+        # Putting a file on a published page shows its reduced copy, as an
+        # image block does, whether or not the file itself is published.
+        assert set(listed["resolved_images"]) == {one, two, hidden}
+        assert "one-large" in listed["resolved_images"][one]
+        assert set(typed["resolved_images"]) == {one, two}
+        assert "logo-master" in quotes["resolved_images"][logo]
+        assert "logo-master" in sponsors["resolved_images"][logo]
+        photos, single = tabs["tabs"][0]["blocks"]
+        assert "two-large" in photos["content"]["resolved_images"][two]
+        assert "one-" in single["content"]["resolved_url"]
+        assert empty["resolved_images"] == {}
+        assert "-master.tif" not in str([listed, typed, tabs])
+
+    def test_another_museums_picture_is_left_out(self, client, db_session, public_org):
+        other = Organization(name="Other", slug="other-pictures", is_demo=False, status="active")
+        db_session.add(other)
+        db_session.commit()
+        theirs = self._picture(db_session, other, "theirs")
+        page = _seed_page(db_session, public_org, slug="about", title="About")
+        page.featured_image_media_id = theirs
+        db_session.commit()
+        self._blocks(db_session, public_org, page, ("gallery", {"media_ids": [theirs]}))
+        data = client.get(f"/api/content/{public_org.slug}/pages/about").json["data"]
+        assert data["featured_image_url"] is None
+        assert data["og_image_url"] is None
+        assert data["blocks"][0]["content"]["resolved_images"] == {}
+
+    def test_showing_a_page_does_not_change_it(self, client, db_session, public_org):
+        from app.models import ContentBlock
+
+        page = _seed_page(db_session, public_org, slug="about", title="About")
+        content = {"media_ids": [self._picture(db_session, public_org, "one")]}
+        self._blocks(db_session, public_org, page, ("gallery", dict(content)))
+        client.get(f"/api/content/{public_org.slug}/pages/about")
+        db_session.expire_all()
+        assert db_session.query(ContentBlock).filter_by(page_id=page.page_id).one().content == content

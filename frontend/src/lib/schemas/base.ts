@@ -665,35 +665,43 @@ export const ProfileSchemaZ = z.object({
   name: z.string(),
   version: z.string(),
   description: z.string(),
-  canonical_type: z.string(),
+  canonical_type: z.string().nullable(),
 }).passthrough();
 
-export const ConnectionTestResultSchema = z.object({
-  success: z.boolean(),
-  message: z.string(),
+const ConnectorErrorSchema = z.object({ code: z.string(), message: z.string() }).passthrough();
+
+export const ConnectorTestReplySchema = z.object({
+  ok: z.boolean(),
+  latencyMs: z.number(),
+  server: z.record(z.string(), z.unknown()),
+  error: ConnectorErrorSchema.nullish(),
 }).passthrough();
 
-export const CatalogResultSchema = z.object({
-  objects: z.array(z.object({}).passthrough()),
-  cached: z.boolean(),
+export const ConnectorCatalogReplySchema = z.object({
+  items: z.array(z.object({
+    kind: z.enum(['database', 'schema', 'table', 'view', 'collection']),
+    name: z.string(),
+    path: z.array(z.string()),
+    objectId: z.string(),
+  }).passthrough()),
+  error: ConnectorErrorSchema.nullish(),
 }).passthrough();
 
-export const ObjectDescriptionSchema = z.object({
-  object_id: z.string(),
-  object_name: z.string(),
-  object_type: z.string(),
-  columns: z.array(z.object({ name: z.string(), type: z.string(), nullable: z.boolean() }).passthrough()),
+export const ConnectorObjectReplySchema = z.object({
+  objectId: z.string(),
+  columns: z.array(z.object({
+    name: z.string(), type: z.string(), nullable: z.boolean(), primaryKey: z.boolean().nullish(),
+  }).passthrough()).nullish(),
+  fields: z.array(z.object({ name: z.string(), type: z.string() }).passthrough()).nullish(),
+  error: ConnectorErrorSchema.nullish(),
 }).passthrough();
 
-export const PreviewResultSchema = z.object({
-  columns: z.array(z.string()),
-  rows: z.array(z.object({}).passthrough()),
-  truncated: z.boolean(),
-}).passthrough();
-
-export const ActionResultSchema = z.object({
-  success: z.boolean(),
-  action: z.string(),
+export const ConnectorPreviewReplySchema = z.object({
+  objectId: z.string(),
+  truncated: z.boolean().nullish(),
+  rows: z.array(z.record(z.string(), z.unknown())).nullish(),
+  docs: z.array(z.record(z.string(), z.unknown())).nullish(),
+  error: ConnectorErrorSchema.nullish(),
 }).passthrough();
 
 export const ProjectionProfilesResponseSchema = z.object({
@@ -742,7 +750,7 @@ export const EntityRelationshipSchema = z.object({
 }).passthrough();
 
 export const EntityRelationshipListResponseSchema = z.object({
-  items: z.array(EntityRelationshipSchema),
+  items: z.array(z.object({ relationship: EntityRelationshipSchema, direction: z.string() }).passthrough()),
   limit: z.number(),
   offset: z.number(),
   total: z.number(),
@@ -753,18 +761,4 @@ export const RelationshipAnalyticsSchema = z.object({
   total_relationships: z.number(),
   by_type: z.array(z.object({ type: z.string(), count: z.number() })),
   by_source: z.array(z.object({ source: z.string(), count: z.number() })),
-}).passthrough();
-
-export const DeleteSettingsSchema = z.object({
-  delete_detection_enabled: z.boolean(),
-  delete_detection_method: z.enum(['full_sync', 'incremental']),
-  delete_strategy: z.enum(['remove', 'mark', 'archive']),
-}).passthrough();
-
-export const DeleteStatsSchema = z.object({
-  active: z.number(),
-  soft_deleted: z.number(),
-  archived: z.number(),
-  marked: z.number(),
-  total_deleted: z.number(),
 }).passthrough();

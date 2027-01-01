@@ -15,7 +15,6 @@ vi.mock('../../../lib/api', () => ({
   getIncidentReport: vi.fn(),
   createIncidentReport: vi.fn(),
   updateIncidentReport: vi.fn(),
-  deleteIncidentReport: vi.fn(),
   closeIncidentReport: vi.fn(),
 }));
 
@@ -76,7 +75,6 @@ vi.mock('../../../components/collections/IncidentObjectLinker', () => ({
 const mockGetReport = vi.mocked(api.getIncidentReport);
 const mockUpdateReport = vi.mocked(api.updateIncidentReport);
 const mockCreateReport = vi.mocked(api.createIncidentReport);
-const mockDeleteReport = vi.mocked(api.deleteIncidentReport);
 const mockCloseReport = vi.mocked(api.closeIncidentReport);
 const mockUseWorkspacePage = vi.mocked(workspacePageHook.useWorkspacePage);
 const mockUseProcedure = vi.mocked(procedureHook.useProcedureRequirements);
@@ -95,8 +93,6 @@ function makeWp(overrides: Partial<ReturnType<typeof workspacePageHook.useWorksp
     isRestricted: () => false,
     hasRestrictions: false,
     dialogs: {
-      showDeleteConfirm: false,
-      setShowDeleteConfirm: vi.fn(),
       showCreateTask: false,
       setShowCreateTask: vi.fn(),
     },
@@ -374,38 +370,6 @@ describe('IncidentReportWorkspacePage', () => {
     });
   });
 
-  describe('delete mutation', () => {
-    it('deletes the incident report when the dialog is confirmed', async () => {
-      mockGetReport.mockResolvedValue(baseReport as never);
-      mockDeleteReport.mockResolvedValue({} as never);
-      const setShowDeleteConfirm = vi.fn();
-      mockUseWorkspacePage.mockReturnValue(
-        makeWp({
-          dialogs: {
-            showDeleteConfirm: true,
-            setShowDeleteConfirm,
-            showCreateTask: false,
-            setShowCreateTask: vi.fn(),
-          },
-        })
-      );
-      renderPage();
-      const dialogTitle = await screen.findByText('Delete Incident Report');
-      const dialogRoot = dialogTitle.closest('div[role="dialog"]')
-        || dialogTitle.parentElement?.parentElement?.parentElement
-        || dialogTitle.parentElement;
-      const confirmBtn = Array.from(
-        (dialogRoot as HTMLElement).querySelectorAll('button')
-      ).find((b) => b.textContent?.trim() === 'Delete');
-      expect(confirmBtn).toBeTruthy();
-      fireEvent.click(confirmBtn as HTMLElement);
-      await waitFor(() => {
-        expect(mockDeleteReport).toHaveBeenCalledWith('org-1', 'report-1');
-      });
-      expect(setShowDeleteConfirm).toHaveBeenCalledWith(false);
-    });
-  });
-
   describe('create flow validation', () => {
     it('blocks creation when the validateCreateForm `title` requirement fails', async () => {
       mockUseWorkspacePage.mockReturnValue(makeWp({ isCreateMode: true }));
@@ -429,8 +393,6 @@ describe('IncidentReportWorkspacePage', () => {
       mockUseWorkspacePage.mockReturnValue(
         makeWp({
           dialogs: {
-            showDeleteConfirm: false,
-            setShowDeleteConfirm: vi.fn(),
             showCreateTask: true,
             setShowCreateTask: vi.fn(),
           },

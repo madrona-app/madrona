@@ -15,7 +15,6 @@ import {
   CheckCircle,
   XCircle,
   Clock,
-  Trash2,
   History,
 } from 'lucide-react';
 import { getUseRequest } from '../../../lib/api';
@@ -33,7 +32,6 @@ import {
 import { RecordDetailPageWrapper, SectionOrderProvider } from '../../../components/record-detail';
 import { UseRequestObjectLinker } from '../../../components/collections/UseRequestObjectLinker';
 import { CreateTaskSlideOver } from '../../../components/work/CreateTaskSlideOver';
-import ConfirmDialog from '../../../components/ConfirmDialog';
 import { cn } from '../../../lib/utils';
 
 import { useFormState, useSectionState, useSectionSummaries, useHasContent } from './hooks';
@@ -104,7 +102,6 @@ function UseRequestWorkspacePageContent() {
     queryClient,
     triggerSave,
     handleCreate,
-    deleteMutation,
     approveMutation,
     denyMutation,
     completeMutation,
@@ -279,14 +276,6 @@ function UseRequestWorkspacePageContent() {
                   Complete
                 </button>
               )}
-              <button
-                onClick={() => dialogs.setShowDeleteConfirm(true)}
-                className="flex items-center gap-2 px-3 py-1.5 text-sm border border-semantic-error/30 rounded-lg text-semantic-error hover:bg-semantic-error/10 transition-colors"
-                disabled={deleteMutation.isPending}
-              >
-                <Trash2 size={14} />
-                Delete
-              </button>
             </div>
           ) : undefined}
         />
@@ -750,20 +739,6 @@ function UseRequestWorkspacePageContent() {
         </div>
       )}
 
-      {/* Delete confirmation */}
-      <ConfirmDialog
-        isOpen={dialogs.showDeleteConfirm}
-        onClose={() => dialogs.setShowDeleteConfirm(false)}
-        onConfirm={() => {
-          deleteMutation.mutate();
-          dialogs.setShowDeleteConfirm(false);
-        }}
-        title="Delete Use Request"
-        message={<>Are you sure you want to delete <strong>{displayNumber || 'this use request'}</strong>? This action cannot be undone.</>}
-        confirmText="Delete"
-        confirmStyle="danger"
-      />
-
       {/* CreateTaskSlideOver */}
       {orgId && requestId && requestRecord && (
         <CreateTaskSlideOver
@@ -794,10 +769,8 @@ function UseRequestWorkspacePageContent() {
           permissions={{
             canCreateTask: true,
             canViewHistory: true,
-            canDelete: canEdit,
           }}
           callbacks={{
-            onDelete: () => dialogs.setShowDeleteConfirm(true),
             onCreateTask: () => dialogs.setShowCreateTask(true),
           }}
           isEditing={isEditing}

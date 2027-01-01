@@ -77,8 +77,6 @@ export interface DiscoverCollectionInfo {
   external_integrations: ExternalIntegrations | null;
   // Phase 8: Analytics
   analytics_config: AnalyticsConfig | null;
-  // CDN
-  cdn_config: CdnConfig | null;
   // Guide (AI assistant) — only shown when org has purchased Guide
   guide_enabled: boolean;
   // Visitor widget — requires the per-org widget_enabled config flag
@@ -199,7 +197,6 @@ export interface DiscoverMediaItem {
   page_count?: number | null;
   file_size?: number | null;
   alt_text: string | null;
-  attribution: string | null;
   credit?: string | null;
   preferred_citation?: string | null;
   is_primary: boolean;
@@ -248,7 +245,7 @@ export interface DiscoverObjectDetail {
   creation_place: string | null;
   materials: Array<{ name?: string; value?: string }> | null;
   techniques: Array<{ name?: string; value?: string }> | null;
-  measurements: Array<{ type: string; value: number; unit: string }> | null;
+  measurements: Array<{ dimension: string; value: number; unit: string; part?: string | null }> | null;
   inscriptions: Array<string | { content?: string; text?: string }> | null;
   style_period: string | null;
   provenance: string | null;
@@ -323,7 +320,8 @@ export interface PublishSchedule {
   created_at: string;
 }
 
-export interface DiscoverPreviewResult extends DiscoverObjectDetail {
+export interface DiscoverPreviewResult extends Omit<DiscoverObjectDetail, 'canonical_url' | 'creators'> {
+  creators: Array<{ name: string; role?: string | null; qualifier?: string | null }>;
   is_currently_discoverable: boolean;
   unpublished_media_count: number;
   preview_warnings: string[];
@@ -354,6 +352,20 @@ export interface PublicVenue {
   ticketing_url: string | null;
   hero_image_url: string | null;
   thumbnail_url: string | null;
+}
+
+/** One venue, as its own page gets it: with what is on there, or coming. */
+export interface PublicVenueDetail extends PublicVenue {
+  exhibitions: Array<{
+    exhibition_id: string;
+    title: string;
+    subtitle: string | null;
+    public_url_slug: string | null;
+    planned_start_date: string | null;
+    planned_end_date: string | null;
+    short_description: string | null;
+    thumbnail_url: string | null;
+  }>;
 }
 
 // =============================================================================

@@ -289,7 +289,7 @@ export default function LookupValuesPage() {
     mutationFn: (data: { valueId: string; label: string; description?: string }) =>
       updateLookupValue(orgId!, data.valueId, {
         label: data.label,
-        description: data.description || undefined,
+        description: data.description,
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['lookups', orgId] });
@@ -427,7 +427,7 @@ export default function LookupValuesPage() {
       updateMutation.mutate({
         valueId: editingValue.value.value_id,
         label: formData.label,
-        description: formData.description || undefined,
+        description: formData.description,
       });
     } else {
       // Create new

@@ -57,7 +57,6 @@ import { GenerateReportSlideOver } from '../../../components/reports/GenerateRep
 import { RecordDiscussionTab } from '../../../components/RecordDiscussionTab';
 import { useLookupValues } from '../../../hooks/useLookupValues';
 import { useWorkspacePage } from '../../../hooks/useWorkspacePage';
-import ConfirmDialog from '../../../components/ConfirmDialog';
 import RollbackDialog from '../../../components/RollbackDialog';
 import { cn } from '../../../lib/utils';
 
@@ -106,7 +105,6 @@ function AcquisitionWorkspacePageContent() {
     triggerSave,
     handleCreate,
     statusMutation,
-    deleteMutation,
     rollbackMutation,
   } = form;
 
@@ -1180,19 +1178,6 @@ function AcquisitionWorkspacePageContent() {
       )}
 
       {/* Dialogs */}
-      <ConfirmDialog
-        isOpen={dialogs.showDeleteConfirm}
-        onClose={() => dialogs.setShowDeleteConfirm(false)}
-        onConfirm={() => {
-          deleteMutation.mutate();
-          dialogs.setShowDeleteConfirm(false);
-        }}
-        title="Delete Acquisition"
-        message={<>Are you sure you want to delete <strong>{acquisition?.acquisition_number || 'this acquisition record'}</strong>? This action cannot be undone.</>}
-        confirmText="Delete"
-        confirmStyle="danger"
-      />
-
       <RollbackDialog
         isOpen={showRollbackConfirm.isOpen}
         onClose={() => setShowRollbackConfirm(prev => ({ ...prev, isOpen: false }))}
@@ -1302,11 +1287,9 @@ function AcquisitionWorkspacePageContent() {
           permissions={{
             canCreateTask: true,
             canViewHistory: true,
-            canDelete: canEdit,
             canGenerateReport: true,
           }}
           callbacks={{
-            onDelete: () => dialogs.setShowDeleteConfirm(true),
             onCreateTask: () => dialogs.setShowCreateTask(true),
             onGenerateReport: () => setShowReportSlideOver(true),
           }}

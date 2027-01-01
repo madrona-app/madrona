@@ -36,10 +36,10 @@ export function EditAuthoritySlideOver({
   const updateMutation = useMutation({
     mutationFn: () => updateObjectAuthorityLink(organizationId, objectId, link!.link_id, {
       role,
-      role_qualifier: roleQualifier || undefined,
-      attribution_certainty: certainty || undefined,
-      display_name_override: displayNameOverride || undefined,
-      notes: notes || undefined,
+      role_qualifier: roleQualifier || null,
+      attribution_certainty: certainty || null,
+      display_name_override: displayNameOverride || null,
+      notes: notes || null,
     }),
     onSuccess,
     onError: (err: Error) => {

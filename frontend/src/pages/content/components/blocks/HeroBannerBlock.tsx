@@ -6,6 +6,7 @@ import { useState, useId } from 'react';
 import { FolderOpen } from 'lucide-react';
 import { MediaPickerModal } from '../../../../components/content/MediaPickerModal';
 import { ResponsiveImage } from '../../../../components/ui/ResponsiveImage';
+import { mediaThumbnailUrl } from '../../../../lib/api/media';
 import type { SrcSetData } from '../../../../types/discover';
 
 // =============================================================================
@@ -70,11 +71,13 @@ export function HeroBannerEditor({ content, onChange, organizationId }: BlockEdi
         {mediaId ? (
           <div className="flex items-center gap-3">
             <div className="w-20 h-12 rounded overflow-hidden bg-stone/30 shrink-0">
-              <img
-                src={`/api/media/${mediaId}/thumbnail?size=200`}
-                alt="Background"
-                className="w-full h-full object-cover"
-              />
+              {organizationId && (
+                <img
+                  src={mediaThumbnailUrl(organizationId, mediaId)}
+                  alt="Background"
+                  className="w-full h-full object-cover"
+                />
+              )}
             </div>
             <div className="flex gap-2">
               <button
@@ -153,17 +156,16 @@ export function HeroBannerRenderer({ content }: BlockRendererComponentProps) {
   const subtitle = (content.subtitle as string) || '';
   const ctaText = (content.cta_text as string) || '';
   const ctaUrl = (content.cta_url as string) || '';
-  const mediaId = (content.media_id as string) || '';
   const resolvedUrl = (content.resolved_url as string) || '';
   const resolvedSrcset = (content.resolved_srcset as SrcSetData) || null;
 
-  const hasImage = !!(mediaId || resolvedUrl);
+  const hasImage = !!resolvedUrl;
 
   // Fallback: use CSS background if no resolved srcset available
   const useCssBg = hasImage && !resolvedSrcset;
   const backgroundStyle = useCssBg
     ? {
-        backgroundImage: `url(${resolvedUrl || `/api/media/${mediaId}/download`})`,
+        backgroundImage: `url(${resolvedUrl})`,
         backgroundSize: 'cover',
         backgroundPosition: 'center',
       }
@@ -178,7 +180,7 @@ export function HeroBannerRenderer({ content }: BlockRendererComponentProps) {
       {hasImage && resolvedSrcset && (
         <div className="absolute inset-0">
           <ResponsiveImage
-            src={resolvedUrl || `/api/media/${mediaId}/download`}
+            src={resolvedUrl}
             srcset={resolvedSrcset}
             alt=""
             sizes="100vw"

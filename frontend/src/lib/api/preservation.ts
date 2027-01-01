@@ -213,7 +213,7 @@ export async function getMediaReplicas(
 export async function getMediaInfoPackages(
   orgId: string,
   mediaId: string,
-): Promise<{ items: InformationPackage[] }> {
+): Promise<{ information_packages: InformationPackage[] }> {
   return apiFetch(`/organizations/${orgId}/media/${mediaId}/information-packages`);
 }
 

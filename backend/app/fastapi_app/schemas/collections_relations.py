@@ -50,7 +50,7 @@ class CitationOut(BaseModel):
     publication: str | None = None
     publisher: str | None = None
     publication_place: str | None = None
-    publication_year: str | None = None
+    publication_year: int | None = None
     volume: str | None = None
     issue: str | None = None
     pages: str | None = None

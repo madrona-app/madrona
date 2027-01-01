@@ -161,9 +161,9 @@ export function NavMenuItem({ item, orgSlug }: NavMenuItemProps) {
                     className={`block p-3 rounded-lg hover:bg-parchment/5 transition-colors ${child.highlight ? 'ring-1 ring-parchment/20' : ''}`}
                     onClick={() => setIsOpen(false)}
                   >
-                    {child.image_media_id && (
+                    {child.image_url && (
                       <img
-                        src={`/api/media/${child.image_media_id}/thumbnail?size=300`}
+                        src={child.image_url}
                         alt=""
                         className="w-full h-20 object-cover rounded mb-2"
                       />

@@ -45,7 +45,7 @@ interface Venue {
   created_at: string;
 }
 
-interface VenueWithPlans extends Venue {
+interface VenueWithPlans extends Omit<Venue, 'floor_plan_count'> {
   floor_plans: FloorPlan[];
 }
 

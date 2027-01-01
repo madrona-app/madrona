@@ -13,6 +13,7 @@ import { ErrorBoundary } from '../components/ErrorBoundary';
 import { ProviderErrorBoundary } from '../components/ProviderErrorBoundary';
 import { NotificationToasts } from '../components/NotificationToasts';
 import { RouteAnnouncer } from '../components/RouteAnnouncer';
+import { ServerHead } from '../components/ServerHead';
 import { FocusRescue } from '../components/FocusRescue';
 import { queryClient } from './queryClient';
 
@@ -47,6 +48,7 @@ export function Providers({ children }: ProvidersProps) {
                             <BrowserRouter>
                               <NotificationToasts />
                               <RouteAnnouncer />
+                              <ServerHead />
                               <FocusRescue />
                               {children}
                             </BrowserRouter>

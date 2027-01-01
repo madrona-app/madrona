@@ -5,6 +5,7 @@ import { formatDateShort } from '../../../lib/formatters';
 import type { ChecklistItem as ChecklistItemType, ChecklistItemStatus } from './types';
 import { ROLE_LABELS } from './constants';
 import { StatusDropdown } from './StatusDropdown';
+import { isPastDay } from '../../../lib/days';
 
 interface ChecklistItemRowProps {
   item: ChecklistItemType;
@@ -23,7 +24,7 @@ export const ChecklistItemRow = memo(function ChecklistItemRow({
   onToggleSelect,
   canEdit,
 }: ChecklistItemRowProps) {
-  const isOverdue = item.due_date && new Date(item.due_date) < new Date() && item.status !== 'done' && item.status !== 'not_applicable';
+  const isOverdue = isPastDay(item.due_date) && item.status !== 'done' && item.status !== 'not_applicable';
 
   return (
     <tr

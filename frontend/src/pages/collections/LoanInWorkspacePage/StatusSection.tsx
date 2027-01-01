@@ -20,9 +20,7 @@ interface StatusSectionProps {
   formData: FormData;
   daysRemaining: number | null;
   statusMutation: UseMutationResult<LoanIn, Error, LoanInStatus, unknown>;
-  deleteMutation: UseMutationResult<{ success: boolean }, Error, void, unknown>;
   handleStatusAdvancement: (targetStatus: LoanInStatus, targetStatusLabel: string) => void;
-  handleDelete: () => void;
   purposeLabel: string;
   hasPermission?: (permission: string) => boolean;
   rollbackMutation?: UseMutationResult<LoanIn, Error, { targetStatus: string; reason: string }, unknown>;
@@ -160,9 +158,7 @@ export function StatusBar({
   loan,
   formData,
   statusMutation,
-  deleteMutation: _deleteMutation,
   handleStatusAdvancement,
-  handleDelete: _handleDelete,
   purposeLabel,
   hasPermission: _hasPermission,
   rollbackMutation: _rollbackMutation,

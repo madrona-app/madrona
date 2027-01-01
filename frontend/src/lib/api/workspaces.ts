@@ -302,22 +302,6 @@ export async function removeWorkspaceItems(
   return validate(z.object({ removed_count: z.number() }).passthrough(), data);
 }
 
-export async function reorderWorkspaceItems(
-  organizationId: string,
-  workspaceId: string,
-  itemIds: string[],
-  itemType: 'objects' | 'media' = 'objects'
-): Promise<{ success: boolean }> {
-  const body = itemType === 'media'
-    ? { media_ids: itemIds }
-    : { item_ids: itemIds };
-  const data = await apiFetch(`/organizations/${organizationId}/workspaces/${workspaceId}/items/reorder`, {
-    method: 'POST',
-    body: JSON.stringify(body),
-  });
-  return validate(z.object({ success: z.boolean() }).passthrough(), data);
-}
-
 // Pin an item to a dynamic workspace
 
 export async function pinWorkspaceItem(
@@ -358,11 +342,11 @@ export async function deleteWorkspaceShare(
   organizationId: string,
   workspaceId: string,
   shareId: string
-): Promise<{ success: boolean }> {
+): Promise<{ message: string }> {
   const data = await apiFetch(`/organizations/${organizationId}/workspaces/${workspaceId}/shares/${shareId}`, {
     method: 'DELETE',
   });
-  return validate(z.object({ success: z.boolean() }).passthrough(), data);
+  return validate(z.object({ message: z.string() }).passthrough(), data);
 }
 
 // Active Context
@@ -458,7 +442,6 @@ export interface BulkActionExecuteResult {
   success_count: number;
   error_count: number;
   total_count: number;
-  error?: string;
 }
 
 export async function listBulkActions(
@@ -1045,7 +1028,7 @@ export interface CreateTaskInput {
 
 export interface UpdateTaskInput {
   title?: string;
-  description?: string;
+  description?: string | null;
   status?: TaskStatus;
   priority?: TaskPriority;
   assigned_user_id?: string | null;

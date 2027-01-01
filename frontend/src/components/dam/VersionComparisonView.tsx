@@ -8,19 +8,14 @@ import { X, ArrowLeftRight } from 'lucide-react';
 import type { MediaVersion } from '../../lib/schemas';
 import { formatDateTime } from '@/lib/formatters';
 
-/**
- * A media version optionally enriched with the rendition URL and MIME type.
- * The base versions list endpoint omits these, so both are optional here; the
- * component falls back to the download endpoint and a placeholder respectively.
- */
+/** The versions list gives `url` to those who may download originals: an
+ *  earlier version is kept as it was uploaded, with no smaller copies. */
 type ComparableVersion = MediaVersion & {
   url?: string | null;
   mime_type?: string | null;
 };
 
 interface VersionComparisonViewProps {
-  organizationId: string;
-  mediaId: string;
   versionA: ComparableVersion;
   versionB: ComparableVersion;
   mediaType: string;
@@ -28,8 +23,6 @@ interface VersionComparisonViewProps {
 }
 
 export function VersionComparisonView({
-  organizationId,
-  mediaId,
   versionA,
   versionB,
   mediaType,
@@ -60,10 +53,11 @@ export function VersionComparisonView({
     document.addEventListener('mouseup', onUp);
   };
 
-  const urlA = versionA.url || `/api/organizations/${organizationId}/media/${mediaId}/versions/${versionA.version_id}/download`;
-  const urlB = versionB.url || `/api/organizations/${organizationId}/media/${mediaId}/versions/${versionB.version_id}/download`;
+  const urlA = versionA.url;
+  const urlB = versionB.url;
 
-  const isImage = mediaType === 'image';
+  // Side by side only when both can be seen; otherwise their details
+  const showImages = mediaType === 'image' && !!urlA && !!urlB;
 
   return (
     <div className="border border-lichen rounded-lg bg-parchment overflow-hidden">
@@ -78,7 +72,7 @@ export function VersionComparisonView({
         </button>
       </div>
 
-      {isImage ? (
+      {showImages ? (
         /* Image slider comparison */
         <div
           ref={containerRef}

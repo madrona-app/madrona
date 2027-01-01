@@ -544,11 +544,12 @@ def update_page(
                 "field": "template",
             })
         page.template = body.template
-    if body.featured_image_media_id is not None:
-        page.featured_image_media_id = body.featured_image_media_id
-    if body.og_image_media_id is not None:
-        page.og_image_media_id = body.og_image_media_id
-    if body.publish_at is not None:
+    # Null takes the picture off the page, so what counts is being sent at all.
+    for picture in ("featured_image_media_id", "og_image_media_id"):
+        if picture in body.model_fields_set:
+            setattr(page, picture, getattr(body, picture))
+    if "publish_at" in body.model_fields_set:
+        # Null calls a planned publication off.
         if body.publish_at:
             try:
                 page.publish_at = datetime.fromisoformat(body.publish_at.replace("Z", "+00:00"))
@@ -560,7 +561,7 @@ def update_page(
                 })
         else:
             page.publish_at = None
-    if body.parent_page_id is not None:
+    if "parent_page_id" in body.model_fields_set:
         page.parent_page_id = body.parent_page_id
     if body.sort_order is not None:
         page.sort_order = body.sort_order

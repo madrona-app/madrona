@@ -18,8 +18,12 @@ from app.database import get_db
 from app.fastapi_app.dependencies.auth import AuthContext, require_auth, require_permission
 from app.fastapi_app.schemas.connectors import (
     ConnectorActionsResponse,
+    ConnectorCatalogResponse,
     ConnectorDefinitionOut,
     ConnectorInstanceOut,
+    ConnectorObjectResponse,
+    ConnectorPreviewResponse,
+    ConnectorTestResponse,
     CreateConnectorInstanceBody,
     ExtractionSchemaListResponse,
     ExtractionSchemaResponse,
@@ -607,7 +611,7 @@ async def execute_connector_action(
 # Route 11: Test connector instance
 # =============================================================================
 
-@router.post("/api/connector-instances/{connector_instance_id}/test", response_model=dict, summary="Test connector instance")
+@router.post("/api/connector-instances/{connector_instance_id}/test", response_model=ConnectorTestResponse, summary="Test connector instance")
 def test_connector_instance(
     connector_instance_id: str,
     organization_id: str | None = None,
@@ -748,7 +752,7 @@ async def test_source_config(
 # Route 13: Get connector catalog
 # =============================================================================
 
-@router.get("/api/connector-instances/{connector_instance_id}/catalog", summary="Get connector catalog")
+@router.get("/api/connector-instances/{connector_instance_id}/catalog", response_model=ConnectorCatalogResponse, summary="Get connector catalog")
 def get_connector_catalog(
     connector_instance_id: str,
     organization_id: str | None = None,
@@ -868,7 +872,7 @@ async def test_source_instance(
 # Route 16: Describe connector object
 # =============================================================================
 
-@router.get("/api/connector-instances/{connector_instance_id}/catalog/{object_id}", summary="Describe connector object route")
+@router.get("/api/connector-instances/{connector_instance_id}/catalog/{object_id}", response_model=ConnectorObjectResponse, summary="Describe connector object route")
 def describe_connector_object_route(
     connector_instance_id: str,
     object_id: str,
@@ -988,7 +992,7 @@ async def describe_source_object(
 # Route 18: Preview connector data
 # =============================================================================
 
-@router.post("/api/connector-instances/{connector_instance_id}/preview", response_model=dict, summary="Preview connector data")
+@router.post("/api/connector-instances/{connector_instance_id}/preview", response_model=ConnectorPreviewResponse, response_model_exclude_unset=True, summary="Preview connector data")
 async def preview_connector_data(
     connector_instance_id: str,
     request: Request,

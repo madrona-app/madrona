@@ -42,6 +42,7 @@ import { EmptyState } from '../../components/ui/EmptyState';
 import { ErrorState } from '../../components/ui/ErrorState';
 import { useActiveProduct } from '../../hooks/useActiveProduct';
 import { formatDateShort } from '@/lib/formatters';
+import { daysUntil } from '../../lib/days';
 
 export default function GlobalWorkPage() {
   const { orgId } = useParams<{ orgId: string }>();
@@ -108,17 +109,12 @@ function PriorityBadge({ priority }: { priority: string }) {
 function DueDate({ date }: { date: string | null | undefined }) {
   if (!date) return null;
 
-  const dueDate = new Date(date);
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const tomorrow = new Date(today);
-  tomorrow.setDate(tomorrow.getDate() + 1);
+  const days = daysUntil(date);
+  const isOverdue = days < 0;
+  const isDueToday = days === 0;
+  const isDueTomorrow = days === 1;
 
-  const isOverdue = dueDate < today;
-  const isDueToday = dueDate.getTime() === today.getTime();
-  const isDueTomorrow = dueDate.getTime() === tomorrow.getTime();
-
-  let label = formatDateShort(dueDate);
+  let label = formatDateShort(date);
   if (isOverdue) label = 'Overdue';
   else if (isDueToday) label = 'Today';
   else if (isDueTomorrow) label = 'Tomorrow';

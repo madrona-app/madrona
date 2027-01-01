@@ -354,7 +354,7 @@ export function DiscoverObjectPage() {
     .join(', ');
 
   const measurementsDisplay = obj.measurements
-    ?.map((m: { type?: string; value: number; unit?: string }) => `${m.type || ''}: ${m.value} ${m.unit || ''}`.trim())
+    ?.map((m) => `${[m.part, m.dimension].filter(Boolean).join(' ')}: ${m.value} ${m.unit || ''}`.trim())
     .join('; ');
 
   // The API sends inscription text as strings; older payloads sent objects.
@@ -567,9 +567,9 @@ export function DiscoverObjectPage() {
               </MetadataRow>
             </dl>
 
-            {/* Attribution */}
-            {currentMedia?.attribution && (
-              <p className="text-xs text-archive mt-4">{currentMedia.attribution}</p>
+            {/* Credit for the image shown */}
+            {currentMedia?.credit && (
+              <p className="text-xs text-archive mt-4">{currentMedia.credit}</p>
             )}
           </div>
         </div>

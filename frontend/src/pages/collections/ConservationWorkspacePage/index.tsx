@@ -43,7 +43,6 @@ import { cn } from '../../../lib/utils';
 import { useWorkspacePage } from '../../../hooks/useWorkspacePage';
 import { useProcedureRequirements } from '../../../hooks/useProcedureRequirements';
 import { ProcedureRequirementsCard } from '../../../components/collections/ProcedureRequirementsCard';
-import ConfirmDialog from '../../../components/ConfirmDialog';
 
 import { useFormState, useSectionState, useSectionSummaries, useHasContent } from './hooks';
 import {
@@ -105,7 +104,6 @@ function ConservationWorkspacePageContent() {
     triggerSave,
     handleCreate,
     statusMutation,
-    deleteMutation,
     getLookup,
     getLabel,
   } = form;
@@ -750,20 +748,6 @@ function ConservationWorkspacePageContent() {
         </div>
       )}
 
-      {/* Delete confirmation */}
-      <ConfirmDialog
-        isOpen={dialogs.showDeleteConfirm}
-        onClose={() => dialogs.setShowDeleteConfirm(false)}
-        onConfirm={() => {
-          deleteMutation.mutate();
-          dialogs.setShowDeleteConfirm(false);
-        }}
-        title="Delete Treatment Record"
-        message={<>Are you sure you want to delete <strong>{displayNumber || 'this treatment record'}</strong>? This action cannot be undone.</>}
-        confirmText="Delete"
-        confirmStyle="danger"
-      />
-
       {/* Generate Report SlideOver */}
       {!isCreateMode && orgId && treatmentId && (
         <GenerateReportSlideOver
@@ -820,10 +804,8 @@ function ConservationWorkspacePageContent() {
           permissions={{
             canCreateTask: true,
             canViewHistory: true,
-            canDelete: canEdit,
           }}
           callbacks={{
-            onDelete: () => dialogs.setShowDeleteConfirm(true),
             onCreateTask: () => dialogs.setShowCreateTask(true),
           }}
           isEditing={isEditing}

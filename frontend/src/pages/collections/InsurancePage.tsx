@@ -5,6 +5,7 @@ import { Shield, Plus, Search, CheckCircle, Clock, AlertTriangle, FileText, X, S
 import { getInsurancePolicies } from '../../lib/api';
 import { formatDateShort, formatCurrency as fmtCurrency, formatNumber } from '@/lib/formatters';
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
+import { daysUntil } from '../../lib/days';
 
 const POLICY_TYPE_LABELS: Record<string, string> = {
   blanket: 'Blanket Coverage',
@@ -149,10 +150,7 @@ export default function InsurancePage() {
   const pendingCount = policies.filter(p => p.status === 'pending_approval').length;
   const expiringCount = policies.filter(p => {
     if (!p.expiration_date || p.status !== 'active') return false;
-    const expDate = new Date(p.expiration_date);
-    const thirtyDaysFromNow = new Date();
-    thirtyDaysFromNow.setDate(thirtyDaysFromNow.getDate() + 30);
-    return expDate <= thirtyDaysFromNow;
+    return daysUntil(p.expiration_date) <= 30;
   }).length;
   const totalCoverage = policies
     .filter(p => p.status === 'active')

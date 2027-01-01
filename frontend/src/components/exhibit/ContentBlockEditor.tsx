@@ -107,8 +107,8 @@ export function ContentBlockEditor({
     mutationFn: () =>
       updateExhibitionContentBlock(organizationId, exhibitionId, block!.block_id, {
         block_type: blockType,
-        section: section || undefined,
-        title: title || undefined,
+        section: section || null,
+        title: title || null,
         content,
         content_format: contentFormat as ExhibitionContentBlock['content_format'],
         status: status as ExhibitionContentBlock['status'],

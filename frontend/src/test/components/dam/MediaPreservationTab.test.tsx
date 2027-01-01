@@ -36,7 +36,7 @@ describe('MediaPreservationTab', () => {
     vi.clearAllMocks();
     mockEvents.mockResolvedValue({ items: [] } as never);
     mockReplicas.mockResolvedValue({ replicas: [] } as never);
-    mockPackages.mockResolvedValue({ items: [] } as never);
+    mockPackages.mockResolvedValue({ information_packages: [] } as never);
   });
 
   it('renders all section headers', async () => {

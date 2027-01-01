@@ -23,7 +23,7 @@ vi.mock('../../../components/ui/ResponsiveImage', () => ({
 }));
 
 const base = {
-  srcset: null, width: null, height: null, alt_text: null, attribution: null,
+  srcset: null, width: null, height: null, alt_text: null, credit: null,
   is_primary: false, caption: null,
 };
 
@@ -73,11 +73,12 @@ const pdf = {
 
 const image = { ...base, media_id: 'm-img', media_type: 'image', mime_type: 'image/jpeg', url: 'https://media.test/large.jpeg', alt_text: 'A painted vase' };
 
-function renderPage(media: unknown[]) {
+function renderPage(media: unknown[], record: object = {}) {
   vi.mocked(api.getDiscoverObject).mockResolvedValue({
     object_id: 'obj-1', object_number: 'AV.1', canonical_url: '/c/museum/objects/AV.1',
     title: 'Founders oral history', creators: [], materials: [], techniques: [], measurements: [],
     inscriptions: [], media, has_image: media.some((m) => (m as { media_type: string }).media_type === 'image'),
+    ...record,
   } as never);
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
@@ -201,5 +202,16 @@ describe('Discover record page: audio, video and documents', () => {
     await user.click(screen.getByRole('button', { name: /transcript: interview/i }));
     const results = await checkA11y(container);
     expect(results.violations).toEqual([]);
+  });
+});
+
+describe('the record beside the media', () => {
+  it('names each measurement and credits the image shown', async () => {
+    renderPage([{ ...image, credit: 'Photo: Kit Marsh' }], {
+      measurements: [{ dimension: 'height', value: 30, unit: 'cm', part: null }, { dimension: 'width', value: 12, unit: 'cm', part: 'base' }],
+    });
+    expect(await screen.findByText('Photo: Kit Marsh')).toBeInTheDocument();
+    expect(screen.getByText(/height: 30 cm/)).toBeInTheDocument();
+    expect(screen.getByText(/base width: 12 cm/)).toBeInTheDocument();
   });
 });

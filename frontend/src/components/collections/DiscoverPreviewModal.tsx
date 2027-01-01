@@ -98,9 +98,9 @@ export function DiscoverPreviewModal({
                       className="w-full max-h-80 object-contain"
                       loading="eager"
                     />
-                    {preview.media[0].attribution && (
+                    {preview.media[0].credit && (
                       <p className="px-4 py-2 text-xs text-archive border-t border-lichen">
-                        {preview.media[0].attribution}
+                        {preview.media[0].credit}
                       </p>
                     )}
                   </div>
@@ -113,7 +113,7 @@ export function DiscoverPreviewModal({
                   </h3>
                   {preview.creators && preview.creators.length > 0 && (
                     <p className="text-sm text-archive mt-1">
-                      {preview.creators.join(', ')}
+                      {preview.creators.map((c) => c.name).filter(Boolean).join(', ')}
                     </p>
                   )}
                   {preview.creation_date_display && (

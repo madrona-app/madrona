@@ -98,6 +98,8 @@ class RoleLabelOut(BaseModel):
     display_name: str
     default_name: str
     is_custom: bool
+    app_key: str | None = None
+    is_app_custom: bool = False
 
 
 class RoleLabelsResponse(BaseModel):
@@ -108,6 +110,15 @@ class AppRoleOut(BaseModel):
     role_id: str
     role_key: str
     role_display_name: str
+
+
+class OrgUserDepartmentOut(BaseModel):
+    department_id: str
+    department_name: str
+    department_code: str | None = None
+    department_color: str | None = None
+    role: str
+    is_primary: bool
 
 
 class OrgUserOut(BaseModel):
@@ -122,6 +133,7 @@ class OrgUserOut(BaseModel):
     user_status: str
     created_at: str
     app_roles: dict[str, AppRoleOut] | None = None
+    department_memberships: list[OrgUserDepartmentOut] | None = None
 
 
 class OrgUsersResponse(BaseModel):

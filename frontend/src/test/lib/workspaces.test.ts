@@ -220,7 +220,7 @@ describe('Workspace Sharing API Functions', () => {
   describe('deleteWorkspaceShare', () => {
     it('sends DELETE for share', async () => {
       const shareId = 'share-1';
-      mockApiFetch.mockResolvedValueOnce({ success: true });
+      mockApiFetch.mockResolvedValueOnce({ message: 'Share removed' });
 
       await deleteWorkspaceShare(orgId, workspaceId, shareId);
 

@@ -54,9 +54,6 @@ test.describe('Deaccession Object Status', () => {
         /deaccessioned/i
       );
     } finally {
-      if (deaccessionId) {
-        await apiHelpers.deleteDeaccession(deaccessionId).catch(() => {});
-      }
       await apiHelpers.deleteCollectionObject(object.object_id).catch(() => {});
     }
   });
@@ -86,9 +83,6 @@ test.describe('Deaccession Object Status', () => {
       const objectAfter = (await apiHelpers.getCollectionObject(object.object_id)) as any;
       expect(objectAfter.object_status).toBe('deaccessioned');
     } finally {
-      if (deaccessionId) {
-        await apiHelpers.deleteDeaccession(deaccessionId).catch(() => {});
-      }
       await apiHelpers.deleteCollectionObject(object.object_id).catch(() => {});
     }
   });

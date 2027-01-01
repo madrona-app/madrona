@@ -879,8 +879,8 @@ function EditRelationshipModal({ organizationId, relationship, onClose, onSucces
       external_work_creator: isExternal ? externalCreator : undefined,
       external_work_date: isExternal ? externalDate : undefined,
       external_work_location: isExternal ? externalLocation : undefined,
-      sequence_number: sequenceNumber ? parseInt(sequenceNumber) : undefined,
-      notes: notes || undefined,
+      sequence_number: sequenceNumber ? parseInt(sequenceNumber) : null,
+      notes: notes || null,
     }),
     onSuccess,
     onError: (err: Error) => {

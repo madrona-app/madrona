@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { ToastProvider } from '../../../contexts/ToastContext';
 import { AddConsentModal } from '../../../components/dam/AddConsentModal';
 
 const { createMediaConsentMock, updateMediaConsentMock, uploadConsentDocumentMock } = vi.hoisted(() => ({
@@ -28,13 +29,15 @@ function createClient() {
 function renderModal(props: Partial<Parameters<typeof AddConsentModal>[0]> = {}) {
   return render(
     <QueryClientProvider client={createClient()}>
-      <AddConsentModal
-        isOpen
-        organizationId="org-1"
-        mediaId="m-1"
-        onClose={vi.fn()}
-        {...props}
-      />
+      <ToastProvider>
+        <AddConsentModal
+          isOpen
+          organizationId="org-1"
+          mediaId="m-1"
+          onClose={vi.fn()}
+          {...props}
+        />
+      </ToastProvider>
     </QueryClientProvider>,
   );
 }
@@ -47,8 +50,9 @@ describe('AddConsentModal', () => {
   });
 
   it('renders nothing when isOpen is false', () => {
-    const { container } = renderModal({ isOpen: false });
-    expect(container.firstChild).toBeNull();
+    renderModal({ isOpen: false });
+    expect(screen.queryByText('Add Consent Record')).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { hidden: true })).not.toBeInTheDocument();
   });
 
   it('shows "Add Consent Record" title and Add Consent button in create mode', () => {
@@ -80,14 +84,15 @@ describe('AddConsentModal', () => {
       consent_date: '2026-01-01T00:00:00Z',
       expiry_date: '2027-01-01T00:00:00Z',
       notes: 'Pre-existing',
+      consent_document_key: 'consents/c-1.pdf',
     } as any;
     renderModal({ existingConsent: existing });
     expect(screen.getByText('Edit Consent Record')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save Changes', hidden: true })).toBeInTheDocument();
     expect(screen.getByDisplayValue('John')).toBeInTheDocument();
     expect(screen.getByDisplayValue('Visitor')).toBeInTheDocument();
-    // Document upload not shown when editing
-    expect(screen.queryByText('Click to upload signed consent form')).not.toBeInTheDocument();
+    // A signed form is already on file, so the button replaces it
+    expect(screen.getByText('Click to replace the signed consent form')).toBeInTheDocument();
   });
 
   it('submits via createMediaConsent and closes', async () => {

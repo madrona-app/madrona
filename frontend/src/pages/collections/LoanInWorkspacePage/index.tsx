@@ -101,8 +101,6 @@ function LoanInWorkspacePageContent() {
     daysRemaining,
     displayTitle,
     displayNumber,
-    showDeleteConfirm,
-    setShowDeleteConfirm,
     showLenderSelector,
     setShowLenderSelector,
     showAuthorizerSelector,
@@ -117,12 +115,10 @@ function LoanInWorkspacePageContent() {
     setStatusAdvancementDialog,
     statusMutation,
     rollbackMutation,
-    deleteMutation,
     updateField,
     toggleSection,
     handleToggleMode,
     handleEnterEditMode,
-    handleDelete,
     handleCreateSave,
     handleStatusAdvancement,
     validateStatusChange,
@@ -275,9 +271,7 @@ function LoanInWorkspacePageContent() {
           formData={formData}
           daysRemaining={daysRemaining}
           statusMutation={statusMutation}
-          deleteMutation={deleteMutation}
           handleStatusAdvancement={handleStatusAdvancement}
-          handleDelete={handleDelete}
           purposeLabel={getLabel('loan_purpose', formData.loan_purpose || '')}
           hasPermission={hasPermission}
           rollbackMutation={rollbackMutation}
@@ -519,8 +513,6 @@ function LoanInWorkspacePageContent() {
         loanId={loanId}
         loan={loan}
         formData={formData}
-        showDeleteConfirm={showDeleteConfirm}
-        setShowDeleteConfirm={setShowDeleteConfirm}
         showLenderSelector={showLenderSelector}
         setShowLenderSelector={setShowLenderSelector}
         showAuthorizerSelector={showAuthorizerSelector}
@@ -530,7 +522,6 @@ function LoanInWorkspacePageContent() {
         statusAdvancementDialog={statusAdvancementDialog}
         setStatusAdvancementDialog={setStatusAdvancementDialog}
         statusMutation={statusMutation}
-        deleteMutation={deleteMutation}
         updateField={updateField}
         validateStatusChange={validateStatusChange}
       />
@@ -562,11 +553,9 @@ function LoanInWorkspacePageContent() {
         permissions={{
           canCreateTask: true,
           canViewHistory: true,
-          canDelete: true,
           canGenerateReport: true,
         }}
         callbacks={{
-          onDelete: handleDelete,
           onCreateTask: () => setShowCreateTask(true),
           onGenerateReport: () => setShowReportSlideOver(true),
         }}

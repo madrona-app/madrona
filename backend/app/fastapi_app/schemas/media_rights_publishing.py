@@ -60,7 +60,7 @@ class MediaRightsOut(BaseModel):
     start_date: str | None = None
     end_date: str | None = None
     territory: str | None = None
-    usage_restrictions: str | None = None
+    usage_restrictions: list[str] | None = None
     is_active: bool | None = None
     created_at: str | None = None
 
@@ -126,6 +126,16 @@ class MediaConsentUpdatedResponse(BaseModel):
     message: str | None = None
 
 
+class ConsentDocumentUploadedResponse(BaseModel):
+    consent_id: str
+    document_key: str
+
+
+class ConsentDocumentUrlResponse(BaseModel):
+    document_url: str
+    expires_in: int
+
+
 class MediaConsentDeletedResponse(BaseModel):
     success: bool
     consent_id: str
@@ -173,6 +183,11 @@ class TopMediaItem(BaseModel):
     title: str | None = None
     filename: str | None = None
     event_count: int
+    views: int = 0
+    downloads: int = 0
+    embeds: int = 0
+    api_accesses: int = 0
+    shares: int = 0
 
 
 class MediaUsageReportResponse(BaseModel):

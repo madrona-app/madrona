@@ -156,8 +156,6 @@ export function useFormState({
       requester_email: fd.requester_email || null,
       requester_phone: fd.requester_phone || null,
       object_id: fd.object_id || null,
-      rights_cleared: fd.rights_cleared,
-      rights_check_date: fd.rights_check_date || null,
       rights_restrictions: fd.rights_restrictions || null,
       credit_line_required: fd.credit_line_required || null,
       fee_type: fd.fee_type || null,

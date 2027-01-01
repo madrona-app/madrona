@@ -7,7 +7,6 @@ import {
   getDeaccession,
   createDeaccession,
   updateDeaccession,
-  deleteDeaccession,
   rollbackDeaccession,
   getContact,
 } from '../../../lib/api';
@@ -16,6 +15,7 @@ import { validateCreateForm } from '../../../lib/formValidation';
 import type { SaveStatus, DeaccessionFormData, DeaccessionStatus } from './types';
 import { SECTION_GROUPS, GROUP_ORDER, INITIAL_EXPANDED_SECTIONS } from './types';
 import { DEFAULT_FORM_DATA } from './constants';
+import { today } from '../../../lib/days';
 
 // =============================================================================
 // useSectionState
@@ -100,7 +100,7 @@ export function useDeaccessionForm(
     if (deaccession) {
       const data: DeaccessionFormData = {
         object_id: deaccession.object_id || '',
-        proposal_date: deaccession.proposal_date || new Date().toISOString().split('T')[0],
+        proposal_date: deaccession.proposal_date || today(),
         reason: deaccession.reason || 'outside_scope',
         reason_detail: deaccession.reason_detail || '',
         public_notice_publication: deaccession.public_notice_publication || '',
@@ -183,14 +183,6 @@ export function useDeaccessionForm(
     onSuccess: (updatedDeaccession) => {
       queryClient.setQueryData(['deaccession', orgId, deaccessionId], updatedDeaccession);
       queryClient.invalidateQueries({ queryKey: ['deaccessions', orgId] });
-    },
-  });
-
-  const deleteMutation = useMutation({
-    mutationFn: () => deleteDeaccession(orgId!, deaccessionId!),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['deaccessions', orgId] });
-      navigate(`/organizations/${orgId}/collections/deaccessions`);
     },
   });
 
@@ -295,7 +287,6 @@ export function useDeaccessionForm(
     handleCreate,
     statusMutation,
     rollbackMutation,
-    deleteMutation,
     getLabel,
   };
 }

@@ -16,6 +16,9 @@ import { logger } from '../logger';
 export { apiFetch, ApiError, getFriendlyErrorMessage, getCsrfToken, API_BASE_URL };
 export type { ApiFetchOptions } from '../apiClient';
 
+/** Changes to a record: leave a field out to keep it, send null to empty it. */
+export type Changes<T> = { [K in keyof T]?: T[K] | null };
+
 // Validation helper — uses Zod to verify API responses match expected shape.
 // On mismatch, logs details for debugging and throws a user-friendly error.
 export function validate<T>(schema: z.ZodSchema<T>, data: unknown): T {

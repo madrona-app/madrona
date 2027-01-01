@@ -41,8 +41,8 @@ from app.fastapi_app.routers.exhibit_exports import (
     _get_shipment_export_data,
     _get_object_list_export_data,
     _get_budget_export_data,
-    _safe_filename,
 )
+from app.services.exhibition_objects import attachment_header
 from app.services.exhibit_pdf_service import (
     ChecklistPDFGenerator,
     ShipmentSummaryPDFGenerator,
@@ -414,21 +414,19 @@ def setup_exhibition_with_full_data(postgres_session, test_org, test_user):
 # ============================================================================
 
 @pytest.mark.postgres
-class TestSafeFilename:
-    """Tests for the _safe_filename helper."""
+class TestAttachmentHeader:
+    """The name a download is saved under."""
 
-    def test_safe_filename_normal(self):
-        """Test normal filename sanitization."""
-        assert _safe_filename("Test Exhibition") == "Test Exhibition"
+    def test_plain_title(self):
+        header = attachment_header("Budget - Boats", "csv")["Content-Disposition"]
+        assert header == "attachment; filename=\"Budget - Boats.csv\"; filename*=UTF-8''Budget%20-%20Boats.csv"
 
-    def test_safe_filename_special_chars(self):
-        """Test removal of special characters."""
-        assert _safe_filename("Test: Exhibition (2026)!") == "Test Exhibition 2026"
-
-    def test_safe_filename_max_length(self):
-        """Test max length truncation."""
-        long_name = "A" * 50
-        assert len(_safe_filename(long_name, 30)) == 30
+    @pytest.mark.parametrize("title", ["海の船", "Dalí", 'A "quoted" title', "a/b\\c: d?", "line\r\nX-Evil: 1", "", "n" * 300])
+    def test_any_title_makes_a_header(self, title):
+        header = attachment_header(title, "pdf")["Content-Disposition"]
+        header.encode("latin-1")
+        assert "\r" not in header and "\n" not in header
+        assert header.count('"') == 2 and len(header) < 1000
 
 
 # ============================================================================

@@ -13,12 +13,20 @@ class CollectionsReviewOut(BaseModel):
     review_number: str | None = None
     title: str
     review_type: str | None = None
+    review_reason: str | None = None
     scope: str | None = None
+    scope_description: str | None = None
     methodology: str | None = None
     assessment_criteria: Any = None
     scoring_guidance: Any = None
     start_date: str | None = None
     end_date: str | None = None
+    planned_start_date: str | None = None
+    planned_end_date: str | None = None
+    actual_start_date: str | None = None
+    actual_end_date: str | None = None
+    approved_by: str | None = None
+    approval_date: str | None = None
     objects_total: int | None = None
     objects_reviewed: int | None = None
     findings_summary: str | None = None
@@ -26,6 +34,7 @@ class CollectionsReviewOut(BaseModel):
     follow_up_actions: Any = None
     status: str | None = None
     lead_reviewer: str | None = None
+    review_team: Any = None
     notes: str | None = None
     created_by: str | None = None
     created_at: str | None = None

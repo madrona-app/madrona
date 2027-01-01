@@ -19,7 +19,7 @@ const base: DiscoverMediaItem = {
   width: null,
   height: null,
   alt_text: null,
-  attribution: null,
+  credit: null,
   is_primary: false,
   caption: null,
   srcset: null,

@@ -77,7 +77,6 @@ export interface FormData {
   current_location_fitness: string;
   current_location_note: string;
   home_location_id: string | null;
-  is_discoverable: boolean;
   // Acquisition & History
   acquisition_method: string;
   acquisition_date: string;

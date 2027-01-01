@@ -4,7 +4,6 @@ import {
   searchEntities,
   getAutocomplete,
   findSimilarEntities,
-  getSearchHealth,
 } from '../../lib/api/search';
 
 vi.mock('../../lib/apiClient', () => ({
@@ -123,15 +122,6 @@ describe('api/search', () => {
       await findSimilarEntities('org-1', 'e1', 50);
       const call = vi.mocked(apiClient.apiFetch).mock.calls[0][0] as string;
       expect(call).toContain('limit=50');
-    });
-  });
-
-  describe('getSearchHealth', () => {
-    it('fetches /health/search', async () => {
-      vi.mocked(apiClient.apiFetch).mockResolvedValueOnce({ status: 'green' });
-      const result = await getSearchHealth();
-      expect(apiClient.apiFetch).toHaveBeenCalledWith('/health/search');
-      expect(result.status).toBe('green');
     });
   });
 });

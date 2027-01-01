@@ -17,6 +17,7 @@ import {
   getEmergencyPlans,
 } from '../../lib/api';
 import { formatDateShort } from '@/lib/formatters';
+import { daysUntil } from '../../lib/days';
 
 const CONDITION_STYLES: Record<string, string> = {
   excellent: 'bg-semantic-success/10 text-semantic-success',
@@ -83,10 +84,8 @@ export default function RiskOverviewPage() {
   const activeEmergencyPlans = emergencyPlans.filter((p) => p.status === 'active');
 
   // Get recent incidents (last 30 days)
-  const thirtyDaysAgo = new Date();
-  thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
   const recentIncidents = incidents.filter(
-    (i) => i.incident_date && new Date(i.incident_date) >= thirtyDaysAgo
+    (i) => i.incident_date && daysUntil(i.incident_date) >= -30
   );
 
   if (isLoading) {

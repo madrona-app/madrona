@@ -131,8 +131,8 @@ export function ObjectPartsManager({
   const updateMutation = useMutation({
     mutationFn: ({ partId, data }: { partId: string; data: Partial<PartFormData> }) =>
       updateObjectPart(organizationId, objectId, partId, {
-        name: data.name || undefined,
-        description: data.description || undefined,
+        name: data.name || null,
+        description: data.description || null,
         current_location_id: data.current_location_id || null,
         current_location_fitness: data.current_location_fitness || null,
         current_location_note: data.current_location_note || null,

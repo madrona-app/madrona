@@ -8,6 +8,7 @@ import type { PendingEventObject } from '../../../components/collections/EventOb
 import { validateCreateForm } from '../../../lib/formValidation';
 import type { SaveStatus, FormData } from './types';
 import { defaultFormData, SECTION_GROUPS, GROUP_ORDER, INITIAL_EXPANDED_SECTIONS } from './types';
+import { fromLocalInput, toLocalInput } from '../../../lib/days';
 
 // =============================================================================
 // useFormState
@@ -50,8 +51,8 @@ export function useFormState({ orgId, eventId, isCreateMode }: UseFormStateParam
         title: event.title || '',
         event_type: event.event_type || 'program',
         status: event.status || 'draft',
-        start_at: event.start_at ? event.start_at.slice(0, 16) : '',
-        end_at: event.end_at ? event.end_at.slice(0, 16) : '',
+        start_at: toLocalInput(event.start_at),
+        end_at: toLocalInput(event.end_at),
         location_id: event.location_id || '',
         course_code: event.course_code || '',
         instructor_id: event.instructor_id || '',
@@ -77,8 +78,8 @@ export function useFormState({ orgId, eventId, isCreateMode }: UseFormStateParam
       title: data.title,
       event_type: data.event_type,
       status: data.status,
-      start_at: data.start_at || null,
-      end_at: data.end_at || null,
+      start_at: fromLocalInput(data.start_at),
+      end_at: fromLocalInput(data.end_at),
       location_id: data.location_id || null,
       course_code: data.course_code || null,
       instructor_id: data.instructor_id || null,

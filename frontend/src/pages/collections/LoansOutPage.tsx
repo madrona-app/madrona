@@ -8,6 +8,7 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { useListState } from '../../hooks/useListState';
 import { useGeo } from '../../hooks/useGeo';
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
+import { daysUntil } from '../../lib/days';
 
 // Lazy load the map component
 const LoanNetworkMap = lazy(() => import('../../components/maps/LoanNetworkMap'));
@@ -164,11 +165,9 @@ export default function LoansOutPage() {
   const isSearchNoResults = hasActiveFilters && data?.total === 0;
 
   // Find loans expiring soon (within 30 days)
-  const today = new Date();
   const expiringSoon = loans.filter(loan => {
     if (!loan.loan_end_date || loan.status === 'returned') return false;
-    const endDate = new Date(loan.loan_end_date);
-    const daysUntilEnd = Math.floor((endDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+    const daysUntilEnd = daysUntil(loan.loan_end_date);
     return daysUntilEnd >= 0 && daysUntilEnd <= 30;
   });
 

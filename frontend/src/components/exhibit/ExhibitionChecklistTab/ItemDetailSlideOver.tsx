@@ -175,7 +175,7 @@ export function ItemDetailSlideOver({
                   className="flex items-center gap-2 px-3 py-2 bg-stone/50 rounded-lg text-sm"
                 >
                   <span className="text-archive capitalize">{link.linked_entity_type.replace('_', ' ')}</span>
-                  <span className="text-ink">{link.entity_label || link.linked_entity_id.slice(0, 8)}</span>
+                  <span className="text-ink">{link.linked_entity_id.slice(0, 8)}</span>
                 </li>
               ))}
             </ul>

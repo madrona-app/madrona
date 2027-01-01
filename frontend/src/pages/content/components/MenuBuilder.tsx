@@ -48,6 +48,7 @@ import {
   CalendarDays,
 } from 'lucide-react';
 import { getMenu, saveMenu, getPageTree } from '../../../lib/api/content';
+import { mediaThumbnailUrl } from '../../../lib/api/media';
 import type {
   MenuLocation,
   MenuItemLinkType,
@@ -391,7 +392,7 @@ function SortableMenuItem({
             {item.image_media_id ? (
               <div className="flex items-center gap-2">
                 <img
-                  src={`/api/media/${item.image_media_id}/thumbnail?size=100`}
+                  src={mediaThumbnailUrl(organizationId, item.image_media_id)}
                   alt=""
                   className="w-10 h-10 rounded object-cover"
                 />
@@ -585,7 +586,7 @@ function SortableMenuItem({
                   {child.image_media_id ? (
                     <div className="flex items-center gap-2">
                       <img
-                        src={`/api/media/${child.image_media_id}/thumbnail?size=100`}
+                        src={mediaThumbnailUrl(organizationId, child.image_media_id)}
                         alt=""
                         className="w-10 h-10 rounded object-cover"
                       />

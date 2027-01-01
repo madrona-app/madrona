@@ -110,3 +110,59 @@ def compute_download_access(
 
     # 6. Default — rights exist but don't qualify for open access
     return "request"
+
+
+def download_refusal(db, org_id, media, user_id, *, derivative: bool = False) -> dict | None:
+    """Why this person may not have the file, or None when they may.
+
+    The role check comes first and never depends on the rights-enforcement
+    switch. media.download_original and media.download_derivatives are
+    deliberately withheld from some roles (a viewer holds derivatives but not
+    originals). The switch exists because compute_download_access needs
+    MediaRights rows before it can judge anything; a role check needs no such
+    data, and behind the switch the permission would mean nothing by default.
+
+    With the switch on, unpublished files also need media.view_unpublished,
+    and an original needs the rights records to allow it.
+    """
+    from app.permissions import Permission
+    from app.services.media_rights_enforcement import is_rights_enforcement_enabled
+    from app.services.rbac_service import check_permission, get_user_permissions, is_platform_admin
+
+    user, org = str(user_id), str(org_id)
+    needed = Permission.MEDIA_DOWNLOAD_DERIVATIVES if derivative else Permission.MEDIA_DOWNLOAD_ORIGINAL
+    # require_permission() lets platform admins past every other gate in the
+    # app; checking here skips that, so say it again.
+    if not is_platform_admin(user_id, session=db) and not check_permission(user, org, needed, session=db):
+        return {
+            "code": "forbidden",
+            "message": (
+                "Permission denied to download derivatives" if derivative
+                else "Permission denied to download the original file"
+            ),
+        }
+
+    if not is_rights_enforcement_enabled(org_id, db):
+        return None
+
+    if not getattr(media, "is_published", False) and not check_permission(
+        user, org, Permission.MEDIA_VIEW_UNPUBLISHED, session=db
+    ):
+        return {"code": "forbidden", "message": "Permission denied to view unpublished media"}
+
+    if derivative:
+        return None
+    access = compute_download_access(media.media_id, org_id, list(get_user_permissions(user, org, session=db)), db)
+    if access == "blocked":
+        return {
+            "code": "download_blocked",
+            "message": "Rights expired or restricted — download unavailable",
+            "download_access": "blocked",
+        }
+    if access == "request":
+        return {
+            "code": "download_request_required",
+            "message": "Please submit a download request",
+            "download_access": "request",
+        }
+    return None

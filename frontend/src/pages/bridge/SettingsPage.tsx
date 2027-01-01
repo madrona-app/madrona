@@ -10,7 +10,7 @@ import {
   testConnectorConnection,
 } from '../../lib/api';
 import type { ConnectorInstance, ConnectorDefinition } from '../../lib/schemas';
-import type { ConnectionTestResult } from '../../lib/api';
+import type { CatalogObject, ConnectionTestResult } from '../../lib/api';
 import { usePermissions } from '../../hooks/usePermissions';
 import { classifyConnectorField, canEditConnectorSettings, getFieldLockReason } from '../../lib/connectorPermissions';
 import CatalogBrowser from '../../components/CatalogBrowser';
@@ -36,9 +36,7 @@ export default function SettingsPage() {
   const [connectionResult, setConnectionResult] = useState<ConnectionTestResult | null>(null);
 
   // Preview modal state
-  const [previewOpen, setPreviewOpen] = useState(false);
-  const [previewObjectId, setPreviewObjectId] = useState('');
-  const [previewObjectName, setPreviewObjectName] = useState('');
+  const [previewObject, setPreviewObject] = useState<CatalogObject | null>(null);
 
   // Permission checks
   const hasEditPermission = hasPermission('connectors.edit');
@@ -131,11 +129,7 @@ export default function SettingsPage() {
   };
 
   // Handle preview request from catalog browser
-  const handlePreview = (objectId: string, objectName: string) => {
-    setPreviewObjectId(objectId);
-    setPreviewObjectName(objectName);
-    setPreviewOpen(true);
-  };
+  const handlePreview = (object: CatalogObject) => setPreviewObject(object);
 
   const inputBaseClasses = "w-full px-3 py-2.5 border border-lichen rounded-md text-sm focus-visible:outline-none focus-visible:border-bark focus-visible:ring-2 focus-visible:ring-bark/30 focus-visible:ring-offset-2";
 
@@ -516,13 +510,11 @@ export default function SettingsPage() {
       </div>
 
       {/* Data Preview Modal */}
-      {isDatabaseConnector && instanceId && (
+      {isDatabaseConnector && instanceId && previewObject && (
         <DataPreviewModal
-          isOpen={previewOpen}
-          onClose={() => setPreviewOpen(false)}
+          onClose={() => setPreviewObject(null)}
           instanceId={instanceId}
-          objectId={previewObjectId}
-          objectName={previewObjectName}
+          object={previewObject}
         />
       )}
     </div>

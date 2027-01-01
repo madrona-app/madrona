@@ -6,6 +6,7 @@ import { useState, useId } from 'react';
 import { X, FolderOpen } from 'lucide-react';
 import { cn } from '../../../../lib/utils';
 import { MediaPickerModal } from '../../../../components/content/MediaPickerModal';
+import { mediaThumbnailUrl } from '../../../../lib/api/media';
 
 // =============================================================================
 // Shared Types
@@ -85,11 +86,13 @@ export function GalleryEditor({ content, onChange, organizationId }: BlockEditor
           <div className="grid grid-cols-4 gap-2 mb-2">
             {mediaIds.map((id, i) => (
               <div key={`${id}-${i}`} className="relative aspect-square rounded-lg overflow-hidden bg-stone/30 group">
-                <img
-                  src={`/api/media/${id}/thumbnail?size=200`}
-                  alt=""
-                  className="w-full h-full object-cover"
-                />
+                {organizationId && (
+                  <img
+                    src={mediaThumbnailUrl(organizationId, id)}
+                    alt=""
+                    className="w-full h-full object-cover"
+                  />
+                )}
                 <button
                   type="button"
                   onClick={() => handleRemoveImage(i)}
@@ -167,6 +170,8 @@ export function GalleryRenderer({ content }: BlockRendererComponentProps) {
   const mediaIds = parseMediaIds(content);
   const columns = (content.columns as ColumnCount) || 3;
   const caption = (content.caption as string) || '';
+  // Addresses by media id, added by the server; a picture without one can't be shown
+  const images = (content.resolved_images as Record<string, string>) || {};
 
   if (mediaIds.length === 0) {
     return (
@@ -179,10 +184,10 @@ export function GalleryRenderer({ content }: BlockRendererComponentProps) {
   return (
     <figure>
       <div className={cn('grid gap-4', GRID_CLASSES[columns])}>
-        {mediaIds.map((id) => (
+        {mediaIds.filter((id) => images[id]).map((id) => (
           <div key={id} className="aspect-square overflow-hidden rounded-lg bg-stone">
             <img
-              src={`/api/media/${id}/download`}
+              src={images[id]}
               alt=""
               className="w-full h-full object-cover"
               loading="lazy"

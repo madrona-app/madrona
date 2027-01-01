@@ -137,7 +137,6 @@ function ObjectEntryWorkspacePageContent() {
     error,
     triggerSave,
     handleCreate,
-    deleteMutation,
     statusMutation,
   } = useEntryForm(orgId, entryId, isCreateMode);
 
@@ -323,11 +322,6 @@ function ObjectEntryWorkspacePageContent() {
       triggerSave();
     }
   }, [isEditing, orgId, entryId, hasUnsavedChanges, triggerSave, lowerAllSections]);
-
-  // Handle delete
-  const handleDelete = () => {
-    dialogs.setShowDeleteConfirm(true);
-  };
 
   // Handle create submission
   const handleCreateSubmit = useCallback(async () => {
@@ -821,16 +815,6 @@ function ObjectEntryWorkspacePageContent() {
       )}
 
       {/* Dialogs */}
-      <ConfirmDialog
-        isOpen={dialogs.showDeleteConfirm}
-        onClose={() => dialogs.setShowDeleteConfirm(false)}
-        onConfirm={() => deleteMutation.mutate()}
-        title="Delete Entry Record"
-        message={<>Are you sure you want to delete <strong>{displayNumber || 'this entry record'}</strong>? This action cannot be undone.</>}
-        confirmText="Delete"
-        confirmStyle="danger"
-      />
-
       <StatusAdvancementDialog
         isOpen={statusAdvancementDialog.isOpen}
         onClose={() => setStatusAdvancementDialog(prev => ({ ...prev, isOpen: false }))}
@@ -960,12 +944,10 @@ function ObjectEntryWorkspacePageContent() {
           permissions={{
             canCreateTask: true,
             canViewHistory: true,
-            canDelete: true,
             canGenerateReport: true,
             canDownloadMedia: hasPermission('media.view'),
           }}
           callbacks={{
-            onDelete: handleDelete,
             onCreateTask: () => dialogs.setShowCreateTask(true),
             onGenerateReport: () => setShowReportSlideOver(true),
           }}

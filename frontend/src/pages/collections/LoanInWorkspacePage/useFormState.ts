@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { createLoanIn, updateLoanIn, deleteLoanIn, rollbackLoanIn } from '../../../lib/api';
+import { createLoanIn, updateLoanIn, rollbackLoanIn } from '../../../lib/api';
 import type { FormData, LoanInStatus, SaveStatus } from './types';
 import { defaultFormData } from './types';
 import type { LoanIn } from '../../../lib/schemas';
@@ -63,12 +63,6 @@ export function useFormState({
         facility_report_approved: loan.facility_report_approved || false,
         facility_report_approved_date: loan.facility_report_approved_date || '',
         facility_report_note: loan.facility_report_note || '',
-        shipping_method: loan.shipping_method || '',
-        shipping_company: loan.shipping_company || '',
-        courier_required: loan.courier_required || false,
-        courier_details: loan.courier_details || '',
-        crate_required: loan.crate_required || false,
-        crate_specifications: loan.crate_specifications || '',
         loan_agreement_reference: loan.loan_agreement_reference || '',
         loan_agreement_date: loan.loan_agreement_date || '',
         loan_agreement_signed_date: loan.loan_agreement_signed_date || '',
@@ -130,12 +124,6 @@ export function useFormState({
       facility_report_approved: data.facility_report_approved,
       facility_report_approved_date: data.facility_report_approved_date || null,
       facility_report_note: data.facility_report_note || null,
-      shipping_method: data.shipping_method || null,
-      shipping_company: data.shipping_company || null,
-      courier_required: data.courier_required,
-      courier_details: data.courier_details || null,
-      crate_required: data.crate_required,
-      crate_specifications: data.crate_specifications || null,
       loan_agreement_reference: data.loan_agreement_reference || null,
       loan_agreement_date: data.loan_agreement_date || null,
       loan_agreement_signed_date: data.loan_agreement_signed_date || null,
@@ -230,15 +218,6 @@ export function useFormState({
     },
   });
 
-  // Delete mutation
-  const deleteMutation = useMutation({
-    mutationFn: () => deleteLoanIn(orgId!, loanId!),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['loans-in', orgId] });
-      navigate(`/organizations/${orgId}/collections/loans-in`);
-    },
-  });
-
   // Perform save
   const performSave = useCallback(() => {
     const currentData = formDataRef.current;
@@ -317,7 +296,6 @@ export function useFormState({
     updateMutation,
     statusMutation,
     rollbackMutation,
-    deleteMutation,
     updateField,
     performSave,
     handleCreateSave,

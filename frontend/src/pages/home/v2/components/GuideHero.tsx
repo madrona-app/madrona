@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, RotateCcw } from 'lucide-react';
 import { ChatMarkdown } from '../../../../components/ui/ChatMarkdown';
 import { MadronaLoader } from '../../../../components/ui/MadronaLoader';
-import { apiFetch, API_BASE_URL } from '../../../../lib/apiClient';
+import { apiFetch, API_BASE_URL, getCsrfToken } from '../../../../lib/apiClient';
 
 interface GuideHeroProps {
   orgId: string | undefined;
@@ -47,7 +47,7 @@ export function GuideHero({ orgId, suggestions }: GuideHeroProps) {
         `${API_BASE_URL}/guide/chat/conversations/${activeConvId}/chat`,
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': getCsrfToken() ?? '' },
           credentials: 'include',
           body: JSON.stringify({ message: question }),
         },

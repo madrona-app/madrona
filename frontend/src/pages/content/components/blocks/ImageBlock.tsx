@@ -6,6 +6,7 @@ import { useState, useId } from 'react';
 import { Image as ImageIcon, FolderOpen } from 'lucide-react';
 import { MediaPickerModal } from '../../../../components/content/MediaPickerModal';
 import { ResponsiveImage } from '../../../../components/ui/ResponsiveImage';
+import { mediaThumbnailUrl } from '../../../../lib/api/media';
 import type { SrcSetData } from '../../../../types/discover';
 
 // =============================================================================
@@ -57,11 +58,13 @@ export function ImageEditor({ content, onChange, organizationId }: BlockEditorCo
         {mediaId ? (
           <div className="flex items-start gap-3">
             <div className="w-24 h-24 rounded-lg overflow-hidden bg-stone/30 shrink-0">
-              <img
-                src={`/api/media/${mediaId}/thumbnail?size=200`}
-                alt={alt || 'Selected image'}
-                className="w-full h-full object-cover"
-              />
+              {organizationId && (
+                <img
+                  src={mediaThumbnailUrl(organizationId, mediaId)}
+                  alt={alt || 'Selected image'}
+                  className="w-full h-full object-cover"
+                />
+              )}
             </div>
             <div className="flex flex-col gap-1.5">
               <span className="text-xs text-archive font-mono break-all">{mediaId}</span>
@@ -155,15 +158,16 @@ export function ImageEditor({ content, onChange, organizationId }: BlockEditorCo
 // =============================================================================
 
 export function ImageRenderer({ content }: BlockRendererComponentProps) {
-  const mediaId = (content.media_id as string) || '';
   const caption = (content.caption as string) || '';
   const alt = (content.alt as string) || '';
   const size = (content.size as ImageSize) || 'full';
-  // Backend resolves these for public rendering
+  // The server adds these: a visitor's page can't ask for a picture by its id
   const resolvedUrl = (content.resolved_url as string) || '';
   const resolvedSrcset = (content.resolved_srcset as SrcSetData) || null;
 
-  if (!mediaId && !resolvedUrl) {
+  if (!resolvedUrl) {
+    // Chosen, but with nothing a visitor may see: say nothing on the page
+    if (content.media_id) return null;
     return (
       <div className="flex items-center justify-center gap-2 py-12 text-archive border border-dashed border-lichen rounded-lg">
         <ImageIcon size={20} />
@@ -172,12 +176,10 @@ export function ImageRenderer({ content }: BlockRendererComponentProps) {
     );
   }
 
-  const imgSrc = resolvedUrl || `/api/media/${mediaId}/download`;
-
   return (
     <figure className={SIZE_CLASSES[size]}>
       <ResponsiveImage
-        src={imgSrc}
+        src={resolvedUrl}
         srcset={resolvedSrcset}
         alt={alt}
         sizes="(max-width: 768px) 100vw, 800px"

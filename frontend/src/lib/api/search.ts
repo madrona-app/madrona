@@ -162,16 +162,3 @@ export async function findSimilarEntities(
 }
 
 // Search health check
-export async function getSearchHealth(): Promise<{
-  status: string;
-  cluster_name?: string;
-  number_of_nodes?: number;
-  message?: string;
-}> {
-  return apiFetch<{
-    status: string;
-    cluster_name?: string;
-    number_of_nodes?: number;
-    message?: string;
-  }>('/health/search');
-}

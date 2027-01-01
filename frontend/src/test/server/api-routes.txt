@@ -1,0 +1,1702 @@
+GET /
+GET /.well-known/security.txt
+GET /api/admin/dashboard-stats
+GET /api/admin/guide-analytics
+POST /api/admin/server-actions token
+GET /api/admin/server-status
+GET /api/admin/system-prompts
+POST /api/admin/system-prompts token
+DELETE /api/admin/system-prompts/{prompt_id} token
+GET /api/admin/system-prompts/{prompt_id}
+PUT /api/admin/system-prompts/{prompt_id} token
+DELETE /api/api-keys/{api_key_id} token
+POST /api/auth/activate
+GET /api/auth/csrf
+POST /api/auth/email-verification/confirm
+POST /api/auth/email-verification/resend
+GET /api/auth/google/authorize
+POST /api/auth/google/callback token
+POST /api/auth/google/revoke token
+GET /api/auth/google/status
+POST /api/auth/login
+POST /api/auth/logout token
+DELETE /api/auth/mfa/email token
+POST /api/auth/mfa/email/setup/start token
+POST /api/auth/mfa/email/setup/verify token
+POST /api/auth/mfa/recovery/confirm
+POST /api/auth/mfa/recovery/request
+POST /api/auth/mfa/reverify token
+POST /api/auth/mfa/setup/start token
+POST /api/auth/mfa/setup/verify token
+POST /api/auth/mfa/verify
+POST /api/auth/password-reset/confirm
+POST /api/auth/password-reset/request
+GET /api/auth/password-rules
+POST /api/auth/password/change token
+POST /api/auth/password/change/mfa token
+POST /api/auth/refresh
+GET /api/auth/sso/callback
+POST /api/auth/sso/discover
+GET /api/auth/sso/{org_slug}/start
+GET /api/autocomplete/lcsh
+GET /api/autocomplete/popular
+GET /api/autocomplete/recent
+POST /api/autocomplete/resolve token
+POST /api/autocomplete/search token
+POST /api/autocomplete/select token
+GET /api/borrow/{org_slug}
+POST /api/borrow/{org_slug}/links token
+GET /api/borrow/{org_slug}/mine
+POST /api/borrow/{org_slug}/requests token
+GET /api/borrow/{org_slug}/requests/{request_id}
+POST /api/borrow/{org_slug}/requests/{request_id}/cancel token
+POST /api/borrow/{org_slug}/requests/{request_id}/renew token
+GET /api/borrow/{org_slug}/search/stream
+GET /api/borrow/{org_slug}/search/title
+DELETE /api/borrow/{org_slug}/session token
+GET /api/borrow/{org_slug}/session
+POST /api/borrow/{org_slug}/session token
+GET /api/classification/stats
+GET /api/connector-definitions
+GET /api/connector-definitions/{definition_key}/extraction-schema
+POST /api/connector-files/preview token
+GET /api/connector-instances
+POST /api/connector-instances token
+DELETE /api/connector-instances/{connector_instance_id} token
+GET /api/connector-instances/{connector_instance_id}
+PATCH /api/connector-instances/{connector_instance_id} token
+PUT /api/connector-instances/{connector_instance_id} token
+GET /api/connector-instances/{connector_instance_id}/actions
+POST /api/connector-instances/{connector_instance_id}/actions/{action_name} token
+GET /api/connector-instances/{connector_instance_id}/catalog
+GET /api/connector-instances/{connector_instance_id}/catalog/{object_id}
+POST /api/connector-instances/{connector_instance_id}/preview token
+POST /api/connector-instances/{connector_instance_id}/test token
+GET /api/content/{org_slug}/categories
+GET /api/content/{org_slug}/feed.xml
+GET /api/content/{org_slug}/menus/{location}
+GET /api/content/{org_slug}/pages
+GET /api/content/{org_slug}/pages/by-id/{page_id}
+GET /api/content/{org_slug}/pages/{slug}
+GET /api/content/{org_slug}/posts
+GET /api/content/{org_slug}/posts/{slug}
+GET /api/content/{org_slug}/preview/{page_id}
+GET /api/content/{org_slug}/robots.txt
+GET /api/content/{org_slug}/sitemap.xml
+GET /api/datasets
+POST /api/datasets token
+DELETE /api/datasets/transformers/{transformer_id} token
+PUT /api/datasets/transformers/{transformer_id} token
+POST /api/datasets/transformers/{transformer_id}/activate token
+GET /api/datasets/{dataset_id}
+PATCH /api/datasets/{dataset_id} token
+GET /api/datasets/{dataset_id}/classification-status
+POST /api/datasets/{dataset_id}/classify token
+GET /api/datasets/{dataset_id}/preview
+GET /api/datasets/{dataset_id}/schema
+GET /api/datasets/{dataset_id}/transformers
+POST /api/datasets/{dataset_id}/transformers/generate token
+GET /api/datasets/{dataset_id}/transformers/{target_format}
+GET /api/discover/{org_slug}/events
+GET /api/discover/{org_slug}/events/{slug}
+GET /api/discover/{org_slug}/exhibitions
+GET /api/discover/{org_slug}/exhibitions/{slug}
+GET /api/discover/{org_slug}/exhibitions/{slug}/export
+GET /api/discover/{org_slug}/featured
+GET /api/discover/{org_slug}/info
+GET /api/discover/{org_slug}/library/oai
+POST /api/discover/{org_slug}/library/oai
+GET /api/discover/{org_slug}/library/patron/charges
+GET /api/discover/{org_slug}/library/patron/holds
+POST /api/discover/{org_slug}/library/patron/holds token
+POST /api/discover/{org_slug}/library/patron/holds/{hold_id}/cancel token
+GET /api/discover/{org_slug}/library/patron/loans
+POST /api/discover/{org_slug}/library/patron/loans/{loan_id}/renew token
+GET /api/discover/{org_slug}/library/patron/oidc/callback
+DELETE /api/discover/{org_slug}/library/patron/oidc/identity token
+GET /api/discover/{org_slug}/library/patron/oidc/start
+PUT /api/discover/{org_slug}/library/patron/pin token
+GET /api/discover/{org_slug}/library/patron/requests
+POST /api/discover/{org_slug}/library/patron/requests token
+POST /api/discover/{org_slug}/library/patron/requests/{request_id}/cancel token
+GET /api/discover/{org_slug}/library/patron/session
+POST /api/discover/{org_slug}/library/patron/sign-in/exchange token
+POST /api/discover/{org_slug}/library/patron/sign-in/pin token
+POST /api/discover/{org_slug}/library/patron/sign-in/request token
+POST /api/discover/{org_slug}/library/patron/sign-out token
+GET /api/discover/{org_slug}/library/records/{record_id}
+GET /api/discover/{org_slug}/library/search
+GET /api/discover/{org_slug}/library/sru
+GET /api/discover/{org_slug}/media/{media_id}/alternatives/{alternative_id}
+GET /api/discover/{org_slug}/media/{media_id}/download
+GET /api/discover/{org_slug}/media/{media_id}/text
+GET /api/discover/{org_slug}/member/collections
+POST /api/discover/{org_slug}/member/collections token
+DELETE /api/discover/{org_slug}/member/collections/{collection_id} token
+GET /api/discover/{org_slug}/member/collections/{collection_id}
+PATCH /api/discover/{org_slug}/member/collections/{collection_id} token
+GET /api/discover/{org_slug}/member/collections/{collection_id}/export
+POST /api/discover/{org_slug}/member/collections/{collection_id}/items token
+DELETE /api/discover/{org_slug}/member/collections/{collection_id}/items/{object_id} token
+GET /api/discover/{org_slug}/member/session
+POST /api/discover/{org_slug}/member/sign-in/exchange token
+POST /api/discover/{org_slug}/member/sign-in/request token
+POST /api/discover/{org_slug}/member/sign-out token
+GET /api/discover/{org_slug}/objects/{object_id}
+GET /api/discover/{org_slug}/objects/{object_id}/related
+GET /api/discover/{org_slug}/search
+GET /api/discover/{org_slug}/search/export
+GET /api/discover/{org_slug}/staff
+GET /api/discover/{org_slug}/venues
+GET /api/discover/{org_slug}/venues/{venue_slug}
+GET /api/docs
+POST /api/docs token
+GET /api/docs/all
+GET /api/docs/keys
+DELETE /api/docs/{doc_id} token
+PUT /api/docs/{doc_id} token
+GET /api/email-events
+POST /api/email-events/bulk-delete token
+GET /api/email-events/stats
+DELETE /api/email-events/{event_id} token
+GET /api/email-events/{event_id}
+GET /api/entities
+GET /api/entities-current
+GET /api/entities-current/export
+GET /api/entities/{entity_key}
+POST /api/entities/{entity_key}/classify token
+GET /api/entities/{entity_key}/history
+GET /api/entities/{entity_key}/relationships
+GET /api/entity-types
+POST /api/errors/report
+GET /api/export-profiles
+GET /api/export-profiles/compare
+POST /api/export-profiles/compare token
+GET /api/export-profiles/{profile_id}
+POST /api/export-profiles/{profile_id}/preview token
+GET /api/extraction-schemas
+GET /api/guide/chat/conversations
+POST /api/guide/chat/conversations token
+DELETE /api/guide/chat/conversations/{conversation_id} token
+POST /api/guide/chat/conversations/{conversation_id}/chat token
+GET /api/guide/chat/conversations/{conversation_id}/messages
+GET /api/guide/conversations/{conversation_id}/attachments
+POST /api/guide/conversations/{conversation_id}/attachments token
+DELETE /api/guide/conversations/{conversation_id}/attachments/{document} token
+GET /api/guide/documents
+POST /api/guide/documents/upload token
+DELETE /api/guide/documents/{document_id} token
+PATCH /api/guide/documents/{document_id} token
+GET /api/guide/insights
+GET /api/guide/insights/visitors
+GET /api/guide/insights/visitors/kept-posted
+GET /api/guide/insights/visitors/kept-posted/{visitor_id}
+GET /api/guide/preferences
+PUT /api/guide/preferences token
+GET /api/guide/widget/settings
+PUT /api/guide/widget/settings token
+POST /api/guide/{org_slug}/conversations
+POST /api/guide/{org_slug}/conversations/{conversation_id}/chat
+DELETE /api/guide/{org_slug}/visitor-data
+POST /api/guide/{org_slug}/visitor/erase
+POST /api/guide/{org_slug}/visitor/identify
+POST /api/guide/{org_slug}/visitor/interaction
+POST /api/guide/{org_slug}/visitor/own-data
+GET /api/guide/{org_slug}/visitor/profile
+POST /api/guide/{org_slug}/visitor/stop-emails
+POST /api/guide/{org_slug}/visitor/visit-summary
+POST /api/ill/iso18626/{connection_id}/{key}
+POST /api/install token
+GET /api/install/status
+POST /api/invitations/accept token
+GET /api/invitations/{token}/verify
+GET /api/jobs
+GET /api/jobs/{job_id}
+GET /api/jsonld/context
+GET /api/jsonld/frames/simple-object
+GET /api/layout-overrides
+POST /api/layout-overrides token
+POST /api/layout-overrides/deactivate token
+POST /api/layout-overrides/suggest token
+DELETE /api/layout-overrides/{override_id} token
+PATCH /api/layout-overrides/{override_id} token
+POST /api/layout-overrides/{override_id}/activate token
+POST /api/lod-readiness/preview token
+GET /api/me
+PUT /api/me token
+POST /api/me/active-organization token
+DELETE /api/me/avatar token
+POST /api/me/avatar token
+PUT /api/me/mfa-preferences token
+GET /api/me/overview-preferences
+PUT /api/me/overview-preferences token
+GET /api/organizations
+POST /api/organizations token
+PATCH /api/organizations/{org_id} token
+GET /api/organizations/{org_id}/api-keys
+POST /api/organizations/{org_id}/api-keys token
+GET /api/organizations/{org_id}/applications
+PUT /api/organizations/{org_id}/applications/{app_key} token
+GET /api/organizations/{org_id}/approval-rules
+PUT /api/organizations/{org_id}/approval-rules/{rule_id} token
+GET /api/organizations/{org_id}/approvals
+GET /api/organizations/{org_id}/approvals/count
+POST /api/organizations/{org_id}/approvals/{request_id}/assign token
+GET /api/organizations/{org_id}/approvals/{request_id}/assignees
+POST /api/organizations/{org_id}/approvals/{request_id}/cancel token
+POST /api/organizations/{org_id}/approvals/{request_id}/review token
+GET /api/organizations/{org_id}/audit-logs
+GET /api/organizations/{org_id}/branding
+PUT /api/organizations/{org_id}/branding token
+DELETE /api/organizations/{org_id}/branding/logo token
+POST /api/organizations/{org_id}/branding/logo token
+DELETE /api/organizations/{org_id}/branding/signature token
+POST /api/organizations/{org_id}/branding/signature token
+GET /api/organizations/{org_id}/branding/templates
+POST /api/organizations/{org_id}/branding/templates token
+DELETE /api/organizations/{org_id}/branding/templates/{template_id} token
+PUT /api/organizations/{org_id}/branding/templates/{template_id} token
+GET /api/organizations/{org_id}/collection-profile
+PUT /api/organizations/{org_id}/collection-profile token
+GET /api/organizations/{org_id}/collections/audits
+POST /api/organizations/{org_id}/collections/audits token
+DELETE /api/organizations/{org_id}/collections/audits/{audit_id} token
+GET /api/organizations/{org_id}/collections/audits/{audit_id}
+PUT /api/organizations/{org_id}/collections/audits/{audit_id} token
+POST /api/organizations/{org_id}/collections/audits/{audit_id}/approve token
+GET /api/organizations/{org_id}/collections/audits/{audit_id}/check-list
+POST /api/organizations/{org_id}/collections/audits/{audit_id}/check-list/bulk-update/execute token
+POST /api/organizations/{org_id}/collections/audits/{audit_id}/check-list/bulk-update/preview token
+POST /api/organizations/{org_id}/collections/audits/{audit_id}/check-list/generate token
+PUT /api/organizations/{org_id}/collections/audits/{audit_id}/check-list/{result_id} token
+POST /api/organizations/{org_id}/collections/audits/{audit_id}/complete token
+GET /api/organizations/{org_id}/collections/audits/{audit_id}/results
+POST /api/organizations/{org_id}/collections/audits/{audit_id}/results token
+POST /api/organizations/{org_id}/collections/audits/{audit_id}/start token
+GET /api/organizations/{org_id}/collections/barcodes/enums
+GET /api/organizations/{org_id}/collections/barcodes/labels
+POST /api/organizations/{org_id}/collections/barcodes/labels token
+POST /api/organizations/{org_id}/collections/barcodes/labels/batch token
+DELETE /api/organizations/{org_id}/collections/barcodes/labels/{label_id} token
+GET /api/organizations/{org_id}/collections/barcodes/labels/{label_id}
+PATCH /api/organizations/{org_id}/collections/barcodes/labels/{label_id} token
+POST /api/organizations/{org_id}/collections/barcodes/labels/{label_id}/print token
+GET /api/organizations/{org_id}/collections/barcodes/lookup/{barcode_value}
+POST /api/organizations/{org_id}/collections/barcodes/scan token
+GET /api/organizations/{org_id}/collections/barcodes/scans
+GET /api/organizations/{org_id}/collections/barcodes/scans/{scan_id}
+GET /api/organizations/{org_id}/collections/barcodes/stats
+GET /api/organizations/{org_id}/collections/cataloging-history/{history_id}
+GET /api/organizations/{org_id}/collections/citations
+POST /api/organizations/{org_id}/collections/citations token
+DELETE /api/organizations/{org_id}/collections/citations/{citation_id} token
+GET /api/organizations/{org_id}/collections/citations/{citation_id}
+PUT /api/organizations/{org_id}/collections/citations/{citation_id} token
+GET /api/organizations/{org_id}/collections/constituents/{constituent_id}/media
+POST /api/organizations/{org_id}/collections/constituents/{constituent_id}/media token
+DELETE /api/organizations/{org_id}/collections/constituents/{constituent_id}/media/{media_id} token
+PUT /api/organizations/{org_id}/collections/constituents/{constituent_id}/media/{media_id}/primary token
+DELETE /api/organizations/{org_id}/collections/contexts/{context_id} token
+PUT /api/organizations/{org_id}/collections/contexts/{context_id} token
+GET /api/organizations/{org_id}/collections/crates
+POST /api/organizations/{org_id}/collections/crates token
+DELETE /api/organizations/{org_id}/collections/crates/{crate_id} token
+GET /api/organizations/{org_id}/collections/crates/{crate_id}
+PATCH /api/organizations/{org_id}/collections/crates/{crate_id} token
+DELETE /api/organizations/{org_id}/collections/critical-responses/{response_id} token
+GET /api/organizations/{org_id}/collections/critical-responses/{response_id}
+PUT /api/organizations/{org_id}/collections/critical-responses/{response_id} token
+GET /api/organizations/{org_id}/collections/documentation-plans
+POST /api/organizations/{org_id}/collections/documentation-plans token
+DELETE /api/organizations/{org_id}/collections/documentation-plans/{plan_id} token
+GET /api/organizations/{org_id}/collections/documentation-plans/{plan_id}
+PUT /api/organizations/{org_id}/collections/documentation-plans/{plan_id} token
+POST /api/organizations/{org_id}/collections/documentation-plans/{plan_id}/approve token
+POST /api/organizations/{org_id}/collections/documentation-plans/{plan_id}/complete token
+POST /api/organizations/{org_id}/collections/documentation-plans/{plan_id}/start token
+GET /api/organizations/{org_id}/collections/emergency-plans
+POST /api/organizations/{org_id}/collections/emergency-plans token
+DELETE /api/organizations/{org_id}/collections/emergency-plans/{plan_id} token
+GET /api/organizations/{org_id}/collections/emergency-plans/{plan_id}
+PUT /api/organizations/{org_id}/collections/emergency-plans/{plan_id} token
+POST /api/organizations/{org_id}/collections/emergency-plans/{plan_id}/activate token
+POST /api/organizations/{org_id}/collections/emergency-plans/{plan_id}/approve token
+GET /api/organizations/{org_id}/collections/events
+POST /api/organizations/{org_id}/collections/events token
+DELETE /api/organizations/{org_id}/collections/events/{event_id} token
+GET /api/organizations/{org_id}/collections/events/{event_id}
+PATCH /api/organizations/{org_id}/collections/events/{event_id} token
+PUT /api/organizations/{org_id}/collections/events/{event_id} token
+GET /api/organizations/{org_id}/collections/events/{event_id}/collections-impact
+GET /api/organizations/{org_id}/collections/events/{event_id}/objects
+POST /api/organizations/{org_id}/collections/events/{event_id}/objects token
+DELETE /api/organizations/{org_id}/collections/events/{event_id}/objects/{link_id} token
+PATCH /api/organizations/{org_id}/collections/events/{event_id}/objects/{link_id} token
+PUT /api/organizations/{org_id}/collections/events/{event_id}/objects/{link_id} token
+GET /api/organizations/{org_id}/collections/events/{event_id}/participants
+POST /api/organizations/{org_id}/collections/events/{event_id}/participants token
+DELETE /api/organizations/{org_id}/collections/events/{event_id}/participants/{participant_id} token
+GET /api/organizations/{org_id}/collections/exhibitions
+POST /api/organizations/{org_id}/collections/exhibitions token
+GET /api/organizations/{org_id}/collections/exhibitions/available-objects
+DELETE /api/organizations/{org_id}/collections/exhibitions/{exhibition_id} token
+GET /api/organizations/{org_id}/collections/exhibitions/{exhibition_id}
+PATCH /api/organizations/{org_id}/collections/exhibitions/{exhibition_id} token
+GET /api/organizations/{org_id}/collections/exhibitions/{exhibition_id}/objects
+POST /api/organizations/{org_id}/collections/exhibitions/{exhibition_id}/objects token
+POST /api/organizations/{org_id}/collections/exhibitions/{exhibition_id}/objects/batch token
+DELETE /api/organizations/{org_id}/collections/exhibitions/{exhibition_id}/objects/{exhibition_object_id} token
+PATCH /api/organizations/{org_id}/collections/exhibitions/{exhibition_id}/objects/{exhibition_object_id} token
+GET /api/organizations/{org_id}/collections/export
+POST /api/organizations/{org_id}/collections/export token
+GET /api/organizations/{org_id}/collections/export/columns
+GET /api/organizations/{org_id}/collections/export/jsonld
+POST /api/organizations/{org_id}/collections/export/jsonld token
+GET /api/organizations/{org_id}/collections/export/record-types
+GET /api/organizations/{org_id}/collections/incidents
+POST /api/organizations/{org_id}/collections/incidents token
+GET /api/organizations/{org_id}/collections/incidents/{incident_id}
+PUT /api/organizations/{org_id}/collections/incidents/{incident_id} token
+POST /api/organizations/{org_id}/collections/incidents/{incident_id}/close token
+POST /api/organizations/{org_id}/collections/incidents/{incident_id}/objects token
+DELETE /api/organizations/{org_id}/collections/incidents/{incident_id}/objects/{object_id} token
+GET /api/organizations/{org_id}/collections/insurance/claims
+POST /api/organizations/{org_id}/collections/insurance/claims token
+GET /api/organizations/{org_id}/collections/insurance/claims/{claim_id}
+PATCH /api/organizations/{org_id}/collections/insurance/claims/{claim_id} token
+POST /api/organizations/{org_id}/collections/insurance/claims/{claim_id}/file token
+POST /api/organizations/{org_id}/collections/insurance/claims/{claim_id}/settle token
+GET /api/organizations/{org_id}/collections/insurance/coverages
+POST /api/organizations/{org_id}/collections/insurance/coverages token
+GET /api/organizations/{org_id}/collections/insurance/coverages/{coverage_id}
+PATCH /api/organizations/{org_id}/collections/insurance/coverages/{coverage_id} token
+POST /api/organizations/{org_id}/collections/insurance/coverages/{coverage_id}/confirm token
+GET /api/organizations/{org_id}/collections/insurance/enums
+GET /api/organizations/{org_id}/collections/insurance/indemnities
+POST /api/organizations/{org_id}/collections/insurance/indemnities token
+GET /api/organizations/{org_id}/collections/insurance/indemnities/{indemnity_id}
+PATCH /api/organizations/{org_id}/collections/insurance/indemnities/{indemnity_id} token
+POST /api/organizations/{org_id}/collections/insurance/indemnities/{indemnity_id}/objects token
+DELETE /api/organizations/{org_id}/collections/insurance/indemnities/{indemnity_id}/objects/{link_id} token
+POST /api/organizations/{org_id}/collections/insurance/indemnities/{indemnity_id}/submit token
+GET /api/organizations/{org_id}/collections/insurance/policies
+POST /api/organizations/{org_id}/collections/insurance/policies token
+DELETE /api/organizations/{org_id}/collections/insurance/policies/{policy_id} token
+GET /api/organizations/{org_id}/collections/insurance/policies/{policy_id}
+PATCH /api/organizations/{org_id}/collections/insurance/policies/{policy_id} token
+POST /api/organizations/{org_id}/collections/insurance/policies/{policy_id}/approve token
+GET /api/organizations/{org_id}/collections/loans-in/{loan_id}/insurance
+GET /api/organizations/{org_id}/collections/loans-out/{loan_id}/insurance
+GET /api/organizations/{org_id}/collections/lod-readiness
+POST /api/organizations/{org_id}/collections/lod-readiness/batch token
+POST /api/organizations/{org_id}/collections/objects/export/batch token
+GET /api/organizations/{org_id}/collections/objects/{object_id}.jsonld
+GET /api/organizations/{org_id}/collections/objects/{object_id}/cataloging-history
+POST /api/organizations/{org_id}/collections/objects/{object_id}/cataloging-history token
+GET /api/organizations/{org_id}/collections/objects/{object_id}/citations
+POST /api/organizations/{org_id}/collections/objects/{object_id}/citations token
+DELETE /api/organizations/{org_id}/collections/objects/{object_id}/citations/{link_id} token
+PUT /api/organizations/{org_id}/collections/objects/{object_id}/citations/{link_id} token
+GET /api/organizations/{org_id}/collections/objects/{object_id}/classifications
+POST /api/organizations/{org_id}/collections/objects/{object_id}/classifications token
+DELETE /api/organizations/{org_id}/collections/objects/{object_id}/classifications/{link_id} token
+GET /api/organizations/{org_id}/collections/objects/{object_id}/contexts
+POST /api/organizations/{org_id}/collections/objects/{object_id}/contexts token
+GET /api/organizations/{org_id}/collections/objects/{object_id}/critical-responses
+POST /api/organizations/{org_id}/collections/objects/{object_id}/critical-responses token
+GET /api/organizations/{org_id}/collections/objects/{object_id}/events
+GET /api/organizations/{org_id}/collections/objects/{object_id}/export
+GET /api/organizations/{org_id}/collections/objects/{object_id}/insurance
+GET /api/organizations/{org_id}/collections/objects/{object_id}/jsonld
+GET /api/organizations/{org_id}/collections/objects/{object_id}/lod-readiness
+GET /api/organizations/{org_id}/collections/objects/{object_id}/lod-readiness/field/{field_name}
+GET /api/organizations/{org_id}/collections/objects/{object_id}/lod-readiness/score
+GET /api/organizations/{org_id}/collections/objects/{object_id}/materials
+POST /api/organizations/{org_id}/collections/objects/{object_id}/materials token
+DELETE /api/organizations/{org_id}/collections/objects/{object_id}/materials/{link_id} token
+GET /api/organizations/{org_id}/collections/objects/{object_id}/media
+POST /api/organizations/{org_id}/collections/objects/{object_id}/media token
+DELETE /api/organizations/{org_id}/collections/objects/{object_id}/media/{media_id} token
+PUT /api/organizations/{org_id}/collections/objects/{object_id}/media/{media_id} token
+PUT /api/organizations/{org_id}/collections/objects/{object_id}/media/{media_id}/primary token
+GET /api/organizations/{org_id}/collections/objects/{object_id}/parts
+POST /api/organizations/{org_id}/collections/objects/{object_id}/parts token
+DELETE /api/organizations/{org_id}/collections/objects/{object_id}/parts/{part_id} token
+GET /api/organizations/{org_id}/collections/objects/{object_id}/parts/{part_id}
+PUT /api/organizations/{org_id}/collections/objects/{object_id}/parts/{part_id} token
+GET /api/organizations/{org_id}/collections/objects/{object_id}/relationships
+POST /api/organizations/{org_id}/collections/objects/{object_id}/relationships token
+GET /api/organizations/{org_id}/collections/objects/{object_id}/research-visits
+GET /api/organizations/{org_id}/collections/objects/{object_id}/rights
+POST /api/organizations/{org_id}/collections/objects/{object_id}/rights token
+GET /api/organizations/{org_id}/collections/objects/{object_id}/techniques
+POST /api/organizations/{org_id}/collections/objects/{object_id}/techniques token
+DELETE /api/organizations/{org_id}/collections/objects/{object_id}/techniques/{link_id} token
+GET /api/organizations/{org_id}/collections/objects/{object_id}/valuations
+GET /api/organizations/{org_id}/collections/relationships/wikidata-artwork-search
+DELETE /api/organizations/{org_id}/collections/relationships/{relationship_id} token
+PUT /api/organizations/{org_id}/collections/relationships/{relationship_id} token
+GET /api/organizations/{org_id}/collections/reproduction-requests
+POST /api/organizations/{org_id}/collections/reproduction-requests token
+DELETE /api/organizations/{org_id}/collections/reproduction-requests/{reproduction_id} token
+GET /api/organizations/{org_id}/collections/reproduction-requests/{reproduction_id}
+PUT /api/organizations/{org_id}/collections/reproduction-requests/{reproduction_id} token
+POST /api/organizations/{org_id}/collections/reproduction-requests/{reproduction_id}/clear-rights token
+POST /api/organizations/{org_id}/collections/reproduction-requests/{reproduction_id}/deliver token
+GET /api/organizations/{org_id}/collections/research-visits
+POST /api/organizations/{org_id}/collections/research-visits token
+DELETE /api/organizations/{org_id}/collections/research-visits/{visit_id} token
+GET /api/organizations/{org_id}/collections/research-visits/{visit_id}
+PATCH /api/organizations/{org_id}/collections/research-visits/{visit_id} token
+POST /api/organizations/{org_id}/collections/research-visits/{visit_id}/objects token
+DELETE /api/organizations/{org_id}/collections/research-visits/{visit_id}/objects/{object_id} token
+PATCH /api/organizations/{org_id}/collections/research-visits/{visit_id}/objects/{object_id} token
+GET /api/organizations/{org_id}/collections/reviews
+POST /api/organizations/{org_id}/collections/reviews token
+GET /api/organizations/{org_id}/collections/reviews/{review_id}
+PUT /api/organizations/{org_id}/collections/reviews/{review_id} token
+POST /api/organizations/{org_id}/collections/reviews/{review_id}/approve token
+GET /api/organizations/{org_id}/collections/reviews/{review_id}/assessments
+POST /api/organizations/{org_id}/collections/reviews/{review_id}/assessments token
+POST /api/organizations/{org_id}/collections/reviews/{review_id}/complete token
+POST /api/organizations/{org_id}/collections/reviews/{review_id}/start token
+GET /api/organizations/{org_id}/collections/rights
+DELETE /api/organizations/{org_id}/collections/rights/{right_id} token
+GET /api/organizations/{org_id}/collections/rights/{right_id}
+PUT /api/organizations/{org_id}/collections/rights/{right_id} token
+GET /api/organizations/{org_id}/collections/shipments
+POST /api/organizations/{org_id}/collections/shipments token
+GET /api/organizations/{org_id}/collections/shipments/enums
+DELETE /api/organizations/{org_id}/collections/shipments/{shipment_id} token
+GET /api/organizations/{org_id}/collections/shipments/{shipment_id}
+PATCH /api/organizations/{org_id}/collections/shipments/{shipment_id} token
+POST /api/organizations/{org_id}/collections/shipments/{shipment_id}/documents token
+DELETE /api/organizations/{org_id}/collections/shipments/{shipment_id}/documents/{doc_id} token
+GET /api/organizations/{org_id}/collections/shipments/{shipment_id}/insurance
+POST /api/organizations/{org_id}/collections/shipments/{shipment_id}/items token
+DELETE /api/organizations/{org_id}/collections/shipments/{shipment_id}/items/{item_id} token
+PATCH /api/organizations/{org_id}/collections/shipments/{shipment_id}/items/{item_id} token
+POST /api/organizations/{org_id}/collections/shipments/{shipment_id}/legs token
+DELETE /api/organizations/{org_id}/collections/shipments/{shipment_id}/legs/{leg_id} token
+PATCH /api/organizations/{org_id}/collections/shipments/{shipment_id}/legs/{leg_id} token
+POST /api/organizations/{org_id}/collections/shipments/{shipment_id}/references token
+DELETE /api/organizations/{org_id}/collections/shipments/{shipment_id}/references/{ref_id} token
+POST /api/organizations/{org_id}/collections/shipments/{shipment_id}/status token
+GET /api/organizations/{org_id}/collections/use-requests
+POST /api/organizations/{org_id}/collections/use-requests token
+GET /api/organizations/{org_id}/collections/use-requests/{request_id}
+PUT /api/organizations/{org_id}/collections/use-requests/{request_id} token
+POST /api/organizations/{org_id}/collections/use-requests/{request_id}/approve token
+POST /api/organizations/{org_id}/collections/use-requests/{request_id}/complete token
+POST /api/organizations/{org_id}/collections/use-requests/{request_id}/deny token
+GET /api/organizations/{org_id}/collections/use-requests/{request_id}/objects
+POST /api/organizations/{org_id}/collections/use-requests/{request_id}/objects token
+DELETE /api/organizations/{org_id}/collections/use-requests/{request_id}/objects/{object_id} token
+GET /api/organizations/{org_id}/collections/valuations
+POST /api/organizations/{org_id}/collections/valuations token
+DELETE /api/organizations/{org_id}/collections/valuations/{valuation_id} token
+GET /api/organizations/{org_id}/collections/valuations/{valuation_id}
+PUT /api/organizations/{org_id}/collections/valuations/{valuation_id} token
+DELETE /api/organizations/{org_id}/context token
+GET /api/organizations/{org_id}/context
+POST /api/organizations/{org_id}/context/object/{object_id} token
+POST /api/organizations/{org_id}/context/workspace/{workspace_id} token
+GET /api/organizations/{org_id}/custom-roles
+POST /api/organizations/{org_id}/custom-roles token
+DELETE /api/organizations/{org_id}/custom-roles/{role_id} token
+GET /api/organizations/{org_id}/custom-roles/{role_id}
+PUT /api/organizations/{org_id}/custom-roles/{role_id} token
+GET /api/organizations/{org_id}/custom-roles/{role_id}/permissions
+PUT /api/organizations/{org_id}/custom-roles/{role_id}/permissions token
+DELETE /api/organizations/{org_id}/dam/context token
+GET /api/organizations/{org_id}/dam/context
+POST /api/organizations/{org_id}/dam/context/asset/{media_id} token
+POST /api/organizations/{org_id}/dam/context/workspace/{workspace_id} token
+GET /api/organizations/{org_id}/entity-audit-events
+GET /api/organizations/{org_id}/entity-audit-events/{event_id}
+GET /api/organizations/{org_id}/exhibit/budget/enums
+GET /api/organizations/{org_id}/exhibit/checklist-enums
+GET /api/organizations/{org_id}/exhibit/checklist-templates
+POST /api/organizations/{org_id}/exhibit/checklist-templates token
+DELETE /api/organizations/{org_id}/exhibit/checklist-templates/{template_id} token
+GET /api/organizations/{org_id}/exhibit/checklist-templates/{template_id}
+PATCH /api/organizations/{org_id}/exhibit/checklist-templates/{template_id} token
+POST /api/organizations/{org_id}/exhibit/checklist-templates/{template_id}/versions token
+GET /api/organizations/{org_id}/exhibit/checklist-templates/{template_id}/versions/{version_id}
+PATCH /api/organizations/{org_id}/exhibit/checklist-templates/{template_id}/versions/{version_id} token
+POST /api/organizations/{org_id}/exhibit/checklist-templates/{template_id}/versions/{version_id}/items token
+DELETE /api/organizations/{org_id}/exhibit/checklist-templates/{template_id}/versions/{version_id}/items/{item_id} token
+PATCH /api/organizations/{org_id}/exhibit/checklist-templates/{template_id}/versions/{version_id}/items/{item_id} token
+POST /api/organizations/{org_id}/exhibit/checklist-templates/{template_id}/versions/{version_id}/publish token
+PATCH /api/organizations/{org_id}/exhibit/checklists/items/{item_id} token
+GET /api/organizations/{org_id}/exhibit/checklists/items/{item_id}/links
+GET /api/organizations/{org_id}/exhibit/exhibitions
+POST /api/organizations/{org_id}/exhibit/exhibitions token
+DELETE /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id} token
+GET /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}
+PATCH /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id} token
+GET /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/budget
+POST /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/budget token
+POST /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/budget/bulk token
+GET /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/budget/export
+GET /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/budget/summary
+DELETE /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/budget/{line_id} token
+GET /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/budget/{line_id}
+PATCH /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/budget/{line_id} token
+POST /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/budget/{line_id}/links token
+DELETE /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/budget/{line_id}/links/{link_id} token
+GET /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/checklists
+POST /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/checklists token
+DELETE /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/checklists/{checklist_id} token
+GET /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/checklists/{checklist_id}
+POST /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/checklists/{checklist_id}/items token
+DELETE /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/checklists/{checklist_id}/items/{item_id} token
+PATCH /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/checklists/{checklist_id}/items/{item_id} token
+POST /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/checklists/{checklist_id}/items/{item_id}/links token
+DELETE /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/checklists/{checklist_id}/items/{item_id}/links/{link_id} token
+POST /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/checklists/{checklist_id}/items/{item_id}/status token
+GET /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/content-blocks
+POST /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/content-blocks token
+PATCH /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/content-blocks/reorder token
+DELETE /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/content-blocks/{block_id} token
+PATCH /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/content-blocks/{block_id} token
+GET /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/execution-dashboard
+POST /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/exports/elevation-pdf token
+POST /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/exports/execution-pack/budget-csv token
+POST /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/exports/execution-pack/checklist-pdf token
+POST /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/exports/execution-pack/object-list-csv token
+POST /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/exports/execution-pack/object-list-pdf token
+POST /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/exports/execution-pack/shipment-pdf token
+POST /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/exports/installation-spec token
+POST /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/exports/object-checklist token
+POST /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/floor-plans token
+DELETE /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/floor-plans/{floor_plan_id} token
+GET /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/info-requests
+POST /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/info-requests token
+GET /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/info-requests/summary
+DELETE /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/info-requests/{request_id} token
+GET /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/info-requests/{request_id}
+PATCH /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/info-requests/{request_id} token
+POST /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/info-requests/{request_id}/documents token
+DELETE /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/info-requests/{request_id}/documents/{link_id} token
+GET /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/labels
+POST /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/labels/generate token
+POST /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/labels/{label_id}/approve token
+GET /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/loans
+POST /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/loans token
+GET /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/loans/summary
+DELETE /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/loans/{link_id} token
+GET /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/loans/{link_id}
+PATCH /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/loans/{link_id} token
+POST /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/loans/{link_id}/agreement token
+POST /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/loans/{link_id}/insurance token
+POST /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/loans/{link_id}/link token
+POST /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/loans/{link_id}/status token
+GET /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/objects
+POST /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/objects token
+GET /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/objects/for-editor
+DELETE /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/objects/{exhibition_object_id} token
+PATCH /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/objects/{exhibition_object_id} token
+POST /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/placements token
+DELETE /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/placements/{placement_id} token
+PATCH /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/placements/{placement_id} token
+GET /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/venues
+POST /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/venues token
+DELETE /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/venues/{exhibition_venue_id} token
+PATCH /api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/venues/{exhibition_venue_id} token
+POST /api/organizations/{org_id}/exhibit/floor-plans/validate-geometry token
+DELETE /api/organizations/{org_id}/exhibit/floor-plans/{floor_plan_id} token
+GET /api/organizations/{org_id}/exhibit/floor-plans/{floor_plan_id}
+PATCH /api/organizations/{org_id}/exhibit/floor-plans/{floor_plan_id} token
+DELETE /api/organizations/{org_id}/exhibit/floor-plans/{floor_plan_id}/background token
+POST /api/organizations/{org_id}/exhibit/floor-plans/{floor_plan_id}/background token
+GET /api/organizations/{org_id}/exhibit/frame-styles
+POST /api/organizations/{org_id}/exhibit/frame-styles token
+DELETE /api/organizations/{org_id}/exhibit/frame-styles/{style_id} token
+PATCH /api/organizations/{org_id}/exhibit/frame-styles/{style_id} token
+GET /api/organizations/{org_id}/exhibit/info-request-enums
+GET /api/organizations/{org_id}/exhibit/info-request-templates
+POST /api/organizations/{org_id}/exhibit/info-request-templates token
+DELETE /api/organizations/{org_id}/exhibit/info-request-templates/{template_id} token
+GET /api/organizations/{org_id}/exhibit/info-request-templates/{template_id}
+PATCH /api/organizations/{org_id}/exhibit/info-request-templates/{template_id} token
+POST /api/organizations/{org_id}/exhibit/info-request-templates/{template_id}/items token
+DELETE /api/organizations/{org_id}/exhibit/info-request-templates/{template_id}/items/{item_id} token
+PATCH /api/organizations/{org_id}/exhibit/info-request-templates/{template_id}/items/{item_id} token
+GET /api/organizations/{org_id}/exhibit/label-templates
+POST /api/organizations/{org_id}/exhibit/label-templates token
+DELETE /api/organizations/{org_id}/exhibit/label-templates/{template_id} token
+PATCH /api/organizations/{org_id}/exhibit/label-templates/{template_id} token
+GET /api/organizations/{org_id}/exhibit/loans/enums
+GET /api/organizations/{org_id}/exhibit/mount-configs
+POST /api/organizations/{org_id}/exhibit/mount-configs token
+DELETE /api/organizations/{org_id}/exhibit/mount-configs/{config_id} token
+PATCH /api/organizations/{org_id}/exhibit/mount-configs/{config_id} token
+GET /api/organizations/{org_id}/exhibit/venues
+POST /api/organizations/{org_id}/exhibit/venues token
+DELETE /api/organizations/{org_id}/exhibit/venues/{venue_id} token
+GET /api/organizations/{org_id}/exhibit/venues/{venue_id}
+PATCH /api/organizations/{org_id}/exhibit/venues/{venue_id} token
+POST /api/organizations/{org_id}/exhibit/venues/{venue_id}/floor-plans token
+GET /api/organizations/{org_id}/field-access/grants/{role_id}
+PUT /api/organizations/{org_id}/field-access/grants/{role_id} token
+DELETE /api/organizations/{org_id}/field-access/grants/{role_id}/{policy_id} token
+GET /api/organizations/{org_id}/field-access/policies
+GET /api/organizations/{org_id}/iiif/objects/{object_id}/manifest.json
+GET /api/organizations/{org_id}/ill/catalogs
+POST /api/organizations/{org_id}/ill/catalogs/{connection_id}/copy token
+POST /api/organizations/{org_id}/ill/catalogs/{connection_id}/file token
+POST /api/organizations/{org_id}/ill/closures token
+DELETE /api/organizations/{org_id}/ill/closures/{closure_id} token
+GET /api/organizations/{org_id}/ill/connections
+POST /api/organizations/{org_id}/ill/connections token
+POST /api/organizations/{org_id}/ill/connections/try token
+DELETE /api/organizations/{org_id}/ill/connections/{connection_id} token
+GET /api/organizations/{org_id}/ill/connections/{connection_id}
+PATCH /api/organizations/{org_id}/ill/connections/{connection_id} token
+GET /api/organizations/{org_id}/ill/directory/export
+POST /api/organizations/{org_id}/ill/directory/load token
+GET /api/organizations/{org_id}/ill/libraries
+POST /api/organizations/{org_id}/ill/libraries token
+DELETE /api/organizations/{org_id}/ill/libraries/{library_id} token
+GET /api/organizations/{org_id}/ill/libraries/{library_id}
+PATCH /api/organizations/{org_id}/ill/libraries/{library_id} token
+POST /api/organizations/{org_id}/ill/libraries/{library_id}/closures token
+GET /api/organizations/{org_id}/ill/libraries/{library_id}/lenders
+PUT /api/organizations/{org_id}/ill/libraries/{library_id}/lenders token
+PUT /api/organizations/{org_id}/ill/libraries/{library_id}/staff token
+GET /api/organizations/{org_id}/ill/me
+GET /api/organizations/{org_id}/ill/people
+POST /api/organizations/{org_id}/ill/print token
+GET /api/organizations/{org_id}/ill/print/sheets
+GET /api/organizations/{org_id}/ill/reports
+GET /api/organizations/{org_id}/ill/reports/{key}
+GET /api/organizations/{org_id}/ill/requests
+POST /api/organizations/{org_id}/ill/requests token
+GET /api/organizations/{org_id}/ill/requests/counts
+GET /api/organizations/{org_id}/ill/requests/{request_id}
+PATCH /api/organizations/{org_id}/ill/requests/{request_id} token
+POST /api/organizations/{org_id}/ill/requests/{request_id}/read token
+POST /api/organizations/{org_id}/ill/requests/{request_id}/unsent/{message_id}/{what} token
+POST /api/organizations/{org_id}/ill/requests/{request_id}/{action} token
+POST /api/organizations/{org_id}/ill/route token
+GET /api/organizations/{org_id}/ill/search
+GET /api/organizations/{org_id}/ill/search/stream
+GET /api/organizations/{org_id}/ill/search/title
+GET /api/organizations/{org_id}/ill/settings
+PATCH /api/organizations/{org_id}/ill/settings token
+GET /api/organizations/{org_id}/ill/systems
+POST /api/organizations/{org_id}/ill/systems/try token
+POST /api/organizations/{org_id}/invitations token
+GET /api/organizations/{org_id}/library/calendar
+POST /api/organizations/{org_id}/library/calendar/closures token
+DELETE /api/organizations/{org_id}/library/calendar/closures/{closure_id} token
+PATCH /api/organizations/{org_id}/library/calendar/closures/{closure_id} token
+GET /api/organizations/{org_id}/library/calendar/days
+POST /api/organizations/{org_id}/library/calendar/move-due-dates token
+PUT /api/organizations/{org_id}/library/calendar/weekdays token
+GET /api/organizations/{org_id}/library/circulation-rules
+POST /api/organizations/{org_id}/library/circulation-rules token
+GET /api/organizations/{org_id}/library/circulation-rules/match
+DELETE /api/organizations/{org_id}/library/circulation-rules/{rule_id} token
+PATCH /api/organizations/{org_id}/library/circulation-rules/{rule_id} token
+GET /api/organizations/{org_id}/library/connections
+POST /api/organizations/{org_id}/library/copy-catalog/records token
+GET /api/organizations/{org_id}/library/copy-catalog/search
+GET /api/organizations/{org_id}/library/copy-catalog/sources
+GET /api/organizations/{org_id}/library/covers
+POST /api/organizations/{org_id}/library/covers/fetch token
+GET /api/organizations/{org_id}/library/disclosures
+GET /api/organizations/{org_id}/library/export
+POST /api/organizations/{org_id}/library/fast-add token
+GET /api/organizations/{org_id}/library/fine-policies
+POST /api/organizations/{org_id}/library/fine-policies token
+DELETE /api/organizations/{org_id}/library/fine-policies/{fine_policy_id} token
+GET /api/organizations/{org_id}/library/fine-policies/{fine_policy_id}
+PATCH /api/organizations/{org_id}/library/fine-policies/{fine_policy_id} token
+GET /api/organizations/{org_id}/library/fines/charges
+POST /api/organizations/{org_id}/library/fines/charges token
+GET /api/organizations/{org_id}/library/fines/charges/{charge_id}
+POST /api/organizations/{org_id}/library/fines/charges/{charge_id}/cancel token
+POST /api/organizations/{org_id}/library/fines/pay token
+POST /api/organizations/{org_id}/library/fines/refund token
+POST /api/organizations/{org_id}/library/fines/set-off token
+GET /api/organizations/{org_id}/library/fines/transactions
+POST /api/organizations/{org_id}/library/fines/waive token
+GET /api/organizations/{org_id}/library/holds
+POST /api/organizations/{org_id}/library/holds token
+POST /api/organizations/{org_id}/library/holds/clear-shelf token
+POST /api/organizations/{org_id}/library/holds/put-aside token
+GET /api/organizations/{org_id}/library/holds/to-pull
+GET /api/organizations/{org_id}/library/holds/{hold_id}
+PATCH /api/organizations/{org_id}/library/holds/{hold_id} token
+POST /api/organizations/{org_id}/library/holds/{hold_id}/cancel token
+POST /api/organizations/{org_id}/library/import token
+GET /api/organizations/{org_id}/library/inventories
+POST /api/organizations/{org_id}/library/inventories token
+DELETE /api/organizations/{org_id}/library/inventories/{inventory_id} token
+GET /api/organizations/{org_id}/library/inventories/{inventory_id}
+POST /api/organizations/{org_id}/library/inventories/{inventory_id}/close token
+POST /api/organizations/{org_id}/library/inventories/{inventory_id}/mark-missing token
+GET /api/organizations/{org_id}/library/inventories/{inventory_id}/results
+POST /api/organizations/{org_id}/library/inventories/{inventory_id}/scans token
+POST /api/organizations/{org_id}/library/items/batch token
+POST /api/organizations/{org_id}/library/items/load token
+POST /api/organizations/{org_id}/library/labels token
+GET /api/organizations/{org_id}/library/labels/layouts
+GET /api/organizations/{org_id}/library/loan-policies
+POST /api/organizations/{org_id}/library/loan-policies token
+DELETE /api/organizations/{org_id}/library/loan-policies/{loan_policy_id} token
+GET /api/organizations/{org_id}/library/loan-policies/{loan_policy_id}
+PATCH /api/organizations/{org_id}/library/loan-policies/{loan_policy_id} token
+GET /api/organizations/{org_id}/library/loan-types
+POST /api/organizations/{org_id}/library/loan-types token
+DELETE /api/organizations/{org_id}/library/loan-types/{loan_type_id} token
+GET /api/organizations/{org_id}/library/loan-types/{loan_type_id}
+PATCH /api/organizations/{org_id}/library/loan-types/{loan_type_id} token
+GET /api/organizations/{org_id}/library/loans
+POST /api/organizations/{org_id}/library/loans token
+POST /api/organizations/{org_id}/library/loans/check-in token
+POST /api/organizations/{org_id}/library/loans/history/load token
+POST /api/organizations/{org_id}/library/loans/load token
+POST /api/organizations/{org_id}/library/loans/patron token
+GET /api/organizations/{org_id}/library/loans/patron/{patron_id}
+GET /api/organizations/{org_id}/library/loans/statistics
+GET /api/organizations/{org_id}/library/loans/{loan_id}
+POST /api/organizations/{org_id}/library/loans/{loan_id}/check-in token
+POST /api/organizations/{org_id}/library/loans/{loan_id}/lost token
+POST /api/organizations/{org_id}/library/loans/{loan_id}/renew token
+GET /api/organizations/{org_id}/library/locations
+POST /api/organizations/{org_id}/library/locations token
+DELETE /api/organizations/{org_id}/library/locations/{location_id} token
+GET /api/organizations/{org_id}/library/locations/{location_id}
+PATCH /api/organizations/{org_id}/library/locations/{location_id} token
+GET /api/organizations/{org_id}/library/material-types
+POST /api/organizations/{org_id}/library/material-types token
+DELETE /api/organizations/{org_id}/library/material-types/{material_type_id} token
+GET /api/organizations/{org_id}/library/material-types/{material_type_id}
+PATCH /api/organizations/{org_id}/library/material-types/{material_type_id} token
+GET /api/organizations/{org_id}/library/names
+POST /api/organizations/{org_id}/library/names token
+DELETE /api/organizations/{org_id}/library/names/{name_id} token
+GET /api/organizations/{org_id}/library/names/{name_id}
+PATCH /api/organizations/{org_id}/library/names/{name_id} token
+GET /api/organizations/{org_id}/library/notice-texts
+PUT /api/organizations/{org_id}/library/notice-texts/{kind}/{stage} token
+POST /api/organizations/{org_id}/library/notice-texts/{kind}/{stage}/preview token
+GET /api/organizations/{org_id}/library/notices
+GET /api/organizations/{org_id}/library/notices/letters
+POST /api/organizations/{org_id}/library/notices/letters token
+POST /api/organizations/{org_id}/library/notices/send token
+GET /api/organizations/{org_id}/library/patron-categories
+POST /api/organizations/{org_id}/library/patron-categories token
+DELETE /api/organizations/{org_id}/library/patron-categories/{patron_category_id} token
+GET /api/organizations/{org_id}/library/patron-categories/{patron_category_id}
+PATCH /api/organizations/{org_id}/library/patron-categories/{patron_category_id} token
+GET /api/organizations/{org_id}/library/patron-reads
+GET /api/organizations/{org_id}/library/patron-reads/staff
+GET /api/organizations/{org_id}/library/patrons
+POST /api/organizations/{org_id}/library/patrons token
+GET /api/organizations/{org_id}/library/patrons/export
+POST /api/organizations/{org_id}/library/patrons/load token
+DELETE /api/organizations/{org_id}/library/patrons/{patron_id} token
+GET /api/organizations/{org_id}/library/patrons/{patron_id}
+PATCH /api/organizations/{org_id}/library/patrons/{patron_id} token
+GET /api/organizations/{org_id}/library/patrons/{patron_id}/blocks
+POST /api/organizations/{org_id}/library/patrons/{patron_id}/blocks token
+DELETE /api/organizations/{org_id}/library/patrons/{patron_id}/blocks/{block_id} token
+PATCH /api/organizations/{org_id}/library/patrons/{patron_id}/blocks/{block_id} token
+POST /api/organizations/{org_id}/library/patrons/{patron_id}/blocks/{block_id}/lift token
+POST /api/organizations/{org_id}/library/patrons/{patron_id}/consents token
+POST /api/organizations/{org_id}/library/patrons/{patron_id}/consents/{consent_id}/withdraw token
+DELETE /api/organizations/{org_id}/library/patrons/{patron_id}/pin token
+PUT /api/organizations/{org_id}/library/patrons/{patron_id}/pin token
+POST /api/organizations/{org_id}/library/patrons/{patron_id}/pin/unlock token
+POST /api/organizations/{org_id}/library/patrons/{patron_id}/renew token
+GET /api/organizations/{org_id}/library/patrons/{patron_id}/sharing
+DELETE /api/organizations/{org_id}/library/patrons/{patron_id}/sign-in-service token
+GET /api/organizations/{org_id}/library/recipients
+POST /api/organizations/{org_id}/library/recipients token
+DELETE /api/organizations/{org_id}/library/recipients/{recipient_id} token
+PATCH /api/organizations/{org_id}/library/recipients/{recipient_id} token
+GET /api/organizations/{org_id}/library/records
+POST /api/organizations/{org_id}/library/records token
+DELETE /api/organizations/{org_id}/library/records/{record_id} token
+GET /api/organizations/{org_id}/library/records/{record_id}
+PATCH /api/organizations/{org_id}/library/records/{record_id} token
+POST /api/organizations/{org_id}/library/records/{record_id}/copy-notes token
+DELETE /api/organizations/{org_id}/library/records/{record_id}/copy-notes/{copy_note_id} token
+PATCH /api/organizations/{org_id}/library/records/{record_id}/copy-notes/{copy_note_id} token
+POST /api/organizations/{org_id}/library/records/{record_id}/cover token
+POST /api/organizations/{org_id}/library/records/{record_id}/holdings token
+DELETE /api/organizations/{org_id}/library/records/{record_id}/holdings/{holding_id} token
+PATCH /api/organizations/{org_id}/library/records/{record_id}/holdings/{holding_id} token
+POST /api/organizations/{org_id}/library/records/{record_id}/holdings/{holding_id}/items token
+DELETE /api/organizations/{org_id}/library/records/{record_id}/holdings/{holding_id}/items/{item_id} token
+PATCH /api/organizations/{org_id}/library/records/{record_id}/holdings/{holding_id}/items/{item_id} token
+GET /api/organizations/{org_id}/library/records/{record_id}/holdings/{holding_id}/items/{item_id}/media
+POST /api/organizations/{org_id}/library/records/{record_id}/holdings/{holding_id}/items/{item_id}/media token
+DELETE /api/organizations/{org_id}/library/records/{record_id}/holdings/{holding_id}/items/{item_id}/media/{media_id} token
+PATCH /api/organizations/{org_id}/library/records/{record_id}/holdings/{holding_id}/items/{item_id}/media/{media_id} token
+PUT /api/organizations/{org_id}/library/records/{record_id}/holdings/{holding_id}/items/{item_id}/media/{media_id}/primary token
+GET /api/organizations/{org_id}/library/records/{record_id}/media
+POST /api/organizations/{org_id}/library/records/{record_id}/media token
+DELETE /api/organizations/{org_id}/library/records/{record_id}/media/{media_id} token
+PATCH /api/organizations/{org_id}/library/records/{record_id}/media/{media_id} token
+PUT /api/organizations/{org_id}/library/records/{record_id}/media/{media_id}/primary token
+POST /api/organizations/{org_id}/library/records/{record_id}/names token
+DELETE /api/organizations/{org_id}/library/records/{record_id}/names/{link_id} token
+POST /api/organizations/{org_id}/library/records/{record_id}/subjects token
+DELETE /api/organizations/{org_id}/library/records/{record_id}/subjects/{link_id} token
+GET /api/organizations/{org_id}/library/reports
+GET /api/organizations/{org_id}/library/reports/circulation
+GET /api/organizations/{org_id}/library/reports/collection-by-location
+GET /api/organizations/{org_id}/library/reports/collection-by-type
+GET /api/organizations/{org_id}/library/reports/copies-added
+GET /api/organizations/{org_id}/library/reports/missing
+GET /api/organizations/{org_id}/library/reports/overdue
+GET /api/organizations/{org_id}/library/reports/patrons
+GET /api/organizations/{org_id}/library/requests
+POST /api/organizations/{org_id}/library/requests token
+GET /api/organizations/{org_id}/library/requests/paging
+GET /api/organizations/{org_id}/library/requests/statistics
+GET /api/organizations/{org_id}/library/requests/{request_id}
+PATCH /api/organizations/{org_id}/library/requests/{request_id} token
+POST /api/organizations/{org_id}/library/requests/{request_id}/cancel token
+POST /api/organizations/{org_id}/library/requests/{request_id}/complete token
+POST /api/organizations/{org_id}/library/requests/{request_id}/deliver token
+POST /api/organizations/{org_id}/library/requests/{request_id}/issue token
+POST /api/organizations/{org_id}/library/requests/{request_id}/return token
+GET /api/organizations/{org_id}/library/saved-reports
+POST /api/organizations/{org_id}/library/saved-reports token
+DELETE /api/organizations/{org_id}/library/saved-reports/{saved_id} token
+PATCH /api/organizations/{org_id}/library/saved-reports/{saved_id} token
+GET /api/organizations/{org_id}/library/saved-reports/{saved_id}/run
+POST /api/organizations/{org_id}/library/search-index token
+GET /api/organizations/{org_id}/library/self-check
+POST /api/organizations/{org_id}/library/self-check token
+DELETE /api/organizations/{org_id}/library/self-check/{account_id} token
+PATCH /api/organizations/{org_id}/library/self-check/{account_id} token
+POST /api/organizations/{org_id}/library/self-check/{account_id}/password token
+GET /api/organizations/{org_id}/library/settings
+PUT /api/organizations/{org_id}/library/settings token
+GET /api/organizations/{org_id}/library/subjects
+POST /api/organizations/{org_id}/library/subjects token
+DELETE /api/organizations/{org_id}/library/subjects/{subject_id} token
+GET /api/organizations/{org_id}/library/subjects/{subject_id}
+PATCH /api/organizations/{org_id}/library/subjects/{subject_id} token
+GET /api/organizations/{org_id}/library/to-catalog
+GET /api/organizations/{org_id}/library/visits
+POST /api/organizations/{org_id}/library/visits token
+POST /api/organizations/{org_id}/library/visits/sign-out-all token
+DELETE /api/organizations/{org_id}/library/visits/{visit_id} token
+POST /api/organizations/{org_id}/library/visits/{visit_id}/sign-out token
+GET /api/organizations/{org_id}/lod-readiness/dismissed-hints
+POST /api/organizations/{org_id}/lod-readiness/dismissed-hints token
+GET /api/organizations/{org_id}/lookups
+DELETE /api/organizations/{org_id}/lookups/values/{value_id} token
+PUT /api/organizations/{org_id}/lookups/values/{value_id} token
+PUT /api/organizations/{org_id}/lookups/values/{value_id}/hide token
+GET /api/organizations/{org_id}/lookups/{category_key}
+POST /api/organizations/{org_id}/lookups/{category_key} token
+PUT /api/organizations/{org_id}/lookups/{category_key}/sort token
+GET /api/organizations/{org_id}/media-collections
+POST /api/organizations/{org_id}/media-collections token
+DELETE /api/organizations/{org_id}/media-collections/{collection_id} token
+GET /api/organizations/{org_id}/media-collections/{collection_id}
+PATCH /api/organizations/{org_id}/media-collections/{collection_id} token
+POST /api/organizations/{org_id}/media-collections/{collection_id}/clear-consent token
+GET /api/organizations/{org_id}/media-collections/{collection_id}/consent-clearance
+DELETE /api/organizations/{org_id}/media-collections/{collection_id}/disable-public token
+POST /api/organizations/{org_id}/media-collections/{collection_id}/enable-public token
+GET /api/organizations/{org_id}/media-collections/{collection_id}/items
+POST /api/organizations/{org_id}/media-collections/{collection_id}/items token
+PATCH /api/organizations/{org_id}/media-collections/{collection_id}/items/reorder token
+DELETE /api/organizations/{org_id}/media-collections/{collection_id}/items/{media_id} token
+GET /api/organizations/{org_id}/media-collections/{collection_id}/public-share/access-log
+POST /api/organizations/{org_id}/media-collections/{collection_id}/public-share/rotate token
+PUT /api/organizations/{org_id}/media-collections/{collection_id}/public-share/settings token
+GET /api/organizations/{org_id}/media-collections/{collection_id}/shares
+POST /api/organizations/{org_id}/media-collections/{collection_id}/shares token
+DELETE /api/organizations/{org_id}/media-collections/{collection_id}/shares/{share_id} token
+GET /api/organizations/{org_id}/media/ai-config
+PUT /api/organizations/{org_id}/media/ai-config token
+GET /api/organizations/{org_id}/media/ai-mappings
+POST /api/organizations/{org_id}/media/ai-mappings token
+DELETE /api/organizations/{org_id}/media/ai-mappings/{mapping_id} token
+PUT /api/organizations/{org_id}/media/ai-mappings/{mapping_id} token
+POST /api/organizations/{org_id}/media/ai-tags/bulk-reprocess token
+POST /api/organizations/{org_id}/media/ai-tags/reapply-mappings token
+GET /api/organizations/{org_id}/media/ai-tags/stats
+GET /api/organizations/{org_id}/media/ai-tags/suggestions
+POST /api/organizations/{org_id}/media/bulk-transcribe token
+POST /api/organizations/{org_id}/media/clip/bulk-generate token
+POST /api/organizations/{org_id}/media/collections/{collection_id}/contact-sheet token
+GET /api/organizations/{org_id}/media/derivative-sizes
+POST /api/organizations/{org_id}/media/derivative-sizes token
+DELETE /api/organizations/{org_id}/media/derivative-sizes/{config_id} token
+PUT /api/organizations/{org_id}/media/derivative-sizes/{config_id} token
+GET /api/organizations/{org_id}/media/download-requests
+POST /api/organizations/{org_id}/media/download-requests token
+GET /api/organizations/{org_id}/media/download-requests/my
+GET /api/organizations/{org_id}/media/download-requests/{request_id}
+POST /api/organizations/{org_id}/media/download-requests/{request_id}/approve token
+POST /api/organizations/{org_id}/media/download-requests/{request_id}/cancel token
+POST /api/organizations/{org_id}/media/download-requests/{request_id}/deny token
+GET /api/organizations/{org_id}/media/download-requests/{request_id}/downloads
+POST /api/organizations/{org_id}/media/download-requests/{request_id}/downloads/{item_id}/record token
+POST /api/organizations/{org_id}/media/download-requests/{request_id}/fulfill token
+POST /api/organizations/{org_id}/media/download-requests/{request_id}/review token
+POST /api/organizations/{org_id}/media/duplicates token
+GET /api/organizations/{org_id}/media/expiration-alerts
+GET /api/organizations/{org_id}/media/expiration-alerts/summary
+PATCH /api/organizations/{org_id}/media/expiration-alerts/{alert_id}/acknowledge token
+PATCH /api/organizations/{org_id}/media/expiration-alerts/{alert_id}/dismiss token
+GET /api/organizations/{org_id}/media/field-inheritance-config
+POST /api/organizations/{org_id}/media/field-inheritance-config token
+POST /api/organizations/{org_id}/media/field-inheritance-config/seed token
+DELETE /api/organizations/{org_id}/media/field-inheritance-config/{config_id} token
+PATCH /api/organizations/{org_id}/media/field-inheritance-config/{config_id} token
+GET /api/organizations/{org_id}/media/folders
+POST /api/organizations/{org_id}/media/folders token
+DELETE /api/organizations/{org_id}/media/folders/{folder_id} token
+GET /api/organizations/{org_id}/media/folders/{folder_id}
+PATCH /api/organizations/{org_id}/media/folders/{folder_id} token
+GET /api/organizations/{org_id}/media/folders/{folder_id}/contents
+POST /api/organizations/{org_id}/media/folders/{folder_id}/move-items token
+GET /api/organizations/{org_id}/media/metadata-templates
+POST /api/organizations/{org_id}/media/metadata-templates token
+DELETE /api/organizations/{org_id}/media/metadata-templates/{template_id} token
+GET /api/organizations/{org_id}/media/metadata-templates/{template_id}
+PATCH /api/organizations/{org_id}/media/metadata-templates/{template_id} token
+POST /api/organizations/{org_id}/media/metadata-templates/{template_id}/set-default token
+GET /api/organizations/{org_id}/media/my-shares
+POST /api/organizations/{org_id}/media/search/visual token
+GET /api/organizations/{org_id}/media/similar/{media_id}
+GET /api/organizations/{org_id}/media/tag-definitions
+POST /api/organizations/{org_id}/media/tag-definitions token
+PUT /api/organizations/{org_id}/media/tag-definitions/reorder token
+DELETE /api/organizations/{org_id}/media/tag-definitions/{definition_id} token
+GET /api/organizations/{org_id}/media/tag-definitions/{definition_id}
+PUT /api/organizations/{org_id}/media/tag-definitions/{definition_id} token
+GET /api/organizations/{org_id}/media/tag-definitions/{definition_id}/values
+POST /api/organizations/{org_id}/media/tag-definitions/{definition_id}/values token
+PUT /api/organizations/{org_id}/media/tag-definitions/{definition_id}/values/reorder token
+DELETE /api/organizations/{org_id}/media/tag-definitions/{definition_id}/values/{value_id} token
+PUT /api/organizations/{org_id}/media/tag-definitions/{definition_id}/values/{value_id} token
+GET /api/organizations/{org_id}/media/tags/values
+POST /api/organizations/{org_id}/media/upload-from-url token
+GET /api/organizations/{org_id}/media/usage/report
+GET /api/organizations/{org_id}/media/watermark-templates
+POST /api/organizations/{org_id}/media/watermark-templates token
+DELETE /api/organizations/{org_id}/media/watermark-templates/{template_id} token
+GET /api/organizations/{org_id}/media/workspaces
+POST /api/organizations/{org_id}/media/workspaces token
+DELETE /api/organizations/{org_id}/media/workspaces/{workspace_id} token
+GET /api/organizations/{org_id}/media/workspaces/{workspace_id}
+PATCH /api/organizations/{org_id}/media/workspaces/{workspace_id} token
+GET /api/organizations/{org_id}/media/workspaces/{workspace_id}/actions
+GET /api/organizations/{org_id}/media/workspaces/{workspace_id}/actions/runs/{run_id}
+POST /api/organizations/{org_id}/media/workspaces/{workspace_id}/actions/{action}/execute token
+POST /api/organizations/{org_id}/media/workspaces/{workspace_id}/actions/{action}/preview token
+POST /api/organizations/{org_id}/media/workspaces/{workspace_id}/actions/{action}/validate token
+DELETE /api/organizations/{org_id}/media/workspaces/{workspace_id}/items token
+GET /api/organizations/{org_id}/media/workspaces/{workspace_id}/items
+POST /api/organizations/{org_id}/media/workspaces/{workspace_id}/items token
+POST /api/organizations/{org_id}/media/workspaces/{workspace_id}/items/reorder token
+GET /api/organizations/{org_id}/media/workspaces/{workspace_id}/shares
+POST /api/organizations/{org_id}/media/workspaces/{workspace_id}/shares token
+DELETE /api/organizations/{org_id}/media/workspaces/{workspace_id}/shares/{share_id} token
+GET /api/organizations/{org_id}/media/{media_id}/ai-tags
+POST /api/organizations/{org_id}/media/{media_id}/ai-tags/reprocess token
+DELETE /api/organizations/{org_id}/media/{media_id}/ai-tags/{ai_tag_id} token
+PATCH /api/organizations/{org_id}/media/{media_id}/ai-tags/{ai_tag_id} token
+GET /api/organizations/{org_id}/media/{media_id}/aip-manifest
+GET /api/organizations/{org_id}/media/{media_id}/alternatives
+POST /api/organizations/{org_id}/media/{media_id}/alternatives token
+DELETE /api/organizations/{org_id}/media/{media_id}/alternatives/{alt_id} token
+GET /api/organizations/{org_id}/media/{media_id}/alternatives/{alt_id}/download
+GET /api/organizations/{org_id}/media/{media_id}/annotations
+POST /api/organizations/{org_id}/media/{media_id}/annotations token
+DELETE /api/organizations/{org_id}/media/{media_id}/annotations/{annotation_id} token
+PUT /api/organizations/{org_id}/media/{media_id}/annotations/{annotation_id} token
+POST /api/organizations/{org_id}/media/{media_id}/clear-metadata-review token
+GET /api/organizations/{org_id}/media/{media_id}/consent
+POST /api/organizations/{org_id}/media/{media_id}/consent token
+DELETE /api/organizations/{org_id}/media/{media_id}/consent/{consent_id} token
+PUT /api/organizations/{org_id}/media/{media_id}/consent/{consent_id} token
+GET /api/organizations/{org_id}/media/{media_id}/consent/{consent_id}/document
+POST /api/organizations/{org_id}/media/{media_id}/consent/{consent_id}/document token
+POST /api/organizations/{org_id}/media/{media_id}/consent/{consent_id}/revoke token
+GET /api/organizations/{org_id}/media/{media_id}/download
+GET /api/organizations/{org_id}/media/{media_id}/embed-code
+POST /api/organizations/{org_id}/media/{media_id}/generate-descriptions token
+GET /api/organizations/{org_id}/media/{media_id}/information-packages
+GET /api/organizations/{org_id}/media/{media_id}/inherited-fields
+DELETE /api/organizations/{org_id}/media/{media_id}/lock token
+POST /api/organizations/{org_id}/media/{media_id}/lock token
+GET /api/organizations/{org_id}/media/{media_id}/preservation-events
+POST /api/organizations/{org_id}/media/{media_id}/publish token
+GET /api/organizations/{org_id}/media/{media_id}/replicas
+POST /api/organizations/{org_id}/media/{media_id}/review-metadata token
+GET /api/organizations/{org_id}/media/{media_id}/rights
+POST /api/organizations/{org_id}/media/{media_id}/rights token
+DELETE /api/organizations/{org_id}/media/{media_id}/rights/{rights_id} token
+PUT /api/organizations/{org_id}/media/{media_id}/rights/{rights_id} token
+GET /api/organizations/{org_id}/media/{media_id}/tags
+POST /api/organizations/{org_id}/media/{media_id}/tags token
+PUT /api/organizations/{org_id}/media/{media_id}/tags token
+DELETE /api/organizations/{org_id}/media/{media_id}/tags/{definition_id} token
+POST /api/organizations/{org_id}/media/{media_id}/transcribe token
+GET /api/organizations/{org_id}/media/{media_id}/transcript
+POST /api/organizations/{org_id}/media/{media_id}/transform token
+POST /api/organizations/{org_id}/media/{media_id}/unpublish token
+GET /api/organizations/{org_id}/media/{media_id}/usage
+POST /api/organizations/{org_id}/media/{media_id}/usage token
+POST /api/organizations/{org_id}/media/{media_id}/watermark token
+GET /api/organizations/{org_id}/notifications
+POST /api/organizations/{org_id}/notifications/read-all token
+GET /api/organizations/{org_id}/notifications/unread-count
+DELETE /api/organizations/{org_id}/notifications/{notification_id} token
+POST /api/organizations/{org_id}/notifications/{notification_id}/read token
+GET /api/organizations/{org_id}/on-demand-reports/available
+POST /api/organizations/{org_id}/on-demand-reports/generate token
+GET /api/organizations/{org_id}/on-demand-reports/runs
+GET /api/organizations/{org_id}/on-demand-reports/runs/{run_id}
+POST /api/organizations/{org_id}/on-demand-reports/runs/{run_id}/cancel token
+POST /api/organizations/{org_id}/on-demand-reports/runs/{run_id}/dismiss token
+GET /api/organizations/{org_id}/on-demand-reports/runs/{run_id}/download
+GET /api/organizations/{org_id}/preservation-events
+GET /api/organizations/{org_id}/preservation/action-plans
+POST /api/organizations/{org_id}/preservation/action-plans/{action_id}/approve token
+POST /api/organizations/{org_id}/preservation/action-plans/{action_id}/cancel token
+GET /api/organizations/{org_id}/preservation/at-risk-media
+GET /api/organizations/{org_id}/preservation/format-risk-summary
+GET /api/organizations/{org_id}/preservation/information-packages
+GET /api/organizations/{org_id}/preservation/policies
+POST /api/organizations/{org_id}/preservation/policies token
+DELETE /api/organizations/{org_id}/preservation/policies/{policy_id} token
+PUT /api/organizations/{org_id}/preservation/policies/{policy_id} token
+GET /api/organizations/{org_id}/preservation/replication-summary
+GET /api/organizations/{org_id}/preservation/retention-report
+DELETE /api/organizations/{org_id}/projection-profiles token
+GET /api/organizations/{org_id}/projection-profiles
+PUT /api/organizations/{org_id}/projection-profiles token
+GET /api/organizations/{org_id}/records/{entity_type}/{entity_id}/comments
+POST /api/organizations/{org_id}/records/{entity_type}/{entity_id}/comments token
+GET /api/organizations/{org_id}/records/{entity_type}/{entity_id}/comments/count
+GET /api/organizations/{org_id}/records/{entity_type}/{entity_id}/comments/export
+DELETE /api/organizations/{org_id}/records/{entity_type}/{entity_id}/watch token
+GET /api/organizations/{org_id}/records/{entity_type}/{entity_id}/watch
+POST /api/organizations/{org_id}/records/{entity_type}/{entity_id}/watch token
+GET /api/organizations/{org_id}/report-templates
+POST /api/organizations/{org_id}/report-templates token
+GET /api/organizations/{org_id}/report-templates/default/{template_name}
+DELETE /api/organizations/{org_id}/report-templates/{filename} token
+GET /api/organizations/{org_id}/report-templates/{filename}
+GET /api/organizations/{org_id}/reports/datasets/summary
+GET /api/organizations/{org_id}/reports/runs/daily
+GET /api/organizations/{org_id}/reports/summary
+GET /api/organizations/{org_id}/role-labels
+DELETE /api/organizations/{org_id}/role-labels/{role_key} token
+PUT /api/organizations/{org_id}/role-labels/{role_key} token
+GET /api/organizations/{org_id}/roles
+GET /api/organizations/{org_id}/settings
+GET /api/organizations/{org_id}/settings/media-rights-enforcement
+PUT /api/organizations/{org_id}/settings/media-rights-enforcement token
+GET /api/organizations/{org_id}/settings/procedure-enforcement
+PUT /api/organizations/{org_id}/settings/procedure-enforcement token
+POST /api/organizations/{org_id}/settings/procedure-enforcement/{procedure_type}/required-fields token
+DELETE /api/organizations/{org_id}/settings/procedure-enforcement/{procedure_type}/required-fields/{field} token
+GET /api/organizations/{org_id}/settings/report-formats
+PUT /api/organizations/{org_id}/settings/report-formats token
+GET /api/organizations/{org_id}/settings/role-testing
+PUT /api/organizations/{org_id}/settings/role-testing token
+GET /api/organizations/{org_id}/settings/vocabulary-validation
+PUT /api/organizations/{org_id}/settings/vocabulary-validation token
+GET /api/organizations/{org_id}/settings/{key}
+GET /api/organizations/{org_id}/sla/events
+GET /api/organizations/{org_id}/sla/policies
+POST /api/organizations/{org_id}/sla/policies token
+DELETE /api/organizations/{org_id}/sla/policies/{policy_id} token
+PUT /api/organizations/{org_id}/sla/policies/{policy_id} token
+GET /api/organizations/{org_id}/sla/status
+GET /api/organizations/{org_id}/sso
+PUT /api/organizations/{org_id}/sso token
+POST /api/organizations/{org_id}/sso/check token
+POST /api/organizations/{org_id}/sso/domains token
+DELETE /api/organizations/{org_id}/sso/domains/{domain_id} token
+POST /api/organizations/{org_id}/sso/domains/{domain_id}/verify token
+GET /api/organizations/{org_id}/sso/identities
+DELETE /api/organizations/{org_id}/sso/identities/{identity_id} token
+GET /api/organizations/{org_id}/sso/requests
+POST /api/organizations/{org_id}/sso/requests/{request_id}/approve token
+POST /api/organizations/{org_id}/sso/requests/{request_id}/decline token
+GET /api/organizations/{org_id}/storage
+DELETE /api/organizations/{org_id}/storage-config token
+GET /api/organizations/{org_id}/storage-config
+PUT /api/organizations/{org_id}/storage-config token
+POST /api/organizations/{org_id}/storage-config/cancel-migration token
+PUT /api/organizations/{org_id}/storage-config/cdn token
+POST /api/organizations/{org_id}/storage-config/migrate token
+GET /api/organizations/{org_id}/storage-config/migration-status
+POST /api/organizations/{org_id}/storage-config/test token
+GET /api/organizations/{org_id}/storage-config/verification-status/{task_id}
+POST /api/organizations/{org_id}/storage-config/verify-migration token
+GET /api/organizations/{org_id}/storage/analytics
+GET /api/organizations/{org_id}/tasks
+POST /api/organizations/{org_id}/tasks token
+GET /api/organizations/{org_id}/tasks/enums
+DELETE /api/organizations/{org_id}/tasks/{task_id} token
+GET /api/organizations/{org_id}/tasks/{task_id}
+PATCH /api/organizations/{org_id}/tasks/{task_id} token
+GET /api/organizations/{org_id}/users
+POST /api/organizations/{org_id}/users token
+PATCH /api/organizations/{org_id}/users/{user_id} token
+GET /api/organizations/{org_id}/users/{user_id}/app-roles
+DELETE /api/organizations/{org_id}/users/{user_id}/app-roles/{app_key} token
+PUT /api/organizations/{org_id}/users/{user_id}/app-roles/{app_key} token
+GET /api/organizations/{org_id}/work/assignees
+GET /api/organizations/{org_id}/work/tasks
+GET /api/organizations/{org_id}/work/tasks/count
+PATCH /api/organizations/{org_id}/work/tasks/{record_type}/{record_id}/assign token
+GET /api/organizations/{org_id}/workspaces
+POST /api/organizations/{org_id}/workspaces token
+DELETE /api/organizations/{org_id}/workspaces/{workspace_id} token
+GET /api/organizations/{org_id}/workspaces/{workspace_id}
+PATCH /api/organizations/{org_id}/workspaces/{workspace_id} token
+GET /api/organizations/{org_id}/workspaces/{workspace_id}/actions
+POST /api/organizations/{org_id}/workspaces/{workspace_id}/actions/{action}/execute token
+POST /api/organizations/{org_id}/workspaces/{workspace_id}/actions/{action}/preview token
+POST /api/organizations/{org_id}/workspaces/{workspace_id}/actions/{action}/validate token
+DELETE /api/organizations/{org_id}/workspaces/{workspace_id}/items token
+GET /api/organizations/{org_id}/workspaces/{workspace_id}/items
+POST /api/organizations/{org_id}/workspaces/{workspace_id}/items token
+POST /api/organizations/{org_id}/workspaces/{workspace_id}/items/reorder token
+PATCH /api/organizations/{org_id}/workspaces/{workspace_id}/items/{object_id}/pin token
+GET /api/organizations/{org_id}/workspaces/{workspace_id}/shares
+POST /api/organizations/{org_id}/workspaces/{workspace_id}/shares token
+DELETE /api/organizations/{org_id}/workspaces/{workspace_id}/shares/{share_id} token
+GET /api/organizations/{organization_id}/agent/admin/flagged-messages
+GET /api/organizations/{organization_id}/agent/admin/quality-stats
+GET /api/organizations/{organization_id}/agent/conversations
+POST /api/organizations/{organization_id}/agent/conversations token
+DELETE /api/organizations/{organization_id}/agent/conversations/{conversation_id} token
+POST /api/organizations/{organization_id}/agent/conversations/{conversation_id}/chat token
+GET /api/organizations/{organization_id}/agent/conversations/{conversation_id}/messages
+POST /api/organizations/{organization_id}/agent/conversations/{conversation_id}/messages/{message_id}/feedback token
+GET /api/organizations/{organization_id}/agent/plan-templates
+GET /api/organizations/{organization_id}/agent/plans
+POST /api/organizations/{organization_id}/agent/plans token
+GET /api/organizations/{organization_id}/agent/plans/count
+GET /api/organizations/{organization_id}/agent/plans/{plan_id}
+POST /api/organizations/{organization_id}/agent/plans/{plan_id}/run token
+POST /api/organizations/{organization_id}/agent/plans/{plan_id}/steps/{step_id}/decide token
+POST /api/organizations/{organization_id}/agent/plans/{plan_id}/steps/{step_id}/form-submitted token
+POST /api/organizations/{organization_id}/classify-all token
+GET /api/organizations/{organization_id}/collections/acquisitions
+POST /api/organizations/{organization_id}/collections/acquisitions token
+GET /api/organizations/{organization_id}/collections/acquisitions/{acquisition_id}
+PUT /api/organizations/{organization_id}/collections/acquisitions/{acquisition_id} token
+POST /api/organizations/{organization_id}/collections/acquisitions/{acquisition_id}/approve token
+POST /api/organizations/{organization_id}/collections/acquisitions/{acquisition_id}/complete token
+GET /api/organizations/{organization_id}/collections/acquisitions/{acquisition_id}/objects
+POST /api/organizations/{organization_id}/collections/acquisitions/{acquisition_id}/objects token
+DELETE /api/organizations/{organization_id}/collections/acquisitions/{acquisition_id}/objects/{object_id} token
+POST /api/organizations/{organization_id}/collections/acquisitions/{acquisition_id}/rollback token
+GET /api/organizations/{organization_id}/collections/authorities
+POST /api/organizations/{organization_id}/collections/authorities token
+DELETE /api/organizations/{organization_id}/collections/authorities/{authority_id} token
+GET /api/organizations/{organization_id}/collections/authorities/{authority_id}
+PUT /api/organizations/{organization_id}/collections/authorities/{authority_id} token
+POST /api/organizations/{organization_id}/collections/authorities/{authority_id}/merge token
+GET /api/organizations/{organization_id}/collections/authorities/{authority_id}/relations
+POST /api/organizations/{organization_id}/collections/authorities/{authority_id}/relations token
+DELETE /api/organizations/{organization_id}/collections/authorities/{authority_id}/relations/{relation_id} token
+POST /api/organizations/{organization_id}/collections/authorities/{authority_id}/verify token
+GET /api/organizations/{organization_id}/collections/condition-reports
+POST /api/organizations/{organization_id}/collections/condition-reports token
+DELETE /api/organizations/{organization_id}/collections/condition-reports/{report_id} token
+GET /api/organizations/{organization_id}/collections/condition-reports/{report_id}
+PUT /api/organizations/{organization_id}/collections/condition-reports/{report_id} token
+POST /api/organizations/{organization_id}/collections/condition-reports/{report_id}/complete token
+POST /api/organizations/{organization_id}/collections/condition-reports/{report_id}/review token
+GET /api/organizations/{organization_id}/collections/conservation
+POST /api/organizations/{organization_id}/collections/conservation token
+GET /api/organizations/{organization_id}/collections/conservation/{treatment_id}
+PUT /api/organizations/{organization_id}/collections/conservation/{treatment_id} token
+POST /api/organizations/{organization_id}/collections/conservation/{treatment_id}/approve token
+POST /api/organizations/{organization_id}/collections/conservation/{treatment_id}/complete token
+POST /api/organizations/{organization_id}/collections/conservation/{treatment_id}/start token
+GET /api/organizations/{organization_id}/collections/constituent-roles/{entity_type}
+GET /api/organizations/{organization_id}/collections/constituent-xrefs
+POST /api/organizations/{organization_id}/collections/constituent-xrefs token
+DELETE /api/organizations/{organization_id}/collections/constituent-xrefs/{xref_id} token
+PATCH /api/organizations/{organization_id}/collections/constituent-xrefs/{xref_id} token
+GET /api/organizations/{organization_id}/collections/constituents
+POST /api/organizations/{organization_id}/collections/constituents token
+GET /api/organizations/{organization_id}/collections/constituents/enums
+POST /api/organizations/{organization_id}/collections/constituents/import-ulan token
+GET /api/organizations/{organization_id}/collections/constituents/loc-search
+GET /api/organizations/{organization_id}/collections/constituents/search
+GET /api/organizations/{organization_id}/collections/constituents/ulan-search
+GET /api/organizations/{organization_id}/collections/constituents/ulan/{ulan_id}
+GET /api/organizations/{organization_id}/collections/constituents/viaf-search
+GET /api/organizations/{organization_id}/collections/constituents/wikidata-search
+DELETE /api/organizations/{organization_id}/collections/constituents/{constituent_id} token
+GET /api/organizations/{organization_id}/collections/constituents/{constituent_id}
+PATCH /api/organizations/{organization_id}/collections/constituents/{constituent_id} token
+PUT /api/organizations/{organization_id}/collections/constituents/{constituent_id} token
+POST /api/organizations/{organization_id}/collections/constituents/{constituent_id}/merge token
+GET /api/organizations/{organization_id}/collections/constituents/{constituent_id}/objects
+GET /api/organizations/{organization_id}/collections/constituents/{constituent_id}/relations
+POST /api/organizations/{organization_id}/collections/constituents/{constituent_id}/relations token
+DELETE /api/organizations/{organization_id}/collections/constituents/{constituent_id}/relations/{relation_id} token
+POST /api/organizations/{organization_id}/collections/constituents/{constituent_id}/verify token
+GET /api/organizations/{organization_id}/collections/deaccessions
+POST /api/organizations/{organization_id}/collections/deaccessions token
+GET /api/organizations/{organization_id}/collections/deaccessions/{deaccession_id}
+PUT /api/organizations/{organization_id}/collections/deaccessions/{deaccession_id} token
+POST /api/organizations/{organization_id}/collections/deaccessions/{deaccession_id}/approve token
+GET /api/organizations/{organization_id}/collections/deaccessions/{deaccession_id}/audit
+POST /api/organizations/{organization_id}/collections/deaccessions/{deaccession_id}/complete token
+POST /api/organizations/{organization_id}/collections/deaccessions/{deaccession_id}/review token
+POST /api/organizations/{organization_id}/collections/deaccessions/{deaccession_id}/rollback token
+GET /api/organizations/{organization_id}/collections/discover-config
+PUT /api/organizations/{organization_id}/collections/discover-config token
+GET /api/organizations/{organization_id}/collections/discover/members
+POST /api/organizations/{organization_id}/collections/discover/members token
+PUT /api/organizations/{organization_id}/collections/discover/members/settings token
+POST /api/organizations/{organization_id}/collections/discover/members/{member_id}/approve token
+POST /api/organizations/{organization_id}/collections/discover/members/{member_id}/sign-in-link token
+POST /api/organizations/{organization_id}/collections/discover/members/{member_id}/suspend token
+GET /api/organizations/{organization_id}/collections/discover/public-fields
+PUT /api/organizations/{organization_id}/collections/discover/public-fields token
+POST /api/organizations/{organization_id}/collections/discover/publish-by-criteria token
+GET /api/organizations/{organization_id}/collections/discover/schedules
+POST /api/organizations/{organization_id}/collections/discover/schedules token
+DELETE /api/organizations/{organization_id}/collections/discover/schedules/{schedule_id} token
+GET /api/organizations/{organization_id}/collections/discover/stats
+POST /api/organizations/{organization_id}/collections/ead/import token
+GET /api/organizations/{organization_id}/collections/entries
+POST /api/organizations/{organization_id}/collections/entries token
+GET /api/organizations/{organization_id}/collections/entries/{entry_id}
+PUT /api/organizations/{organization_id}/collections/entries/{entry_id} token
+POST /api/organizations/{organization_id}/collections/entries/{entry_id}/accession token
+POST /api/organizations/{organization_id}/collections/entries/{entry_id}/items token
+DELETE /api/organizations/{organization_id}/collections/entries/{entry_id}/items/{entry_item_id} token
+PUT /api/organizations/{organization_id}/collections/entries/{entry_id}/items/{entry_item_id} token
+GET /api/organizations/{organization_id}/collections/entries/{entry_id}/items/{entry_item_id}/media
+POST /api/organizations/{organization_id}/collections/entries/{entry_id}/items/{entry_item_id}/media token
+DELETE /api/organizations/{organization_id}/collections/entries/{entry_id}/items/{entry_item_id}/media/{media_id} token
+PUT /api/organizations/{organization_id}/collections/entries/{entry_id}/items/{entry_item_id}/media/{media_id}/primary token
+GET /api/organizations/{organization_id}/collections/entries/{entry_id}/loans-in
+POST /api/organizations/{organization_id}/collections/entries/{entry_id}/mark-returned token
+GET /api/organizations/{organization_id}/collections/entries/{entry_id}/media
+POST /api/organizations/{organization_id}/collections/entries/{entry_id}/process token
+POST /api/organizations/{organization_id}/collections/entries/{entry_id}/receive token
+POST /api/organizations/{organization_id}/collections/entries/{entry_id}/return token
+GET /api/organizations/{organization_id}/collections/exits
+POST /api/organizations/{organization_id}/collections/exits token
+GET /api/organizations/{organization_id}/collections/exits/{exit_id}
+PUT /api/organizations/{organization_id}/collections/exits/{exit_id} token
+POST /api/organizations/{organization_id}/collections/exits/{exit_id}/acknowledge token
+POST /api/organizations/{organization_id}/collections/exits/{exit_id}/dispatch token
+POST /api/organizations/{organization_id}/collections/exits/{exit_id}/rollback token
+GET /api/organizations/{organization_id}/collections/loans-in
+POST /api/organizations/{organization_id}/collections/loans-in token
+GET /api/organizations/{organization_id}/collections/loans-in/{loan_id}
+PUT /api/organizations/{organization_id}/collections/loans-in/{loan_id} token
+POST /api/organizations/{organization_id}/collections/loans-in/{loan_id}/approve token
+GET /api/organizations/{organization_id}/collections/loans-in/{loan_id}/monitoring
+PATCH /api/organizations/{organization_id}/collections/loans-in/{loan_id}/monitoring/{event_id} token
+GET /api/organizations/{organization_id}/collections/loans-in/{loan_id}/object-entries
+POST /api/organizations/{organization_id}/collections/loans-in/{loan_id}/object-entries token
+DELETE /api/organizations/{organization_id}/collections/loans-in/{loan_id}/object-entries/{loan_in_entry_id} token
+GET /api/organizations/{organization_id}/collections/loans-in/{loan_id}/objects
+POST /api/organizations/{organization_id}/collections/loans-in/{loan_id}/objects token
+DELETE /api/organizations/{organization_id}/collections/loans-in/{loan_id}/objects/{loan_object_id} token
+PUT /api/organizations/{organization_id}/collections/loans-in/{loan_id}/objects/{loan_object_id} token
+POST /api/organizations/{organization_id}/collections/loans-in/{loan_id}/receive token
+POST /api/organizations/{organization_id}/collections/loans-in/{loan_id}/rollback token
+GET /api/organizations/{organization_id}/collections/loans-out
+POST /api/organizations/{organization_id}/collections/loans-out token
+GET /api/organizations/{organization_id}/collections/loans-out/{loan_id}
+PUT /api/organizations/{organization_id}/collections/loans-out/{loan_id} token
+POST /api/organizations/{organization_id}/collections/loans-out/{loan_id}/approve token
+POST /api/organizations/{organization_id}/collections/loans-out/{loan_id}/dispatch token
+GET /api/organizations/{organization_id}/collections/loans-out/{loan_id}/monitoring
+PATCH /api/organizations/{organization_id}/collections/loans-out/{loan_id}/monitoring/{event_id} token
+GET /api/organizations/{organization_id}/collections/loans-out/{loan_id}/objects
+POST /api/organizations/{organization_id}/collections/loans-out/{loan_id}/objects token
+DELETE /api/organizations/{organization_id}/collections/loans-out/{loan_id}/objects/{loan_object_id} token
+PUT /api/organizations/{organization_id}/collections/loans-out/{loan_id}/objects/{loan_object_id} token
+GET /api/organizations/{organization_id}/collections/loans-out/{loan_id}/renewals
+POST /api/organizations/{organization_id}/collections/loans-out/{loan_id}/renewals token
+POST /api/organizations/{organization_id}/collections/loans-out/{loan_id}/return token
+POST /api/organizations/{organization_id}/collections/loans-out/{loan_id}/rollback token
+POST /api/organizations/{organization_id}/collections/loans-out/{loan_id}/status token
+GET /api/organizations/{organization_id}/collections/locations
+POST /api/organizations/{organization_id}/collections/locations token
+DELETE /api/organizations/{organization_id}/collections/locations/{location_id} token
+GET /api/organizations/{organization_id}/collections/locations/{location_id}
+PUT /api/organizations/{organization_id}/collections/locations/{location_id} token
+GET /api/organizations/{organization_id}/collections/movements
+POST /api/organizations/{organization_id}/collections/movements token
+DELETE /api/organizations/{organization_id}/collections/movements/{movement_id} token
+GET /api/organizations/{organization_id}/collections/movements/{movement_id}
+PUT /api/organizations/{organization_id}/collections/movements/{movement_id} token
+DELETE /api/organizations/{organization_id}/collections/nagpra-actions/{action_id} token
+GET /api/organizations/{organization_id}/collections/nagpra-actions/{action_id}
+PUT /api/organizations/{organization_id}/collections/nagpra-actions/{action_id} token
+GET /api/organizations/{organization_id}/collections/nagpra-actions/{action_id}/consultation-events
+POST /api/organizations/{organization_id}/collections/nagpra-actions/{action_id}/consultation-events token
+DELETE /api/organizations/{organization_id}/collections/nagpra-actions/{action_id}/consultation-events/{event_id} token
+PUT /api/organizations/{organization_id}/collections/nagpra-actions/{action_id}/consultation-events/{event_id} token
+GET /api/organizations/{organization_id}/collections/objects
+POST /api/organizations/{organization_id}/collections/objects token
+POST /api/organizations/{organization_id}/collections/objects/bulk-discoverable token
+DELETE /api/organizations/{organization_id}/collections/objects/{object_id} token
+GET /api/organizations/{organization_id}/collections/objects/{object_id}
+PUT /api/organizations/{organization_id}/collections/objects/{object_id} token
+GET /api/organizations/{organization_id}/collections/objects/{object_id}/acquisition
+PUT /api/organizations/{organization_id}/collections/objects/{object_id}/acquisition token
+GET /api/organizations/{organization_id}/collections/objects/{object_id}/authorities
+POST /api/organizations/{organization_id}/collections/objects/{object_id}/authorities token
+DELETE /api/organizations/{organization_id}/collections/objects/{object_id}/authorities/{link_id} token
+PUT /api/organizations/{organization_id}/collections/objects/{object_id}/authorities/{link_id} token
+POST /api/organizations/{organization_id}/collections/objects/{object_id}/children/reorder token
+GET /api/organizations/{organization_id}/collections/objects/{object_id}/completeness
+GET /api/organizations/{organization_id}/collections/objects/{object_id}/constituents
+POST /api/organizations/{organization_id}/collections/objects/{object_id}/constituents token
+DELETE /api/organizations/{organization_id}/collections/objects/{object_id}/constituents/{xref_id} token
+PUT /api/organizations/{organization_id}/collections/objects/{object_id}/constituents/{xref_id} token
+GET /api/organizations/{organization_id}/collections/objects/{object_id}/discover-preview
+PATCH /api/organizations/{organization_id}/collections/objects/{object_id}/discoverable token
+GET /api/organizations/{organization_id}/collections/objects/{object_id}/ead
+GET /api/organizations/{organization_id}/collections/objects/{object_id}/flags
+PUT /api/organizations/{organization_id}/collections/objects/{object_id}/flags token
+GET /api/organizations/{organization_id}/collections/objects/{object_id}/hierarchy
+POST /api/organizations/{organization_id}/collections/objects/{object_id}/move token
+GET /api/organizations/{organization_id}/collections/objects/{object_id}/movements
+GET /api/organizations/{organization_id}/collections/objects/{object_id}/nagpra
+POST /api/organizations/{organization_id}/collections/objects/{object_id}/nagpra token
+PUT /api/organizations/{organization_id}/collections/objects/{object_id}/parent token
+GET /api/organizations/{organization_id}/collections/objects/{object_id}/place-authorities
+POST /api/organizations/{organization_id}/collections/objects/{object_id}/place-authorities token
+DELETE /api/organizations/{organization_id}/collections/objects/{object_id}/place-authorities/{link_id} token
+GET /api/organizations/{organization_id}/collections/objects/{object_id}/procedures
+GET /api/organizations/{organization_id}/collections/objects/{object_id}/reviews
+POST /api/organizations/{organization_id}/collections/objects/{object_id}/reviews token
+GET /api/organizations/{organization_id}/collections/objects/{object_id}/style-periods
+POST /api/organizations/{organization_id}/collections/objects/{object_id}/style-periods token
+DELETE /api/organizations/{organization_id}/collections/objects/{object_id}/style-periods/{link_id} token
+GET /api/organizations/{organization_id}/collections/objects/{object_id}/subjects
+POST /api/organizations/{organization_id}/collections/objects/{object_id}/subjects token
+DELETE /api/organizations/{organization_id}/collections/objects/{object_id}/subjects/{link_id} token
+GET /api/organizations/{organization_id}/collections/place-authorities
+POST /api/organizations/{organization_id}/collections/place-authorities token
+DELETE /api/organizations/{organization_id}/collections/place-authorities/{place_id} token
+GET /api/organizations/{organization_id}/collections/place-authorities/{place_id}
+PUT /api/organizations/{organization_id}/collections/place-authorities/{place_id} token
+POST /api/organizations/{organization_id}/collections/record-reviews/{review_id}/cancel token
+POST /api/organizations/{organization_id}/collections/record-reviews/{review_id}/decision token
+GET /api/organizations/{organization_id}/collections/reviewers
+POST /api/organizations/{organization_id}/collections/search token
+GET /api/organizations/{organization_id}/collections/search/autocomplete
+POST /api/organizations/{organization_id}/collections/search/enable-semantic token
+POST /api/organizations/{organization_id}/collections/search/reindex token
+GET /api/organizations/{organization_id}/collections/settings/completeness-rules
+POST /api/organizations/{organization_id}/collections/settings/completeness-rules token
+POST /api/organizations/{organization_id}/collections/settings/completeness-rules/recompute token
+DELETE /api/organizations/{organization_id}/collections/settings/completeness-rules/{rule_id} token
+PUT /api/organizations/{organization_id}/collections/settings/completeness-rules/{rule_id} token
+GET /api/organizations/{organization_id}/collections/settings/custom-fields
+POST /api/organizations/{organization_id}/collections/settings/custom-fields token
+DELETE /api/organizations/{organization_id}/collections/settings/custom-fields/{field_id} token
+PUT /api/organizations/{organization_id}/collections/settings/custom-fields/{field_id} token
+GET /api/organizations/{organization_id}/collections/settings/deaccessioned-search
+PUT /api/organizations/{organization_id}/collections/settings/deaccessioned-search token
+GET /api/organizations/{organization_id}/collections/settings/other-number-types
+POST /api/organizations/{organization_id}/collections/settings/other-number-types token
+DELETE /api/organizations/{organization_id}/collections/settings/other-number-types/{type_id} token
+PUT /api/organizations/{organization_id}/collections/settings/other-number-types/{type_id} token
+GET /api/organizations/{organization_id}/collections/settings/record-flags
+POST /api/organizations/{organization_id}/collections/settings/record-flags token
+DELETE /api/organizations/{organization_id}/collections/settings/record-flags/{flag_id} token
+PUT /api/organizations/{organization_id}/collections/settings/record-flags/{flag_id} token
+GET /api/organizations/{organization_id}/collections/style-period-authorities
+POST /api/organizations/{organization_id}/collections/style-period-authorities token
+DELETE /api/organizations/{organization_id}/collections/style-period-authorities/{authority_id} token
+GET /api/organizations/{organization_id}/collections/style-period-authorities/{authority_id}
+PUT /api/organizations/{organization_id}/collections/style-period-authorities/{authority_id} token
+GET /api/organizations/{organization_id}/collections/subject-authorities
+POST /api/organizations/{organization_id}/collections/subject-authorities token
+DELETE /api/organizations/{organization_id}/collections/subject-authorities/{authority_id} token
+GET /api/organizations/{organization_id}/collections/subject-authorities/{authority_id}
+PUT /api/organizations/{organization_id}/collections/subject-authorities/{authority_id} token
+GET /api/organizations/{organization_id}/collections/vocabulary/browse
+POST /api/organizations/{organization_id}/collections/vocabulary/cache token
+POST /api/organizations/{organization_id}/collections/vocabulary/expand token
+POST /api/organizations/{organization_id}/collections/vocabulary/import token
+GET /api/organizations/{organization_id}/collections/vocabulary/lookup
+GET /api/organizations/{organization_id}/collections/vocabulary/search
+POST /api/organizations/{organization_id}/collections/vocabulary/terms token
+GET /api/organizations/{organization_id}/collections/vocabulary/terms/{term_id}
+GET /api/organizations/{organization_id}/collections/vocabulary/terms/{term_id}/hierarchy
+POST /api/organizations/{organization_id}/collections/vocabulary/terms/{term_id}/sync token
+POST /api/organizations/{organization_id}/collections/vocabulary/terms/{term_id}/usage token
+GET /api/organizations/{organization_id}/content/categories
+POST /api/organizations/{organization_id}/content/categories token
+DELETE /api/organizations/{organization_id}/content/categories/{category_id} token
+PUT /api/organizations/{organization_id}/content/categories/{category_id} token
+DELETE /api/organizations/{organization_id}/content/menus/{location} token
+GET /api/organizations/{organization_id}/content/menus/{location}
+PUT /api/organizations/{organization_id}/content/menus/{location} token
+GET /api/organizations/{organization_id}/content/pages
+POST /api/organizations/{organization_id}/content/pages token
+GET /api/organizations/{organization_id}/content/pages/tree
+DELETE /api/organizations/{organization_id}/content/pages/{page_id} token
+GET /api/organizations/{organization_id}/content/pages/{page_id}
+PUT /api/organizations/{organization_id}/content/pages/{page_id} token
+PUT /api/organizations/{organization_id}/content/pages/{page_id}/blocks token
+POST /api/organizations/{organization_id}/content/pages/{page_id}/preview-token token
+POST /api/organizations/{organization_id}/content/pages/{page_id}/publish token
+POST /api/organizations/{organization_id}/content/pages/{page_id}/unpublish token
+GET /api/organizations/{organization_id}/content/redirects
+POST /api/organizations/{organization_id}/content/redirects token
+DELETE /api/organizations/{organization_id}/content/redirects/{redirect_id} token
+PUT /api/organizations/{organization_id}/content/redirects/{redirect_id} token
+GET /api/organizations/{organization_id}/dashboard/activity
+GET /api/organizations/{organization_id}/dashboard/attention
+GET /api/organizations/{organization_id}/dashboard/attention-v2
+GET /api/organizations/{organization_id}/dashboard/greeting
+GET /api/organizations/{organization_id}/dashboard/pulse
+GET /api/organizations/{organization_id}/dashboard/suggestions
+GET /api/organizations/{organization_id}/dashboard/summary
+GET /api/organizations/{organization_id}/dashboard/workshop
+GET /api/organizations/{organization_id}/departments
+POST /api/organizations/{organization_id}/departments token
+DELETE /api/organizations/{organization_id}/departments/{dept_id} token
+GET /api/organizations/{organization_id}/departments/{dept_id}
+PUT /api/organizations/{organization_id}/departments/{dept_id} token
+GET /api/organizations/{organization_id}/departments/{dept_id}/members
+POST /api/organizations/{organization_id}/departments/{dept_id}/members token
+DELETE /api/organizations/{organization_id}/departments/{dept_id}/members/{membership_id} token
+PUT /api/organizations/{organization_id}/departments/{dept_id}/members/{membership_id} token
+POST /api/organizations/{organization_id}/documents/generate token
+GET /api/organizations/{organization_id}/drafts
+GET /api/organizations/{organization_id}/drafts/count
+GET /api/organizations/{organization_id}/drafts/form-schema
+POST /api/organizations/{organization_id}/drafts/resolve-refs token
+GET /api/organizations/{organization_id}/drafts/{draft_id}
+PATCH /api/organizations/{organization_id}/drafts/{draft_id} token
+POST /api/organizations/{organization_id}/drafts/{draft_id}/approve token
+POST /api/organizations/{organization_id}/drafts/{draft_id}/reject token
+GET /api/organizations/{organization_id}/entity-history/{entity_type}/{entity_id}
+GET /api/organizations/{organization_id}/geo/bbox/{entity_type}
+GET /api/organizations/{organization_id}/geo/collection-origins
+GET /api/organizations/{organization_id}/geo/distance
+GET /api/organizations/{organization_id}/geo/exhibitions/{exhibition_id}/shipments
+GET /api/organizations/{organization_id}/geo/exhibitions/{exhibition_id}/tour-route
+POST /api/organizations/{organization_id}/geo/geocode token
+GET /api/organizations/{organization_id}/geo/headquarters
+PUT /api/organizations/{organization_id}/geo/headquarters token
+GET /api/organizations/{organization_id}/geo/loans/network
+GET /api/organizations/{organization_id}/geo/nearby/places
+GET /api/organizations/{organization_id}/geo/nearest/{entity_type}
+PUT /api/organizations/{organization_id}/geo/places/{place_authority_id}/geometry token
+POST /api/organizations/{organization_id}/geo/reverse-geocode token
+POST /api/organizations/{organization_id}/geo/search/objects token
+PUT /api/organizations/{organization_id}/geo/shipments/{shipment_id}/geometry token
+PUT /api/organizations/{organization_id}/geo/venues/{exhibition_venue_id}/geometry token
+GET /api/organizations/{organization_id}/media
+POST /api/organizations/{organization_id}/media token
+POST /api/organizations/{organization_id}/media/batch token
+GET /api/organizations/{organization_id}/media/processing-jobs
+POST /api/organizations/{organization_id}/media/processing-jobs/{job_id}/retry token
+POST /api/organizations/{organization_id}/media/reindex token
+GET /api/organizations/{organization_id}/media/search
+POST /api/organizations/{organization_id}/media/uploads token
+POST /api/organizations/{organization_id}/media/uploads/abort token
+POST /api/organizations/{organization_id}/media/uploads/complete token
+POST /api/organizations/{organization_id}/media/uploads/parts token
+DELETE /api/organizations/{organization_id}/media/{media_id} token
+GET /api/organizations/{organization_id}/media/{media_id}
+PUT /api/organizations/{organization_id}/media/{media_id} token
+GET /api/organizations/{organization_id}/media/{media_id}/derivatives
+GET /api/organizations/{organization_id}/media/{media_id}/processing-status
+POST /api/organizations/{organization_id}/media/{media_id}/regenerate token
+POST /api/organizations/{organization_id}/media/{media_id}/reprocess token
+GET /api/organizations/{organization_id}/media/{media_id}/thumbnail
+POST /api/organizations/{organization_id}/media/{media_id}/transcode token
+GET /api/organizations/{organization_id}/media/{media_id}/versions
+POST /api/organizations/{organization_id}/media/{media_id}/versions token
+POST /api/organizations/{organization_id}/media/{media_id}/versions/{version_id}/restore token
+GET /api/organizations/{organization_id}/pipelines/{pipeline_id}
+GET /api/organizations/{organization_id}/procedure-requirements/{procedure_type}
+POST /api/organizations/{organization_id}/qr/labels token
+GET /api/organizations/{organization_id}/qr/object/{object_id}
+GET /api/organizations/{organization_id}/qr/site
+GET /api/organizations/{organization_id}/runs
+POST /api/organizations/{organization_id}/runs token
+DELETE /api/organizations/{organization_id}/runs/{run_id} token
+GET /api/organizations/{organization_id}/runs/{run_id}
+GET /api/organizations/{organization_id}/runs/{run_id}/changes
+POST /api/organizations/{organization_id}/runs/{run_id}/destinations/{pipeline_destination_id}/retry token
+POST /api/organizations/{organization_id}/runs/{run_id}/execute token
+POST /api/organizations/{organization_id}/runs/{run_id}/republish token
+POST /api/organizations/{organization_id}/runs/{run_id}/rollback token
+GET /api/organizations/{organization_id}/runs/{run_id}/rollback/check
+GET /api/organizations/{organization_id}/signed-documents
+POST /api/organizations/{organization_id}/signed-documents token
+DELETE /api/organizations/{organization_id}/signed-documents/{signed_document_id} token
+PATCH /api/organizations/{organization_id}/signed-documents/{signed_document_id} token
+GET /api/organizations/{organization_id}/signed-documents/{signed_document_id}/download
+GET /api/organizations/{organization_id}/users/{user_id}/departments
+GET /api/pipelines
+POST /api/pipelines token
+DELETE /api/pipelines/{pipeline_id} token
+PATCH /api/pipelines/{pipeline_id} token
+PUT /api/pipelines/{pipeline_id} token
+DELETE /api/pipelines/{pipeline_id}/schedule token
+GET /api/pipelines/{pipeline_id}/schedule
+PATCH /api/pipelines/{pipeline_id}/schedule token
+POST /api/pipelines/{pipeline_id}/schedule token
+POST /api/pipelines/{pipeline_id}/schedule/disable token
+POST /api/pipelines/{pipeline_id}/schedule/enable token
+GET /api/platform/applications
+GET /api/platform/audit-logs
+GET /api/platform/audit/entities
+GET /api/platform/audit/entities/by-entity/{entity_type}/{entity_id}
+GET /api/platform/audit/entities/stats
+GET /api/platform/audit/entities/{event_id}
+GET /api/platform/errors
+GET /api/platform/errors/{fingerprint}
+GET /api/platform/health/rls
+GET /api/platform/organizations
+GET /api/platform/organizations/storage
+DELETE /api/platform/organizations/{organization_id} token
+PUT /api/platform/organizations/{organization_id} token
+GET /api/platform/organizations/{organization_id}/applications
+POST /api/platform/organizations/{organization_id}/applications token
+PATCH /api/platform/organizations/{organization_id}/applications/guide/widget token
+DELETE /api/platform/organizations/{organization_id}/applications/{app_key} token
+DELETE /api/platform/organizations/{organization_id}/sso token
+GET /api/platform/organizations/{organization_id}/sso
+PUT /api/platform/organizations/{organization_id}/sso token
+POST /api/platform/organizations/{organization_id}/sso/test token
+PUT /api/platform/organizations/{organization_id}/storage token
+GET /api/platform/organizations/{organization_id}/users
+POST /api/platform/organizations/{organization_id}/users/bulk token
+GET /api/platform/permissions-matrix
+POST /api/platform/provision token
+GET /api/platform/provision/jobs
+GET /api/platform/provision/{job_id}
+POST /api/platform/provision/{job_id}/cancel token
+POST /api/platform/provision/{job_id}/reconcile token
+POST /api/platform/provision/{job_id}/resend-invite token
+PUT /api/platform/provision/{job_id}/retry token
+POST /api/platform/provision/{job_id}/steps/{step_key}/rerun token
+GET /api/platform/provisioning-logs
+GET /api/platform/provisioning-logs/stats
+DELETE /api/platform/role-permissions token
+POST /api/platform/role-permissions token
+GET /api/procedure-requirements
+GET /api/procedure-requirements/{procedure_type}
+GET /api/profiles
+GET /api/public/collections/{share_token}
+GET /api/public/collections/{share_token}/media/{media_id}/download
+GET /api/public/v1/organizations/{org_id}/objects/{object_id}/jsonld
+GET /api/relationship-definitions
+POST /api/relationship-definitions token
+DELETE /api/relationship-definitions/{definition_id} token
+GET /api/relationship-definitions/{definition_id}
+PUT /api/relationship-definitions/{definition_id} token
+POST /api/relationship-definitions/{definition_id}/evaluate token
+POST /api/relationship-definitions/{definition_id}/preview token
+GET /api/relationship-types
+GET /api/relationships
+POST /api/relationships token
+GET /api/relationships/analytics
+POST /api/relationships/batch token
+DELETE /api/relationships/{relationship_id} token
+GET /api/relationships/{relationship_id}
+POST /api/search token
+GET /api/search/autocomplete
+GET /api/search/similar/{entity_key}
+POST /api/sources/test token
+GET /api/sources/{source_id}/catalog
+GET /api/sources/{source_id}/catalog/{object_id}
+POST /api/sources/{source_id}/preview token
+POST /api/sources/{source_id}/test token
+GET /api/storage-regions
+POST /api/test-support/mint-session
+GET /api/timezones
+GET /api/users/email-status
+PATCH /api/users/{user_id}/email-status token
+GET /api/v1/changes
+GET /api/v1/datasets
+GET /api/v1/datasets/{dataset_id}
+GET /api/v1/entities
+GET /api/v1/runs
+POST /api/v1/runs/{run_id}/execute token
+POST /api/webhooks/ses
+GET /api/workflow-definitions
+GET /c/{org_slug}
+GET /c/{org_slug}/blog
+GET /c/{org_slug}/blog/{post_slug}
+GET /c/{org_slug}/events
+GET /c/{org_slug}/events/{slug}
+GET /c/{org_slug}/exhibitions
+GET /c/{org_slug}/exhibitions/{slug}
+GET /c/{org_slug}/guide
+GET /c/{org_slug}/guide/your-data
+GET /c/{org_slug}/library
+GET /c/{org_slug}/library/patron/{page}
+GET /c/{org_slug}/library/{record_id}
+GET /c/{org_slug}/member/{page}
+GET /c/{org_slug}/objects/{object_id}
+GET /c/{org_slug}/pages/{page_slug}
+GET /c/{org_slug}/visit
+GET /c/{org_slug}/visit/{venue_slug}
+GET /c/{org_slug}/{rest}
+GET /health
+GET /health/deep
+GET /health/search
+POST /hooks/tus
+POST /hooks/tus/complete
+POST /hooks/tus/pre-create
+GET /iiif/3/collection/{collection_id}/manifest.json
+GET /iiif/3/media/{media_id}
+GET /iiif/3/media/{media_id}/info.json
+GET /iiif/3/media/{media_id}/{region}/{size}/{rotation}/{quality}.{fmt}
+GET /iiif/3/{object_id}/manifest.json
+GET /media/{media_id}
+GET /metrics
+GET /object/{object_id}
+GET /object/{object_id}.jsonld
+GET /object/{object_id}/canvas/{canvas}
+GET /object/{object_id}/manifest
+GET /org/{org_slug}
+GET /org/{org_slug}/activity
+GET /org/{org_slug}/collection
+GET /org/{org_slug}/collection/{collection_id}
+GET /org/{org_slug}/media/{public_id}
+GET /org/{org_slug}/object/{public_id}
+GET /org/{org_slug}/object/{public_id}.jsonld
+GET /org/{org_slug}/object/{public_id}/canvas/{canvas}
+GET /org/{org_slug}/object/{public_id}/manifest
+GET /org/{org_slug}/object/{public_id}/manifest.json
+GET /org/{org_slug}/{entity_type}/{public_id}
+HEAD /org/{org_slug}/{entity_type}/{public_id}
+GET /org/{org_slug}/{entity_type}/{public_id}/history
+GET /public/collections/{share_token}
+GET /public/collections/{share_token}/media/{media_id}/download
+GET /public/v1/{org_id}/iiif/{object_id}/manifest.json
+GET /public/v1/{org_id}/media
+GET /public/v1/{org_id}/media/{media_id}
+GET /public/v1/{org_id}/objects
+GET /public/v1/{org_id}/objects/{object_id}
+GET /public/v1/{org_id}/objects/{object_id}/media
+GET /public/v1/{org_id}/sync

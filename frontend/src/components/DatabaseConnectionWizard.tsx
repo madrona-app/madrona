@@ -25,9 +25,8 @@ import {
 } from '../lib/api';
 import type {
   ConnectionTestResult,
-  CatalogResult,
   CatalogObject,
-  ObjectDescription,
+  ColumnMetadata,
   PreviewResult,
 } from '../lib/api';
 import type { ConnectorDefinition } from '../lib/schemas';
@@ -68,16 +67,17 @@ export default function DatabaseConnectionWizard({
   const [tempInstanceId, setTempInstanceId] = useState<string | null>(null);
 
   // Catalog state
-  const [catalog, setCatalog] = useState<CatalogResult | null>(null);
+  const [catalog, setCatalog] = useState<CatalogObject[] | null>(null);
   const [loadingCatalog, setLoadingCatalog] = useState(false);
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [selectedObjects, setSelectedObjects] = useState<Set<string>>(new Set());
   const [expandedNodes, setExpandedNodes] = useState<Set<string>>(new Set());
-  const [objectDescriptions, setObjectDescriptions] = useState<Record<string, ObjectDescription>>({});
+  const [objectDescriptions, setObjectDescriptions] = useState<Record<string, ColumnMetadata[]>>({});
 
   // Preview state
-  const [previewObject, setPreviewObject] = useState<{ id: string; name: string } | null>(null);
+  const [previewObject, setPreviewObject] = useState<CatalogObject | null>(null);
   const [previewData, setPreviewData] = useState<PreviewResult | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
   const [loadingPreview, setLoadingPreview] = useState(false);
 
   // Creating state
@@ -191,32 +191,31 @@ export default function DatabaseConnectionWizard({
     }
   };
 
-  const handleDescribeObject = async (objectId: string) => {
-    if (!tempInstanceId || objectDescriptions[objectId]) return;
+  const handleDescribeObject = async (object: CatalogObject) => {
+    if (!tempInstanceId || objectDescriptions[object.id]) return;
 
     try {
-      const desc = await describeConnectorObject(tempInstanceId, objectId);
-      setObjectDescriptions((prev) => ({ ...prev, [objectId]: desc }));
+      const columns = await describeConnectorObject(tempInstanceId, object);
+      setObjectDescriptions((prev) => ({ ...prev, [object.id]: columns }));
     } catch (err) {
       logger.error('Failed to describe object:', err);
+      setCatalogError(err instanceof Error ? err.message : 'Its columns could not be read');
     }
   };
 
-  const handlePreview = async (objectId: string, objectName: string) => {
+  const handlePreview = async (object: CatalogObject) => {
     if (!tempInstanceId) return;
 
-    setPreviewObject({ id: objectId, name: objectName });
+    setPreviewObject(object);
     setLoadingPreview(true);
     setPreviewData(null);
+    setPreviewError(null);
 
     try {
-      const result = await previewConnectorData(tempInstanceId, {
-        object_id: objectId,
-        limit: 10,
-      });
-      setPreviewData(result);
-    } catch (err: any) {
+      setPreviewData(await previewConnectorData(tempInstanceId, object, 10));
+    } catch (err) {
       logger.error('Preview failed:', err);
+      setPreviewError(err instanceof Error ? err.message : 'The preview could not be loaded');
     } finally {
       setLoadingPreview(false);
     }
@@ -338,7 +337,7 @@ export default function DatabaseConnectionWizard({
       const isSelected = selectedObjects.has(obj.id);
       const hasChildren = obj.type === 'schema' || obj.type === 'database';
       const isTable = obj.type === 'table' || obj.type === 'view' || obj.type === 'collection';
-      const description = objectDescriptions[obj.id];
+      const columns = objectDescriptions[obj.id];
 
       return (
         <div key={obj.id}>
@@ -379,14 +378,14 @@ export default function DatabaseConnectionWizard({
             {isTable && (
               <div className="flex gap-1">
                 <button
-                  onClick={() => handleDescribeObject(obj.id)}
+                  onClick={() => handleDescribeObject(obj)}
                   className="p-1 hover:bg-lichen rounded text-archive"
                   aria-label={`View columns for ${obj.name}`}
                 >
                   <Layers size={14} aria-hidden="true" />
                 </button>
                 <button
-                  onClick={() => handlePreview(obj.id, obj.name)}
+                  onClick={() => handlePreview(obj)}
                   className="p-1 hover:bg-bark/10 rounded text-bark"
                   aria-label={`Preview data for ${obj.name}`}
                 >
@@ -397,15 +396,15 @@ export default function DatabaseConnectionWizard({
           </div>
 
           {/* Show columns if described */}
-          {description && isTable && (
+          {columns && isTable && (
             <div
               className="bg-stone border-l-2 border-lichen py-2 mb-2"
               style={{ marginLeft: `${level * 20 + 48}px` }}
             >
               <div className="text-xs font-medium text-archive px-3 pb-1">
-                Columns ({description.columns.length})
+                Columns ({columns.length})
               </div>
-              {description.columns.slice(0, 10).map((col) => (
+              {columns.slice(0, 10).map((col) => (
                 <div key={col.name} className="flex items-center gap-2 px-3 py-0.5 text-xs">
                   <span className="font-mono text-ink">{col.name}</span>
                   <span className="text-archive">{col.type}</span>
@@ -414,9 +413,9 @@ export default function DatabaseConnectionWizard({
                   )}
                 </div>
               ))}
-              {description.columns.length > 10 && (
+              {columns.length > 10 && (
                 <div className="px-3 py-1 text-xs text-archive">
-                  +{description.columns.length - 10} more columns
+                  +{columns.length - 10} more columns
                 </div>
               )}
             </div>
@@ -632,8 +631,8 @@ export default function DatabaseConnectionWizard({
 
             {!loadingCatalog && catalog && (
               <div className="border border-lichen rounded-lg max-h-96 overflow-y-auto">
-                {catalog.objects.length > 0 ? (
-                  renderCatalogTree(catalog.objects)
+                {catalog.length > 0 ? (
+                  renderCatalogTree(catalog)
                 ) : (
                   <div className="text-center py-8 text-archive">No objects found</div>
                 )}
@@ -691,6 +690,7 @@ export default function DatabaseConnectionWizard({
                   <Loader2 size={24} className="mx-auto text-bark animate-spin" />
                 </div>
               )}
+              {previewError && <p role="alert" className="text-sm text-semantic-error">{previewError}</p>}
               {previewData && (
                 <table className="w-full text-sm">
                   <thead className="bg-stone">

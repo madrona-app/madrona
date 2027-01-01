@@ -120,8 +120,7 @@ export default function BlogPostPage() {
     post.meta_description || post.excerpt || undefined;
 
   const canonicalUrl = `${window.location.origin}/c/${orgSlug}/blog/${postSlug}`;
-  const ogImageId = (post as unknown as { og_image_media_id?: string })?.og_image_media_id || post.featured_image_media_id;
-  const ogImageUrl = ogImageId ? `${window.location.origin}/api/media/${ogImageId}/thumbnail?size=1200` : undefined;
+  const ogImageUrl = post.og_image_url || undefined;
 
   // ── Render ───────────────────────────────────────────────────────────
   return (
@@ -185,11 +184,11 @@ export default function BlogPostPage() {
       </div>
 
       {/* Featured image */}
-      {post.featured_image_media_id && (
+      {post.featured_image_url && (
         <div className="max-w-4xl mx-auto px-4 mt-6">
           <div className="aspect-[21/9] overflow-hidden rounded-lg bg-stone/30">
             <img
-              src={`/api/media/${post.featured_image_media_id}/thumbnail?size=1200`}
+              src={post.featured_image_url}
               alt={post.title}
               className="w-full h-full object-cover"
             />

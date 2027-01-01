@@ -6,8 +6,6 @@ import {
   EntityRelationshipListResponseSchema,
   EntityRelationshipSchema,
   RelationshipAnalyticsSchema,
-  DeleteSettingsSchema,
-  DeleteStatsSchema,
 } from '../schemas';
 
 // =============================================================================
@@ -166,7 +164,6 @@ export interface EntityRelationship {
   created_by_source: 'manual' | 'migration' | 'rule' | 'auto_link';
   confidence: number | null;
   extra_data: Record<string, any> | null;
-  definition_id: string | null;
   created_at: string;
   created_by_user_id: string | null;
 }
@@ -185,7 +182,8 @@ export async function getEntityRelationships(
 ): Promise<EntityRelationshipListResponse> {
   const query = buildQueryString({ organization_id: organizationId, ...params });
   const data = await apiFetch(`/entities/${encodeURIComponent(entityKey)}/relationships${query}`);
-  return validate(EntityRelationshipListResponseSchema, data) as any;
+  const page = validate(EntityRelationshipListResponseSchema, data);
+  return { ...page, items: page.items.map((item) => item.relationship) } as any;
 }
 
 export async function createEntityRelationship(
@@ -236,140 +234,4 @@ export interface RelationshipAnalytics {
 export async function getRelationshipAnalytics(organizationId: string): Promise<RelationshipAnalytics> {
   const data = await apiFetch(`/relationships/analytics?organization_id=${organizationId}`);
   return validate(RelationshipAnalyticsSchema, data) as any;
-}
-
-// =============================================================================
-// Delete Detection API
-// =============================================================================
-
-export interface DeleteSettings {
-  delete_detection_enabled: boolean;
-  delete_detection_method: 'full_sync' | 'incremental';
-  delete_strategy: 'remove' | 'mark' | 'archive';
-}
-
-export interface ArchivedEntity {
-  entity_key: string;
-  entity_type: string;
-  source_system: string;
-  source_id: string;
-  payload: Record<string, any>;
-  deleted_at: string | null;
-  archived_at: string | null;
-  archive_reason: string | null;
-}
-
-export interface MarkedEntity {
-  entity_key: string;
-  entity_type: string;
-  source_system: string;
-  source_id: string;
-  deletion_marked_at: string | null;
-}
-
-export interface DeleteStats {
-  active: number;
-  soft_deleted: number;
-  archived: number;
-  marked: number;
-  total_deleted: number;
-}
-
-export async function getDeleteSettings(
-  pipelineId: string,
-  organizationId: string
-): Promise<DeleteSettings> {
-  const data = await apiFetch(`/delete-detection/pipelines/${pipelineId}/settings`, {
-    headers: { 'X-Organization-Id': organizationId },
-  });
-  return validate(DeleteSettingsSchema, data);
-}
-
-export async function updateDeleteSettings(
-  pipelineId: string,
-  organizationId: string,
-  settings: Partial<DeleteSettings>
-): Promise<DeleteSettings> {
-  const data = await apiFetch(`/delete-detection/pipelines/${pipelineId}/settings`, {
-    method: 'PUT',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Organization-Id': organizationId,
-    },
-    body: JSON.stringify(settings),
-  });
-  return validate(DeleteSettingsSchema, data);
-}
-
-export async function getArchivedEntities(
-  organizationId: string,
-  params?: {
-    entity_type?: string;
-    dataset_id?: string;
-    limit?: number;
-    offset?: number;
-  }
-): Promise<{ items: ArchivedEntity[]; total: number; limit: number; offset: number }> {
-  const query = buildQueryString(params || {});
-  const data = await apiFetch(`/delete-detection/archived${query}`, {
-    headers: { 'X-Organization-Id': organizationId },
-  });
-  return validate(z.object({ items: z.array(z.object({}).passthrough()), total: z.number(), limit: z.number(), offset: z.number() }).passthrough(), data) as unknown as { items: ArchivedEntity[]; total: number; limit: number; offset: number };
-}
-
-export async function restoreArchivedEntities(
-  organizationId: string,
-  entityKeys: string[]
-): Promise<{ restored: number; skipped: number }> {
-  const data = await apiFetch(`/delete-detection/archived/restore`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Organization-Id': organizationId,
-    },
-    body: JSON.stringify({ entity_keys: entityKeys }),
-  });
-  return validate(z.object({ restored: z.number(), skipped: z.number() }).passthrough(), data);
-}
-
-export async function getMarkedEntities(
-  organizationId: string,
-  params?: {
-    entity_type?: string;
-    dataset_id?: string;
-    limit?: number;
-    offset?: number;
-  }
-): Promise<{ items: MarkedEntity[]; total: number; limit: number; offset: number }> {
-  const query = buildQueryString(params || {});
-  const data = await apiFetch(`/delete-detection/marked${query}`, {
-    headers: { 'X-Organization-Id': organizationId },
-  });
-  return validate(z.object({ items: z.array(z.object({}).passthrough()), total: z.number(), limit: z.number(), offset: z.number() }).passthrough(), data) as unknown as { items: MarkedEntity[]; total: number; limit: number; offset: number };
-}
-
-export async function clearMarkedEntities(
-  organizationId: string,
-  entityKeys: string[]
-): Promise<{ cleared: number }> {
-  const data = await apiFetch(`/delete-detection/marked/clear`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Organization-Id': organizationId,
-    },
-    body: JSON.stringify({ entity_keys: entityKeys }),
-  });
-  return validate(z.object({ cleared: z.number() }).passthrough(), data);
-}
-
-export async function getDeleteStats(
-  organizationId: string,
-  datasetId?: string
-): Promise<DeleteStats> {
-  const query = datasetId ? `?dataset_id=${datasetId}` : '';
-  const data = await apiFetch(`/delete-detection/stats${query}`, {
-    headers: { 'X-Organization-Id': organizationId },
-  });
-  return validate(DeleteStatsSchema, data);
 }

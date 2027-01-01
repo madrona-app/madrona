@@ -8,7 +8,7 @@ export function MappingRow({ mapping, onEdit, onDelete }: MappingRowProps) {
         <span className="font-medium text-ink">{mapping.ai_tag_value}</span>
         <ArrowRight size={14} className="text-accessible-gray" />
         <span className="text-forest">
-          {mapping.definition_display_name || 'Unknown'}: {mapping.mapped_value}
+          {mapping.definition?.display_name || 'Unknown'}: {mapping.mapped_value}
         </span>
         {mapping.auto_apply && (
           <span className="text-xs px-1.5 py-0.5 bg-semantic-success/10 text-semantic-success rounded">

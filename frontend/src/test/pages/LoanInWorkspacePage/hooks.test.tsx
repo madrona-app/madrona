@@ -17,7 +17,6 @@ vi.mock('../../../lib/api', () => ({
   getObjectEntryAllMedia: vi.fn(),
   createLoanIn: vi.fn(),
   updateLoanIn: vi.fn(),
-  deleteLoanIn: vi.fn(),
   rollbackLoanIn: vi.fn(),
 }));
 
@@ -277,21 +276,6 @@ describe('useLoanInWorkspace', () => {
         expect(result.current.loan).toBeDefined();
       });
       expect(result.current.sectionData.lender.lender_id).toBe('lender-1');
-    });
-  });
-
-  describe('handleDelete', () => {
-    it('opens delete confirm dialog', async () => {
-      mockGetLoanIn.mockResolvedValue(makeLoan() as never);
-
-      const { result } = renderHook(() => useLoanInWorkspace(), {
-        wrapper: makeWrapper(),
-      });
-      expect(result.current.showDeleteConfirm).toBe(false);
-      act(() => {
-        result.current.handleDelete();
-      });
-      expect(result.current.showDeleteConfirm).toBe(true);
     });
   });
 });

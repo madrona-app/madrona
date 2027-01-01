@@ -37,6 +37,7 @@ import {
   previewMediaBulkAction,
   validateMediaBulkAction,
   executeMediaBulkAction,
+  getMediaBulkActionRunStatus,
   listMediaFolders,
   getMediaWorkspaces,
   getMetadataTemplates,
@@ -194,6 +195,19 @@ export default function MediaBulkActionDialog({
       setError(err.message || 'Failed to execute action');
     },
   });
+
+  // A long action is queued: follow it until it finishes.
+  const runId = executeData?.run_id;
+  const { data: run } = useQuery({
+    queryKey: ['media-bulk-action-run', orgId, workspaceId, runId],
+    queryFn: () => getMediaBulkActionRunStatus(orgId!, workspaceId, runId!),
+    enabled: isOpen && !!orgId && !!runId,
+    refetchInterval: (query) => (query.state.data && !['pending', 'running'].includes(query.state.data.status) ? false : 2000),
+  });
+  const outcome = run
+    ? { ...run, results: run.results ?? [], message: run.error_message ?? undefined }
+    : executeData && { ...executeData, message: executeData.error ?? executeData.message };
+  const isWorking = outcome?.status === 'pending' || outcome?.status === 'running';
 
   // Reset state when dialog closes
   useEffect(() => {
@@ -760,39 +774,49 @@ export default function MediaBulkActionDialog({
           )}
 
           {/* Step: Results */}
-          {step === 'results' && executeData && (
+          {step === 'results' && outcome && (
             <div>
               <div
                 className={cn(
                   'text-center py-6 mb-4 rounded-sm',
-                  executeData.status === 'completed'
-                    ? 'bg-semantic-success/10'
-                    : 'bg-semantic-error/10'
+                  isWorking
+                    ? 'bg-stone/50'
+                    : outcome.status === 'completed'
+                      ? 'bg-semantic-success/10'
+                      : 'bg-semantic-error/10'
                 )}
               >
-                {executeData.status === 'completed' ? (
+                {isWorking ? (
+                  <div role="status">
+                    <Loader2 size={32} className="text-bark mx-auto mb-2 animate-spin" />
+                    <h3 className="text-lg font-medium text-ink">Working</h3>
+                    <p className="text-sm text-archive">
+                      {run?.processed_count ?? 0} of {outcome.total_count ?? 0} done. It carries on if you close this.
+                    </p>
+                  </div>
+                ) : outcome.status === 'completed' ? (
                   <>
                     <Check size={32} className="text-semantic-success mx-auto mb-2" />
                     <h3 className="text-lg font-medium text-ink">Action Completed</h3>
                     <p className="text-sm text-archive">
-                      Successfully processed {executeData.success_count} of {executeData.total_count}{' '}
-                      asset{(executeData.total_count || 0) !== 1 ? 's' : ''}
+                      Successfully processed {outcome.success_count} of {outcome.total_count}{' '}
+                      asset{(outcome.total_count || 0) !== 1 ? 's' : ''}
                     </p>
                   </>
                 ) : (
                   <>
                     <XCircle size={32} className="text-semantic-error mx-auto mb-2" />
                     <h3 className="text-lg font-medium text-ink">Action Failed</h3>
-                    <p className="text-sm text-semantic-error">{executeData.message}</p>
+                    <p className="text-sm text-semantic-error">{outcome.message}</p>
                   </>
                 )}
               </div>
 
-              {executeData.results && executeData.results.length > 0 && (
+              {outcome.results && outcome.results.length > 0 && (
                 <>
                   <h4 className="text-xs font-medium text-archive uppercase mb-2">Results</h4>
                   <div className="max-h-48 overflow-y-auto border border-lichen rounded-sm">
-                    {executeData.results.map((result) => (
+                    {outcome.results.map((result) => (
                       <div
                         key={result.media_id}
                         className="flex items-center justify-between p-2 border-b border-lichen last:border-b-0"

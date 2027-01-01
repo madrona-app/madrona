@@ -60,7 +60,7 @@ class EventObjectLinkOut(BaseModel):
     object_id: str
     role: str | None = None
     planned_use: str | None = None
-    requirements: str | None = None
+    requirements: dict[str, Any] | None = None
     notes: str | None = None
     display_order: int | None = None
     created_at: str | None = None

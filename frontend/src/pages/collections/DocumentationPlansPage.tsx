@@ -5,6 +5,7 @@ import { FileText, ClipboardCheck, Clock, CheckCircle, Plus, AlertCircle, Search
 import { getDocumentationPlans } from '../../lib/api';
 import { formatDateShort, formatNumber } from '@/lib/formatters';
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
+import { isPastDay } from '../../lib/days';
 
 const LIMIT = 25;
 const SCROLL_KEY = 'documentation-plans-scroll';
@@ -67,9 +68,9 @@ function PlanRow({ plan, orgId }: { plan: any; orgId: string }) {
       </td>
       <td className="px-4 py-3">
         {plan.next_review_date ? (
-          <span className={`text-sm ${new Date(plan.next_review_date) < new Date() ? 'text-semantic-error' : 'text-accessible-gray'}`}>
+          <span className={`text-sm ${isPastDay(plan.next_review_date) ? 'text-semantic-error' : 'text-accessible-gray'}`}>
             {formatDateShort(plan.next_review_date)}
-            {new Date(plan.next_review_date) < new Date() && (
+            {isPastDay(plan.next_review_date) && (
               <AlertCircle size={14} className="inline ml-1" />
             )}
           </span>

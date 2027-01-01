@@ -73,6 +73,8 @@ class ReproductionRequestOut(BaseModel):
     request_number: str | None = None
     use_request_id: str | None = None
     object_id: str | None = None
+    object_number: str | None = None
+    object_title: str | None = None
     requester_name: str | None = None
     requester_institution: str | None = None
     requester_email: str | None = None
@@ -87,7 +89,7 @@ class ReproductionRequestOut(BaseModel):
     rights_check_date: str | None = None
     rights_cleared_by: str | None = None
     rights_restrictions: str | None = None
-    credit_line_required: bool | None = None
+    credit_line_required: str | None = None
     object_right_id: str | None = None
     fee_type: str | None = None
     fee_amount: float | None = None

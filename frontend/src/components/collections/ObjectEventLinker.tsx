@@ -12,6 +12,7 @@ import {
 import type { Event } from '../../lib/schemas';
 import { RecordLinker } from '../records';
 import { useLookupValues } from '../../hooks/useLookupValues';
+import { fromLocalInput } from '../../lib/days';
 
 interface ObjectEventLinkerProps {
   organizationId: string;
@@ -385,8 +386,8 @@ export function ObjectEventLinker({
           };
           if (formData.event_type) eventData.event_type = formData.event_type;
           if (formData.audience) eventData.audience = formData.audience;
-          if (formData.start_at) eventData.start_at = formData.start_at;
-          if (formData.end_at) eventData.end_at = formData.end_at;
+          if (formData.start_at) eventData.start_at = fromLocalInput(formData.start_at);
+          if (formData.end_at) eventData.end_at = fromLocalInput(formData.end_at);
           if (formData.description)
             eventData.description = formData.description;
 

@@ -172,6 +172,8 @@ export function TestimonialEditor({ content, onChange }: BlockEditorComponentPro
 
 export function TestimonialRenderer({ content }: BlockRendererComponentProps) {
   const items = (content.items as TestimonialItem[]) || [];
+  // Addresses by media id, added by the server
+  const images = (content.resolved_images as Record<string, string>) || {};
 
   if (items.length === 0) return null;
 
@@ -185,10 +187,10 @@ export function TestimonialRenderer({ content }: BlockRendererComponentProps) {
           <Quote size={24} className="absolute top-4 left-4 text-bark/20" />
 
           <div className="flex items-start gap-4">
-            {item.logo_media_id && (
+            {images[item.logo_media_id] && (
               <div className="shrink-0 w-16 h-16 rounded-lg overflow-hidden bg-parchment border border-lichen">
                 <img
-                  src={`/api/media/${item.logo_media_id}/thumbnail?size=128`}
+                  src={images[item.logo_media_id]}
                   alt=""
                   className="w-full h-full object-contain p-1"
                   loading="lazy"

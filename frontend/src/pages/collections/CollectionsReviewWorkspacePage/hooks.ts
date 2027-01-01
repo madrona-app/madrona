@@ -6,7 +6,6 @@ import { useLookupValues } from '../../../hooks/useLookupValues';
 import {
   createCollectionsReview,
   updateCollectionsReview,
-  deleteCollectionsReview,
   approveCollectionsReview,
   startCollectionsReview,
   completeCollectionsReview,
@@ -138,15 +137,6 @@ export function useFormState({
     },
   });
 
-  // Delete mutation
-  const deleteMutation = useMutation({
-    mutationFn: () => deleteCollectionsReview(orgId!, reviewId!),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['collections-reviews', orgId] });
-      navigate(`/organizations/${orgId}/collections/reviews`);
-    },
-  });
-
   // Status mutations
   const approveMutation = useMutation({
     mutationFn: () => approveCollectionsReview(orgId!, reviewId!),
@@ -239,7 +229,6 @@ export function useFormState({
     queryClient,
     triggerSave,
     handleCreate,
-    deleteMutation,
     approveMutation,
     startMutation,
     completeMutation,

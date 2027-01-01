@@ -441,7 +441,7 @@ export const MediaUsageStatsSchema = z.object({
     views: z.number().default(0),
     downloads: z.number().default(0),
     embeds: z.number().default(0),
-    api_access: z.number().default(0),
+    api_accesses: z.number().default(0),
     shares: z.number().default(0),
   }),
 });
@@ -630,7 +630,7 @@ export type MediaCollectionItemsResponse = z.infer<typeof MediaCollectionItemsRe
 export const MediaCollectionShareSchema = z.object({
   share_id: z.string(),
   collection_id: z.string(),
-  user_id: z.string(),
+  user_id: z.string().nullable().optional(), // empty when shared with a role
   user_name: z.string().nullable().optional(),
   user_email: z.string().nullable().optional(),
   principal_type: z.enum(['user', 'role']).nullable().optional(),
@@ -1001,8 +1001,8 @@ export interface MediaBulkActionExecuteResult {
   total_count?: number;
   success_count?: number;
   error_count?: number;
-  skipped_count?: number;
   message?: string;
+  error?: string | null;
 }
 
 export interface MediaBulkActionRunStatus {
@@ -1014,7 +1014,7 @@ export interface MediaBulkActionRunStatus {
   success_count: number;
   error_count: number;
   artifact_url: string | null;
-  results: MediaBulkActionResult[];
+  results: MediaBulkActionResult[] | null;
   started_at: string | null;
   completed_at: string | null;
   error_message: string | null;
@@ -1284,15 +1284,13 @@ export const MediaAITagMappingSchema = z.object({
   min_confidence: z.string().or(z.number()),
   created_at: z.string().nullable().optional(),
   created_by: z.string().nullable().optional(),
-  // Joined fields
-  definition_display_name: z.string().nullable().optional(),
+  definition: z.object({ display_name: z.string().nullable().optional() }).passthrough().nullable().optional(),
 });
 
 export type MediaAITagMapping = z.infer<typeof MediaAITagMappingSchema>;
 
 export const MediaAITagMappingsListSchema = z.object({
-  mappings: z.array(MediaAITagMappingSchema).default([]),
-  total: z.number().optional().default(0),
+  mappings: z.array(MediaAITagMappingSchema),
 });
 
 export type MediaAITagMappingsList = z.infer<typeof MediaAITagMappingsListSchema>;

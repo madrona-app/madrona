@@ -4,10 +4,12 @@
  * content blocks, touring venues, and public gallery.
  */
 import { apiFetch, buildQueryString, validate } from './_utils';
+import type { Changes } from './_utils';
 import {
   ExhibitionSchema,
   ExhibitionsResponseSchema,
   CreateExhibitionResponseSchema,
+  UpdateExhibitionResponseSchema,
   ExhibitionObjectsResponseSchema,
   AddExhibitionObjectResponseSchema,
   UpdateExhibitionObjectResponseSchema,
@@ -32,9 +34,6 @@ import {
   ExhibitionVenuesResponseSchema,
   CreateExhibitionVenueResponseSchema,
   UpdateExhibitionVenueResponseSchema,
-  PublicExhibitionSchema,
-  PublicExhibitionObjectsResponseSchema,
-  PublicExhibitionContentResponseSchema,
 } from '../schemas';
 
 // ============================================================================
@@ -72,6 +71,7 @@ export interface Exhibition {
     floor_plan_name: string | null;
     display_title: string;
     display_artist: string | null;
+    wall_id: string;
   }>;
   status_history?: Array<{
     status: string;
@@ -81,8 +81,11 @@ export interface Exhibition {
   }>;
 }
 
+/** An exhibition as the list shows it. Open one for the rest. */
+export type ExhibitionListItem = Omit<Exhibition, 'curator_notes' | 'organizer_id' | 'authorizer_id' | 'authorization_date' | 'provisos' | 'outcome' | 'actual_start_date' | 'actual_end_date'>;
+
 export interface ExhibitionsResponse {
-  exhibitions: Exhibition[];
+  exhibitions: ExhibitionListItem[];
   total?: number;
 }
 
@@ -124,12 +127,12 @@ export async function updateExhibition(
   organizationId: string,
   exhibitionId: string,
   updates: Partial<Exhibition>
-): Promise<Exhibition> {
+): Promise<{ exhibition_id: string; message: string }> {
   const data = await apiFetch(`/organizations/${organizationId}/collections/exhibitions/${exhibitionId}`, {
     method: 'PATCH',
     body: JSON.stringify(updates),
   });
-  return validate(ExhibitionSchema, data) as any;
+  return validate(UpdateExhibitionResponseSchema, data);
 }
 
 export async function deleteExhibition(
@@ -293,9 +296,8 @@ export interface ExhibitionLabel {
   exhibition_object_id?: string;
   template_id?: string;
   label_type: string;
-  generated_text: string;
-  custom_text?: string;
-  display_text: string;
+  generated_text?: string | null;
+  custom_text?: string | null;
   status: 'draft' | 'review' | 'approved' | 'printed';
   reviewed_by?: string;
   reviewed_at?: string;
@@ -327,7 +329,7 @@ export async function createLabelTemplate(
 export async function updateLabelTemplate(
   organizationId: string,
   templateId: string,
-  template: Partial<LabelTemplate>
+  template: Changes<LabelTemplate>
 ): Promise<{ template_id: string; message: string }> {
   const data = await apiFetch(
     `/organizations/${organizationId}/exhibit/label-templates/${templateId}`,
@@ -351,7 +353,7 @@ export async function deleteLabelTemplate(
 export async function getExhibitionLabels(
   organizationId: string,
   exhibitionId: string
-): Promise<{ labels: ExhibitionLabel[] }> {
+): Promise<{ exhibition_labels: ExhibitionLabel[] }> {
   const data = await apiFetch(
     `/organizations/${organizationId}/exhibit/exhibitions/${exhibitionId}/labels`
   );
@@ -363,7 +365,7 @@ export async function generateExhibitionLabels(
   exhibitionId: string,
   templateId: string,
   exhibitionObjectIds?: string[]
-): Promise<{ generated_count: number; exhibition_object_ids: string[]; message: string }> {
+): Promise<{ labels_created: number; message: string }> {
   const data = await apiFetch(
     `/organizations/${organizationId}/exhibit/exhibitions/${exhibitionId}/labels/generate`,
     {
@@ -402,7 +404,7 @@ export interface FrameStyle {
   profile_type: 'flat' | 'stepped' | 'ornate' | 'float' | 'shadowbox';
   default_width_cm: number;
   default_depth_cm: number;
-  color?: string;
+  color_hex?: string;
   material?: string;
   preview_image_url?: string;
   is_system: boolean;
@@ -429,7 +431,7 @@ export async function createFrameStyle(
 export async function updateFrameStyle(
   organizationId: string,
   styleId: string,
-  style: Partial<FrameStyle>
+  style: Changes<FrameStyle>
 ): Promise<{ frame_style_id: string; message: string }> {
   const data = await apiFetch(
     `/organizations/${organizationId}/exhibit/frame-styles/${styleId}`,
@@ -565,8 +567,8 @@ export async function updateExhibitionContentBlock(
   organizationId: string,
   exhibitionId: string,
   blockId: string,
-  block: Partial<ExhibitionContentBlock>
-): Promise<{ block_id: string; message: string }> {
+  block: Changes<ExhibitionContentBlock>
+): Promise<{ message: string }> {
   const data = await apiFetch(
     `/organizations/${organizationId}/exhibit/exhibitions/${exhibitionId}/content-blocks/${blockId}`,
     {
@@ -598,7 +600,7 @@ export async function reorderExhibitionContentBlocks(
   const data = await apiFetch(
     `/organizations/${organizationId}/exhibit/exhibitions/${exhibitionId}/content-blocks/reorder`,
     {
-      method: 'POST',
+      method: 'PATCH',
       body: JSON.stringify({ block_ids: blockIds }),
     }
   );
@@ -658,8 +660,8 @@ export async function updateExhibitionVenue(
   organizationId: string,
   exhibitionId: string,
   exhibitionVenueId: string,
-  venue: Partial<ExhibitionVenue>
-): Promise<{ exhibition_venue_id: string; message: string }> {
+  venue: Changes<ExhibitionVenue>
+): Promise<{ message: string }> {
   const data = await apiFetch(
     `/organizations/${organizationId}/exhibit/exhibitions/${exhibitionId}/venues/${exhibitionVenueId}`,
     {
@@ -681,63 +683,4 @@ export async function deleteExhibitionVenue(
       method: 'DELETE',
     }
   );
-}
-
-// ============================================================================
-// PUBLIC GALLERY
-// ============================================================================
-
-export interface PublicExhibition {
-  exhibition_id: string;
-  title: string;
-  description?: string | null;
-  exhibition_type: string;
-  status: string;
-  venue_name?: string | null;
-  planned_start_date?: string | null;
-  planned_end_date?: string | null;
-  actual_start_date?: string | null;
-  actual_end_date?: string | null;
-  public_url_slug: string;
-}
-
-export interface PublicExhibitionObject {
-  object_id: string;
-  object_number?: string | null;
-  title?: string | null;
-  creator?: string | null;
-  date_created?: string | null;
-  medium?: string | null;
-  dimensions?: string | null;
-  credit_line?: string | null;
-  primary_image_url?: string | null;
-  section?: string | null;
-  display_order: number;
-}
-
-export async function getPublicExhibition(slug: string): Promise<PublicExhibition> {
-  const data = await apiFetch(`/gallery/${slug}`, { skipAuth: true });
-  return validate(PublicExhibitionSchema, data);
-}
-
-export async function getPublicExhibitionObjects(
-  slug: string,
-  params?: { page?: number; per_page?: number }
-): Promise<{
-  objects: PublicExhibitionObject[];
-  total: number;
-  page: number;
-  per_page: number;
-  has_more: boolean;
-}> {
-  const query = buildQueryString(params || {});
-  const data = await apiFetch(`/gallery/${slug}/objects${query}`, { skipAuth: true });
-  return validate(PublicExhibitionObjectsResponseSchema, data);
-}
-
-export async function getPublicExhibitionContent(
-  slug: string
-): Promise<{ content_blocks: ExhibitionContentBlock[] }> {
-  const data = await apiFetch(`/gallery/${slug}/content`, { skipAuth: true });
-  return validate(PublicExhibitionContentResponseSchema, data) as any;
 }

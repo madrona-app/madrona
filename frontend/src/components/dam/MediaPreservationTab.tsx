@@ -210,11 +210,11 @@ export default function MediaPreservationTab({
         {packagesQuery.isLoading && <LoadingSkeleton rows={2} />}
         {packagesQuery.error && <ErrorMessage message="Failed to load information packages" />}
         {packagesQuery.data && (
-          packagesQuery.data.items.length === 0 ? (
+          packagesQuery.data.information_packages.length === 0 ? (
             <p className="text-sm text-archive">No information packages created.</p>
           ) : (
             <div className="space-y-2">
-              {packagesQuery.data.items.map((pkg) => (
+              {packagesQuery.data.information_packages.map((pkg) => (
                 <PackageRow
                   key={pkg.package_id}
                   pkg={pkg}

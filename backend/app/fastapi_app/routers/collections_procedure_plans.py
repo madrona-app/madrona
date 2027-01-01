@@ -28,7 +28,7 @@ from app.fastapi_app.dependencies.auth import AuthContext, require_permission
 from app.models import DocumentationPlan, EmergencyPlan
 from app.permissions import Permission
 from app.services.api_security import escape_ilike
-from app.services.entity_notifications import notify_approval
+from app.services.entity_notifications import notify_approval, notify_status_change
 from app.fastapi_app.schemas.common import MessageResponse
 from app.fastapi_app.schemas.collections_procedure_plans import (
     DocumentationPlanOut,
@@ -53,6 +53,7 @@ _DOC_PLAN_API_TO_MODEL = {
 }
 
 _EMERGENCY_PLAN_API_TO_MODEL = {
+    "review_date": "next_review_date",
     "notes": "plan_note",
 }
 
@@ -316,6 +317,25 @@ def _serialize_emergency_plan(ep: EmergencyPlan) -> dict:
     }
 
 
+def _move_plan(db: Session, org_id: UUID, kind: str, plan, status: str, user_id, serialize) -> dict:
+    """Move a plan on to its next status, and tell the people who follow it."""
+    old_status = plan.status
+    plan.status = status
+    plan.updated_by = user_id
+    plan.updated_at = datetime.now(timezone.utc)
+    db.commit()
+
+    try:
+        notify_status_change(
+            org_id, kind, plan.plan_id, plan.title, old_status, status, user_id, entity=plan,
+        )
+    except Exception:
+        logger.warning("Failed to send status change notification for %s %s", kind, plan.plan_id)
+
+    db.refresh(plan)
+    return serialize(plan)
+
+
 # ============================================================================
 # DOCUMENTATION PLANS (Procedure 9) — 6 routes
 # ============================================================================
@@ -513,6 +533,48 @@ def approve_documentation_plan(
     return _serialize_documentation_plan(plan)
 
 
+@router.post("/api/organizations/{org_id}/collections/documentation-plans/{plan_id}/start", response_model=DocumentationPlanOut, summary="Start documentation plan")
+def start_documentation_plan(
+    org_id: UUID,
+    plan_id: UUID,
+    auth: AuthContext = Depends(require_permission(Permission.DOCUMENTATION_PLANS_EDIT)),
+    db: Session = Depends(get_db),
+):
+    """Start work on an approved documentation plan."""
+    plan = db.query(DocumentationPlan).filter(
+        DocumentationPlan.plan_id == plan_id,
+        DocumentationPlan.organization_id == org_id,
+    ).first()
+    if not plan:
+        raise HTTPException(status_code=404, detail="Documentation plan not found")
+
+    if plan.status != "approved":
+        raise HTTPException(status_code=400, detail=f"Cannot start plan with status '{plan.status}'")
+
+    return _move_plan(db, org_id, "documentation_plan", plan, "in_progress", auth.user_id, _serialize_documentation_plan)
+
+
+@router.post("/api/organizations/{org_id}/collections/documentation-plans/{plan_id}/complete", response_model=DocumentationPlanOut, summary="Complete documentation plan")
+def complete_documentation_plan(
+    org_id: UUID,
+    plan_id: UUID,
+    auth: AuthContext = Depends(require_permission(Permission.DOCUMENTATION_PLANS_EDIT)),
+    db: Session = Depends(get_db),
+):
+    """Mark a documentation plan under way as completed."""
+    plan = db.query(DocumentationPlan).filter(
+        DocumentationPlan.plan_id == plan_id,
+        DocumentationPlan.organization_id == org_id,
+    ).first()
+    if not plan:
+        raise HTTPException(status_code=404, detail="Documentation plan not found")
+
+    if plan.status != "in_progress":
+        raise HTTPException(status_code=400, detail=f"Cannot complete plan with status '{plan.status}'")
+
+    return _move_plan(db, org_id, "documentation_plan", plan, "completed", auth.user_id, _serialize_documentation_plan)
+
+
 @router.delete("/api/organizations/{org_id}/collections/documentation-plans/{plan_id}", response_model=MessageResponse, summary="Delete documentation plan")
 def delete_documentation_plan(
     org_id: UUID,
@@ -608,8 +670,9 @@ def create_emergency_plan(
         recovery_procedures=body.get("recovery_procedures"),
         training_requirements=body.get("training_requirements"),
         last_drill_date=body.get("last_drill_date"),
+        evacuation_procedures=body.get("evacuation_procedures"),
         next_drill_date=body.get("next_drill_date"),
-        next_review_date=body.get("next_review_date"),
+        next_review_date=body.get("next_review_date") or body.get("review_date"),
         status=body.get("status", "draft"),
         plan_note=body.get("plan_note") or body.get("notes"),
         created_by=user_uuid,
@@ -765,6 +828,27 @@ def approve_emergency_plan(
 
     db.refresh(plan)
     return _serialize_emergency_plan(plan)
+
+
+@router.post("/api/organizations/{org_id}/collections/emergency-plans/{plan_id}/activate", response_model=EmergencyPlanOut, summary="Activate emergency plan")
+def activate_emergency_plan(
+    org_id: UUID,
+    plan_id: UUID,
+    auth: AuthContext = Depends(require_permission(Permission.EMERGENCY_PLANS_EDIT)),
+    db: Session = Depends(get_db),
+):
+    """Put an approved emergency plan into force."""
+    plan = db.query(EmergencyPlan).filter(
+        EmergencyPlan.plan_id == plan_id,
+        EmergencyPlan.organization_id == org_id,
+    ).first()
+    if not plan:
+        raise HTTPException(status_code=404, detail="Emergency plan not found")
+
+    if plan.status != "approved":
+        raise HTTPException(status_code=400, detail=f"Cannot activate plan with status '{plan.status}'")
+
+    return _move_plan(db, org_id, "emergency_plan", plan, "active", auth.user_id, _serialize_emergency_plan)
 
 
 @router.delete("/api/organizations/{org_id}/collections/emergency-plans/{plan_id}", response_model=MessageResponse, summary="Delete emergency plan")

@@ -116,7 +116,7 @@ export default function CategoriesPage() {
       updateCategory(orgId!, editingId!, {
         name: form.name,
         slug: form.slug || undefined,
-        description: form.description || undefined,
+        description: form.description,
         sort_order: form.sort_order,
       }),
     onSuccess: () => {

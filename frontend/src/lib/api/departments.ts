@@ -2,6 +2,7 @@
  * Departments API — CRUD, membership management, and user department lookups.
  */
 import { apiFetch, buildQueryString } from './_utils';
+import type { Changes } from './_utils';
 import type { Department } from '../schemas';
 
 // ============================================================================
@@ -61,7 +62,7 @@ export async function createDepartment(
 export async function updateDepartment(
   orgId: string,
   deptId: string,
-  data: Partial<{
+  data: Changes<{
     name: string;
     code: string;
     description: string;

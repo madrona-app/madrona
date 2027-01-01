@@ -7,6 +7,8 @@ from uuid import UUID
 
 from pydantic import BaseModel
 
+from app.fastapi_app.schemas.common import FieldAccessOut
+
 
 # ============================================================================
 # Place Authority – Request schemas
@@ -26,7 +28,7 @@ class CreatePlaceAuthorityRequest(BaseModel):
     country_code: str | None = None
     notes: str | None = None
     status: str | None = "active"
-    variant_names: list[dict[str, Any]] | None = None
+    variant_names: list[dict[str, Any] | str] | None = None
 
 
 class UpdatePlaceAuthorityRequest(BaseModel):
@@ -44,7 +46,7 @@ class UpdatePlaceAuthorityRequest(BaseModel):
     status: str | None = None
     # Full-replacement semantics: when provided, this list becomes the
     # authority's complete set of variant terms ([] or null clears them).
-    variant_names: list[dict[str, Any]] | None = None
+    variant_names: list[dict[str, Any] | str] | None = None
 
 
 class CreateObjectPlaceAuthorityLinkRequest(BaseModel):
@@ -76,7 +78,7 @@ class CreateStylePeriodAuthorityRequest(BaseModel):
     description: str | None = None
     notes: str | None = None
     status: str | None = "active"
-    variant_terms: list[dict[str, Any]] | None = None
+    variant_terms: list[dict[str, Any] | str] | None = None
 
 
 class UpdateStylePeriodAuthorityRequest(BaseModel):
@@ -93,6 +95,8 @@ class UpdateStylePeriodAuthorityRequest(BaseModel):
     description: str | None = None
     notes: str | None = None
     status: str | None = None
+    # Full-replacement semantics, same as UpdatePlaceAuthorityRequest.
+    variant_terms: list[dict[str, Any] | str] | None = None
 
 
 class CreateObjectStylePeriodLinkRequest(BaseModel):
@@ -118,7 +122,7 @@ class CreateSubjectAuthorityRequest(BaseModel):
     description: str | None = None
     notes: str | None = None
     status: str | None = "active"
-    variant_terms: list[dict[str, Any]] | None = None
+    variant_terms: list[dict[str, Any] | str] | None = None
 
 
 class UpdateSubjectAuthorityRequest(BaseModel):
@@ -133,7 +137,7 @@ class UpdateSubjectAuthorityRequest(BaseModel):
     notes: str | None = None
     status: str | None = None
     # Full-replacement semantics, same as UpdatePlaceAuthorityRequest.
-    variant_terms: list[dict[str, Any]] | None = None
+    variant_terms: list[dict[str, Any] | str] | None = None
 
 
 class CreateObjectSubjectLinkRequest(BaseModel):
@@ -148,7 +152,7 @@ class CreateObjectSubjectLinkRequest(BaseModel):
 # ============================================================================
 
 
-class PlaceAuthorityOut(BaseModel):
+class PlaceAuthorityOut(FieldAccessOut):
     """Serialized place authority record."""
     place_authority_id: str
     organization_id: str
@@ -209,7 +213,7 @@ class TaxonomyDeleteResponse(BaseModel):
 # ============================================================================
 
 
-class StylePeriodAuthorityOut(BaseModel):
+class StylePeriodAuthorityOut(FieldAccessOut):
     """Serialized style/period authority record."""
     authority_id: str
     organization_id: str
@@ -262,7 +266,7 @@ class ObjectStylePeriodListResponse(BaseModel):
 # ============================================================================
 
 
-class SubjectAuthorityOut(BaseModel):
+class SubjectAuthorityOut(FieldAccessOut):
     """Serialized subject authority record."""
     authority_id: str
     organization_id: str

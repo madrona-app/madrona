@@ -14,7 +14,8 @@ import {
   createConnectorInstance,
   createPipeline,
 } from '../../lib/api';
-import { apiFetch } from '../../lib/apiClient';
+import { createRun, executeRun, getRun } from '../../lib/api';
+import { apiFetch, getFriendlyErrorMessage } from '../../lib/apiClient';
 import { useOrganization } from '../../contexts/useOrganization';
 import { useState, useEffect, useMemo } from 'react';
 import FileSourceWizard from '../../components/FileSourceWizard';
@@ -66,7 +67,6 @@ export default function SetupWizardPage() {
   const [selectedPipelineId, setSelectedPipelineId] = useState<string>('');
 
   // Run state
-  const [runType, setRunType] = useState<'test' | 'full'>('test');
   const [runStatus, setRunStatus] = useState<'idle' | 'running' | 'success' | 'error'>('idle');
   const [runError, setRunError] = useState<string>('');
 
@@ -103,7 +103,7 @@ export default function SetupWizardPage() {
         offset: '0',
         status: 'success',
       });
-      return await apiFetch(`/organizations/${organizationId}/bridge/runs?${params}`);
+      return await apiFetch(`/organizations/${organizationId}/runs?${params}`);
     },
     enabled: !!organizationId && (pipelines?.length || 0) >= 1, // Only load after pipeline step
   });
@@ -388,45 +388,51 @@ export default function SetupWizardPage() {
     setRunError('');
 
     try {
-      const params: any = { pipeline_id: pipelineId };
-      if (runType === 'test') {
-        params.parameters = { limit: 10 };
-      }
+      const { run_id: runId } = await createRun(pipelineId, organizationId!);
 
-      const response = await apiFetch(`/organizations/${organizationId}/bridge/runs`, {
-        method: 'POST',
-        body: JSON.stringify(params),
-      });
+      // The request to start a run lasts as long as the run does, so a long one
+      // can outlive it. How it went is read from the run; what the request says
+      // matters only when the run never started.
+      let refused: unknown = null;
+      executeRun(runId, organizationId!).catch((error) => { refused = error; });
 
-      // Poll for completion
-      const runId = response.run_id;
       let attempts = 0;
       const maxAttempts = 60;
-
       const pollRun = async () => {
-        const runDetails = await apiFetch(`/organizations/${organizationId}/bridge/runs/${runId}`);
-        
-        if (runDetails.status === 'success') {
-          setRunStatus('success');
-          refetchRuns();
-          return;
-        } else if (runDetails.status === 'failed') {
+        try {
+          const run = await getRun(runId, organizationId!);
+          if (run.status === 'success' || run.status === 'warning') {
+            setRunStatus('success');
+            refetchRuns();
+            return;
+          }
+          if (['failed', 'failed_publish', 'failed_finalize', 'canceled'].includes(run.status)) {
+            setRunStatus('error');
+            setRunError(run.error || 'Run failed');
+            return;
+          }
+          if (refused && run.status === 'pending') {
+            setRunStatus('error');
+            setRunError(getFriendlyErrorMessage(refused));
+            return;
+          }
+        } catch (error) {
           setRunStatus('error');
-          setRunError(runDetails.error_message || 'Run failed');
+          setRunError(getFriendlyErrorMessage(error));
           return;
-        } else if (attempts < maxAttempts) {
-          attempts++;
+        }
+        attempts++;
+        if (attempts < maxAttempts) {
           setTimeout(pollRun, 2000);
         } else {
           setRunStatus('error');
-          setRunError('Run timed out');
+          setRunError('The run is still going. Its page in Runs shows when it finishes.');
         }
       };
-
       setTimeout(pollRun, 2000);
-    } catch (error: any) {
+    } catch (error) {
       setRunStatus('error');
-      setRunError(error?.message || 'Failed to start run');
+      setRunError(getFriendlyErrorMessage(error));
     }
   };
 
@@ -1108,39 +1114,6 @@ export default function SetupWizardPage() {
                     ))}
                   </select>
                 </div>
-
-                <fieldset aria-describedby="setup-run-type-help">
-                  <legend className="block text-sm font-medium text-ink mb-2">Run Type</legend>
-                  <div className="space-y-2">
-                    <label className="flex items-center">
-                      <input
-                        type="radio"
-                        name="setup-run-type"
-                        value="test"
-                        checked={runType === 'test'}
-                        onChange={(e) => setRunType(e.target.value as 'test' | 'full')}
-                        className="mr-2"
-                        disabled={runStatus === 'running'}
-                        aria-label="Test Run (10 records)"
-                      />
-                      <span>Test Run (10 records)</span>
-                    </label>
-                    <label className="flex items-center">
-                      <input
-                        type="radio"
-                        name="setup-run-type"
-                        value="full"
-                        checked={runType === 'full'}
-                        onChange={(e) => setRunType(e.target.value as 'test' | 'full')}
-                        className="mr-2"
-                        disabled={runStatus === 'running'}
-                        aria-label="Full Run (all records)"
-                      />
-                      <span>Full Run (all records)</span>
-                    </label>
-                  </div>
-                  <p id="setup-run-type-help" className="text-sm text-archive mt-2">Test mode limits the record count. Full mode extracts all available data into the dataset.</p>
-                </fieldset>
 
                 {runStatus === 'running' && (
                   <div className="bg-semantic-info/10 border border-semantic-info/20 rounded-md p-4">

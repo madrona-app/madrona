@@ -127,15 +127,6 @@ export async function accessionObjectEntry(
   return validate(ObjectEntrySchema, data);
 }
 
-export async function deleteObjectEntry(
-  organizationId: string,
-  entryId: string
-): Promise<{ success: boolean }> {
-  return await apiFetch(`/organizations/${organizationId}/collections/entries/${entryId}`, {
-    method: 'DELETE',
-  });
-}
-
 // ============================================================================
 // OBJECT ENTRY ITEMS (per-item CRUD)
 // ============================================================================
@@ -199,7 +190,6 @@ export async function removeObjectEntryItem(
 // Object Entry Item Media
 export interface ObjectEntryItemMediaItem {
   media_id: string;
-  entry_item_id: string;
   filename: string;
   media_type: string;
   mime_type: string;
@@ -241,8 +231,8 @@ export async function addObjectEntryItemMedia(
   entryId: string,
   entryItemId: string,
   data: { media_id: string; caption?: string; usage_type?: string; is_primary?: boolean }
-): Promise<{ message: string; media_id: string }> {
-  return await apiFetch(
+): Promise<void> {
+  await apiFetch(
     `/organizations/${organizationId}/collections/entries/${entryId}/items/${entryItemId}/media`,
     {
       method: 'POST',
@@ -270,8 +260,8 @@ export async function setObjectEntryItemPrimaryMedia(
   entryId: string,
   entryItemId: string,
   mediaId: string
-): Promise<{ success: boolean; media_id: string }> {
-  return await apiFetch(
+): Promise<void> {
+  await apiFetch(
     `/organizations/${organizationId}/collections/entries/${entryId}/items/${entryItemId}/media/${mediaId}/primary`,
     {
       method: 'PUT',
@@ -285,7 +275,7 @@ export async function uploadObjectEntryItemMedia(
   entryItemId: string,
   file: File,
   params?: { caption?: string; usage_type?: string; is_primary?: boolean }
-): Promise<{ message: string; media_id: string; is_primary: boolean }> {
+): Promise<void> {
   const formData = new FormData();
   formData.append('file', file);
 
@@ -293,7 +283,7 @@ export async function uploadObjectEntryItemMedia(
   if (params?.usage_type) formData.append('usage_type', params.usage_type);
   if (params?.is_primary) formData.append('is_primary', 'true');
 
-  return await apiFetch(
+  await apiFetch(
     `/organizations/${organizationId}/collections/entries/${entryId}/items/${entryItemId}/media`,
     {
       method: 'POST',

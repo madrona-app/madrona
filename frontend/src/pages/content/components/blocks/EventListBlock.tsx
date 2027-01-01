@@ -13,6 +13,7 @@ import { Loader2, Calendar, MapPin, ExternalLink } from 'lucide-react';
 import { getPublicEvents } from '../../../../lib/api/discover';
 import { cn } from '../../../../lib/utils';
 import { formatTime } from '@/lib/formatters';
+import { toLocalDate } from '../../../../lib/days';
 
 // =============================================================================
 // Shared Types
@@ -42,7 +43,7 @@ const EVENT_TYPES = [
 function formatEventDate(dateStr: string | null): string {
   if (!dateStr) return '';
   try {
-    return new Date(dateStr).toLocaleDateString(undefined, {
+    return toLocalDate(dateStr).toLocaleDateString(undefined, {
       weekday: 'short',
       month: 'short',
       day: 'numeric',

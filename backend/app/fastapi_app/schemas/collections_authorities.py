@@ -7,6 +7,8 @@ from uuid import UUID
 
 from pydantic import BaseModel
 
+from app.fastapi_app.schemas.common import FieldAccessOut
+
 
 # ============================================================================
 # Request schemas
@@ -104,7 +106,7 @@ class UpdateObjectPersonAuthorityLinkRequest(BaseModel):
 # ============================================================================
 
 
-class PersonAuthorityOut(BaseModel):
+class PersonAuthorityOut(FieldAccessOut):
     """Serialized person authority (constituent) record."""
     authority_id: str
     organization_id: str

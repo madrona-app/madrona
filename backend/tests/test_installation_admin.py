@@ -116,12 +116,11 @@ class TestActivity:
         assert (None, "auth.login_failure") in seen
 
     def test_by_kind(self, installation):
-        library = installation.library
-        kinds = {kind: {a for o, a in self._actions(installation, f"&kind={kind}") if o in (library, None)}
-                 for kind in ("people", "sign_in", "other")}
-        assert kinds["people"] == {"user.invited"}
-        assert kinds["sign_in"] == {"auth.login_success", "auth.login_failure"}
-        assert kinds["other"] == {"org.settings_updated"}
+        seen = {kind: set(self._actions(installation, f"&kind={kind}")) for kind in ("people", "sign_in", "other")}
+        # Entries of no organization are everyone's, other tests' among them.
+        assert (None, "auth.login_failure") in seen["sign_in"]
+        kinds = {kind: {a for o, a in rows if o == installation.library} for kind, rows in seen.items()}
+        assert kinds == {"people": {"user.invited"}, "sign_in": {"auth.login_success"}, "other": {"org.settings_updated"}}
 
     def test_a_kind_that_is_not_one(self, installation):
         assert installation.client.get("/api/platform/audit-logs?kind=lunch").status_code == 422

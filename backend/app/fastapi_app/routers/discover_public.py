@@ -277,9 +277,10 @@ def _public_object_fields(obj: CollectionObject, org_slug: str, public_keys: fro
     ``public_keys`` when serializing many objects of one organization.
     """
     from app.services import public_object_fields as pof
+    from app.services.discovery_service import public_object_path
 
     keys = public_keys if public_keys is not None else pof.keys_for_object(obj)
-    canonical_url = f"/c/{org_slug}/objects/{obj.object_number}" if obj.object_number else f"/c/{org_slug}/objects/{obj.object_id}"
+    canonical_url = public_object_path(org_slug, obj.object_number, obj.object_id)
     payload = {
         "object_id": str(obj.object_id),
         "object_number": obj.object_number,
@@ -1461,6 +1462,8 @@ def get_public_event(
         Event.organization_id == org.organization_id,
         Event.slug == slug,
         Event.audience == "public",
+        # Not announced yet. The list leaves these out too.
+        Event.status != "draft",
     ).first()
 
     if not event:

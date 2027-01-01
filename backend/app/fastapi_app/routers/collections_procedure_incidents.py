@@ -33,6 +33,7 @@ from app.services.api_security import escape_ilike
 from app.services.entity_notifications import notify_status_change
 from app.services.validation_utils import parse_uuid_or_raise
 from app.fastapi_app.schemas.common import MessageResponse
+from app.services.collections.record_fields import apply_record_fields
 from app.fastapi_app.schemas.collections_procedure_incidents import (
     IncidentReportOut,
     IncidentReportListResponse,
@@ -224,6 +225,9 @@ def list_incidents(
     }
 
 
+_INCIDENT_PROTECTED = frozenset({"report_id", "organization_id", "created_at", "created_by", "updated_by"})
+
+
 @router.post("/api/organizations/{org_id}/collections/incidents", status_code=201, response_model=IncidentReportOut, summary="Create incident")
 def create_incident(
     org_id: UUID,
@@ -285,6 +289,13 @@ def create_incident(
         updated_by=user_uuid,
     )
 
+    # Every other form field, through the same rules as update. The ones named
+    # here keep the values set above.
+    apply_record_fields(
+        report, IncidentReport, body,
+        _INCIDENT_PROTECTED | {"report_number", "report_date", "discovered_date", "incident_location_id", "status"},
+        blank_to_none=True,
+    )
     db.add(report)
     try:
         db.commit()
@@ -335,11 +346,10 @@ def update_incident(
     from app.services.lookup_fields import check_lookup_values
     check_lookup_values(db, org_id, IncidentReport, body, current=report)
 
-    protected = {"report_id", "organization_id", "created_at", "created_by", "updated_by"}
     uuid_fields = {"incident_location_id", "discovered_by", "investigation_lead", "assigned_to_user_id"}
 
     for key, value in body.items():
-        if key in protected:
+        if key in _INCIDENT_PROTECTED:
             continue
         if hasattr(report, key):
             if key in uuid_fields and value is not None:

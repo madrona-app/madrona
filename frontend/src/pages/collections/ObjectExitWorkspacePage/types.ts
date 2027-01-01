@@ -14,11 +14,6 @@ export interface FormData {
   exit_reason: string;
   exit_method: string;
   recipient_name: string;
-  packing_method: string;
-  shipping_method: string;
-  shipping_company: string;
-  tracking_number: string;
-  courier_id: string;
   condition_at_exit: string;
   authorization_id: string;
   authorization_date: string;

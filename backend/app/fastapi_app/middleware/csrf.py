@@ -82,28 +82,23 @@ def _is_exempt_guide_path(path: str) -> bool:
 STATE_CHANGING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
 
+def needs_token(method: str, path: str, api_key: bool = False) -> bool:
+    """Whether a request is refused without the CSRF token. `api_key`: it
+    carries one, as a program's does."""
+    if method not in STATE_CHANGING_METHODS or not path.startswith("/api/"):
+        return False
+    # The member, patron and reader APIs take no API keys, so the
+    # machine-to-machine skip below must not apply to them either.
+    if any(pattern.match(path) for pattern in CSRF_REQUIRED_PATTERNS):
+        return True
+    if api_key or path.startswith(CSRF_EXEMPT_PREFIXES):
+        return False
+    return not _is_exempt_guide_path(path)
+
+
 class CSRFMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
-        # Only check state-changing methods on /api/* paths
-        if request.method not in STATE_CHANGING_METHODS:
-            return await call_next(request)
-
-        path = request.url.path
-        if not path.startswith("/api/"):
-            return await call_next(request)
-
-        # The member, patron and reader APIs take no API keys, so the
-        # machine-to-machine skip below must not apply to them either.
-        csrf_required = any(pattern.match(path) for pattern in CSRF_REQUIRED_PATTERNS)
-
-        # Skip if API key auth is present (machine-to-machine)
-        if not csrf_required and request.headers.get("X-API-Key"):
-            return await call_next(request)
-
-        # Skip exempt paths
-        if not csrf_required and any(path.startswith(prefix) for prefix in CSRF_EXEMPT_PREFIXES):
-            return await call_next(request)
-        if _is_exempt_guide_path(path):
+        if not needs_token(request.method, request.url.path, bool(request.headers.get("X-API-Key"))):
             return await call_next(request)
 
         # Double-submit cookie validation

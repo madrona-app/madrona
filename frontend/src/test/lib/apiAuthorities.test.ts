@@ -4,14 +4,11 @@ import {
   getAuthorities,
   getAuthority,
   createAuthority,
-  updateAuthority,
   deleteAuthority,
   mergeAuthorities,
   getAuthorityRelations,
   createAuthorityRelation,
   deleteAuthorityRelation,
-  searchPersonAuthoritiesWithULAN,
-  importULANRecord,
   searchSubjectsExternal,
   searchWikidataArtworks,
 } from '../../lib/api/authorities';
@@ -81,17 +78,6 @@ describe('api/authorities', () => {
     });
   });
 
-  describe('updateAuthority', () => {
-    it('PATCHes updates', async () => {
-      vi.mocked(apiClient.apiFetch).mockResolvedValueOnce(validAuthority);
-      await updateAuthority('org-1', 'auth-1', { biography: 'bio' });
-      expect(apiClient.apiFetch).toHaveBeenCalledWith(
-        '/organizations/org-1/collections/authorities/auth-1',
-        expect.objectContaining({ method: 'PATCH' }),
-      );
-    });
-  });
-
   describe('deleteAuthority', () => {
     it('DELETEs', async () => {
       vi.mocked(apiClient.apiFetch).mockResolvedValueOnce({ success: true });
@@ -156,39 +142,6 @@ describe('api/authorities', () => {
       expect(apiClient.apiFetch).toHaveBeenCalledWith(
         '/organizations/org-1/collections/authorities/auth-1/relations/r-1',
         { method: 'DELETE' },
-      );
-    });
-  });
-
-  describe('searchPersonAuthoritiesWithULAN', () => {
-    it('passes default include_ulan=true and limit=20', async () => {
-      vi.mocked(apiClient.apiFetch).mockResolvedValueOnce({ query: 'x', results: [] });
-      await searchPersonAuthoritiesWithULAN('org-1', 'leonardo');
-      const url = vi.mocked(apiClient.apiFetch).mock.calls[0][0] as string;
-      expect(url).toContain('q=leonardo');
-      expect(url).toContain('include_ulan=true');
-      expect(url).toContain('limit=20');
-    });
-
-    it('respects custom options', async () => {
-      vi.mocked(apiClient.apiFetch).mockResolvedValueOnce({ query: 'x', results: [] });
-      await searchPersonAuthoritiesWithULAN('org-1', 'q', { include_ulan: false, limit: 5 });
-      const url = vi.mocked(apiClient.apiFetch).mock.calls[0][0] as string;
-      expect(url).toContain('include_ulan=false');
-      expect(url).toContain('limit=5');
-    });
-  });
-
-  describe('importULANRecord', () => {
-    it('POSTs ulan_id', async () => {
-      vi.mocked(apiClient.apiFetch).mockResolvedValueOnce({});
-      await importULANRecord('org-1', '500001');
-      expect(apiClient.apiFetch).toHaveBeenCalledWith(
-        '/organizations/org-1/person-authorities/import-ulan',
-        expect.objectContaining({
-          method: 'POST',
-          body: JSON.stringify({ ulan_id: '500001' }),
-        }),
       );
     });
   });
