@@ -1,6 +1,7 @@
 import { useCallback, lazy, Suspense } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { useTimeouts } from '../../../hooks/useTimeouts';
 import { useWorkspacePage } from '../../../hooks/useWorkspacePage';
 import { formatDateTime } from '@/lib/formatters';
 import { apiFetch } from '../../../lib/api';
@@ -22,6 +23,7 @@ import {
   Truck,
   HandCoins,
   FileDown,
+  Gauge,
 } from 'lucide-react';
 import { getExhibition } from '../../../lib/api';
 import ConfirmDialog from '../../../components/ConfirmDialog';
@@ -37,6 +39,7 @@ const ExhibitionChecklistTab = lazy(() => import('../../../components/exhibit/Ex
 const ExhibitionBudgetTab = lazy(() => import('../../../components/exhibit/ExhibitionBudgetTab').then(m => ({ default: m.ExhibitionBudgetTab })));
 const ExhibitionLogisticsTab = lazy(() => import('../../../components/exhibit/ExhibitionLogisticsTab').then(m => ({ default: m.ExhibitionLogisticsTab })));
 const ExhibitionLoansTab = lazy(() => import('../../../components/exhibit/ExhibitionLoansTab').then(m => ({ default: m.ExhibitionLoansTab })));
+const ExecutionDashboard = lazy(() => import('../../../components/exhibit/ExecutionDashboard'));
 const ExportPanel = lazy(() => import('../../../components/exhibit/ExportPanel/ExportPanel'));
 import {
   WorkspaceHeader,
@@ -150,11 +153,25 @@ function ExhibitionWorkspacePageContent() {
 
   const {
     expandedSections,
+    setExpandedSections,
     getSectionOrder,
     toggleSection,
     handleToggleMode,
     handleEnterEditMode,
   } = sectionState;
+
+  // From a readiness card to the section it is about, for the keyboard too.
+  const timeouts = useTimeouts();
+  const openSection = useCallback((sectionId: string) => {
+    setExpandedSections((prev) => ({ ...prev, [sectionId]: true }));
+    timeouts.schedule(() => {
+      const section = document.getElementById(`section-${sectionId}`);
+      section?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+      section?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
+    }, 50, 'open-section');
+  }, [setExpandedSections, timeouts]);
+
+  const walls = [...new Set((exhibition?.placements ?? []).map((p) => p.wall_id).filter(Boolean))].sort();
 
   const sectionSummaries = useSectionSummaries(formData);
   const hasContent = useHasContent(formData);
@@ -540,6 +557,29 @@ function ExhibitionWorkspacePageContent() {
         {/* === PLANNING GROUP === */}
         {useNewLayout && <SectionGroupDivider label="Planning" icon={ClipboardCheck} />}
 
+        {/* Readiness Section */}
+        {!isCreateMode && exhibitionId && orgId && (
+          <WorkspaceSection
+            id="readiness"
+            title="Readiness"
+            icon={<Gauge size={18} />}
+            isExpanded={expandedSections.readiness}
+            onToggle={() => toggleSection('readiness')}
+            isEditing={isEditing}
+            order={getSectionOrder('readiness')}
+            isEmpty={!hasContent.readiness}
+            summary={sectionSummaries.readiness}
+          >
+            <Suspense fallback={<div className="py-8 flex justify-center"><MadronaLoader variant="dots" /></div>}>
+              <ExecutionDashboard
+                organizationId={orgId}
+                exhibitionId={exhibitionId}
+                onOpenSection={openSection}
+              />
+            </Suspense>
+          </WorkspaceSection>
+        )}
+
         {/* Checklist Section */}
         {!isCreateMode && exhibitionId && orgId && (
           <WorkspaceSection
@@ -653,7 +693,7 @@ function ExhibitionWorkspacePageContent() {
               <ExportPanel
                 organizationId={orgId}
                 exhibitionId={exhibitionId}
-                walls={[]}
+                walls={walls}
               />
             </Suspense>
           </WorkspaceSection>

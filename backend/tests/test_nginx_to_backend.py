@@ -79,7 +79,7 @@ _NOT_PASSED_ON = (
     # For the installation's own network: health, metrics, upload callbacks.
     "/health", "/metrics", "/hooks/",
     # The app has pages of its own at these.
-    "/c/", "/organizations/",
+    "/c/",
     # Set in the backend, but not offered.
     "/.well-known/security.txt",
 )

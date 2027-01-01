@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from io import BytesIO
 from uuid import UUID
+from xml.sax.saxutils import escape
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
@@ -53,6 +54,8 @@ from app.fastapi_app.schemas.exhibit_exhibitions import (
 )
 from app.permissions import Permission
 from app.services.exhibit_object_source import ExhibitObjectSourceService
+from app.services.exhibit_pdf_service import table_cell
+from app.services.exhibition_objects import attachment_header, exhibition_object_rows
 from app.services.public_cache import invalidate_org_cache_by_id
 from app.services.entity_notifications import notify_status_change
 from app.services.uploads import get_org_media_url
@@ -1655,16 +1658,23 @@ def delete_placement(
         raise HTTPException(status_code=400, detail={"code": "constraint_violation", "message": "Cannot delete placement: it is still referenced"})
 
 
+def _checkbox():
+    """A box to tick. The PDF's own text font has none, and printed a black square."""
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.platypus import Paragraph
+
+    return Paragraph("\u274f", ParagraphStyle("Checkbox", fontName="ZapfDingbats", fontSize=11, leading=12))
+
+
 # =============================================================================
 # Route 28: Export object checklist PDF
 # =============================================================================
 
 
 @router.post("/api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/exports/object-checklist", summary="Export object checklist")
-async def export_object_checklist(
+def export_object_checklist(
     org_id: UUID,
     exhibition_id: UUID,
-    request: Request,
     auth: AuthContext = Depends(require_permission(Permission.EXHIBIT_VIEW)),
     db: Session = Depends(get_db),
 ):
@@ -1690,24 +1700,31 @@ async def export_object_checklist(
     if not exhibition:
         raise HTTPException(status_code=404, detail={"code": "not_found", "message": "Exhibition not found"})
 
-    try:
-        data = await request.json()
-    except Exception:
-        data = {}
-    include_images = data.get("include_images", False)
-
     buffer = BytesIO()
     doc = SimpleDocTemplate(buffer, pagesize=A4, topMargin=2 * cm, bottomMargin=2 * cm)
     styles = getSampleStyleSheet()
     elements = []
 
     title_style = ParagraphStyle("Title", parent=styles["Heading1"], fontSize=18, spaceAfter=20)
-    elements.append(Paragraph(f"Installation Checklist: {exhibition.title}", title_style))
+    elements.append(Paragraph(f"Installation Checklist: {escape(exhibition.title)}", title_style))
     elements.append(Paragraph(
         "<i>Planning document - verify positions before installation</i>",
         styles["Italic"],
     ))
     elements.append(Spacer(1, 20))
+
+    table_style = TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.Color(0.9, 0.9, 0.9)),
+        ("TEXTCOLOR", (0, 0), (-1, 0), colors.black),
+        ("ALIGN", (0, 0), (-1, -1), "LEFT"),
+        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+        ("FONTSIZE", (0, 0), (-1, -1), 8),
+        ("BOTTOMPADDING", (0, 0), (-1, 0), 8),
+        ("TOPPADDING", (0, 0), (-1, -1), 4),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+    ])
 
     # Group placements by floor plan and wall
     placements_by_room: dict = {}
@@ -1721,45 +1738,52 @@ async def export_object_checklist(
         placements_by_room[room_name][wall].append(p)
 
     for room_name, walls in placements_by_room.items():
-        elements.append(Paragraph(f"<b>{room_name}</b>", styles["Heading2"]))
+        elements.append(Paragraph(f"<b>{escape(room_name)}</b>", styles["Heading2"]))
         elements.append(Spacer(1, 10))
 
         for wall_id, wall_placements in walls.items():
-            elements.append(Paragraph(f"{wall_id.title()} Wall", styles["Heading3"]))
+            elements.append(Paragraph(f"{escape(wall_id.title())} Wall", styles["Heading3"]))
 
-            table_data = [["✓", "Artwork", "Position", "Size", "Status", "Notes"]]
+            table_data = [["Done", "Artwork", "Position", "Size", "Status", "Notes"]]
 
             for p in sorted(wall_placements, key=lambda x: float(x.position_x)):
-                status_display = {
-                    "draft": "○ Draft",
-                    "proposed": "◐ Proposed",
-                    "approved": "● Approved",
-                }.get(p.placement_status, p.placement_status)
-
                 table_data.append([
-                    "☐",
-                    f"{p.display_title or 'Untitled'}\n{p.display_artist or ''}",
+                    _checkbox(),
+                    table_cell(p.display_title or "Untitled", p.display_artist),
                     f"X: {float(p.position_x)}cm\nY: {float(p.position_y)}cm",
                     f"{float(p.width_cm)} × {float(p.height_cm)}cm",
-                    status_display,
-                    p.notes or "",
+                    p.placement_status.title(),
+                    table_cell(p.notes),
                 ])
 
-            table = Table(table_data, colWidths=[1 * cm, 5 * cm, 3 * cm, 3 * cm, 2.5 * cm, 3 * cm])
-            table.setStyle(TableStyle([
-                ("BACKGROUND", (0, 0), (-1, 0), colors.Color(0.9, 0.9, 0.9)),
-                ("TEXTCOLOR", (0, 0), (-1, 0), colors.black),
-                ("ALIGN", (0, 0), (-1, -1), "LEFT"),
-                ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-                ("FONTSIZE", (0, 0), (-1, -1), 8),
-                ("BOTTOMPADDING", (0, 0), (-1, 0), 8),
-                ("TOPPADDING", (0, 0), (-1, -1), 4),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
-                ("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
-                ("VALIGN", (0, 0), (-1, -1), "TOP"),
-            ]))
+            table = Table(table_data, colWidths=[1.2 * cm, 4.8 * cm, 3 * cm, 3 * cm, 2 * cm, 3 * cm])
+            table.setStyle(table_style)
             elements.append(table)
             elements.append(Spacer(1, 15))
+
+    # The exhibition's own list. What hangs on a wall is above already.
+    unplaced = [o for o in exhibition_object_rows(db, org_id, exhibition_id) if not o["placement_status"]]
+    if unplaced:
+        if placements_by_room:
+            elements.append(Paragraph("Not placed on a wall", styles["Heading2"]))
+            elements.append(Spacer(1, 10))
+        table_data = [["Done", "Number", "Object", "Section", "Status", "Notes"]]
+        for o in unplaced:
+            table_data.append([
+                _checkbox(),
+                table_cell(o["object_number"]),
+                table_cell(o["display_title"], o["display_artist"]),
+                table_cell(o["section"]),
+                table_cell(o["status_label"]),
+                table_cell(o["notes"]),
+            ])
+        table = Table(
+            table_data, colWidths=[1.2 * cm, 2.8 * cm, 5 * cm, 2.5 * cm, 2 * cm, 3.5 * cm], repeatRows=1
+        )
+        table.setStyle(table_style)
+        elements.append(table)
+    elif not placements_by_room:
+        elements.append(Paragraph("No objects have been added to this exhibition yet.", styles["Normal"]))
 
     # Sign-off section
     elements.append(Spacer(1, 30))
@@ -1781,7 +1805,7 @@ async def export_object_checklist(
     return StreamingResponse(
         buffer,
         media_type="application/pdf",
-        headers={"Content-Disposition": f"attachment; filename=checklist_{exhibition_id}.pdf"},
+        headers=attachment_header(f"Object checklist - {exhibition.title} - {datetime.now():%Y-%m-%d}", "pdf"),
     )
 
 
@@ -1826,7 +1850,7 @@ def export_installation_spec(
     elements = []
 
     title_style = ParagraphStyle("Title", parent=styles["Heading1"], fontSize=18, spaceAfter=20)
-    elements.append(Paragraph(f"Installation Specifications: {exhibition.title}", title_style))
+    elements.append(Paragraph(f"Installation Specifications: {escape(exhibition.title)}", title_style))
     elements.append(Paragraph(
         "<i>Planning document - verify all measurements before installation</i>",
         styles["Italic"],
@@ -1842,12 +1866,12 @@ def export_installation_spec(
         placements_by_room[room_name].append(p)
 
     for room_name, room_placements in placements_by_room.items():
-        elements.append(Paragraph(f"<b>{room_name}</b>", styles["Heading2"]))
+        elements.append(Paragraph(f"<b>{escape(room_name)}</b>", styles["Heading2"]))
         elements.append(Spacer(1, 10))
 
         for p in sorted(room_placements, key=lambda x: (x.wall_id, float(x.position_x))):
             elements.append(Paragraph(
-                f"<b>{p.display_title or 'Untitled'}</b> - {p.display_artist or 'Unknown'}",
+                f"<b>{escape(p.display_title or 'Untitled')}</b> - {escape(p.display_artist or 'Unknown')}",
                 styles["Heading3"],
             ))
 
@@ -1873,13 +1897,16 @@ def export_installation_spec(
             elements.append(spec_table)
             elements.append(Spacer(1, 15))
 
+    if not placements_by_room:
+        elements.append(Paragraph("No objects have been placed on a wall for this exhibition.", styles["Normal"]))
+
     doc.build(elements)
     buffer.seek(0)
 
     return StreamingResponse(
         buffer,
         media_type="application/pdf",
-        headers={"Content-Disposition": f"attachment; filename=install_spec_{exhibition_id}.pdf"},
+        headers=attachment_header(f"Installation specifications - {exhibition.title} - {datetime.now():%Y-%m-%d}", "pdf"),
     )
 
 
@@ -1901,7 +1928,7 @@ async def export_elevation_pdf(
     from reportlab.lib.pagesizes import A4, landscape
     from reportlab.lib.styles import getSampleStyleSheet
     from reportlab.lib.units import cm
-    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
+    from reportlab.platypus import KeepTogether, SimpleDocTemplate, Paragraph, Spacer
     from reportlab.graphics.shapes import Drawing, Rect, String, Line
 
     exhibition = (
@@ -1943,7 +1970,7 @@ async def export_elevation_pdf(
     styles = getSampleStyleSheet()
     elements = []
 
-    elements.append(Paragraph(f"Elevation Drawing: {exhibition.title}", styles["Heading1"]))
+    elements.append(Paragraph(f"Elevation Drawing: {escape(exhibition.title)}", styles["Heading1"]))
     elements.append(Paragraph(f"Scale 1:{scale} - Planning Document", styles["Italic"]))
     elements.append(Spacer(1, 20))
 
@@ -1961,7 +1988,7 @@ async def export_elevation_pdf(
         wall_height_cm = exhibition.venue.default_ceiling_height_cm
 
     for wall_id, wall_placements in walls.items():
-        elements.append(Paragraph(f"<b>{wall_id.title()} Wall</b>", styles["Heading2"]))
+        heading = Paragraph(f"<b>{escape(wall_id.title())} Wall</b>", styles["Heading2"])
 
         max_x = max(
             float(p.position_x) + float(p.width_cm) / 2 + float(p.frame_width_cm)
@@ -2030,8 +2057,11 @@ async def export_elevation_pdf(
 
         d.add(String(5, drawing_height + 0.5 * cm, f"Scale 1:{scale}", fontSize=8))
 
-        elements.append(d)
+        elements.append(KeepTogether([heading, d]))
         elements.append(Spacer(1, 20))
+
+    if not walls:
+        elements.append(Paragraph("No objects have been placed on a wall for this exhibition.", styles["Normal"]))
 
     doc.build(elements)
     buffer.seek(0)
@@ -2039,5 +2069,5 @@ async def export_elevation_pdf(
     return StreamingResponse(
         buffer,
         media_type="application/pdf",
-        headers={"Content-Disposition": f"attachment; filename=elevation_{exhibition_id}.pdf"},
+        headers=attachment_header(f"Elevation drawings - {exhibition.title} - {datetime.now():%Y-%m-%d}", "pdf"),
     )

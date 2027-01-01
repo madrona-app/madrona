@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
@@ -68,7 +68,8 @@ vi.mock('../../../components/workspace', () => ({
     title?: string;
     children?: React.ReactNode;
   }) => (
-    <section data-testid={`ws-section-${id ?? 'unknown'}`} aria-label={title}>
+    <section id={`section-${id}`} data-testid={`ws-section-${id ?? 'unknown'}`} aria-label={title}>
+      <button type="button">{title}</button>
       {children}
     </section>
   ),
@@ -145,8 +146,13 @@ vi.mock('../../../components/exhibit/ExhibitionLogisticsTab', () => ({
 vi.mock('../../../components/exhibit/ExhibitionLoansTab', () => ({
   ExhibitionLoansTab: () => null,
 }));
+vi.mock('../../../components/exhibit/ExecutionDashboard', () => ({
+  default: ({ onOpenSection }: { onOpenSection: (id: string) => void }) => (
+    <button type="button" onClick={() => onOpenSection('budget')}>open the budget</button>
+  ),
+}));
 vi.mock('../../../components/exhibit/ExportPanel/ExportPanel', () => ({
-  default: () => null,
+  default: ({ walls }: { walls: string[] }) => <div data-testid="export-walls">{walls.join('|')}</div>,
 }));
 
 const mockGetExhibition = vi.mocked(api.getExhibition);
@@ -259,6 +265,22 @@ describe('ExhibitionWorkspacePage', () => {
         expect(screen.getByTestId('ws-section-details')).toBeInTheDocument();
       });
       expect(screen.queryByTestId('ws-section-history')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('readiness and exports', () => {
+    it('takes a readiness card to its section', async () => {
+      mockGetExhibition.mockResolvedValue(sampleExhibition as never);
+      renderExhibition('/organizations/org-1/exhibit/exhibitions/ex-1');
+      fireEvent.click(await screen.findByRole('button', { name: 'open the budget' }));
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Budget' })).toHaveFocus());
+    });
+
+    it('gives the exports the walls objects hang on, each once', async () => {
+      const placements = ['south', 'north', 'south'].map((wall_id, i) => ({ placement_id: `p-${i}`, wall_id }));
+      mockGetExhibition.mockResolvedValue({ ...sampleExhibition, placements } as never);
+      renderExhibition('/organizations/org-1/exhibit/exhibitions/ex-1');
+      expect(await screen.findByTestId('export-walls')).toHaveTextContent('north|south');
     });
   });
 

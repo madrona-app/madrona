@@ -25,6 +25,28 @@ database first; migrations run on boot and are not reversible.
 - MCP's `get_exhibition` listed every object in a public exhibition, including
   ones the museum has not made public. It now lists only those that are, with
   only the fields the museum shows, as the public site does.
+- **An exhibition's downloads work.** Every one under Exports was refused: the
+  page left out the token the backend asks for, five asked at addresses that
+  did not exist, and the reason was shown as "[object Object]". The object
+  lists and the installation checklist would also have been empty, since they
+  listed only objects placed on a wall; they now list every object in the
+  exhibition. The shipment summary names each carrier and tracking number, and
+  includes shipments with no direction set. A title in any script, or with a
+  "<" in it, downloads and names the file. Downloading needs permission to
+  view exhibitions, and leaves out lenders for a role that may not see them.
+
+### Added
+- **Readiness**, at the top of Planning on an exhibition's page: tasks,
+  shipments, loans and budget at a glance, each opening its section.
+
+### Removed
+- The checkbox for thumbnails in the object checklist, which did nothing.
+  Elevation drawings and installation specifications are offered only for an
+  exhibition with objects placed on walls.
+- Addresses under `/organizations/` without `/api`, which the web server never
+  passed to the backend: the exhibition downloads and summary, now under
+  `/api/organizations/`, and an older copy of the three wall documents with a
+  list of past exports.
 
 ### Changed
 - The limit on requests from one address covers `/public/` and `/mcp` too.

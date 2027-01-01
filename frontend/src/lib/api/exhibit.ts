@@ -72,6 +72,7 @@ export interface Exhibition {
     floor_plan_name: string | null;
     display_title: string;
     display_artist: string | null;
+    wall_id: string;
   }>;
   status_history?: Array<{
     status: string;

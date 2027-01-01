@@ -151,6 +151,8 @@ export interface ApiFetchOptions extends RequestInit {
    * Usage: apiFetch<{ roles: Role[] }>('/roles', { expectKeys: ['roles'] })
    */
   expectKeys?: string[];
+  /** Called with a successful response before its body is read, for its headers. */
+  onResponse?: (response: Response) => void;
 }
 
 export async function apiFetch<T = any>(
@@ -264,6 +266,8 @@ export async function apiFetch<T = any>(
 
     throw new ApiError(errorMessage, response.status, errorCode, errorDetails);
   }
+
+  options.onResponse?.(response);
 
   // Parse successful response
   const contentType = response.headers.get('content-type');
