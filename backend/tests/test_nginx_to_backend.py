@@ -10,6 +10,8 @@ Invariants under test:
   * every variable in nginx.conf is passed to it by docker-compose.yml;
   * every location that goes to the backend names the browser's scheme, host
     and address the same way;
+  * every address the backend answers reaches it. /mcp and /public/ did not:
+    they fell through to the app, and a program got a web page;
   * the live-update origin check accepts the page's own address, http or
     https, and no other.
 """
@@ -51,6 +53,56 @@ def test_every_backend_location_names_the_browsers_address(conf):
     for name, body in backend.items():
         for header in ("X-Forwarded-Proto $client_scheme", "Host $http_host", "X-Forwarded-For $remote_addr"):
             assert f"proxy_set_header {header};" in body, (name, header)
+
+
+def _location(conf: str, path: str) -> str:
+    """The body of the location nginx picks: an exact one, then the longest
+    prefix if it is marked ^~, then the first regex, then that prefix."""
+    prefix, body, final = "", "", False
+    regexes = []
+    for name, block in re.findall(r"^    location ([^\n]+) \{\n(.*?)^    \}", conf, re.MULTILINE | re.DOTALL):
+        kind, _, rest = name.rpartition(" ")
+        rest = rest.strip('"')
+        if kind == "=" and rest == path:
+            return block
+        if kind in ("", "^~") and not rest.startswith("@") and path.startswith(rest) and len(rest) > len(prefix):
+            prefix, body, final = rest, block, kind == "^~"
+        if kind in ("~", "~*") and "${" not in rest:
+            regexes.append((re.compile(rest, re.IGNORECASE if kind == "~*" else 0), block))
+    if final:
+        return body
+    return next((block for regex, block in regexes if regex.search(path)), body)
+
+
+# Addresses nginx answers itself, by their start.
+_NOT_PASSED_ON = (
+    # For the installation's own network: health, metrics, upload callbacks.
+    "/health", "/metrics", "/hooks/",
+    # The app has pages of its own at these.
+    "/c/",
+    # Set in the backend, but not offered.
+    "/.well-known/security.txt",
+)
+
+
+def test_every_backend_address_reaches_it(conf):
+    from app.asgi import _fastapi_app
+
+    # Not app.routes: it leaves out what an included router holds.
+    paths = {p for p in _fastapi_app.openapi()["paths"] if p != "/"} | {"/mcp", "/mcp/"}
+    assert len(paths) > 1000 and "/public/v1/{org_id}/objects" in paths
+    record = "11111111-2222-3333-4444-555555555555"
+    lost = {
+        p for p in paths
+        if not p.startswith(_NOT_PASSED_ON)
+        and "$backend_upstream" not in _location(conf, re.sub(r"\{[^}]+\}", record, p))
+    }
+    assert not lost, f"nginx.conf answers these itself: {sorted(lost)}"
+
+
+@pytest.mark.parametrize("path", ["/", "/mcp-guide", "/publications", "/share/collection/abc"])
+def test_the_apps_own_pages_stay_with_it(conf, path):
+    assert "$backend_upstream" not in _location(conf, path)
 
 
 def _allowed(origin: str, host: str, scheme: str) -> bool:

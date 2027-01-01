@@ -1,7 +1,7 @@
-"""Exhibit Export API — 10 routes migrated from Flask.
+"""An exhibition's working documents (the execution pack) and its readiness.
 
-Sources:
-- app/api/exhibit_exports.py
+The wall drawings, installation specifications and installation checklist are
+in routers/exhibit_exhibitions.py.
 """
 
 import csv
@@ -16,40 +16,32 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.fastapi_app.dependencies.auth import AuthContext, require_auth
+from app.fastapi_app.dependencies.auth import AuthContext, require_permission
 from app.models import (
     Exhibition,
-    ExhibitionFloorPlan,
-    FloorPlan,
-    Placement,
-    Export,
     ExhibitionChecklist,
     ChecklistItem,
     ChecklistPhase,
     ChecklistItemStatus,
     ChecklistRole,
     Shipment,
-    ShipmentItem,
+    ShipmentLeg,
     ShipmentReference,
     ExhibitionLoan,
-    ExhibitionLoanObject,
     ExhibitionBudgetLine,
     BudgetCategory,
     User,
 )
 from app.services.exhibit_pdf_service import (
-    ElevationPDFGenerator,
-    InstallationSpecGenerator,
-    ObjectChecklistGenerator,
     ChecklistPDFGenerator,
     ShipmentSummaryPDFGenerator,
     ObjectListPDFGenerator,
 )
-from app.fastapi_app.schemas.exhibit_exports import (
-    ExecutionDashboardResponse,
-    ExportListResponse,
-)
-from app.services.report_export import export_to_csv, format_value
+from app.fastapi_app.schemas.exhibit_exports import ExecutionDashboardResponse
+from app.permissions import Permission
+from app.services.exhibition_objects import attachment_header, exhibition_object_rows
+from app.services.field_access_service import get_restricted_fields
+from app.services.report_export import _sanitize_csv_value, export_to_csv
 
 logger = logging.getLogger(__name__)
 
@@ -59,103 +51,6 @@ router = APIRouter(tags=["exhibit_exports"])
 # =============================================================================
 # Helper functions
 # =============================================================================
-
-
-def _get_exhibition_data(
-    db: Session, org_id: UUID, exhibition_id: UUID
-) -> tuple[dict, list[dict], list[dict]]:
-    """Fetch exhibition, floor plans, and placements data."""
-    exhibition = db.execute(
-        select(Exhibition).where(
-            Exhibition.exhibition_id == exhibition_id,
-            Exhibition.organization_id == org_id,
-        )
-    ).scalar_one_or_none()
-
-    if not exhibition:
-        raise ValueError("Exhibition not found")
-
-    # Floor plans reach an exhibition through the exhibition_floor_plans join
-    # table, not a column on floor_plans — a floor plan belongs to a venue and
-    # can be used by several exhibitions. `FloorPlan.exhibition_id` does not
-    # exist, so this raised AttributeError on every call, which is why all
-    # three exports below returned 500 for every exhibition ever tried.
-    floor_plans = db.execute(
-        select(FloorPlan)
-        .join(
-            ExhibitionFloorPlan,
-            ExhibitionFloorPlan.floor_plan_id == FloorPlan.floor_plan_id,
-        )
-        .where(ExhibitionFloorPlan.exhibition_id == exhibition_id)
-        .order_by(ExhibitionFloorPlan.visit_order)
-    ).scalars().all()
-
-    placements = db.execute(
-        select(Placement).where(Placement.exhibition_id == exhibition_id)
-    ).scalars().all()
-
-    return (
-        {
-            "exhibition_id": str(exhibition.exhibition_id),
-            "title": exhibition.title,
-            "description": exhibition.description,
-            "status": exhibition.status,
-        },
-        [
-            {
-                "floor_plan_id": str(fp.floor_plan_id),
-                "name": fp.name,
-                "geometry": fp.geometry,
-                "wall_color": fp.wall_color,
-                "ceiling_height_cm": fp.ceiling_height_cm,
-            }
-            for fp in floor_plans
-        ],
-        [
-            {
-                "placement_id": str(p.placement_id),
-                "collection_object_id": str(p.collection_object_id) if p.collection_object_id else None,
-                "display_title": p.display_title,
-                "display_artist": p.display_artist,
-                "width_cm": float(p.width_cm) if p.width_cm else 0,
-                "height_cm": float(p.height_cm) if p.height_cm else 0,
-                "depth_cm": float(p.depth_cm) if p.depth_cm else 0,
-                "wall_id": p.wall_id,
-                "position_x": float(p.position_x) if p.position_x else 0,
-                "position_y": float(p.position_y) if p.position_y else 0,
-                "position_z": float(p.position_z) if p.position_z else 0,
-                "frame_style": p.frame_style,
-                "frame_width_cm": float(p.frame_width_cm) if p.frame_width_cm else 0,
-                "mount_type": p.mount_type,
-                "label_position": p.label_position,
-            }
-            for p in placements
-        ],
-    )
-
-
-def _record_export(
-    db: Session,
-    exhibition_id: UUID,
-    export_type: str,
-    user_id: UUID | None,
-    floor_plan_id: UUID | None = None,
-    wall_id: str | None = None,
-    metadata: dict | None = None,
-) -> Export:
-    """Record an export in the database."""
-    export = Export(
-        exhibition_id=exhibition_id,
-        export_type=export_type,
-        floor_plan_id=floor_plan_id,
-        wall_id=wall_id,
-        metadata=metadata or {},
-        created_by=user_id,
-    )
-    db.add(export)
-    db.commit()
-    db.refresh(export)
-    return export
 
 
 # =============================================================================
@@ -236,6 +131,16 @@ def _get_checklist_export_data(
     )
 
 
+def _legs(shipment: Shipment) -> list[ShipmentLeg]:
+    return sorted(shipment.legs, key=lambda leg: leg.leg_number)
+
+
+def _carriers(shipment: Shipment) -> str:
+    """Who carries a shipment, leg by leg, each named once."""
+    names = (leg.carrier_name or (leg.carrier and (leg.carrier.display_name or leg.carrier.name)) for leg in _legs(shipment))
+    return "\n".join(dict.fromkeys(name for name in names if name))
+
+
 def _get_shipment_export_data(
     session: Session, org_id: UUID, exhibition_id: UUID
 ) -> tuple[dict, list[dict]]:
@@ -284,8 +189,8 @@ def _get_shipment_export_data(
                 "shipment_number": s.shipment_number or "",
                 "direction": s.direction or "",
                 "direction_label": DIRECTION_LABELS.get(s.direction, s.direction or ""),
-                "carrier": s.shipment_type or "",
-                "tracking_number": "",
+                "carrier": _carriers(s),
+                "tracking_number": "\n".join(leg.tracking_number for leg in _legs(s) if leg.tracking_number),
                 "ship_date": s.estimated_dispatch_date.isoformat() if s.estimated_dispatch_date else "",
                 "expected_arrival": s.estimated_arrival_date.isoformat() if s.estimated_arrival_date else "",
                 "actual_arrival": s.actual_arrival_date.isoformat() if s.actual_arrival_date else "",
@@ -300,12 +205,10 @@ def _get_shipment_export_data(
 
 
 def _get_object_list_export_data(
-    session: Session, org_id: UUID, exhibition_id: UUID
+    session: Session, org_id: UUID, exhibition_id: UUID, *, show_lenders: bool = True
 ) -> tuple[dict, list[dict]]:
     """
     Fetch object list data for export.
-
-    Combines Placement data with loan and shipment information.
 
     Returns:
         Tuple of (exhibition_dict, list of object_dicts)
@@ -320,52 +223,6 @@ def _get_object_list_export_data(
     if not exhibition:
         raise ValueError("Exhibition not found")
 
-    placements = session.execute(
-        select(Placement)
-        .where(Placement.exhibition_id == exhibition_id)
-        .order_by(Placement.wall_id, Placement.position_x)
-    ).scalars().all()
-
-    # Get loans for this exhibition (to find lender names)
-    loans = session.execute(
-        select(ExhibitionLoan).where(ExhibitionLoan.exhibition_id == exhibition_id)
-    ).scalars().all()
-
-    # Build mapping of object_id to lender name via loan objects
-    lender_by_object: dict[UUID, str] = {}
-    for loan in loans:
-        loan_objects = session.execute(
-            select(ExhibitionLoanObject).where(ExhibitionLoanObject.link_id == loan.link_id)
-        ).scalars().all()
-        for lo in loan_objects:
-            if loan.party_name:
-                lender_by_object[lo.object_id] = loan.party_name
-
-    # Get shipment items to find packing notes
-    shipment_ids_result = session.execute(
-        select(Shipment.shipment_id)
-        .join(ShipmentReference, ShipmentReference.shipment_id == Shipment.shipment_id)
-        .where(
-            ShipmentReference.procedure_type == "exhibition_venue",
-            ShipmentReference.procedure_id == exhibition_id,
-        )
-    ).scalars().all()
-
-    packing_notes_by_object: dict[UUID, str] = {}
-    if shipment_ids_result:
-        shipment_items = session.execute(
-            select(ShipmentItem).where(ShipmentItem.shipment_id.in_(shipment_ids_result))
-        ).scalars().all()
-        for si in shipment_items:
-            if si.packing_notes:
-                packing_notes_by_object[si.object_id] = si.packing_notes
-
-    placement_status_labels = {
-        "draft": "Draft",
-        "proposed": "Proposed",
-        "approved": "Approved",
-    }
-
     return (
         {
             "exhibition_id": str(exhibition.exhibition_id),
@@ -373,22 +230,14 @@ def _get_object_list_export_data(
             "description": exhibition.description,
             "status": exhibition.status,
         },
-        [
-            {
-                "placement_id": str(p.placement_id),
-                "object_id": str(p.source_id) if p.source_id else "",
-                "object_number": f"P-{str(p.placement_id)[:8]}",
-                "display_title": p.display_title or "Untitled",
-                "display_artist": p.display_artist or "Unknown",
-                "lender_name": lender_by_object.get(p.source_id, "") if p.source_id else "",
-                "packing_notes": packing_notes_by_object.get(p.source_id, "") if p.source_id else "",
-                "placement_status": p.placement_status,
-                "placement_status_label": placement_status_labels.get(p.placement_status, p.placement_status),
-                "wall_id": p.wall_id,
-                "mount_type": p.mount_type,
-            }
-            for p in placements
-        ],
+        exhibition_object_rows(session, org_id, exhibition_id, show_lenders=show_lenders),
+    )
+
+
+def _may_see_lenders(db: Session, org_id: UUID, auth: AuthContext) -> bool:
+    """A role kept from seeing who lends, on the Loans section, doesn't see it here."""
+    return "party_name" not in get_restricted_fields(
+        db, org_id, auth.user_id, "exhibition_loan", "collections", auth.role_override
     )
 
 
@@ -440,10 +289,8 @@ def _get_budget_export_data(
     )
 
 
-def _safe_filename(name: str, max_length: int = 30) -> str:
-    """Create a safe filename from a string."""
-    safe = ''.join(c for c in name if c.isalnum() or c in ' -_')
-    return safe[:max_length].strip()
+def _attachment(kind: str, exhibition: dict, extension: str) -> dict[str, str]:
+    return attachment_header(f"{kind} - {exhibition['title']} - {datetime.now():%Y-%m-%d}", extension)
 
 
 def _get_execution_dashboard_data(
@@ -552,7 +399,7 @@ def _get_execution_dashboard_data(
             "shipment_id": str(s.shipment_id),
             "shipment_number": s.shipment_number or "",
             "direction": s.direction or "",
-            "carrier": s.shipment_type or "",
+            "carrier": _carriers(s),
             "ship_date": s.estimated_dispatch_date.isoformat() if s.estimated_dispatch_date else None,
             "expected_arrival": s.estimated_arrival_date.isoformat() if s.estimated_arrival_date else None,
         }
@@ -632,254 +479,18 @@ def _get_execution_dashboard_data(
 
 
 # =============================================================================
-# Route 1: Elevation PDF
+# Execution Pack — Checklist PDF
 # =============================================================================
 
 
 @router.post(
-    "/organizations/{org_id}/collections/exhibitions/{exhibition_id}/exports/elevation-pdf", summary="Generate elevation pdf")
-async def generate_elevation_pdf(
-    org_id: UUID,
-    exhibition_id: UUID,
-    request: Request,
-    db: Session = Depends(get_db),
-    auth: AuthContext = Depends(require_auth),
-):
-    """Generate elevation PDF for an exhibition."""
-    try:
-        data = await request.json() if await request.body() else {}
-        floor_plan_id = data.get("floor_plan_id")
-        wall_id = data.get("wall_id")
-        scale = data.get("scale", 50)
-        include_dimensions = data.get("include_dimensions", True)
-
-        exhibition, floor_plans, placements = _get_exhibition_data(
-            db, org_id, exhibition_id
-        )
-
-        if floor_plan_id:
-            floor_plan = next(
-                (fp for fp in floor_plans if fp["floor_plan_id"] == floor_plan_id),
-                None,
-            )
-            if not floor_plan:
-                raise HTTPException(status_code=404, detail="Floor plan not found")
-        else:
-            floor_plan = floor_plans[0] if floor_plans else {
-                "geometry": {"type": "rectangular", "width_cm": 800, "depth_cm": 600}
-            }
-
-        generator = ElevationPDFGenerator(
-            exhibition=exhibition,
-            floor_plan=floor_plan,
-            placements=placements,
-            wall_id=wall_id,
-            scale=scale,
-            include_dimensions=include_dimensions,
-        )
-        pdf_bytes = generator.generate()
-
-        _record_export(
-            db,
-            exhibition_id,
-            "elevation_pdf",
-            user_id=auth.user_id,
-            floor_plan_id=UUID(floor_plan_id) if floor_plan_id else None,
-            wall_id=wall_id,
-            metadata={"scale": scale, "include_dimensions": include_dimensions},
-        )
-
-        filename = f"elevation_{exhibition['title'][:20]}_{datetime.now().strftime('%Y%m%d')}.pdf"
-        return StreamingResponse(
-            BytesIO(pdf_bytes),
-            media_type="application/pdf",
-            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
-        )
-
-    except ValueError as e:
-        raise HTTPException(status_code=404, detail=str(e))
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.exception("Failed to generate elevation PDF")
-        raise HTTPException(status_code=500, detail="Failed to generate elevation PDF")
-
-
-# =============================================================================
-# Route 2: Installation Spec
-# =============================================================================
-
-
-@router.post(
-    "/organizations/{org_id}/collections/exhibitions/{exhibition_id}/exports/installation-spec", summary="Generate installation spec")
-async def generate_installation_spec(
-    org_id: UUID,
-    exhibition_id: UUID,
-    request: Request,
-    db: Session = Depends(get_db),
-    auth: AuthContext = Depends(require_auth),
-):
-    """Generate installation specifications PDF."""
-    try:
-        data = await request.json() if await request.body() else {}
-        floor_plan_id = data.get("floor_plan_id")
-
-        exhibition, floor_plans, placements = _get_exhibition_data(
-            db, org_id, exhibition_id
-        )
-
-        if floor_plan_id:
-            floor_plan = next(
-                (fp for fp in floor_plans if fp["floor_plan_id"] == floor_plan_id),
-                None,
-            )
-        else:
-            floor_plan = floor_plans[0] if floor_plans else {}
-
-        generator = InstallationSpecGenerator(
-            exhibition=exhibition,
-            floor_plan=floor_plan or {},
-            placements=placements,
-        )
-        pdf_bytes = generator.generate()
-
-        _record_export(
-            db,
-            exhibition_id,
-            "install_spec",
-            user_id=auth.user_id,
-            floor_plan_id=UUID(floor_plan_id) if floor_plan_id else None,
-        )
-
-        filename = f"install_spec_{exhibition['title'][:20]}_{datetime.now().strftime('%Y%m%d')}.pdf"
-        return StreamingResponse(
-            BytesIO(pdf_bytes),
-            media_type="application/pdf",
-            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
-        )
-
-    except ValueError as e:
-        raise HTTPException(status_code=404, detail=str(e))
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.exception("Failed to generate installation spec")
-        raise HTTPException(status_code=500, detail="Failed to generate installation spec")
-
-
-# =============================================================================
-# Route 3: Object Checklist
-# =============================================================================
-
-
-@router.post(
-    "/organizations/{org_id}/collections/exhibitions/{exhibition_id}/exports/object-checklist", summary="Generate object checklist")
-async def generate_object_checklist(
-    org_id: UUID,
-    exhibition_id: UUID,
-    request: Request,
-    db: Session = Depends(get_db),
-    auth: AuthContext = Depends(require_auth),
-):
-    """Generate object checklist PDF."""
-    try:
-        data = await request.json() if await request.body() else {}
-        include_images = data.get("include_images", False)
-
-        exhibition, _, placements = _get_exhibition_data(db, org_id, exhibition_id)
-
-        generator = ObjectChecklistGenerator(
-            exhibition=exhibition,
-            placements=placements,
-            include_images=include_images,
-        )
-        pdf_bytes = generator.generate()
-
-        _record_export(
-            db,
-            exhibition_id,
-            "object_checklist",
-            user_id=auth.user_id,
-            metadata={"include_images": include_images},
-        )
-
-        filename = f"checklist_{exhibition['title'][:20]}_{datetime.now().strftime('%Y%m%d')}.pdf"
-        return StreamingResponse(
-            BytesIO(pdf_bytes),
-            media_type="application/pdf",
-            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
-        )
-
-    except ValueError as e:
-        raise HTTPException(status_code=404, detail=str(e))
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.exception("Failed to generate object checklist")
-        raise HTTPException(status_code=500, detail="Failed to generate object checklist")
-
-
-# =============================================================================
-# Route 4: List Export History
-# =============================================================================
-
-
-@router.get(
-    "/organizations/{org_id}/collections/exhibitions/{exhibition_id}/exports",
-    response_model=ExportListResponse, summary="List exports")
-def list_exports(
-    org_id: UUID,
-    exhibition_id: UUID,
-    db: Session = Depends(get_db),
-    auth: AuthContext = Depends(require_auth),
-):
-    """List export history for an exhibition."""
-    exhibition = db.execute(
-        select(Exhibition).where(
-            Exhibition.exhibition_id == exhibition_id,
-            Exhibition.organization_id == org_id,
-        )
-    ).scalar_one_or_none()
-
-    if not exhibition:
-        raise HTTPException(status_code=404, detail="Exhibition not found")
-
-    exports = db.execute(
-        select(Export)
-        .where(Export.exhibition_id == exhibition_id)
-        .order_by(Export.created_at.desc())
-    ).scalars().all()
-
-    return {
-        "exports": [
-            {
-                "export_id": str(e.export_id),
-                "export_type": e.export_type,
-                "floor_plan_id": str(e.floor_plan_id) if e.floor_plan_id else None,
-                "wall_id": e.wall_id,
-                "file_url": e.file_url,
-                "export_metadata": e.export_metadata,
-                "created_at": e.created_at.isoformat(),
-                "created_by": str(e.created_by) if e.created_by else None,
-            }
-            for e in exports
-        ]
-    }
-
-
-# =============================================================================
-# Route 5: Execution Pack — Checklist PDF
-# =============================================================================
-
-
-@router.post(
-    "/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/exports/execution-pack/checklist-pdf", summary="Export checklist pdf")
+    "/api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/exports/execution-pack/checklist-pdf", summary="Export checklist pdf")
 async def export_checklist_pdf(
     org_id: UUID,
     exhibition_id: UUID,
     request: Request,
     db: Session = Depends(get_db),
-    auth: AuthContext = Depends(require_auth),
+    auth: AuthContext = Depends(require_permission(Permission.EXHIBIT_VIEW)),
 ):
     """Generate checklist PDF for an exhibition."""
     try:
@@ -898,35 +509,33 @@ async def export_checklist_pdf(
         )
         pdf_bytes = generator.generate()
 
-        safe_title = _safe_filename(exhibition['title'])
-        filename = f"checklist_{safe_title}_{datetime.now().strftime('%Y%m%d')}.pdf"
         return StreamingResponse(
             BytesIO(pdf_bytes),
             media_type="application/pdf",
-            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+            headers=_attachment("Task checklist", exhibition, "pdf"),
         )
 
     except ValueError as e:
-        raise HTTPException(status_code=404, detail=str(e))
+        raise HTTPException(status_code=404, detail={"code": "not_found", "message": str(e)})
     except HTTPException:
         raise
-    except Exception as e:
+    except Exception:
         logger.exception("Failed to generate checklist PDF")
-        raise HTTPException(status_code=500, detail="Failed to generate checklist PDF")
+        raise HTTPException(status_code=500, detail={"code": "internal_error", "message": "Failed to generate checklist PDF"})
 
 
 # =============================================================================
-# Route 6: Execution Pack — Shipment PDF
+# Execution Pack — Shipment PDF
 # =============================================================================
 
 
 @router.post(
-    "/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/exports/execution-pack/shipment-pdf", summary="Export shipment pdf")
+    "/api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/exports/execution-pack/shipment-pdf", summary="Export shipment pdf")
 def export_shipment_pdf(
     org_id: UUID,
     exhibition_id: UUID,
     db: Session = Depends(get_db),
-    auth: AuthContext = Depends(require_auth),
+    auth: AuthContext = Depends(require_permission(Permission.EXHIBIT_VIEW)),
 ):
     """Generate shipment summary PDF for an exhibition."""
     try:
@@ -938,39 +547,39 @@ def export_shipment_pdf(
         )
         pdf_bytes = generator.generate()
 
-        safe_title = _safe_filename(exhibition['title'])
-        filename = f"shipments_{safe_title}_{datetime.now().strftime('%Y%m%d')}.pdf"
         return StreamingResponse(
             BytesIO(pdf_bytes),
             media_type="application/pdf",
-            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+            headers=_attachment("Shipments", exhibition, "pdf"),
         )
 
     except ValueError as e:
-        raise HTTPException(status_code=404, detail=str(e))
+        raise HTTPException(status_code=404, detail={"code": "not_found", "message": str(e)})
     except HTTPException:
         raise
-    except Exception as e:
+    except Exception:
         logger.exception("Failed to generate shipment PDF")
-        raise HTTPException(status_code=500, detail="Failed to generate shipment PDF")
+        raise HTTPException(status_code=500, detail={"code": "internal_error", "message": "Failed to generate shipment PDF"})
 
 
 # =============================================================================
-# Route 7: Execution Pack — Object List CSV
+# Execution Pack — Object List CSV
 # =============================================================================
 
 
 @router.post(
-    "/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/exports/execution-pack/object-list-csv", summary="Export object list csv")
+    "/api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/exports/execution-pack/object-list-csv", summary="Export object list csv")
 def export_object_list_csv(
     org_id: UUID,
     exhibition_id: UUID,
     db: Session = Depends(get_db),
-    auth: AuthContext = Depends(require_auth),
+    auth: AuthContext = Depends(require_permission(Permission.EXHIBIT_VIEW)),
 ):
     """Generate object list CSV for an exhibition."""
     try:
-        exhibition, objects = _get_object_list_export_data(db, org_id, exhibition_id)
+        exhibition, objects = _get_object_list_export_data(
+            db, org_id, exhibition_id, show_lenders=_may_see_lenders(db, org_id, auth)
+        )
 
         columns = [
             {"field": "object_number", "label": "Object Identifier"},
@@ -978,11 +587,13 @@ def export_object_list_csv(
             {"field": "display_artist", "label": "Artist"},
             {"field": "lender_name", "label": "Lender"},
             {"field": "packing_notes", "label": "Packing Notes"},
-            {"field": "placement_status_label", "label": "Placement Status"},
+            {"field": "section", "label": "Section"},
+            {"field": "status_label", "label": "Status"},
         ]
-
         output = StringIO()
-        output.write("# Note: Placement status reflects planning decisions. Draft/proposed placements are not final installation positions.\n")
+        if any(o["placement_status"] for o in objects):
+            columns.append({"field": "placement_status_label", "label": "Placement Status"})
+            output.write("# Note: Placement status reflects planning decisions. Draft/proposed placements are not final installation positions.\n")
         output.write(f"# Exhibition: {exhibition['title']}\n")
         output.write(f"# Generated: {datetime.now().strftime('%Y-%m-%d %H:%M')}\n")
         output.write(f"# Object Count: {len(objects)}\n")
@@ -991,40 +602,39 @@ def export_object_list_csv(
         csv_bytes = export_to_csv(objects, columns)
         output.write(csv_bytes.decode('utf-8'))
 
-        safe_title = _safe_filename(exhibition['title'])
-        filename = f"object_list_{safe_title}_{datetime.now().strftime('%Y%m%d')}.csv"
-
         return Response(
             content=output.getvalue(),
             media_type="text/csv",
-            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+            headers=_attachment("Object list", exhibition, "csv"),
         )
 
     except ValueError as e:
-        raise HTTPException(status_code=404, detail=str(e))
+        raise HTTPException(status_code=404, detail={"code": "not_found", "message": str(e)})
     except HTTPException:
         raise
-    except Exception as e:
+    except Exception:
         logger.exception("Failed to generate object list CSV")
-        raise HTTPException(status_code=500, detail="Failed to generate object list CSV")
+        raise HTTPException(status_code=500, detail={"code": "internal_error", "message": "Failed to generate object list CSV"})
 
 
 # =============================================================================
-# Route 8: Execution Pack — Object List PDF
+# Execution Pack — Object List PDF
 # =============================================================================
 
 
 @router.post(
-    "/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/exports/execution-pack/object-list-pdf", summary="Export object list pdf")
+    "/api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/exports/execution-pack/object-list-pdf", summary="Export object list pdf")
 def export_object_list_pdf(
     org_id: UUID,
     exhibition_id: UUID,
     db: Session = Depends(get_db),
-    auth: AuthContext = Depends(require_auth),
+    auth: AuthContext = Depends(require_permission(Permission.EXHIBIT_VIEW)),
 ):
     """Generate object list PDF for an exhibition."""
     try:
-        exhibition, objects = _get_object_list_export_data(db, org_id, exhibition_id)
+        exhibition, objects = _get_object_list_export_data(
+            db, org_id, exhibition_id, show_lenders=_may_see_lenders(db, org_id, auth)
+        )
 
         generator = ObjectListPDFGenerator(
             exhibition=exhibition,
@@ -1032,36 +642,34 @@ def export_object_list_pdf(
         )
         pdf_bytes = generator.generate()
 
-        safe_title = _safe_filename(exhibition['title'])
-        filename = f"object_list_{safe_title}_{datetime.now().strftime('%Y%m%d')}.pdf"
         return StreamingResponse(
             BytesIO(pdf_bytes),
             media_type="application/pdf",
-            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+            headers=_attachment("Object list", exhibition, "pdf"),
         )
 
     except ValueError as e:
-        raise HTTPException(status_code=404, detail=str(e))
+        raise HTTPException(status_code=404, detail={"code": "not_found", "message": str(e)})
     except HTTPException:
         raise
-    except Exception as e:
+    except Exception:
         logger.exception("Failed to generate object list PDF")
-        raise HTTPException(status_code=500, detail="Failed to generate object list PDF")
+        raise HTTPException(status_code=500, detail={"code": "internal_error", "message": "Failed to generate object list PDF"})
 
 
 # =============================================================================
-# Route 9: Execution Pack — Budget CSV
+# Execution Pack — Budget CSV
 # =============================================================================
 
 
 @router.post(
-    "/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/exports/execution-pack/budget-csv", summary="Export budget csv")
+    "/api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/exports/execution-pack/budget-csv", summary="Export budget csv")
 async def export_budget_csv(
     org_id: UUID,
     exhibition_id: UUID,
     request: Request,
     db: Session = Depends(get_db),
-    auth: AuthContext = Depends(require_auth),
+    auth: AuthContext = Depends(require_permission(Permission.EXHIBIT_VIEW)),
 ):
     """Generate budget CSV for an exhibition."""
     try:
@@ -1107,10 +715,10 @@ async def export_budget_csv(
             for line in budget_lines:
                 writer.writerow([
                     line["category_label"],
-                    line["description"],
+                    _sanitize_csv_value(line["description"]),
                     f"{line['estimated_amount']:.2f}",
                     f"{line['actual_amount']:.2f}" if line["actual_amount"] is not None else "",
-                    line["vendor"],
+                    _sanitize_csv_value(line["vendor"]),
                     line["currency_code"],
                 ])
 
@@ -1133,37 +741,34 @@ async def export_budget_csv(
         writer.writerow([])
         writer.writerow(["GRAND TOTAL", "", f"{grand_estimated:.2f}", f"{grand_actual:.2f}" if grand_actual > 0 else "", "", ""])
 
-        safe_title = _safe_filename(exhibition['title'])
-        filename = f"budget_{safe_title}_{datetime.now().strftime('%Y%m%d')}.csv"
-
         return Response(
             content=output.getvalue(),
             media_type="text/csv",
-            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+            headers=_attachment("Budget", exhibition, "csv"),
         )
 
     except ValueError as e:
-        raise HTTPException(status_code=404, detail=str(e))
+        raise HTTPException(status_code=404, detail={"code": "not_found", "message": str(e)})
     except HTTPException:
         raise
-    except Exception as e:
+    except Exception:
         logger.exception("Failed to generate budget CSV")
-        raise HTTPException(status_code=500, detail="Failed to generate budget CSV")
+        raise HTTPException(status_code=500, detail={"code": "internal_error", "message": "Failed to generate budget CSV"})
 
 
 # =============================================================================
-# Route 10: Execution Dashboard
+# Execution Dashboard
 # =============================================================================
 
 
 @router.get(
-    "/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/execution-dashboard",
+    "/api/organizations/{org_id}/exhibit/exhibitions/{exhibition_id}/execution-dashboard",
     response_model=ExecutionDashboardResponse, summary="Get execution dashboard")
 def get_execution_dashboard(
     org_id: UUID,
     exhibition_id: UUID,
     db: Session = Depends(get_db),
-    auth: AuthContext = Depends(require_auth),
+    auth: AuthContext = Depends(require_permission(Permission.EXHIBIT_VIEW)),
 ):
     """
     Get aggregated execution readiness metrics for an exhibition.
@@ -1180,4 +785,4 @@ def get_execution_dashboard(
         return dashboard_data
 
     except ValueError as e:
-        raise HTTPException(status_code=404, detail=str(e))
+        raise HTTPException(status_code=404, detail={"code": "not_found", "message": str(e)})

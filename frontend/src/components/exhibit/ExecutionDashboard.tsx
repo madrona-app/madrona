@@ -1,16 +1,18 @@
 /**
- * ExecutionDashboard - Operational readiness overview for exhibitions
+ * ExecutionDashboard - how ready an exhibition is, in one look
  *
- * Displays aggregated metrics with drill-through to resolve issues:
+ * Each card opens the section of the exhibition's page where the work is:
  * - Checklist completion % and blocked tasks
- * - Overdue info requests
  * - Upcoming shipment dates
  * - Loans missing agreements/documents
  * - Budget delta (estimated vs actual)
+ *
+ * Overdue info requests show too where there are any. They are made over the
+ * API and have no section to open.
  */
-import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
-import { formatCurrency, formatDateShort } from '../../lib/formatters';
+import { useQuery } from '@tanstack/react-query';
+import { apiFetch, getFriendlyErrorMessage } from '../../lib/apiClient';
+import { formatCurrency, formatDayShort } from '../../lib/formatters';
 import {
   CheckCircle2,
   AlertTriangle,
@@ -27,6 +29,7 @@ import {
 interface ExecutionDashboardProps {
   organizationId: string;
   exhibitionId: string;
+  onOpenSection: (sectionId: 'checklist' | 'logistics' | 'loans' | 'budget') => void;
 }
 
 interface DashboardData {
@@ -83,68 +86,47 @@ interface DashboardData {
 export default function ExecutionDashboard({
   organizationId,
   exhibitionId,
+  onOpenSection,
 }: ExecutionDashboardProps) {
-  const [data, setData] = useState<DashboardData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const fetchDashboard = async () => {
-    setLoading(true);
-    setError(null);
-
-    try {
-      const response = await fetch(
-        `/api/organizations/${organizationId}/exhibit/exhibitions/${exhibitionId}/execution-dashboard`,
-        {
-          credentials: 'include',
-        }
-      );
-
-      if (!response.ok) {
-        const err = await response.json();
-        throw new Error(err.error || 'Failed to load dashboard');
-      }
-
-      const dashboardData = await response.json();
-      setData(dashboardData);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load dashboard');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchDashboard();
-  }, [organizationId, exhibitionId]);
+  const { data, error, isFetching, refetch } = useQuery({
+    queryKey: ['exhibition-execution-dashboard', organizationId, exhibitionId],
+    queryFn: () =>
+      apiFetch<DashboardData>(
+        `/organizations/${organizationId}/exhibit/exhibitions/${exhibitionId}/execution-dashboard`,
+        { expectKeys: ['checklist', 'shipments', 'loans', 'budget'] }
+      ),
+    // It sums up sections edited on the same page.
+    staleTime: 0,
+  });
 
   const fmtCurrency = (amount: number, currency: string) =>
     formatCurrency(amount, currency, 0);
 
   const fmtDate = (dateStr: string | null) => {
     if (!dateStr) return '-';
-    return formatDateShort(dateStr);
+    return formatDayShort(dateStr);
   };
 
-  if (loading) {
+  if (!data && isFetching) {
     return (
       <div className="bg-parchment rounded-lg shadow-sm border border-fog p-6">
         <div className="flex items-center justify-center gap-2 text-ink/60">
           <RefreshCw className="w-4 h-4 animate-spin" />
-          <span>Loading execution dashboard...</span>
+          <span>Loading readiness…</span>
         </div>
       </div>
     );
   }
 
-  if (error) {
+  if (!data) {
     return (
       <div className="bg-parchment rounded-lg shadow-sm border border-fog p-6">
         <div className="flex items-center gap-2 text-semantic-error">
           <AlertCircle className="w-4 h-4" />
-          <span>{error}</span>
+          <span role="alert">{getFriendlyErrorMessage(error)}</span>
           <button
-            onClick={fetchDashboard}
+            type="button"
+            onClick={() => refetch()}
             className="ml-auto text-sm text-forest hover:underline"
           >
             Retry
@@ -154,21 +136,19 @@ export default function ExecutionDashboard({
     );
   }
 
-  if (!data) return null;
-
-  const baseUrl = `/organizations/${organizationId}/exhibit/exhibitions/${exhibitionId}`;
-
   return (
     <div className="bg-parchment rounded-lg shadow-sm border border-fog overflow-hidden">
       {/* Header */}
       <div className="px-4 py-3 border-b border-fog bg-mist flex items-center justify-between">
-        <h3 className="font-medium text-ink">Execution Overview</h3>
+        <h3 className="font-medium text-ink">At a glance</h3>
         <button
-          onClick={fetchDashboard}
+          type="button"
+          onClick={() => refetch()}
           className="text-ink/60 hover:text-ink transition-colors"
+          aria-label="Refresh readiness"
           title="Refresh"
         >
-          <RefreshCw className="w-4 h-4" />
+          <RefreshCw className={`w-4 h-4 ${isFetching ? 'animate-spin' : ''}`} />
         </button>
       </div>
 
@@ -177,7 +157,7 @@ export default function ExecutionDashboard({
         <MetricCard
           icon={<CheckCircle2 className="w-4 h-4" />}
           title="Tasks"
-          linkTo={`${baseUrl}/checklists`}
+          onOpen={() => onOpenSection('checklist')}
           status={
             data.checklist.blocked > 0
               ? 'warning'
@@ -207,51 +187,54 @@ export default function ExecutionDashboard({
             )}
             {data.checklist.blocked === 0 && data.checklist.overdue === 0 && (
               <span className="text-ink/50">
-                {data.checklist.completed}/{data.checklist.total} tasks done
+                {data.checklist.total === 0
+                  ? 'No tasks yet'
+                  : `${data.checklist.completed}/${data.checklist.total} tasks done`}
               </span>
             )}
           </div>
         </MetricCard>
 
         {/* Info Requests Card */}
-        <MetricCard
-          icon={<FileText className="w-4 h-4" />}
-          title="Info Requests"
-          linkTo={`${baseUrl}/info-requests`}
-          status={data.info_requests.overdue > 0 ? 'error' : 'neutral'}
-        >
-          {data.info_requests.overdue > 0 ? (
-            <>
-              <div className="flex items-baseline gap-2">
-                <span className="text-2xl font-semibold text-semantic-error">
-                  {data.info_requests.overdue}
-                </span>
-                <span className="text-sm text-semantic-error">overdue</span>
-              </div>
-              <p className="mt-1 text-sm text-ink/60">
-                {data.info_requests.missing_required} required items pending
-              </p>
-            </>
-          ) : (
-            <>
-              <div className="flex items-baseline gap-2">
-                <span className="text-2xl font-semibold text-ink">
-                  {data.info_requests.missing_required}
-                </span>
-                <span className="text-sm text-ink/60">pending</span>
-              </div>
-              <p className="mt-1 text-sm text-ink/50">
-                {data.info_requests.total} total requests
-              </p>
-            </>
-          )}
-        </MetricCard>
+        {data.info_requests.total > 0 && (
+          <MetricCard
+            icon={<FileText className="w-4 h-4" />}
+            title="Info Requests"
+            status={data.info_requests.overdue > 0 ? 'error' : 'neutral'}
+          >
+            {data.info_requests.overdue > 0 ? (
+              <>
+                <div className="flex items-baseline gap-2">
+                  <span className="text-2xl font-semibold text-semantic-error">
+                    {data.info_requests.overdue}
+                  </span>
+                  <span className="text-sm text-semantic-error">overdue</span>
+                </div>
+                <p className="mt-1 text-sm text-ink/60">
+                  {data.info_requests.missing_required} required items pending
+                </p>
+              </>
+            ) : (
+              <>
+                <div className="flex items-baseline gap-2">
+                  <span className="text-2xl font-semibold text-ink">
+                    {data.info_requests.missing_required}
+                  </span>
+                  <span className="text-sm text-ink/60">pending</span>
+                </div>
+                <p className="mt-1 text-sm text-ink/50">
+                  {data.info_requests.total} total requests
+                </p>
+              </>
+            )}
+          </MetricCard>
+        )}
 
         {/* Shipments Card */}
         <MetricCard
           icon={<Truck className="w-4 h-4" />}
           title="Shipments"
-          linkTo={`${baseUrl}/shipments`}
+          onOpen={() => onOpenSection('logistics')}
           status={data.shipments.delayed > 0 ? 'warning' : 'neutral'}
         >
           <div className="flex items-baseline gap-2">
@@ -274,8 +257,9 @@ export default function ExecutionDashboard({
                   <li key={s.shipment_id} className="text-ink/80">
                     {s.shipment_number || s.carrier || 'Shipment'}{' '}
                     <span className="text-ink/50">
-                      {s.direction === 'inbound' ? 'arrives' : 'ships'}{' '}
-                      {fmtDate(s.expected_arrival || s.ship_date)}
+                      {s.expected_arrival && (s.direction === 'inbound' || !s.ship_date)
+                        ? `arrives ${fmtDate(s.expected_arrival)}`
+                        : `ships ${fmtDate(s.ship_date)}`}
                     </span>
                   </li>
                 ))}
@@ -288,7 +272,7 @@ export default function ExecutionDashboard({
         <MetricCard
           icon={<FileText className="w-4 h-4" />}
           title="Loans"
-          linkTo={`${baseUrl}/loans`}
+          onOpen={() => onOpenSection('loans')}
           status={
             data.loans.missing_agreements > 0 || data.loans.missing_insurance > 0
               ? 'warning'
@@ -314,7 +298,9 @@ export default function ExecutionDashboard({
             )}
             {data.loans.missing_agreements === 0 &&
               data.loans.missing_insurance === 0 && (
-                <span className="text-ink/50">All documents complete</span>
+                <span className="text-ink/50">
+                  {data.loans.total === 0 ? 'No loans yet' : 'All documents complete'}
+                </span>
               )}
           </div>
         </MetricCard>
@@ -323,7 +309,7 @@ export default function ExecutionDashboard({
         <MetricCard
           icon={<DollarSign className="w-4 h-4" />}
           title="Budget"
-          linkTo={`${baseUrl}/budget`}
+          onOpen={() => onOpenSection('budget')}
           status={
             Math.abs(data.budget.variance_pct) > 10
               ? data.budget.delta > 0
@@ -360,19 +346,17 @@ export default function ExecutionDashboard({
   );
 }
 
-/**
- * Reusable metric card with status indicator and drill-through link
- */
+/** One measure, with its state on the left edge. Opens its section if it has one. */
 function MetricCard({
   icon,
   title,
-  linkTo,
+  onOpen,
   status,
   children,
 }: {
   icon: React.ReactNode;
   title: string;
-  linkTo: string;
+  onOpen?: () => void;
   status: 'success' | 'warning' | 'error' | 'neutral';
   children: React.ReactNode;
 }) {
@@ -384,20 +368,32 @@ function MetricCard({
   };
 
   return (
-    <Link
-      to={linkTo}
-      className={`block p-3 rounded-lg border border-fog hover:bg-mist/50 transition-colors border-l-4 ${statusColors[status]}`}
+    <div
+      className={`relative p-3 rounded-lg border border-fog border-l-4 ${statusColors[status]} ${
+        onOpen ? 'hover:bg-mist/50 transition-colors' : ''
+      }`}
     >
       <div className="flex items-start justify-between">
         <div className="flex-1">
           <div className="flex items-center gap-2 text-sm text-ink/70 mb-1">
             {icon}
-            <span>{title}</span>
+            {onOpen ? (
+              // Its ::after covers the card, so all of it can be clicked.
+              <button
+                type="button"
+                onClick={onOpen}
+                className="after:absolute after:inset-0 after:rounded-lg"
+              >
+                {title}
+              </button>
+            ) : (
+              <span>{title}</span>
+            )}
           </div>
           {children}
         </div>
-        <ChevronRight className="w-4 h-4 text-ink/30 mt-1" />
+        {onOpen && <ChevronRight className="w-4 h-4 text-ink/30 mt-1" aria-hidden="true" />}
       </div>
-    </Link>
+    </div>
   );
 }

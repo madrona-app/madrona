@@ -11,6 +11,49 @@ database first; migrations run on boot and are not reversible.
 
 ## [Unreleased]
 
+### Fixed
+- **The public API and MCP can be reached, and accept API keys.** The web
+  server passed neither `/public/v1` nor `/mcp` to the backend, so a program
+  asking for data was sent the app's web page. Behind that, the backend looked
+  an API key up in a way that never found one, so every key was refused. MCP
+  (for AI tools) also answered only at `/mcp/mcp`, failed there, and refused
+  every host name but localhost. Both now work with a key made under Admin,
+  API Keys. A key stops working while its organization is suspended.
+- **Shared media collections open.** The page behind a share link asked for the
+  collection at an address that did not exist, so every link said it was not
+  found.
+- MCP's `get_exhibition` listed every object in a public exhibition, including
+  ones the museum has not made public. It now lists only those that are, with
+  only the fields the museum shows, as the public site does.
+- **An exhibition's downloads work.** Every one under Exports was refused: the
+  page left out the token the backend asks for, five asked at addresses that
+  did not exist, and the reason was shown as "[object Object]". The object
+  lists and the installation checklist would also have been empty, since they
+  listed only objects placed on a wall; they now list every object in the
+  exhibition. The shipment summary names each carrier and tracking number, and
+  includes shipments with no direction set. A title in any script, or with a
+  "<" in it, downloads and names the file. Downloading needs permission to
+  view exhibitions, and leaves out lenders for a role that may not see them.
+
+### Added
+- **Readiness**, at the top of Planning on an exhibition's page: tasks,
+  shipments, loans and budget at a glance, each opening its section.
+
+### Removed
+- The checkbox for thumbnails in the object checklist, which did nothing.
+  Elevation drawings and installation specifications are offered only for an
+  exhibition with objects placed on walls.
+- Addresses under `/organizations/` without `/api`, which the web server never
+  passed to the backend: the exhibition downloads and summary, now under
+  `/api/organizations/`, and an older copy of the three wall documents with a
+  list of past exports.
+
+### Changed
+- The limit on requests from one address covers `/public/` and `/mcp` too.
+
+If you run your own web server in front of the backend instead of the one in
+this repository, pass `/public/` and `/mcp` to the backend as well.
+
 ## [1.3.0] — 2026-12-30
 
 The area for whoever runs an installation, at `/admin`, is rebuilt and is now

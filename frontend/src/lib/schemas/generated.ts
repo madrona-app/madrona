@@ -5834,25 +5834,6 @@ export const ExportColumnsResponseSchema = z.object({
 
 export type ExportColumnsResponse = z.infer<typeof ExportColumnsResponseSchema>;
 
-export const ExportOutSchema = z.object({
-  export_id: z.string(),
-  export_type: z.string().nullable().optional(),
-  floor_plan_id: z.string().nullable().optional(),
-  wall_id: z.string().nullable().optional(),
-  file_url: z.string().nullable().optional(),
-  export_metadata: z.any().optional(),
-  created_at: z.string(),
-  created_by: z.string().nullable().optional(),
-}).passthrough();
-
-export type ExportOut = z.infer<typeof ExportOutSchema>;
-
-export const ExportListResponseSchema = z.object({
-  exports: z.array(ExportOutSchema),
-}).passthrough();
-
-export type ExportListResponse = z.infer<typeof ExportListResponseSchema>;
-
 export const ExportProfileListOutSchema = z.object({
   profiles: z.array(z.any()),
   categories: z.array(z.string()),
