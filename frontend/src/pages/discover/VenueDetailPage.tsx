@@ -231,7 +231,7 @@ export default function VenueDetailPage() {
 
   // Fetch venue detail
   const {
-    data: venueResponse,
+    data: venue,
     isLoading,
     error,
   } = useQuery({
@@ -240,8 +240,7 @@ export default function VenueDetailPage() {
     enabled: !!orgSlug && !!venueSlug,
   });
 
-  const venue = venueResponse?.data;
-  const upcomingExhibitions = venue?.upcoming_exhibitions || [];
+  const upcomingExhibitions = venue?.exhibitions || [];
 
   // ── Loading state ──────────────────────────────────────────────────────
   if (isLoading) {
