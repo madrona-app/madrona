@@ -244,9 +244,9 @@ export async function getPublicVenues(
 export async function getPublicVenueDetail(
   orgSlug: string,
   venueSlug: string,
-): Promise<{ data: import('../../types/discover').PublicVenue & { upcoming_exhibitions?: Array<{ exhibition_id: string; title: string; subtitle: string | null; public_url_slug: string | null; planned_start_date: string | null; planned_end_date: string | null; short_description: string | null; thumbnail_url: string | null }> } }> {
+): Promise<import('../../types/discover').PublicVenueDetail> {
   const data = await apiFetch(`/discover/${orgSlug}/venues/${encodeURIComponent(venueSlug)}`, { skipAuth: true });
-  return validate(z.object({ data: PublicVenueSchema }).passthrough(), data) as any;
+  return validate(PublicVenueSchema, data) as any;
 }
 
 /** A museum's public exhibition; `description` is its long text. */

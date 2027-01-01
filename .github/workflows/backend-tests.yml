@@ -446,6 +446,9 @@ jobs:
       AWS_ACCESS_KEY_ID: madrona-s3
       AWS_SECRET_ACCESS_KEY: madrona-s3-ci
       AWS_REGION: us-west-2
+      # There is no web server here. The public pages put their tags in the
+      # app's page, so they are given the one in the repository.
+      FRONTEND_DIST_PATH: ${{ github.workspace }}/frontend/index.html
 
     steps:
       - uses: actions/checkout@v7

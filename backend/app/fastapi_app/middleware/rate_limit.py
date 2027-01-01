@@ -19,8 +19,9 @@ _write_limiter = RateLimiter(max_requests=200, window_seconds=60)
 
 _SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 
-# The API, the public API and share links, and MCP.
-_LIMITED_PREFIXES = ("/api/", "/public/", "/mcp")
+# The API, the public API and share links, MCP, and the public site's pages
+# (over the limit, nginx still opens those, without their tags).
+_LIMITED_PREFIXES = ("/api/", "/public/", "/mcp", "/c/")
 
 
 def _get_client_ip(request: Request) -> str:

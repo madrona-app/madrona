@@ -4,6 +4,7 @@ import { Image } from 'lucide-react';
 import { getFeaturedObjects } from '../../../lib/api';
 import type { DiscoverHit } from '../../../types/discover';
 import { ResponsiveImage } from '../../../components/ui/ResponsiveImage';
+import { objectPath } from '../objectPath';
 
 interface FeaturedObjectsSectionProps {
   orgSlug: string;
@@ -12,7 +13,7 @@ interface FeaturedObjectsSectionProps {
 function FeaturedCard({ hit, orgSlug }: { hit: DiscoverHit; orgSlug: string }) {
   return (
     <Link
-      to={`/c/${orgSlug}/objects/${encodeURIComponent(hit.object_number || hit.object_id)}`}
+      to={objectPath(orgSlug, hit)}
       className="group block flex-shrink-0 w-56"
     >
       <div className="aspect-[3/4] bg-stone/30 rounded-lg overflow-hidden mb-2">

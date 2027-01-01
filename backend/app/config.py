@@ -138,6 +138,11 @@ class Settings(BaseSettings):
     # addresses already given out when the site itself moves.
     lod_base_uri: str = Field(default="", alias="LOD_BASE_URI")
 
+    # Where the backend asks for the app's page, to add a public page's title,
+    # description and image to it (routers/discover_ssr.py): the web server's
+    # address on the install's own network. Compose sets it.
+    app_shell_url: str = Field(default="", alias="APP_SHELL_URL")
+
     # Security contact (for security.txt - RFC 9116)
     security_contact: str = Field(default="", alias="SECURITY_CONTACT")
 

@@ -52,6 +52,7 @@ from app.models import (
     Venue,
     Exhibition,
 )
+from app.services.discovery_service import public_object_path
 from app.services.public_cache import pub_cache_get, pub_cache_set, pub_cache_key_with_params
 from app.services.uploads import get_org_media_url
 from app.fastapi_app.schemas.content_public import (
@@ -922,6 +923,7 @@ def get_sitemap(
     objects = (
         db.query(
             CollectionObject.object_number,
+            CollectionObject.object_id,
             CollectionObject.updated_at,
         )
         .filter(
@@ -934,10 +936,10 @@ def get_sitemap(
         .limit(5000)  # Cap to avoid massive sitemaps
         .all()
     )
-    for obj_number, obj_updated in objects:
+    for obj_number, obj_id, obj_updated in objects:
         lastmod = obj_updated.strftime("%Y-%m-%d") if obj_updated else None
         urls.append(_url_entry(
-            f"{base_url}/c/{org_slug}/objects/{obj_number}",
+            base_url + public_object_path(org_slug, obj_number, obj_id),
             lastmod=lastmod, priority="0.5",
         ))
 
