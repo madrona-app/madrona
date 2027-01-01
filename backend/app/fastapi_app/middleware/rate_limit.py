@@ -19,6 +19,10 @@ _write_limiter = RateLimiter(max_requests=200, window_seconds=60)
 
 _SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 
+# The API, the public API and share links, MCP, and the public site's pages
+# (over the limit, nginx still opens those, without their tags).
+_LIMITED_PREFIXES = ("/api/", "/public/", "/mcp", "/c/")
+
 
 def _get_client_ip(request: Request) -> str:
     """Extract client IP from request headers."""
@@ -35,7 +39,7 @@ def _get_client_ip(request: Request) -> str:
 class RateLimitMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         path = request.url.path
-        if not path.startswith("/api/"):
+        if not path.startswith(_LIMITED_PREFIXES):
             return await call_next(request)
 
         client_ip = _get_client_ip(request)

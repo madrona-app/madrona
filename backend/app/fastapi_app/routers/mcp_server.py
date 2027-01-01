@@ -7,23 +7,36 @@ can query using natural language.
 
 Authentication: X-API-Key header (same keys used for the DAM public API).
 Org context is derived from the API key — clients don't need to know the org slug.
+
+Served at /mcp (asgi.py). Clients POST each message there and the answer is
+plain JSON; see MCPEndpoint.
 """
 
+import functools
 import logging
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
-from datetime import datetime, timezone
 from uuid import UUID
 
+import anyio
+import anyio.to_thread
 from mcp.server.fastmcp import FastMCP
-from starlette.middleware import Middleware
-from starlette.middleware.base import BaseHTTPMiddleware
+from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
+from sqlalchemy.orm import Session
 from starlette.requests import Request
 from starlette.responses import JSONResponse
+from starlette.types import Receive, Scope, Send
 
+from app.services.api_keys import APIKeyRefused, CheckedKey, check_api_key
 from app.services.deaccession_visibility import public_visible_clause
+from app.services.rls import set_rls_context_for_session
 
 logger = logging.getLogger(__name__)
+
+# It logs its start and its end, which here is every request.
+logging.getLogger("mcp.server.streamable_http_manager").setLevel(logging.WARNING)
 
 
 # =============================================================================
@@ -47,81 +60,15 @@ def _get_org_ctx() -> MCPOrgContext:
     return ctx
 
 
-# =============================================================================
-# Auth middleware — validates X-API-Key and sets org context
-# =============================================================================
+@contextmanager
+def _org_session(org: MCPOrgContext) -> Iterator[Session]:
+    """A session scoped to the key's organization. Without that, row-level
+    security shows the app's database role no rows at all."""
+    from app.database import get_session
 
-class MCPAuthMiddleware(BaseHTTPMiddleware):
-    """Validate API key on every MCP request and populate org context."""
-
-    async def dispatch(self, request: Request, call_next):
-        api_key = request.headers.get("x-api-key")
-        if not api_key:
-            return JSONResponse(
-                status_code=401,
-                content={"error": "X-API-Key header required"},
-            )
-
-        from app.database import get_session
-        from app.models.core import APIKey, Organization
-        from app.services.auth_utils import hash_api_key
-        from app.services.api_key_scopes import normalize_scopes, has_scope
-
-        try:
-            with get_session() as db:
-                key_hash = hash_api_key(api_key)
-                key_record = db.query(APIKey).filter(
-                    APIKey.key_hash == key_hash,
-                    APIKey.status == "active",
-                ).first()
-
-                if not key_record:
-                    return JSONResponse(status_code=401, content={"error": "Invalid API key"})
-
-                # api_keys.expires_at is timestamptz; this is a guard
-                # rather than a fix, kept in step with dependencies/auth.py.
-                if key_record.expires_at:
-                    _key_expires_at = key_record.expires_at
-                    if _key_expires_at.tzinfo is None:
-                        _key_expires_at = _key_expires_at.replace(tzinfo=timezone.utc)
-                    if _key_expires_at < datetime.now(timezone.utc):
-                        return JSONResponse(status_code=401, content={"error": "API key expired"})
-
-                # Check scope
-                scopes = normalize_scopes(key_record.scopes)
-                if not has_scope(scopes, "collections.view"):
-                    return JSONResponse(
-                        status_code=403,
-                        content={"error": "API key lacks required scope: collections.view"},
-                    )
-
-                org = db.query(Organization).filter(
-                    Organization.organization_id == key_record.organization_id,
-                    Organization.status == "active",
-                ).first()
-
-                if not org:
-                    return JSONResponse(status_code=403, content={"error": "Organization not found or inactive"})
-
-                # Update last_used_at
-                try:
-                    key_record.last_used_at = datetime.now(timezone.utc)
-                    db.commit()
-                except Exception:
-                    db.rollback()
-
-                _mcp_org_ctx.set(MCPOrgContext(
-                    organization_id=org.organization_id,
-                    slug=org.slug,
-                ))
-        except Exception:
-            logger.exception("MCP auth error")
-            return JSONResponse(status_code=500, content={"error": "Authentication error"})
-
-        try:
-            return await call_next(request)
-        finally:
-            _mcp_org_ctx.set(None)
+    with get_session() as db:
+        set_rls_context_for_session(db, str(org.organization_id))
+        yield db
 
 
 # =============================================================================
@@ -137,11 +84,38 @@ mcp = FastMCP(
 )
 
 
+# Each tool holds one database connection, and the pool keeps ten free for work
+# outside ordinary requests (app/database.py).
+_threads = anyio.CapacityLimiter(5)
+
+
+def _on_a_thread(fn: Callable) -> Callable:
+    """``fn`` for the MCP library to call. The tools wait on the database and
+    on search, and the library calls a plain function on the event loop, where
+    every other request would wait with it. An error is logged here: the
+    library would send its text to the client."""
+
+    @functools.wraps(fn)
+    async def run(**arguments):
+        try:
+            return await anyio.to_thread.run_sync(functools.partial(fn, **arguments), limiter=_threads)
+        except Exception:
+            logger.exception("MCP: %s failed", fn.__name__)
+            raise RuntimeError("Something went wrong on the server. The error has been logged.") from None
+
+    return run
+
+
+def _tool(fn: Callable) -> Callable:
+    mcp.add_tool(_on_a_thread(fn))
+    return fn
+
+
 # =============================================================================
 # Tools
 # =============================================================================
 
-@mcp.tool()
+@_tool
 def search_objects(
     query: str = "",
     classification: str | None = None,
@@ -178,7 +152,6 @@ def search_objects(
     org = _get_org_ctx()
     limit = max(1, min(60, limit))
 
-    from app.database import get_session
     from app.search.collections.service import CollectionsSearchService, get_collections_search_service
     from app.search.collections.schemas import (
         CollectionsSearchRequest,
@@ -195,7 +168,7 @@ def search_objects(
 
     from app.services.deaccession_visibility import hides_deaccessioned
 
-    with get_session() as db:
+    with _org_session(org) as db:
         public_keys = pof.get_public_field_keys(db, org.organization_id)
         hide_deacc = hides_deaccessioned(db, org.organization_id)
 
@@ -242,7 +215,7 @@ def search_objects(
         highlight=False,
     )
 
-    with get_session() as db:
+    with _org_session(org) as db:
         service = get_collections_search_service()
         response = service.search(search_request, org.organization_id, db_session=db)
 
@@ -273,7 +246,7 @@ def search_objects(
     return {"hits": hits, "total": response.total, "facets": facets, "next_offset": response.next_offset}
 
 
-@mcp.tool()
+@_tool
 def get_object(object_id: str) -> dict:
     """Get full details for a collection object.
 
@@ -286,7 +259,6 @@ def get_object(object_id: str) -> dict:
     """
     org = _get_org_ctx()
 
-    from app.database import get_session
     from app.services.discovery_service import (
         resolve_discover_object as _resolve_discover_object,
         get_display_title as _get_display_title,
@@ -297,7 +269,7 @@ def get_object(object_id: str) -> dict:
     )
     from app.models import CollectionObjectMedia, Media, Organization
 
-    with get_session() as db:
+    with _org_session(org) as db:
         org_record = db.query(Organization).filter(
             Organization.organization_id == org.organization_id,
         ).first()
@@ -379,7 +351,7 @@ def get_object(object_id: str) -> dict:
         }, pof.get_public_field_keys(db, org.organization_id))
 
 
-@mcp.tool()
+@_tool
 def get_related_objects(object_id: str) -> dict:
     """Find objects related to a given object (same artist, period, classification, etc.).
 
@@ -391,7 +363,6 @@ def get_related_objects(object_id: str) -> dict:
     """
     org = _get_org_ctx()
 
-    from app.database import get_session
     from app.services.discovery_service import (
         resolve_discover_object as _resolve_discover_object,
         build_related_should_clauses as _build_related_should_clauses,
@@ -403,7 +374,7 @@ def get_related_objects(object_id: str) -> dict:
     if not CollectionsSearchService.is_available():
         return {"hits": []}
 
-    with get_session() as db:
+    with _org_session(org) as db:
         org_record = db.query(Organization).filter(
             Organization.organization_id == org.organization_id,
         ).first()
@@ -464,7 +435,7 @@ def get_related_objects(object_id: str) -> dict:
     return {"hits": hits}
 
 
-@mcp.tool()
+@_tool
 def get_featured_objects() -> dict:
     """Get the museum's featured/highlighted collection objects.
 
@@ -473,7 +444,6 @@ def get_featured_objects() -> dict:
     """
     org = _get_org_ctx()
 
-    from app.database import get_session
     from app.services.discovery_service import (
         get_display_title as _get_display_title,
         extract_creators_list as _extract_creators_list,
@@ -481,7 +451,7 @@ def get_featured_objects() -> dict:
     )
     from app.models import CollectionObject, DiscoverConfig
 
-    with get_session() as db:
+    with _org_session(org) as db:
         config = db.query(DiscoverConfig).filter(
             DiscoverConfig.organization_id == org.organization_id,
         ).first()
@@ -530,7 +500,7 @@ def get_featured_objects() -> dict:
     return {"hits": hits}
 
 
-@mcp.tool()
+@_tool
 def list_exhibitions(
     status: str = "",
     venue: str = "",
@@ -552,10 +522,9 @@ def list_exhibitions(
     limit = max(1, min(50, limit))
 
     from datetime import date
-    from app.database import get_session
     from app.models import Exhibition, Venue
 
-    with get_session() as db:
+    with _org_session(org) as db:
         query = db.query(Exhibition).filter(
             Exhibition.organization_id == org.organization_id,
             Exhibition.is_public == True,  # noqa: E712
@@ -606,7 +575,7 @@ def list_exhibitions(
     return {"data": results, "total": total}
 
 
-@mcp.tool()
+@_tool
 def get_exhibition(slug: str) -> dict:
     """Get exhibition details including related objects.
 
@@ -618,15 +587,15 @@ def get_exhibition(slug: str) -> dict:
     """
     org = _get_org_ctx()
 
-    from app.database import get_session
     from app.services.discovery_service import (
         get_display_title as _get_display_title,
         extract_creators_list as _extract_creators_list,
         get_media_url as _get_media_url,
     )
     from app.models import CollectionObject, Exhibition, ExhibitionObject, Venue
+    from app.services import public_object_fields as pof
 
-    with get_session() as db:
+    with _org_session(org) as db:
         exh = db.query(Exhibition).filter(
             Exhibition.organization_id == org.organization_id,
             Exhibition.public_url_slug == slug,
@@ -640,29 +609,34 @@ def get_exhibition(slug: str) -> dict:
         if exh.venue_id:
             v = db.query(Venue).filter(Venue.venue_id == exh.venue_id).first()
 
-        exhibition_objects = db.query(ExhibitionObject).filter(
-            ExhibitionObject.exhibition_id == exh.exhibition_id,
-            ExhibitionObject.object_id.isnot(None),
-        ).order_by(ExhibitionObject.display_order.asc()).limit(20).all()
-
-        related_objects = []
-        if exhibition_objects:
-            obj_ids = [eo.object_id for eo in exhibition_objects if eo.object_id]
-            objects = db.query(CollectionObject).filter(
-                CollectionObject.object_id.in_(obj_ids),
-            ).all()
-            obj_map = {obj.object_id: obj for obj in objects}
-
-            for eo in exhibition_objects:
-                obj = obj_map.get(eo.object_id) if eo.object_id else None
-                if obj:
-                    related_objects.append({
-                        "object_id": str(obj.object_id),
-                        "object_number": obj.object_number,
-                        "title": _get_display_title(obj.title_links),
-                        "creators": _extract_creators_list(obj.creators),
-                        "creation_date_display": obj.creation_date_display,
-                    })
+        # Only objects the museum has made public, as on its public site
+        # (discover_public.get_public_exhibition): a public exhibition can
+        # hold objects that are not.
+        rows = (
+            db.query(CollectionObject)
+            .join(ExhibitionObject, ExhibitionObject.object_id == CollectionObject.object_id)
+            .filter(
+                ExhibitionObject.exhibition_id == exh.exhibition_id,
+                CollectionObject.organization_id == org.organization_id,
+                CollectionObject.is_discoverable == True,  # noqa: E712
+                public_visible_clause(db, org.organization_id),
+                CollectionObject.is_deleted == False,  # noqa: E712
+            )
+            .order_by(ExhibitionObject.display_order.asc())
+            .limit(20)
+            .all()
+        )
+        public_keys = pof.get_public_field_keys(db, org.organization_id)
+        related_objects = [
+            pof.redact({
+                "object_id": str(obj.object_id),
+                "object_number": obj.object_number,
+                "title": _get_display_title(obj.title_links),
+                "creators": _extract_creators_list(obj.creators),
+                "creation_date_display": obj.creation_date_display,
+            }, public_keys)
+            for obj in rows
+        ]
 
         return {
             "exhibition_id": str(exh.exhibition_id),
@@ -687,7 +661,7 @@ def get_exhibition(slug: str) -> dict:
         }
 
 
-@mcp.tool()
+@_tool
 def list_events(
     event_type: str = "",
     show_past: bool = False,
@@ -706,11 +680,10 @@ def list_events(
     org = _get_org_ctx()
     limit = max(1, min(50, limit))
 
-    from app.database import get_session
     from app.services.discovery_service import get_media_url as _get_media_url
     from app.models import Event, Location, Venue
 
-    with get_session() as db:
+    with _org_session(org) as db:
         query = db.query(Event).filter(
             Event.organization_id == org.organization_id,
             Event.audience == "public",
@@ -770,17 +743,15 @@ def list_events(
 # Resources
 # =============================================================================
 
-@mcp.resource("madrona://museum/info")
 def museum_info() -> dict:
     """Museum identity: name, total discoverable objects, branding, and hours."""
     org = _get_org_ctx()
 
-    from app.database import get_session
     from app.services.discovery_service import get_media_url as _get_media_url
     from app.models import CollectionObject, DiscoverConfig, Organization
     from sqlalchemy import func
 
-    with get_session() as db:
+    with _org_session(org) as db:
         org_record = db.query(Organization).filter(
             Organization.organization_id == org.organization_id,
         ).first()
@@ -809,23 +780,57 @@ def museum_info() -> dict:
         }
 
 
+mcp.resource("madrona://museum/info")(_on_a_thread(museum_info))
+
+
 # =============================================================================
-# Build the mountable ASGI app
+# The /mcp endpoint
 # =============================================================================
 
-def create_mcp_app():
-    """Create the MCP Starlette/ASGI app with auth middleware."""
-    from starlette.applications import Starlette
-    from starlette.routing import Mount
 
-    mcp_starlette_app = mcp.streamable_http_app()
+class MCPEndpoint:
+    """Checks the API key, then answers one MCP message.
 
-    # Wrap with auth middleware
-    app = Starlette(
-        routes=[Mount("/", app=mcp_starlette_app)],
-        middleware=[Middleware(MCPAuthMiddleware)],
-    )
-    return app
+    Every request stands alone. The API runs as several processes, and a
+    session kept in one of them would not be found when the client's next
+    request reached another. So the library's session manager lives for a
+    single request, which also means the app needs no startup step for it.
+
+    The library's Host check is off. It protects servers on someone's own
+    computer from web pages, by allowing only localhost, and here it refused
+    every real address. A web page can't call this one: it has no key to send.
+    """
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        request = Request(scope, receive)
+        # GET would open a stream for messages the server sends unasked. This
+        # one sends none, and 405 is how the protocol says so.
+        if request.method != "POST":
+            response = JSONResponse({"error": "Send MCP messages with POST"}, 405, headers={"Allow": "POST"})
+            return await response(scope, receive, send)
+
+        raw_key = request.headers.get("x-api-key")
+        if not raw_key:
+            return await JSONResponse({"error": "X-API-Key header required"}, 401)(scope, receive, send)
+        try:
+            key = await anyio.to_thread.run_sync(self._check, request.app, raw_key, limiter=_threads)
+        except APIKeyRefused as refused:
+            return await JSONResponse({"error": refused.message}, refused.status)(scope, receive, send)
+
+        token = _mcp_org_ctx.set(MCPOrgContext(organization_id=key.organization_id, slug=key.organization_slug))
+        try:
+            manager = StreamableHTTPSessionManager(mcp._mcp_server, json_response=True, stateless=True)
+            async with manager.run():
+                await manager.handle_request(scope, receive, send)
+        finally:
+            _mcp_org_ctx.reset(token)
+
+    @staticmethod
+    def _check(app, raw_key: str) -> CheckedKey:
+        from app.database import brief_admin_session
+
+        with brief_admin_session(app) as owner_db:
+            return check_api_key(owner_db, raw_key, "collections.view")
 
 
-mcp_app = create_mcp_app()
+mcp_app = MCPEndpoint()

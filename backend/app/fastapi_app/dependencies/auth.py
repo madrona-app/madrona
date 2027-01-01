@@ -21,8 +21,8 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app import context as ctx
-from app.database import get_db
-from app.services.auth_utils import hash_api_key, decode_access_token, hash_refresh_token
+from app.database import brief_admin_session, get_db
+from app.services.auth_utils import decode_access_token, hash_refresh_token
 from app.services import platform_tokens
 from app.services.session_cache import get_cached_session, cache_session
 from app.services.rls import set_rls_context_for_session
@@ -77,69 +77,31 @@ def require_api_key(required_permission: str = "media.view"):
             ...
     """
     async def _dep(
+        request: Request,
         x_api_key: str = Header(..., alias="X-API-Key"),
         db: Session = Depends(get_db),
     ) -> APIKeyContext:
-        from app.models import APIKey
+        from app.services.api_keys import APIKeyRefused, check_api_key
 
-        # Hash the provided key
-        key_hash = hash_api_key(x_api_key)
-
-        # Look up by hash + active status
-        key_record = db.query(APIKey).filter(
-            APIKey.key_hash == key_hash,
-            APIKey.status == "active",
-        ).first()
-
-        if not key_record:
-            raise HTTPException(status_code=401, detail={
-                "code": "UNAUTHORIZED",
-                "message": "Invalid API key",
-            })
-
-        # Check expiration. api_keys.expires_at is timestamptz, so the
-        # coercion below is normally a no-op — kept as a guard, since a naive
-        # value reaching the comparison raises TypeError and 500s the request.
-        if key_record.expires_at:
-            expires_at = key_record.expires_at
-            if expires_at.tzinfo is None:
-                expires_at = expires_at.replace(tzinfo=timezone.utc)
-            if expires_at < datetime.now(timezone.utc):
-                raise HTTPException(status_code=401, detail={
-                    "code": "UNAUTHORIZED",
-                    "message": "API key has expired",
-                })
-
-        # Normalize scopes from any legacy storage format to canonical set
-        from app.services.api_key_scopes import normalize_scopes, has_scope
-        scopes = normalize_scopes(key_record.scopes)
-
-        # Check required permission
-        if not has_scope(scopes, required_permission):
-            raise HTTPException(status_code=403, detail={
-                "code": "FORBIDDEN",
-                "message": f"API key lacks required permission: {required_permission}",
-            })
-
-        permissions = sorted(scopes)
+        try:
+            with brief_admin_session(request.app) as owner_db:
+                key = check_api_key(owner_db, x_api_key, required_permission)
+        except APIKeyRefused as refused:
+            raise HTTPException(status_code=refused.status, detail={
+                "code": refused.code,
+                "message": refused.message,
+            }) from None
 
         # Set RLS context (PostgreSQL only)
         try:
-            set_rls_context_for_session(db, str(key_record.organization_id))
+            set_rls_context_for_session(db, str(key.organization_id))
         except Exception:
-            logger.warning("Failed to set RLS context for API key %s", key_record.api_key_id)
-
-        # Update last_used_at
-        try:
-            key_record.last_used_at = datetime.now(timezone.utc)
-            db.commit()
-        except Exception:
-            db.rollback()
+            logger.warning("Failed to set RLS context for API key %s", key.api_key_id)
 
         return APIKeyContext(
-            organization_id=key_record.organization_id,
-            api_key_id=key_record.api_key_id,
-            permissions=permissions,
+            organization_id=key.organization_id,
+            api_key_id=key.api_key_id,
+            permissions=key.scopes,
         )
 
     return _dep

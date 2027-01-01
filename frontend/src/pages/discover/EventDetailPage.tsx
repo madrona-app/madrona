@@ -38,7 +38,7 @@ import { formatTime } from '@/lib/formatters';
 async function fetchEventDetail(
   orgSlug: string,
   slug: string,
-): Promise<{ data: PublicEvent }> {
+): Promise<PublicEvent> {
   return await apiFetch(`/discover/${orgSlug}/events/${encodeURIComponent(slug)}`, {
     skipAuth: true,
   });
@@ -215,7 +215,7 @@ export default function EventDetailPage() {
 
   // Fetch event detail
   const {
-    data: eventResponse,
+    data: event,
     isLoading,
     error,
   } = useQuery({
@@ -223,8 +223,6 @@ export default function EventDetailPage() {
     queryFn: () => fetchEventDetail(orgSlug!, slug!),
     enabled: !!orgSlug && !!slug,
   });
-
-  const event = eventResponse?.data;
 
   const handleAddToCalendar = useCallback(() => {
     if (event) downloadICS(event);
@@ -421,7 +419,7 @@ export default function EventDetailPage() {
               <span className="text-base">
                 {event.venue_slug ? (
                   <Link
-                    to={`/c/${orgSlug}/venues/${event.venue_slug}`}
+                    to={`/c/${orgSlug}/visit/${event.venue_slug}`}
                     className="text-bark hover:text-copper-dark transition-colors"
                   >
                     {event.venue_name}
@@ -563,7 +561,7 @@ export default function EventDetailPage() {
                   <span>
                     {event.venue_slug ? (
                       <Link
-                        to={`/c/${orgSlug}/venues/${event.venue_slug}`}
+                        to={`/c/${orgSlug}/visit/${event.venue_slug}`}
                         className="text-bark hover:text-copper-dark transition-colors"
                       >
                         {event.venue_name || event.location_name}

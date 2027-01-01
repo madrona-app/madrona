@@ -241,7 +241,7 @@ class TestSitemapAndStructuredData:
         # The title cannot close the JSON-LD script: its "</" is escaped, so the
         # block's own end tag is the only one in the page.
         assert page.count("</script") == 1
-        (payload,) = re.findall(r'<script type="application/ld\+json">(.*?)</script>', page, re.S)
+        (payload,) = re.findall(r'<script[^>]* type="application/ld\+json"[^>]*>(.*?)</script>', page, re.S)
         data = json.loads(payload)
         assert data["@type"] == "Book" and data["name"] == 'Title </script><script>alert(1)</script>'
         assert data["author"] == [{"@type": "Person", "name": "Writer, Ann"}]

@@ -356,6 +356,20 @@ export interface PublicVenue {
   thumbnail_url: string | null;
 }
 
+/** One venue, as its own page gets it: with what is on there, or coming. */
+export interface PublicVenueDetail extends PublicVenue {
+  exhibitions: Array<{
+    exhibition_id: string;
+    title: string;
+    subtitle: string | null;
+    public_url_slug: string | null;
+    planned_start_date: string | null;
+    planned_end_date: string | null;
+    short_description: string | null;
+    thumbnail_url: string | null;
+  }>;
+}
+
 // =============================================================================
 // Public Exhibition types (Phase 4)
 // =============================================================================

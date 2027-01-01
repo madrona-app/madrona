@@ -10,7 +10,7 @@ Organizations subscribe to individual apps and manage users with role-based acce
 - **Frontend**: React 19, TypeScript, Vite, Tailwind CSS (custom Madrona design system)
 - **Database**: PostgreSQL 16 with RLS, OpenSearch 2.19
 - **Cache / Queue**: Redis (session cache, Celery broker)
-- **Auth**: AWS Cognito (SSO/SAML), JWT + HttpOnly refresh cookies, RBAC with role inheritance
+- **Auth**: AWS Cognito or built-in passwords, OpenID Connect single sign-on, JWT + HttpOnly refresh cookies, RBAC with role inheritance
 - **Storage**: S3-compatible (SeaweedFS by default); large files upload in parts straight to object storage
 - **AI**: Anthropic Claude API, Ollama (local/RunPod serverless)
 - **Infra**: Docker Compose, nginx, Uvicorn (ASGI, multi-worker)

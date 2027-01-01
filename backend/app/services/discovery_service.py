@@ -7,7 +7,7 @@ consumers can use them without cross-router private imports.
 from __future__ import annotations
 
 import logging
-
+from urllib.parse import quote
 from uuid import UUID
 
 from sqlalchemy.orm import Session
@@ -292,6 +292,15 @@ def serialize_classifications(obj) -> list[dict]:
         {"term": cl.lookup_value.label if cl.lookup_value else None}
         for cl in obj.classification_links
     ]
+
+
+def public_object_path(org_slug: str, object_number: str | None, object_id) -> str:
+    """The path of an object's public page: by its number, or by its id where
+    it has none or the number holds a slash, as 1985/12 does. A slash, even
+    written %2F, ends that part of an address, so the page was never found."""
+    by_number = object_number and "/" not in object_number
+    name = quote(object_number, safe="") if by_number else str(object_id)
+    return f"/c/{org_slug}/objects/{name}"
 
 
 def resolve_discover_object(db: Session, org: Organization, identifier: str) -> CollectionObject | None:

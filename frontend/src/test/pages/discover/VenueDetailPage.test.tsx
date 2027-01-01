@@ -44,31 +44,41 @@ function renderPage(orgSlug = 'museum-org', venueSlug = 'main-venue') {
   );
 }
 
+// As the backend sends it: the venue itself, not wrapped in `data`.
 const sampleVenue = {
-  data: {
-    venue_id: 'v-1',
-    name: 'Main Building',
-    slug: 'main-venue',
-    description: 'A historic museum building.',
-    address: '123 Main St',
-    city: 'Springfield',
-    state: 'IL',
-    phone: '555-0100',
-    email: 'info@museum.org',
-    website: 'https://museum.org',
-    hero_image_url: null,
-    hours: {
-      monday: { open: '10:00', close: '17:00' },
-      tuesday: { open: '10:00', close: '17:00' },
-    },
-    admission: {
-      tiers: [{ label: 'Adult', price: '15' }],
-      free_days: 'First Sunday',
-    },
-    accessibility: {},
-    parking: 'Free on-site parking',
-    upcoming_exhibitions: [],
+  venue_id: 'v-1',
+  name: 'Main Building',
+  slug: 'main-venue',
+  description: 'A historic museum building.',
+  address: '123 Main St',
+  city: 'Springfield',
+  state: 'IL',
+  phone: '555-0100',
+  email: 'info@museum.org',
+  website: 'https://museum.org',
+  hero_image_url: null,
+  hours: {
+    monday: { open: '10:00', close: '17:00' },
+    tuesday: { open: '10:00', close: '17:00' },
   },
+  admission: {
+    tiers: [{ label: 'Adult', price: '15' }],
+    free_days: 'First Sunday',
+  },
+  accessibility: {},
+  parking: 'Free on-site parking',
+  exhibitions: [
+    {
+      exhibition_id: 'x-1',
+      title: 'Small Boats',
+      subtitle: null,
+      public_url_slug: 'small-boats',
+      planned_start_date: null,
+      planned_end_date: null,
+      short_description: null,
+      thumbnail_url: null,
+    },
+  ],
 };
 
 describe('VenueDetailPage', () => {
@@ -101,6 +111,13 @@ describe('VenueDetailPage', () => {
         screen.getByRole('heading', { name: /main building/i }),
       ).toBeInTheDocument();
     });
+  });
+
+  it('lists what is on there', async () => {
+    mockGetPublicVenueDetail.mockResolvedValue(sampleVenue as never);
+    renderPage();
+    const link = await screen.findByRole('link', { name: /small boats/i });
+    expect(link).toHaveAttribute('href', '/c/museum-org/exhibitions/small-boats');
   });
 
   it('renders hours table', async () => {

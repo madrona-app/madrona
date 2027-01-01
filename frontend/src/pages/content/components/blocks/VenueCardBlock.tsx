@@ -58,7 +58,7 @@ export function VenueCardRenderer({ content }: BlockRendererComponentProps) {
   const { orgSlug } = useParams<{ orgSlug: string }>();
   const venueSlug = (content.venue_slug as string) || '';
 
-  const { data, isLoading, error } = useQuery({
+  const { data: venue, isLoading, error } = useQuery({
     queryKey: ['venue-card-block', orgSlug, venueSlug],
     queryFn: () => getPublicVenueDetail(orgSlug!, venueSlug),
     enabled: !!orgSlug && !!venueSlug,
@@ -75,7 +75,7 @@ export function VenueCardRenderer({ content }: BlockRendererComponentProps) {
     );
   }
 
-  if (error || !data?.data) {
+  if (error || !venue) {
     return (
       <div className="text-center py-8 text-archive text-sm">
         Venue not found.
@@ -83,11 +83,9 @@ export function VenueCardRenderer({ content }: BlockRendererComponentProps) {
     );
   }
 
-  const venue = data.data;
-
   return (
     <Link
-      to={`/c/${orgSlug}/venues/${venue.slug || venueSlug}`}
+      to={`/c/${orgSlug}/visit/${venue.slug || venueSlug}`}
       className="group block rounded-lg border border-lichen overflow-hidden hover:border-bark/30 transition-colors"
     >
       {venue.hero_image_url && (

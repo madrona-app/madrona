@@ -11,6 +11,45 @@ database first; migrations run on boot and are not reversible.
 
 ## [Unreleased]
 
+### Fixed
+- **The public API and MCP can be reached, and accept API keys.** The web
+  server passed neither `/public/v1` nor `/mcp` to the backend, so a program
+  asking for data was sent the app's web page. Behind that, the backend looked
+  an API key up in a way that never found one, so every key was refused. MCP
+  (for AI tools) also answered only at `/mcp/mcp`, failed there, and refused
+  every host name but localhost. Both now work with a key made under Admin,
+  API Keys. A key stops working while its organization is suspended.
+- **Shared media collections open.** The page behind a share link asked for the
+  collection at an address that did not exist, so every link said it was not
+  found.
+- MCP's `get_exhibition` listed every object in a public exhibition, including
+  ones the museum has not made public. It now lists only those that are, with
+  only the fields the museum shows, as the public site does.
+- **Each page of a museum's public site has its own title, description and
+  image** when its link is shared, and for search engines. Every one of them
+  arrived as the same page, called "Madrona": the web server never asked the
+  backend, which has the record. If the backend can't answer, the page opens
+  as it did before.
+- **Public event and venue pages open.** Each said the event or venue was not
+  found. So did the venue card in Content, and links to a venue led nowhere.
+- **An object whose number has a slash in it, such as 1985/12, has a public
+  page.** Its address was made from the number, which a slash breaks in two.
+  It is now made from the object's id. Labels already printed lead there too.
+- An object whose number ends like a file name, such as `12.jpg`, opens.
+- An event that is still a draft could be read on the public site by someone
+  who guessed its address. It is now not found, as it was never listed.
+
+### Changed
+- The limit on requests from one address covers `/public/`, `/mcp` and the
+  public site's pages too. Over it, those pages still open, without their own
+  title and image.
+
+If you run your own web server in front of the backend instead of the one in
+this repository, pass `/public/` and `/mcp` to the backend as well. To give
+public pages their own titles and images, pass `/c/` too, and set
+`APP_SHELL_URL` to an address where the backend can fetch the app's
+`index.html`. Without that setting `/c/` answers 503, so leave it with the app.
+
 ## [1.3.0] — 2026-12-30
 
 The area for whoever runs an installation, at `/admin`, is rebuilt and is now
