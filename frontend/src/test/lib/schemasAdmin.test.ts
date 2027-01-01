@@ -15,7 +15,6 @@ import {
   UserProfileResponseSchema,
   PageDocSchema,
   OrganizationBrandingSchema,
-  DocumentTemplateSchema,
   FieldAccessPolicySchema,
   FieldAccessGrantSchema,
 } from '../../lib/schemas/admin';
@@ -299,23 +298,6 @@ describe('schemas/admin', () => {
         accent_color: '#888',
       });
       expect(result.primary_color).toBe('#000');
-    });
-  });
-
-  describe('DocumentTemplateSchema', () => {
-    it('parses template', () => {
-      const result = DocumentTemplateSchema.parse({
-        template_id: 't-1',
-        template_type: 'condition_report',
-        name: 'Default',
-        is_default: true,
-        is_active: true,
-        is_system: false,
-        config: {},
-        created_at: '2026-01-01T00:00:00Z',
-        updated_at: '2026-01-01T00:00:00Z',
-      });
-      expect(result.template_type).toBe('condition_report');
     });
   });
 

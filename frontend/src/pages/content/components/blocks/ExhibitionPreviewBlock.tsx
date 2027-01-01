@@ -2,15 +2,15 @@
  * Exhibition Preview Block — Show a public exhibition with details.
  *
  * Editor: enter exhibition slug, toggle dates/description.
- * Renderer: fetches from public Gallery API and renders a preview card.
+ * Renderer: fetches the museum's public exhibition and renders a preview card.
  */
 
 import { useId } from 'react';
 import Checkbox from '../../../../components/Checkbox';
-import { Link } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Loader2, Calendar } from 'lucide-react';
-import { getPublicExhibition } from '../../../../lib/api/exhibit';
+import { getPublicExhibition } from '../../../../lib/api/discover';
 import { cn } from '../../../../lib/utils';
 import { formatDateLong } from '@/lib/formatters';
 
@@ -66,7 +66,7 @@ export function ExhibitionPreviewEditor({ content, onChange }: BlockEditorCompon
           className="input w-full text-sm"
         />
         <p className="text-xs text-archive mt-1">
-          The public URL slug of the exhibition. The exhibition must be published with a public gallery.
+          The public URL slug of the exhibition. The exhibition must be on your public site.
         </p>
       </div>
 
@@ -95,18 +95,19 @@ export function ExhibitionPreviewEditor({ content, onChange }: BlockEditorCompon
 // =============================================================================
 
 export function ExhibitionPreviewRenderer({ content }: BlockRendererComponentProps) {
+  const { orgSlug } = useParams<{ orgSlug: string }>();
   const exhibitionSlug = (content.exhibition_slug as string) || '';
   const showDates = (content.show_dates as boolean) ?? true;
   const showDescription = (content.show_description as boolean) ?? true;
 
   const { data: exhibition, isLoading, error } = useQuery({
-    queryKey: ['exhibition-preview-block', exhibitionSlug],
-    queryFn: () => getPublicExhibition(exhibitionSlug),
-    enabled: !!exhibitionSlug,
+    queryKey: ['exhibition-preview-block', orgSlug, exhibitionSlug],
+    queryFn: () => getPublicExhibition(orgSlug!, exhibitionSlug),
+    enabled: !!orgSlug && !!exhibitionSlug,
     staleTime: 60_000,
   });
 
-  if (!exhibitionSlug) return null;
+  if (!orgSlug || !exhibitionSlug) return null;
 
   if (isLoading) {
     return (
@@ -129,9 +130,11 @@ export function ExhibitionPreviewRenderer({ content }: BlockRendererComponentPro
     exhibition.actual_end_date || exhibition.planned_end_date,
   );
 
+  const description = exhibition.short_description || exhibition.description;
+
   return (
     <Link
-      to={`/gallery/${exhibitionSlug}`}
+      to={`/c/${orgSlug}/exhibitions/${exhibitionSlug}`}
       className={cn(
         'group block rounded-lg border border-lichen overflow-hidden',
         'hover:border-bark/30 transition-colors',
@@ -160,9 +163,9 @@ export function ExhibitionPreviewRenderer({ content }: BlockRendererComponentPro
           <p className="text-sm text-archive">{exhibition.venue_name}</p>
         )}
 
-        {showDescription && exhibition.description && (
+        {showDescription && description && (
           <p className="text-sm text-ink/80 leading-relaxed line-clamp-3">
-            {exhibition.description}
+            {description}
           </p>
         )}
 

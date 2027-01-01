@@ -6,7 +6,6 @@ import {
   getObjectExit,
   createObjectExit,
   updateObjectExit,
-  deleteObjectExit,
   rollbackObjectExit,
   getObjectEntry,
   generateDocument,
@@ -185,14 +184,6 @@ export function useExitForm(
     },
   });
 
-  const deleteMutation = useMutation({
-    mutationFn: () => deleteObjectExit(orgId!, exitId!),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['object-exits', orgId] });
-      navigate(`/organizations/${orgId}/collections/exits`);
-    },
-  });
-
   const generatePdfMutation = useMutation({
     mutationFn: () => generateDocument(orgId!, 'packing_list', { exit_id: exitId }),
     onSuccess: (blob) => {
@@ -265,7 +256,6 @@ export function useExitForm(
     handleCreate,
     statusMutation,
     rollbackMutation,
-    deleteMutation,
     generatePdfMutation,
   };
 }

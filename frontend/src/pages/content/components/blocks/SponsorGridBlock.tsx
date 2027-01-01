@@ -219,6 +219,8 @@ export function SponsorGridRenderer({ content }: BlockRendererComponentProps) {
   const heading = (content.heading as string) || '';
   const logos = (content.logos as SponsorLogo[]) || [];
   const columns = (content.columns as number) ?? 4;
+  // Addresses by media id, added by the server; a sponsor without one is named instead
+  const images = (content.resolved_images as Record<string, string>) || {};
 
   if (logos.length === 0) return null;
 
@@ -234,9 +236,9 @@ export function SponsorGridRenderer({ content }: BlockRendererComponentProps) {
         {logos.map((logo, index) => {
           const imgEl = (
             <div className="flex items-center justify-center p-4 h-24">
-              {logo.media_id ? (
+              {images[logo.media_id] ? (
                 <img
-                  src={`/api/media/${logo.media_id}/download`}
+                  src={images[logo.media_id]}
                   alt={logo.name || 'Sponsor logo'}
                   className="max-h-full max-w-full object-contain opacity-70 hover:opacity-100 transition-opacity"
                   loading="lazy"

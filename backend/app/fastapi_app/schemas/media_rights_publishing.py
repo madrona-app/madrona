@@ -126,6 +126,16 @@ class MediaConsentUpdatedResponse(BaseModel):
     message: str | None = None
 
 
+class ConsentDocumentUploadedResponse(BaseModel):
+    consent_id: str
+    document_key: str
+
+
+class ConsentDocumentUrlResponse(BaseModel):
+    document_url: str
+    expires_in: int
+
+
 class MediaConsentDeletedResponse(BaseModel):
     success: bool
     consent_id: str

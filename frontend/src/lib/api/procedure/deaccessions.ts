@@ -119,11 +119,3 @@ export async function rollbackDeaccession(
   return validate(DeaccessionSchema, data);
 }
 
-export async function deleteDeaccession(
-  organizationId: string,
-  deaccessionId: string
-): Promise<{ success: boolean }> {
-  return await apiFetch(`/organizations/${organizationId}/collections/deaccessions/${deaccessionId}`, {
-    method: 'DELETE',
-  });
-}

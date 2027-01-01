@@ -27,7 +27,6 @@ import { ProcedureRequirementsCard } from '../../../components/collections/Proce
 import { getIndemnityArrangement } from '../../../lib/api';
 import Checkbox from '../../../components/Checkbox';
 import { InsuranceClaimsList } from '../../../components/collections/InsuranceClaimsList';
-import ConfirmDialog from '../../../components/ConfirmDialog';
 
 import { useFormState, useSectionState, useSectionSummaries, useHasContent } from './hooks';
 import ObjectsSection from './ObjectsSection';
@@ -96,7 +95,6 @@ function IndemnityArrangementWorkspacePageContent() {
     queryClient,
     triggerSave,
     handleCreate,
-    deleteMutation,
   } = form;
 
   const sectionState = useSectionState({
@@ -512,20 +510,6 @@ function IndemnityArrangementWorkspacePageContent() {
         </div>
       )}
 
-      {/* Delete confirmation */}
-      <ConfirmDialog
-        isOpen={dialogs.showDeleteConfirm}
-        onClose={() => dialogs.setShowDeleteConfirm(false)}
-        onConfirm={() => {
-          deleteMutation.mutate();
-          dialogs.setShowDeleteConfirm(false);
-        }}
-        title="Delete Indemnity Arrangement"
-        message={<>Are you sure you want to delete <strong>{displayNumber || 'this indemnity arrangement'}</strong>? This action cannot be undone.</>}
-        confirmText="Delete"
-        confirmStyle="danger"
-      />
-
       {/* CreateTaskSlideOver */}
       {orgId && indemnityId && indemnityRecord && (
         <CreateTaskSlideOver
@@ -556,10 +540,8 @@ function IndemnityArrangementWorkspacePageContent() {
           permissions={{
             canCreateTask: true,
             canViewHistory: true,
-            canDelete: canEdit,
           }}
           callbacks={{
-            onDelete: () => dialogs.setShowDeleteConfirm(true),
             onCreateTask: () => dialogs.setShowCreateTask(true),
           }}
           isEditing={isEditing}

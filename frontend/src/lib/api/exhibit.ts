@@ -32,9 +32,6 @@ import {
   ExhibitionVenuesResponseSchema,
   CreateExhibitionVenueResponseSchema,
   UpdateExhibitionVenueResponseSchema,
-  PublicExhibitionSchema,
-  PublicExhibitionObjectsResponseSchema,
-  PublicExhibitionContentResponseSchema,
 } from '../schemas';
 
 // ============================================================================
@@ -599,7 +596,7 @@ export async function reorderExhibitionContentBlocks(
   const data = await apiFetch(
     `/organizations/${organizationId}/exhibit/exhibitions/${exhibitionId}/content-blocks/reorder`,
     {
-      method: 'POST',
+      method: 'PATCH',
       body: JSON.stringify({ block_ids: blockIds }),
     }
   );
@@ -682,63 +679,4 @@ export async function deleteExhibitionVenue(
       method: 'DELETE',
     }
   );
-}
-
-// ============================================================================
-// PUBLIC GALLERY
-// ============================================================================
-
-export interface PublicExhibition {
-  exhibition_id: string;
-  title: string;
-  description?: string | null;
-  exhibition_type: string;
-  status: string;
-  venue_name?: string | null;
-  planned_start_date?: string | null;
-  planned_end_date?: string | null;
-  actual_start_date?: string | null;
-  actual_end_date?: string | null;
-  public_url_slug: string;
-}
-
-export interface PublicExhibitionObject {
-  object_id: string;
-  object_number?: string | null;
-  title?: string | null;
-  creator?: string | null;
-  date_created?: string | null;
-  medium?: string | null;
-  dimensions?: string | null;
-  credit_line?: string | null;
-  primary_image_url?: string | null;
-  section?: string | null;
-  display_order: number;
-}
-
-export async function getPublicExhibition(slug: string): Promise<PublicExhibition> {
-  const data = await apiFetch(`/gallery/${slug}`, { skipAuth: true });
-  return validate(PublicExhibitionSchema, data);
-}
-
-export async function getPublicExhibitionObjects(
-  slug: string,
-  params?: { page?: number; per_page?: number }
-): Promise<{
-  objects: PublicExhibitionObject[];
-  total: number;
-  page: number;
-  per_page: number;
-  has_more: boolean;
-}> {
-  const query = buildQueryString(params || {});
-  const data = await apiFetch(`/gallery/${slug}/objects${query}`, { skipAuth: true });
-  return validate(PublicExhibitionObjectsResponseSchema, data);
-}
-
-export async function getPublicExhibitionContent(
-  slug: string
-): Promise<{ content_blocks: ExhibitionContentBlock[] }> {
-  const data = await apiFetch(`/gallery/${slug}/content`, { skipAuth: true });
-  return validate(PublicExhibitionContentResponseSchema, data) as any;
 }

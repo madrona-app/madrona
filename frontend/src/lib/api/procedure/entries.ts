@@ -127,15 +127,6 @@ export async function accessionObjectEntry(
   return validate(ObjectEntrySchema, data);
 }
 
-export async function deleteObjectEntry(
-  organizationId: string,
-  entryId: string
-): Promise<{ success: boolean }> {
-  return await apiFetch(`/organizations/${organizationId}/collections/entries/${entryId}`, {
-    method: 'DELETE',
-  });
-}
-
 // ============================================================================
 // OBJECT ENTRY ITEMS (per-item CRUD)
 // ============================================================================

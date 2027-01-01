@@ -7,7 +7,6 @@ import {
   getDeaccession,
   createDeaccession,
   updateDeaccession,
-  deleteDeaccession,
   rollbackDeaccession,
   getContact,
 } from '../../../lib/api';
@@ -186,14 +185,6 @@ export function useDeaccessionForm(
     },
   });
 
-  const deleteMutation = useMutation({
-    mutationFn: () => deleteDeaccession(orgId!, deaccessionId!),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['deaccessions', orgId] });
-      navigate(`/organizations/${orgId}/collections/deaccessions`);
-    },
-  });
-
   const buildPayload = useCallback(() => {
     const fd = formDataRef.current;
     return {
@@ -295,7 +286,6 @@ export function useDeaccessionForm(
     handleCreate,
     statusMutation,
     rollbackMutation,
-    deleteMutation,
     getLabel,
   };
 }

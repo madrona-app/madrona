@@ -16,7 +16,9 @@ import { ModalPortal } from '../ModalPortal';
 
 interface MediaItem {
   media_id: string;
-  original_filename: string;
+  filename: string;
+  title?: string | null;
+  thumbnail_url?: string | null;
   media_type: string;
   mime_type: string;
   file_size: number;
@@ -176,12 +178,18 @@ export function MediaPickerModal({
                       : 'border-transparent hover:border-lichen'
                   }`}
                 >
-                  <img
-                    src={`/api/media/${item.media_id}/thumbnail?size=200`}
-                    alt={item.alt_text || item.original_filename}
-                    className="w-full h-full object-cover bg-stone/30"
-                    loading="lazy"
-                  />
+                  {item.thumbnail_url ? (
+                    <img
+                      src={item.thumbnail_url}
+                      alt={item.alt_text || item.title || item.filename}
+                      className="w-full h-full object-cover bg-stone/30"
+                      loading="lazy"
+                    />
+                  ) : (
+                    <span className="flex h-full w-full items-center justify-center bg-stone/30 p-2 text-xs text-archive break-all">
+                      {item.title || item.filename}
+                    </span>
+                  )}
                   {selectedId === item.media_id && (
                     <div className="absolute top-1.5 right-1.5 w-6 h-6 bg-bark rounded-full flex items-center justify-center">
                       <Check size={14} aria-hidden="true" className="text-parchment" />

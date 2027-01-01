@@ -29,7 +29,6 @@ import { useProcedureRequirements } from '../../../hooks/useProcedureRequirement
 import { canTransitionToProcedure } from '../../../lib/procedureComplianceUtils';
 import { useWorkspacePage } from '../../../hooks/useWorkspacePage';
 import type { WithFieldAccess } from '../../../lib/schemas/entities';
-import ConfirmDialog from '../../../components/ConfirmDialog';
 import { CreateTaskSlideOver } from '../../../components/work/CreateTaskSlideOver';
 import { GenerateReportSlideOver } from '../../../components/reports/GenerateReportSlideOver';
 import { RecordDetailPageWrapper, SectionOrderProvider } from '../../../components/record-detail';
@@ -126,7 +125,6 @@ function LoanOutWorkspacePageContent() {
     authorizerContact,
     performSave,
     statusMutation,
-    deleteMutation,
   } = useLoanOutForm({ orgId, loanId, isCreateMode: isCreateMode });
 
   const queryClient = useQueryClient();
@@ -207,11 +205,6 @@ function LoanOutWorkspacePageContent() {
       setIsEditing(true);
     }
   }, [handleEnterEditMode, isEditing, canEdit, isCreateMode, orgId, loanId]);
-
-  // Handle delete
-  const handleDelete = () => {
-    dialogs.setShowDeleteConfirm(true);
-  };
 
   // Handle create save
   const handleCreateSave = useCallback(() => {
@@ -639,19 +632,6 @@ function LoanOutWorkspacePageContent() {
       )}
 
       {/* Dialogs */}
-      <ConfirmDialog
-        isOpen={dialogs.showDeleteConfirm}
-        onClose={() => dialogs.setShowDeleteConfirm(false)}
-        onConfirm={() => {
-          deleteMutation.mutate();
-          dialogs.setShowDeleteConfirm(false);
-        }}
-        title="Delete Loan Record"
-        message={<>Are you sure you want to delete <strong>{displayNumber || 'this loan record'}</strong>? This action cannot be undone.</>}
-        confirmText="Delete"
-        confirmStyle="danger"
-      />
-
       {/* Status Advancement Dialogs */}
       <StatusAdvancementDialog
         isOpen={statusAdvancementDialog.isOpen}
@@ -796,11 +776,9 @@ function LoanOutWorkspacePageContent() {
         permissions={{
           canCreateTask: true,
           canViewHistory: true,
-          canDelete: true,
           canGenerateReport: true,
         }}
         callbacks={{
-          onDelete: handleDelete,
           onCreateTask: () => dialogs.setShowCreateTask(true),
           onGenerateReport: () => setShowReportSlideOver(true),
         }}

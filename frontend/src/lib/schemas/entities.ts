@@ -1267,6 +1267,11 @@ export const PublicVenueSchema = z.object({
   name: z.string(),
 }).passthrough();
 
+export const PublicExhibitionSchema = z.object({
+  exhibition_id: z.string(),
+  title: z.string(),
+}).passthrough();
+
 export const DiscoverRelatedHitSchema = z.object({
   object_id: z.string(),
   object_number: z.string().nullable().optional(),

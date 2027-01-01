@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useUnifiedSectionState } from '../../../hooks/useUnifiedSectionState';
-import { getAcquisition, createAcquisition, updateAcquisition, deleteAcquisition, rollbackAcquisition, approveAcquisition, completeAcquisition, getObjectEntry } from '../../../lib/api';
+import { getAcquisition, createAcquisition, updateAcquisition, rollbackAcquisition, approveAcquisition, completeAcquisition, getObjectEntry } from '../../../lib/api';
 import { validateCreateForm } from '../../../lib/formValidation';
 import type { SaveStatus, FormData } from './types';
 import { SECTION_GROUPS, GROUP_ORDER, INITIAL_EXPANDED_SECTIONS } from './types';
@@ -213,14 +213,6 @@ export function useAcquisitionForm(
     },
   });
 
-  const deleteMutation = useMutation({
-    mutationFn: () => deleteAcquisition(orgId!, acquisitionId!),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['acquisitions', orgId] });
-      navigate(`/organizations/${orgId}/collections/acquisitions`);
-    },
-  });
-
   const rollbackMutation = useMutation({
     mutationFn: ({ targetStatus, reason }: { targetStatus: string; reason: string }) => rollbackAcquisition(orgId!, acquisitionId!, targetStatus, reason),
     onSuccess: (updatedAcquisition) => {
@@ -320,7 +312,6 @@ export function useAcquisitionForm(
     triggerSave,
     handleCreate,
     statusMutation,
-    deleteMutation,
     rollbackMutation,
   };
 }

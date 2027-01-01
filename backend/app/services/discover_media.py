@@ -810,9 +810,10 @@ def sign_public_image(
         return None
 
 
-# A logo is a small graphic staff place in the portal's header or footer on
-# purpose. SVG logos never get raster renditions, so requiring one would drop
-# the logo; serving the published file is the publish decision itself.
+# A logo is a small graphic staff place on purpose: in the portal's header or
+# footer, or beside a sponsor or a quotation on a page. SVG logos never get
+# raster renditions, so requiring one would drop the logo; serving the
+# published file is the publish decision itself.
 LOGO_MAX_BYTES = 2 * 1024 * 1024
 
 

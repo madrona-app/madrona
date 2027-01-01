@@ -96,11 +96,3 @@ export async function rollbackObjectExit(
   return validate(ObjectExitSchema, data);
 }
 
-export async function deleteObjectExit(
-  organizationId: string,
-  exitId: string
-): Promise<{ success: boolean }> {
-  return await apiFetch(`/organizations/${organizationId}/collections/exits/${exitId}`, {
-    method: 'DELETE',
-  });
-}

@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { getLoanOut, createLoanOut, updateLoanOut, deleteLoanOut, getContact } from '../../../lib/api';
+import { getLoanOut, createLoanOut, updateLoanOut, getContact } from '../../../lib/api';
 import { apiFetch } from '../../../lib/apiClient';
 import { formatErrorMessage } from '../../../lib/formErrors';
 import { useUnifiedSectionState, buildInitialExpandedSections } from '../../../hooks/useUnifiedSectionState';
@@ -235,15 +235,6 @@ export function useLoanOutForm({ orgId, loanId, isCreateMode }: UseLoanOutFormPr
     },
   });
 
-  // Delete mutation
-  const deleteMutation = useMutation({
-    mutationFn: () => deleteLoanOut(orgId!, loanId!),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['loans-out', orgId] });
-      navigate(`/organizations/${orgId}/collections/loans-out`);
-    },
-  });
-
   // Perform save
   const performSave = useCallback(() => {
     const currentData = formDataRef.current;
@@ -320,7 +311,6 @@ export function useLoanOutForm({ orgId, loanId, isCreateMode }: UseLoanOutFormPr
     authorizerContact,
     performSave,
     statusMutation,
-    deleteMutation,
   };
 }
 

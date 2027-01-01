@@ -166,9 +166,9 @@ export function useRollbackMutation<TResult = unknown>(options: {
  *
  * @example
  * const deleteMutation = useDeleteWithNavigate({
- *   mutationFn: () => deleteObjectEntry(orgId!, entryId!),
- *   invalidation: { collectionKey: ['object-entries', orgId] },
- *   navigateTo: `/organizations/${orgId}/collections/entries`,
+ *   mutationFn: () => deleteEmergencyPlan(orgId!, planId!),
+ *   invalidation: { collectionKey: ['emergency-plans', orgId] },
+ *   navigateTo: `/organizations/${orgId}/collections/emergency-plans`,
  * });
  */
 export function useDeleteWithNavigate(options: {

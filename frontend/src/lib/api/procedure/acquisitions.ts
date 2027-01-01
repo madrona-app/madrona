@@ -93,15 +93,6 @@ export async function rollbackAcquisition(
   return validate(AcquisitionSchema, data);
 }
 
-export async function deleteAcquisition(
-  organizationId: string,
-  acquisitionId: string
-): Promise<{ success: boolean }> {
-  return await apiFetch(`/organizations/${organizationId}/collections/acquisitions/${acquisitionId}`, {
-    method: 'DELETE',
-  });
-}
-
 // Acquisition Objects (link/unlink)
 export interface AcquisitionObjectLink {
   acquisition_object_id: string;

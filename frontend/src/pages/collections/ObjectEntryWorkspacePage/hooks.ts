@@ -8,7 +8,6 @@ import {
   getObjectEntry,
   createObjectEntry,
   updateObjectEntry,
-  deleteObjectEntry,
   getAcquisitions,
   getEntryLinkedLoans,
   getObjectExits,
@@ -127,14 +126,6 @@ export function useEntryForm(
     },
   });
 
-  // Delete mutation
-  const deleteMutation = useMutation({
-    mutationFn: () => deleteObjectEntry(orgId!, entryId!),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['object-entries', orgId] });
-    },
-  });
-
   // Status mutation
   const statusMutation = useMutation({
     mutationFn: (status: string) => updateObjectEntry(orgId!, entryId!, { status: status as ObjectEntry['status'] }),
@@ -217,7 +208,6 @@ export function useEntryForm(
     handleCreate,
     createMutation,
     updateMutation,
-    deleteMutation,
     statusMutation,
   };
 }

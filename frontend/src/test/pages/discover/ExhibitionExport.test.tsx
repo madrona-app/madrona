@@ -57,7 +57,7 @@ describe('ExhibitionDetailPage export', () => {
   beforeEach(() => {
     vi.stubGlobal(
       'fetch',
-      vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ data: exhibition }) }),
+      vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => exhibition }),
     );
   });
   afterEach(() => {
@@ -86,7 +86,7 @@ describe('ExhibitionDetailPage export', () => {
   it('omits the section when no objects are public', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ data: { ...exhibition, public_object_count: 0 } }) }),
+      vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ ...exhibition, public_object_count: 0 }) }),
     );
     renderPage();
     await screen.findByRole('heading', { name: 'Spring Show' });

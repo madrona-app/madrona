@@ -88,30 +88,6 @@ export async function receiveLoanIn(
   return validate(LoanInSchema, data);
 }
 
-export async function returnLoanIn(
-  organizationId: string,
-  loanId: string,
-  returnDate?: string
-): Promise<LoanIn> {
-  const data = await apiFetch(`/organizations/${organizationId}/collections/loans-in/${loanId}/return`, {
-    method: 'POST',
-    body: JSON.stringify({ return_date: returnDate }),
-  });
-  return validate(LoanInSchema, data);
-}
-
-export async function renewLoanIn(
-  organizationId: string,
-  loanId: string,
-  newEndDate: string
-): Promise<LoanIn> {
-  const data = await apiFetch(`/organizations/${organizationId}/collections/loans-in/${loanId}/renew`, {
-    method: 'POST',
-    body: JSON.stringify({ new_end_date: newEndDate }),
-  });
-  return validate(LoanInSchema, data);
-}
-
 export async function rollbackLoanIn(
   organizationId: string,
   loanId: string,
@@ -123,15 +99,6 @@ export async function rollbackLoanIn(
     body: JSON.stringify({ target_status: targetStatus, reason }),
   });
   return validate(LoanInSchema, data);
-}
-
-export async function deleteLoanIn(
-  organizationId: string,
-  loanId: string
-): Promise<{ success: boolean }> {
-  return await apiFetch(`/organizations/${organizationId}/collections/loans-in/${loanId}`, {
-    method: 'DELETE',
-  });
 }
 
 // Loan In - Object Entry Links
@@ -248,39 +215,6 @@ export async function dispatchLoanOut(
     body: JSON.stringify({ dispatch_date: dispatchDate }),
   });
   return validate(LoanOutSchema, data);
-}
-
-export async function receiveReturnLoanOut(
-  organizationId: string,
-  loanId: string,
-  returnDate?: string
-): Promise<LoanOut> {
-  const data = await apiFetch(`/organizations/${organizationId}/collections/loans-out/${loanId}/receive-return`, {
-    method: 'POST',
-    body: JSON.stringify({ return_date: returnDate }),
-  });
-  return validate(LoanOutSchema, data);
-}
-
-export async function renewLoanOut(
-  organizationId: string,
-  loanId: string,
-  newEndDate: string
-): Promise<LoanOut> {
-  const data = await apiFetch(`/organizations/${organizationId}/collections/loans-out/${loanId}/renew`, {
-    method: 'POST',
-    body: JSON.stringify({ new_end_date: newEndDate }),
-  });
-  return validate(LoanOutSchema, data);
-}
-
-export async function deleteLoanOut(
-  organizationId: string,
-  loanId: string
-): Promise<{ success: boolean }> {
-  return await apiFetch(`/organizations/${organizationId}/collections/loans-out/${loanId}`, {
-    method: 'DELETE',
-  });
 }
 
 export async function addLoanOutObject(

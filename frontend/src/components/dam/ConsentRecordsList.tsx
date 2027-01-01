@@ -21,6 +21,8 @@ import { AddConsentModal } from './AddConsentModal';
 import { RevokeConsentModal } from './RevokeConsentModal';
 import ConfirmDialog from '../ConfirmDialog';
 import { logger } from '../../lib/logger';
+import { getFriendlyErrorMessage } from '../../lib/apiClient';
+import { useToast } from '../../contexts/ToastContext';
 import { formatDateShort } from '@/lib/formatters';
 import { RecordHistoryButton } from '../audit/RecordHistoryButton';
 
@@ -48,6 +50,7 @@ const CONSENT_SCOPE_LABELS: Record<string, string> = {
 
 export function ConsentRecordsList({ organizationId, mediaId }: ConsentRecordsListProps) {
   const queryClient = useQueryClient();
+  const { showToast } = useToast();
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingConsent, setEditingConsent] = useState<MediaConsent | null>(null);
   const [revokingConsent, setRevokingConsent] = useState<MediaConsent | null>(null);
@@ -74,6 +77,11 @@ export function ConsentRecordsList({ organizationId, mediaId }: ConsentRecordsLi
       window.open(document_url, '_blank');
     } catch (err) {
       logger.error('Failed to get document URL:', err);
+      showToast({
+        type: 'error',
+        title: 'The document could not be opened',
+        message: getFriendlyErrorMessage(err),
+      });
     } finally {
       setDownloadingDoc(null);
     }

@@ -665,7 +665,7 @@ export const ProfileSchemaZ = z.object({
   name: z.string(),
   version: z.string(),
   description: z.string(),
-  canonical_type: z.string(),
+  canonical_type: z.string().nullable(),
 }).passthrough();
 
 export const ConnectionTestResultSchema = z.object({
@@ -753,18 +753,4 @@ export const RelationshipAnalyticsSchema = z.object({
   total_relationships: z.number(),
   by_type: z.array(z.object({ type: z.string(), count: z.number() })),
   by_source: z.array(z.object({ source: z.string(), count: z.number() })),
-}).passthrough();
-
-export const DeleteSettingsSchema = z.object({
-  delete_detection_enabled: z.boolean(),
-  delete_detection_method: z.enum(['full_sync', 'incremental']),
-  delete_strategy: z.enum(['remove', 'mark', 'archive']),
-}).passthrough();
-
-export const DeleteStatsSchema = z.object({
-  active: z.number(),
-  soft_deleted: z.number(),
-  archived: z.number(),
-  marked: z.number(),
-  total_deleted: z.number(),
 }).passthrough();

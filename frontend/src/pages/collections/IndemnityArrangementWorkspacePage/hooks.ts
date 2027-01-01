@@ -6,7 +6,6 @@ import {
   createIndemnityArrangement,
   updateIndemnityArrangement,
 } from '../../../lib/api';
-import { apiFetch } from '../../../lib/api';
 import type { FormData } from './types';
 import {
   SECTION_GROUPS,
@@ -69,16 +68,6 @@ export function useHasContent(
 }
 
 // =============================================================================
-// deleteIndemnityArrangement (inline, not in api module yet)
-// =============================================================================
-
-async function deleteIndemnityArrangement(orgId: string, indemnityId: string): Promise<void> {
-  await apiFetch(`/organizations/${orgId}/collections/insurance/indemnities/${indemnityId}`, {
-    method: 'DELETE',
-  });
-}
-
-// =============================================================================
 // useFormState
 // =============================================================================
 
@@ -133,7 +122,6 @@ export function useFormState({
     api: {
       create: createIndemnityArrangement,
       update: updateIndemnityArrangement,
-      delete: deleteIndemnityArrangement,
     },
     orgId,
     entityId: indemnityId,
@@ -145,7 +133,6 @@ export function useFormState({
     paths: {
       afterCreate: (result: unknown) =>
         `/organizations/${orgId}/collections/insurance/indemnities/${(result as Record<string, string>).indemnity_id}`,
-      afterDelete: `/organizations/${orgId}/collections/insurance/indemnities`,
     },
     validateCreate: (fd) => {
       if (!fd.program) return 'Program is required';
@@ -164,7 +151,6 @@ export function useFormState({
     queryClient: form.queryClient,
     triggerSave: form.performSave,
     handleCreate: form.handleCreate,
-    deleteMutation: { mutate: form.handleDelete, isPending: form.isDeleting },
     blocker: form.blocker,
   };
 }

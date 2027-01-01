@@ -11,7 +11,6 @@ import {
   Search,
   CheckCircle,
   FileText,
-  Trash2,
   Package,
   History,
 } from 'lucide-react';
@@ -32,7 +31,6 @@ import {
 import { RecordDetailPageWrapper, SectionOrderProvider } from '../../../components/record-detail';
 import { CreateTaskSlideOver } from '../../../components/work/CreateTaskSlideOver';
 import { IncidentObjectLinker } from '../../../components/collections/IncidentObjectLinker';
-import ConfirmDialog from '../../../components/ConfirmDialog';
 import { cn } from '../../../lib/utils';
 import { useProcedureRequirements } from '../../../hooks/useProcedureRequirements';
 import { ProcedureRequirementsCard } from '../../../components/collections/ProcedureRequirementsCard';
@@ -93,7 +91,6 @@ function IncidentReportWorkspacePageContent() {
     queryClient,
     triggerSave,
     handleCreate,
-    deleteMutation,
     submitMutation,
     investigateMutation,
     resolveMutation,
@@ -261,14 +258,6 @@ function IncidentReportWorkspacePageContent() {
                   Close
                 </button>
               )}
-              <button
-                onClick={() => dialogs.setShowDeleteConfirm(true)}
-                className="flex items-center gap-2 px-3 py-1.5 text-sm border border-semantic-error/30 rounded-lg text-semantic-error hover:bg-semantic-error/10 transition-colors"
-                disabled={deleteMutation.isPending}
-              >
-                <Trash2 size={14} />
-                Delete
-              </button>
             </div>
           ) : undefined}
         />
@@ -718,20 +707,6 @@ function IncidentReportWorkspacePageContent() {
         </div>
       )}
 
-      {/* Delete confirmation */}
-      <ConfirmDialog
-        isOpen={dialogs.showDeleteConfirm}
-        onClose={() => dialogs.setShowDeleteConfirm(false)}
-        onConfirm={() => {
-          deleteMutation.mutate();
-          dialogs.setShowDeleteConfirm(false);
-        }}
-        title="Delete Incident Report"
-        message={<>Are you sure you want to delete <strong>{displayNumber || 'this incident report'}</strong>? This action cannot be undone.</>}
-        confirmText="Delete"
-        confirmStyle="danger"
-      />
-
       {/* CreateTaskSlideOver */}
       {orgId && reportId && reportRecord && (
         <CreateTaskSlideOver
@@ -762,10 +737,8 @@ function IncidentReportWorkspacePageContent() {
           permissions={{
             canCreateTask: true,
             canViewHistory: true,
-            canDelete: canEdit,
           }}
           callbacks={{
-            onDelete: () => dialogs.setShowDeleteConfirm(true),
             onCreateTask: () => dialogs.setShowCreateTask(true),
           }}
           isEditing={isEditing}

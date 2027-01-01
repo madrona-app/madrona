@@ -10,7 +10,6 @@ import {
   LocationSchema,
   MovementSchema,
   CollectionsSearchResponseSchema,
-  VocabularyTermSchema,
   VocabularyTermHierarchySchema,
   OtherNumberTypeSchema,
   OtherNumberTypesResponseSchema,
@@ -401,14 +400,6 @@ export async function searchVocabulary(
   return await apiFetch(`/organizations/${organizationId}/collections/vocabulary/search${queryString}`);
 }
 
-export async function getVocabularyTerm(
-  organizationId: string,
-  termId: string
-): Promise<VocabularyTerm> {
-  const data = await apiFetch(`/organizations/${organizationId}/collections/vocabulary/${termId}`);
-  return validate(VocabularyTermSchema, data);
-}
-
 /**
  * Cache a Getty vocabulary term locally.
  * Used when selecting a remote term from search results.
@@ -431,23 +422,6 @@ export async function cacheVocabularyTerm(
     method: 'POST',
     body: JSON.stringify(term),
   });
-}
-
-export async function createCustomVocabularyTerm(
-  organizationId: string,
-  term: {
-    vocabulary_type: 'custom';
-    preferred_label: string;
-    alternate_labels?: string[];
-    scope_note?: string;
-    broader_term_id?: string;
-  }
-): Promise<VocabularyTerm> {
-  const data = await apiFetch(`/organizations/${organizationId}/collections/vocabulary`, {
-    method: 'POST',
-    body: JSON.stringify(term),
-  });
-  return validate(VocabularyTermSchema, data);
 }
 
 /**

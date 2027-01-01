@@ -413,15 +413,6 @@ export async function closeIncidentReport(
   return validate(IncidentReportSchema, data);
 }
 
-export async function deleteIncidentReport(
-  organizationId: string,
-  reportId: string
-): Promise<{ success: boolean }> {
-  return await apiFetch(`/organizations/${organizationId}/collections/incidents/${reportId}`, {
-    method: 'DELETE',
-  });
-}
-
 // ============================================================================
 // COLLECTIONS REVIEWS
 // ============================================================================
@@ -519,15 +510,6 @@ export async function createReviewAssessment(
   return await apiFetch(`/organizations/${organizationId}/collections/reviews/${reviewId}/assessments`, {
     method: 'POST',
     body: JSON.stringify(assessment),
-  });
-}
-
-export async function deleteCollectionsReview(
-  organizationId: string,
-  reviewId: string
-): Promise<{ success: boolean }> {
-  return await apiFetch(`/organizations/${organizationId}/collections/reviews/${reviewId}`, {
-    method: 'DELETE',
   });
 }
 
@@ -887,15 +869,6 @@ export async function completeUseRequest(
     method: 'POST',
   });
   return validate(UseRequestSchema, data);
-}
-
-export async function deleteUseRequest(
-  organizationId: string,
-  requestId: string
-): Promise<{ success: boolean }> {
-  return await apiFetch(`/organizations/${organizationId}/collections/use-requests/${requestId}`, {
-    method: 'DELETE',
-  });
 }
 
 // ============================================================================

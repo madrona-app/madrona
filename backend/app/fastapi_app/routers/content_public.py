@@ -99,8 +99,49 @@ def _get_org_by_slug(
     return get_public_org(db, slug, "content") if content else None
 
 
-def _serialize_page_summary(page: Page) -> dict:
-    """Serialize a page for list views (no blocks)."""
+def _signed_pictures(
+    db: Session, organization_id: UUID, media_ids, *, thumbnail: bool = False, logo: bool = False,
+) -> dict[str, str]:
+    """Where each picture can be fetched from, by media id.
+
+    A visitor's page cannot ask for a picture by its id alone, so whatever
+    names one is given the address here. Only the organization's own files,
+    and a reduced copy rather than the upload (see ``public_image_key``);
+    putting a picture on a published page is the decision to show it. One
+    with nothing to show is left out.
+    """
+    from app.models import Media
+    from app.services.discover_media import sign_public_image, sign_public_logo
+
+    wanted: set[UUID] = set()
+    for value in media_ids:
+        try:
+            if value:
+                wanted.add(UUID(str(value).strip()))
+        except ValueError:
+            continue
+    if not wanted:
+        return {}
+    found = db.query(Media).filter(
+        Media.media_id.in_(wanted),
+        Media.organization_id == organization_id,
+    ).all()
+    signed: dict[str, str] = {}
+    for media in found:
+        url = (
+            sign_public_logo(media, db, organization_id=organization_id) if logo
+            else sign_public_image(media, db, organization_id=organization_id, thumbnail=thumbnail)
+        )
+        if url:
+            signed[str(media.media_id)] = url
+    return signed
+
+
+def _serialize_page_summary(page: Page, pictures: dict[str, str]) -> dict:
+    """Serialize a page for list views (no blocks).
+
+    ``pictures``: addresses from :func:`_signed_pictures`.
+    """
     return {
         "page_id": str(page.page_id),
         "slug": page.slug,
@@ -110,6 +151,7 @@ def _serialize_page_summary(page: Page) -> dict:
         "published_at": page.published_at.isoformat() if page.published_at else None,
         "author_id": str(page.author_id) if page.author_id else None,
         "featured_image_media_id": str(page.featured_image_media_id) if page.featured_image_media_id else None,
+        "featured_image_url": pictures.get(str(page.featured_image_media_id)),
         "excerpt": page.excerpt,
         "template": page.template,
         "sort_order": page.sort_order,
@@ -118,13 +160,17 @@ def _serialize_page_summary(page: Page) -> dict:
 
 def _serialize_page_detail(db: Session, page: Page, include_hierarchy: bool = True) -> dict:
     """Serialize a page with its blocks for detail views."""
-    data = _serialize_page_summary(page)
+    pictures = _signed_pictures(
+        db, page.organization_id, [page.featured_image_media_id, page.og_image_media_id],
+    )
+    data = _serialize_page_summary(page, pictures)
+    # What a shared link shows: the picture chosen for that, else the page's own.
+    data["og_image_url"] = pictures.get(str(page.og_image_media_id)) or data["featured_image_url"]
     data["meta_title"] = page.meta_title
     data["meta_description"] = page.meta_description
     data["parent_page_id"] = str(page.parent_page_id) if page.parent_page_id else None
     data["blocks"] = [_serialize_block(b) for b in page.blocks]
-    # Enrich image/hero_banner blocks with resolved URLs + srcset
-    data["blocks"] = _enrich_blocks_with_srcset(db, data["blocks"], page.organization_id)
+    data["blocks"] = _resolve_block_pictures(db, data["blocks"], page.organization_id)
 
     if include_hierarchy and page.page_type == "page":
         # Build ancestors (root-to-parent)
@@ -172,7 +218,8 @@ def _serialize_block(block: ContentBlock) -> dict:
     return {
         "block_id": str(block.block_id),
         "block_type": block.block_type,
-        "content": block.content or {},
+        # A copy: picture addresses are added to it, and are not the page's.
+        "content": dict(block.content or {}),
         "sort_order": block.sort_order,
     }
 
@@ -232,25 +279,60 @@ def _build_block_srcset(db: Session, media_id: UUID, organization_id: UUID) -> t
     return resolved_url, srcset if srcset else None
 
 
-def _enrich_blocks_with_srcset(db: Session, blocks: list[dict], organization_id: UUID) -> list[dict]:
-    """Walk blocks and resolve media_id in image/hero_banner blocks to URLs + srcset."""
-    enrichable_types = {"image", "hero_banner"}
+def _named_pictures(block_type: str | None, content: dict) -> list:
+    """The media ids a block names, other than the single picture of an image block."""
+    if block_type == "gallery":
+        ids = content.get("media_ids")
+        return ids.split(",") if isinstance(ids, str) else list(ids or [])
+    key, field = {
+        "testimonial": ("items", "logo_media_id"),
+        "sponsor_grid": ("logos", "media_id"),
+    }[block_type]
+    return [entry.get(field) for entry in content.get(key) or [] if isinstance(entry, dict)]
+
+
+def _resolve_block_pictures(db: Session, blocks: list[dict], organization_id: UUID) -> list[dict]:
+    """Give each block the addresses of the pictures it names.
+
+    An image or hero banner gets ``resolved_url`` and ``resolved_srcset``.
+    Blocks that name several get ``resolved_images``, address by media id.
+    Blocks inside tabs are treated the same.
+    """
     for block in blocks:
-        if block.get("block_type") not in enrichable_types:
+        if not isinstance(block, dict) or not isinstance(block.get("content"), dict):
             continue
-        content = block.get("content", {})
-        media_id_str = content.get("media_id")
-        if not media_id_str:
-            continue
-        try:
-            mid = UUID(media_id_str)
-        except (ValueError, TypeError):
-            continue
-        resolved_url, srcset = _build_block_srcset(db, mid, organization_id)
-        if resolved_url:
-            content["resolved_url"] = resolved_url
-        if srcset:
-            content["resolved_srcset"] = srcset
+        block_type = block.get("block_type")
+        content = block["content"]
+        if block_type in ("image", "hero_banner") and content.get("media_id"):
+            try:
+                mid = UUID(content["media_id"])
+            except (ValueError, TypeError, AttributeError):
+                continue
+            resolved_url, srcset = _build_block_srcset(db, mid, organization_id)
+            if resolved_url:
+                content["resolved_url"] = resolved_url
+            if srcset:
+                content["resolved_srcset"] = srcset
+        elif block_type in ("gallery", "testimonial", "sponsor_grid"):
+            content["resolved_images"] = _signed_pictures(
+                db, organization_id, _named_pictures(block_type, content),
+                logo=block_type != "gallery",
+            )
+        elif block_type == "tabs":
+            content["tabs"] = [
+                {
+                    **tab,
+                    "blocks": _resolve_block_pictures(
+                        db,
+                        [
+                            {**b, "content": dict(b.get("content") or {})}
+                            for b in tab.get("blocks") or [] if isinstance(b, dict)
+                        ],
+                        organization_id,
+                    ),
+                }
+                for tab in content.get("tabs") or [] if isinstance(tab, dict)
+            ]
     return blocks
 
 
@@ -315,8 +397,9 @@ def list_published_pages(
         .all()
     )
 
+    pictures = _signed_pictures(db, org.organization_id, [p.featured_image_media_id for p in pages])
     result = {
-        "data": [_serialize_page_summary(p) for p in pages],
+        "data": [_serialize_page_summary(p, pictures) for p in pages],
         "total": len(pages),
     }
     pub_cache_set(cache_key, result)
@@ -493,9 +576,11 @@ def list_published_posts(
         for u in authors:
             author_names[str(u.user_id)] = u.display_name or u.email
 
+    pictures = _signed_pictures(db, org.organization_id, [p.featured_image_media_id for p in posts])
+
     results = []
     for post in posts:
-        data = _serialize_page_summary(post)
+        data = _serialize_page_summary(post, pictures)
         data["categories"] = post_categories.get(str(post.page_id), [])
         data["author_name"] = author_names.get(str(post.author_id)) if post.author_id else None
         results.append(data)
@@ -669,6 +754,10 @@ def get_public_menu(
         ).all():
             pages_map[str(p.page_id)] = p
 
+    pictures = _signed_pictures(
+        db, org.organization_id, [i.image_media_id for i in items], thumbnail=True,
+    )
+
     def _serialize_public_item(item: MenuItem) -> dict | None:
         # If it's a page link, resolve the slug; skip if page not published
         page_slug = None
@@ -685,6 +774,7 @@ def get_public_menu(
             "url": item.url,
             "description": item.description,
             "image_media_id": str(item.image_media_id) if item.image_media_id else None,
+            "image_url": pictures.get(str(item.image_media_id)),
             "highlight": item.highlight,
         }
 

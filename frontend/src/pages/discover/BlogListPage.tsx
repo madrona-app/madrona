@@ -84,9 +84,9 @@ function PostCard({ post, orgSlug }: { post: ContentPage; orgSlug: string }) {
     >
       {/* Featured image or placeholder */}
       <div className="aspect-[16/10] overflow-hidden bg-stone/30">
-        {post.featured_image_media_id ? (
+        {post.featured_image_url ? (
           <img
-            src={`/api/media/${post.featured_image_media_id}/thumbnail?size=640`}
+            src={post.featured_image_url}
             alt={post.title}
             className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-300"
           />

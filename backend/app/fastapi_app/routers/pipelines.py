@@ -21,6 +21,7 @@ from app.fastapi_app.schemas.pipelines import (
     UpdateScheduleBody,
     PipelineOut,
     PipelineScheduleResponse,
+    ProfileListResponse,
     ScheduleOut,
 )
 from app.models import (
@@ -32,6 +33,7 @@ from app.models import (
     Organization,
 )
 from app.permissions import Permission
+from app.schemas.profiles import PROFILE_REGISTRY, Profile, get_profile
 from app.services.api_security import sanitize_error_message
 
 logger = logging.getLogger(__name__)
@@ -62,13 +64,54 @@ def _serialize_pipeline(pipeline: Pipeline) -> dict:
                 "enabled": d.enabled,
                 "parameters": d.parameters,
                 "ordering": d.ordering,
+                "publish_deletes": d.publish_deletes,
+                "delete_strategy": d.delete_strategy,
             }
             for d in pipeline.destinations
         ],
         "dataset_id": str(pipeline.dataset_id) if pipeline.dataset_id else None,
         "status": pipeline.status,
+        "delete_detection_enabled": pipeline.delete_detection_enabled,
+        "delete_detection_method": pipeline.delete_detection_method,
+        "target_profile": pipeline.target_profile,
+        "profile_validation_mode": pipeline.profile_validation_mode,
         "created_at": pipeline.created_at.isoformat(),
     }
+
+
+def _serialize_profile(profile: Profile) -> dict:
+    """A data profile, with each property and whether it must be there."""
+    def fields(names: list[str], required: bool) -> list[dict]:
+        out = []
+        for name in names:
+            schema = profile.property_schemas.get(name)
+            out.append({
+                "name": name,
+                "type": schema.type.value if schema else "string",
+                "required": required,
+                "description": schema.description if schema else "",
+            })
+        return out
+
+    return {
+        "name": profile.name,
+        "version": profile.version,
+        "description": profile.description,
+        "canonical_type": profile.canonical_type,
+        "required_fields": fields(profile.required_properties, True),
+        "recommended_fields": fields(profile.recommended_properties, False),
+        "optional_fields": fields(profile.optional_properties, False),
+    }
+
+
+# What the two settings accept is fixed by the columns' own constraints; an
+# unknown profile would only come to light in the middle of a run.
+def _check_settings(body: UpdatePipelineBody) -> None:
+    if body.target_profile is not None and get_profile(body.target_profile) is None:
+        raise HTTPException(status_code=400, detail={
+            "code": "invalid_parameter",
+            "message": f"Unknown data profile '{body.target_profile}'",
+        })
 
 
 def _serialize_schedule(schedule: Schedule) -> dict:
@@ -113,6 +156,16 @@ def _resolve_org_id(auth: AuthContext, explicit: str | None = None) -> str:
     return _require_org_id(
         explicit or (str(auth.active_organization_id) if auth.active_organization_id else None)
     )
+
+
+# =============================================================================
+# Data profiles a pipeline can check its records against
+# =============================================================================
+
+@router.get("/api/profiles", response_model=ProfileListResponse, summary="List data profiles")
+def list_data_profiles(auth: AuthContext = Depends(require_auth)):
+    """List the data profiles a pipeline can check its records against."""
+    return {"profiles": [_serialize_profile(p) for p in PROFILE_REGISTRY.values()]}
 
 
 # =============================================================================
@@ -218,6 +271,8 @@ def create_pipeline(
                 enabled=dest_data.enabled,
                 parameters=dest_data.parameters or {},
                 ordering=dest_data.ordering if dest_data.ordering != 0 else i,
+                publish_deletes=dest_data.publish_deletes,
+                delete_strategy=dest_data.delete_strategy,
             )
             db.add(destination)
 
@@ -257,8 +312,19 @@ def update_pipeline(
             "code": "not_found",
             "message": "Pipeline not found",
         })
+    _check_settings(body)
 
     try:
+        for setting in (
+            "delete_detection_enabled", "delete_detection_method",
+            "target_profile", "profile_validation_mode",
+        ):
+            # Sent as null to clear it, so presence is what counts.
+            if setting in body.model_fields_set:
+                value = getattr(body, setting)
+                if setting == "delete_detection_enabled":
+                    value = bool(value)
+                setattr(pipeline, setting, value)
         if body.dataset_id is not None:
             pipeline.dataset_id = body.dataset_id
         if body.status is not None:
@@ -291,6 +357,8 @@ def update_pipeline(
                     enabled=dest_data.enabled,
                     parameters=dest_data.parameters or {},
                     ordering=dest_data.ordering if dest_data.ordering != 0 else i,
+                    publish_deletes=dest_data.publish_deletes,
+                    delete_strategy=dest_data.delete_strategy,
                 )
                 db.add(destination)
 

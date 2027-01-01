@@ -49,7 +49,6 @@ import { MadronaLoader } from '../../../components/ui/MadronaLoader';
 import { cn } from '../../../lib/utils';
 import { useWorkspacePage } from '../../../hooks/useWorkspacePage';
 import { useLookupValues } from '../../../hooks/useLookupValues';
-import ConfirmDialog from '../../../components/ConfirmDialog';
 import RollbackDialog from '../../../components/RollbackDialog';
 import { ShipmentLinker } from '../../../components/collections/ShipmentLinker';
 import { SignedDocumentSlot } from '../../../components/collections/SignedDocumentSlot';
@@ -99,7 +98,6 @@ function ObjectExitWorkspacePageContent() {
     handleCreate,
     statusMutation,
     rollbackMutation,
-    deleteMutation,
     generatePdfMutation,
   } = form;
 
@@ -851,16 +849,6 @@ function ObjectExitWorkspacePageContent() {
       )}
 
       {/* Dialogs */}
-      <ConfirmDialog
-        isOpen={dialogs.showDeleteConfirm}
-        onClose={() => dialogs.setShowDeleteConfirm(false)}
-        onConfirm={() => deleteMutation.mutate()}
-        title="Delete Exit Record"
-        message={<>Are you sure you want to delete <strong>{exit?.exit_number || 'this exit record'}</strong>? This action cannot be undone.</>}
-        confirmText="Delete"
-        confirmStyle="danger"
-      />
-
       {orgId && exitId && exit && (
         <CreateTaskSlideOver
           isOpen={dialogs.showCreateTask}
@@ -962,11 +950,9 @@ function ObjectExitWorkspacePageContent() {
           permissions={{
             canCreateTask: true,
             canViewHistory: true,
-            canDelete: canEdit,
             canGenerateReport: true,
           }}
           callbacks={{
-            onDelete: () => dialogs.setShowDeleteConfirm(true),
             onCreateTask: () => dialogs.setShowCreateTask(true),
             onGenerateReport: () => setShowReportSlideOver(true),
           }}

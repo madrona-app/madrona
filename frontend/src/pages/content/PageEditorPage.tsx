@@ -47,6 +47,7 @@ import type {
 import { useAuth } from '../../hooks/useAuth';
 import BlockEditor from './components/BlockEditor';
 import { MediaPickerModal } from '../../components/content/MediaPickerModal';
+import { mediaThumbnailUrl } from '../../lib/api/media';
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
 import { RecordAuditHistory } from '../../components/workspace/RecordAuditHistory';
 import { formatDateTime } from '@/lib/formatters';
@@ -799,7 +800,7 @@ export default function PageEditorPage() {
                 <div className="flex items-start gap-3">
                   <div className="w-20 h-20 rounded-lg overflow-hidden bg-stone/30 shrink-0">
                     <img
-                      src={`/api/media/${featuredImageMediaId}/thumbnail?size=200`}
+                      src={mediaThumbnailUrl(orgId!, featuredImageMediaId)}
                       alt="Featured"
                       className="w-full h-full object-cover"
                     />
@@ -892,7 +893,7 @@ export default function PageEditorPage() {
                 <div className="flex items-center gap-3">
                   <div className="w-16 h-10 rounded overflow-hidden bg-stone/30 shrink-0">
                     <img
-                      src={`/api/media/${ogImageMediaId}/thumbnail?size=200`}
+                      src={mediaThumbnailUrl(orgId!, ogImageMediaId)}
                       alt="Current social sharing selection"
                       className="w-full h-full object-cover"
                     />

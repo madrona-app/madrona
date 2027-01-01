@@ -40,7 +40,6 @@ export function useLoanInWorkspace() {
   const useNewLayout = searchParams.get('layout') !== 'classic' && !isCreateMode;
 
   // Dialog states
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showLenderSelector, setShowLenderSelector] = useState(false);
   const [showAuthorizerSelector, setShowAuthorizerSelector] = useState(false);
   const [showExhibitionSelector, setShowExhibitionSelector] = useState(false);
@@ -82,7 +81,6 @@ export function useLoanInWorkspace() {
     updateMutation,
     statusMutation,
     rollbackMutation,
-    deleteMutation,
     updateField,
     performSave,
     handleCreateSave,
@@ -304,11 +302,6 @@ export function useLoanInWorkspace() {
     }
   };
 
-  // Handle delete
-  const handleDelete = () => {
-    setShowDeleteConfirm(true);
-  };
-
   // Calculate days remaining
   const daysRemaining = loan?.loan_end_date
     ? Math.floor((new Date(loan.loan_end_date).getTime() - new Date().getTime()) / (1000 * 60 * 60 * 24))
@@ -357,8 +350,6 @@ export function useLoanInWorkspace() {
     displayNumber,
 
     // Dialog states
-    showDeleteConfirm,
-    setShowDeleteConfirm,
     showLenderSelector,
     setShowLenderSelector,
     showAuthorizerSelector,
@@ -377,14 +368,12 @@ export function useLoanInWorkspace() {
     updateMutation,
     statusMutation,
     rollbackMutation,
-    deleteMutation,
 
     // Callbacks
     updateField,
     toggleSection,
     handleToggleMode,
     handleEnterEditMode,
-    handleDelete,
     handleCreateSave,
     handleStatusAdvancement,
     validateStatusChange,

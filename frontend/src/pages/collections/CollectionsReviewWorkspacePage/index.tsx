@@ -33,7 +33,6 @@ import {
   getCollectionsReview,
   getReviewAssessments,
 } from '../../../lib/api';
-import ConfirmDialog from '../../../components/ConfirmDialog';
 
 import { useFormState, useSectionState, useSectionSummaries, useHasContent } from './hooks';
 import {
@@ -98,7 +97,6 @@ function CollectionsReviewWorkspacePageContent() {
     queryClient,
     triggerSave,
     handleCreate,
-    deleteMutation,
     approveMutation,
     startMutation,
     completeMutation,
@@ -643,20 +641,6 @@ function CollectionsReviewWorkspacePageContent() {
         </div>
       )}
 
-      {/* Delete confirmation */}
-      <ConfirmDialog
-        isOpen={dialogs.showDeleteConfirm}
-        onClose={() => dialogs.setShowDeleteConfirm(false)}
-        onConfirm={() => {
-          deleteMutation.mutate();
-          dialogs.setShowDeleteConfirm(false);
-        }}
-        title="Delete Collections Review"
-        message={<>Are you sure you want to delete <strong>{formData.title || 'this collections review'}</strong>? This action cannot be undone.</>}
-        confirmText="Delete"
-        confirmStyle="danger"
-      />
-
       {/* CreateTaskSlideOver */}
       {orgId && reviewId && reviewRecord && (
         <CreateTaskSlideOver
@@ -687,10 +671,8 @@ function CollectionsReviewWorkspacePageContent() {
           permissions={{
             canCreateTask: true,
             canViewHistory: true,
-            canDelete: canEdit,
           }}
           callbacks={{
-            onDelete: () => dialogs.setShowDeleteConfirm(true),
             onCreateTask: () => dialogs.setShowCreateTask(true),
           }}
           isEditing={isEditing}

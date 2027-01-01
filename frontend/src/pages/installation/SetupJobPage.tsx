@@ -94,8 +94,12 @@ export default function SetupJobPage() {
     refetchInterval: (q) => (q.state.data && ['completed', 'failed'].includes(q.state.data.status) ? false : 3000),
   });
   const act = useMutation({
-    mutationFn: ({ path, method }: { path: string; method: 'PUT' | 'POST' }) =>
-      apiFetch(`/platform/provision/${encodeURIComponent(jobId)}/${path}`, { method }),
+    mutationFn: (what: 'retry' | 'cancel' | { step: string }) => {
+      const job = `/platform/provision/${encodeURIComponent(jobId)}`;
+      if (what === 'retry') return apiFetch(`${job}/retry`, { method: 'PUT' });
+      if (what === 'cancel') return apiFetch(`${job}/cancel`, { method: 'POST' });
+      return apiFetch(`${job}/steps/${encodeURIComponent(what.step)}/rerun`, { method: 'POST' });
+    },
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['installation'] }),
   });
 
@@ -129,7 +133,7 @@ export default function SetupJobPage() {
                       type="button"
                       className="btn-primary mt-3"
                       disabled={act.isPending}
-                      onClick={() => act.mutate({ path: 'retry', method: 'PUT' })}
+                      onClick={() => act.mutate('retry')}
                     >
                       {act.isPending ? 'Starting…' : 'Carry on from there'}
                     </button>
@@ -177,11 +181,7 @@ export default function SetupJobPage() {
       <ConfirmDialog
         isOpen={asking !== null}
         onClose={() => setAsking(null)}
-        onConfirm={() =>
-          asking === 'cancel'
-            ? act.mutate({ path: 'cancel', method: 'POST' })
-            : asking && act.mutate({ path: `steps/${encodeURIComponent(asking.step)}/rerun`, method: 'POST' })
-        }
+        onConfirm={() => asking && act.mutate(asking)}
         title={asking === 'cancel' ? 'Stop setting it up?' : 'Do it again from here?'}
         message={
           asking === 'cancel'

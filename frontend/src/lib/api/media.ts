@@ -530,17 +530,6 @@ export async function deleteWatermarkTemplate(
   });
 }
 
-export async function setDefaultWatermarkTemplate(
-  organizationId: string,
-  templateId: string
-): Promise<WatermarkTemplate> {
-  // Create a new template with is_default=true to set it as default
-  // The backend will unset other defaults
-  return await apiFetch(`/organizations/${organizationId}/media/watermark-templates/${templateId}/set-default`, {
-    method: 'POST',
-  });
-}
-
 // ============================================================================
 // METADATA TEMPLATE API
 // ============================================================================
@@ -788,6 +777,12 @@ export async function revokeMediaConsent(
     method: 'POST',
     body: JSON.stringify({ revocation_reason: revocationReason }),
   });
+}
+
+/** The small picture of a file, for staff screens that hold only its id.
+ *  A visitor's page can't use it: those get each picture's address with the page. */
+export function mediaThumbnailUrl(organizationId: string, mediaId: string): string {
+  return `/api/organizations/${organizationId}/media/${mediaId}/thumbnail`;
 }
 
 export async function uploadConsentDocument(

@@ -19,6 +19,7 @@ class PageSummaryOut(BaseModel):
     published_at: str | None = None
     author_id: str | None = None
     featured_image_media_id: str | None = None
+    featured_image_url: str | None = None
     excerpt: str | None = None
     template: str | None = None
     sort_order: int | None = None
@@ -43,6 +44,7 @@ class PageDetailOut(PageSummaryOut):
     """Page detail with blocks."""
     meta_title: str | None = None
     meta_description: str | None = None
+    og_image_url: str | None = None
     parent_page_id: str | None = None
     blocks: list[ContentBlockOut] | None = None
     ancestors: list[PageAncestorOut] | None = None
@@ -116,6 +118,7 @@ class MenuItemOut(BaseModel):
     url: str | None = None
     description: str | None = None
     image_media_id: str | None = None
+    image_url: str | None = None
     highlight: bool | None = None
     children: list[MenuItemOut] | None = None
 

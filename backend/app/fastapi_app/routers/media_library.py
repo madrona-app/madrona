@@ -25,7 +25,7 @@ from datetime import datetime, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, UploadFile, File, Form
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from sqlalchemy import func, or_
 from sqlalchemy.orm import joinedload, selectinload
 from sqlalchemy.exc import IntegrityError
@@ -40,6 +40,7 @@ from app.models import (
     MediaVersion,
 )
 from app.permissions import Permission
+from app.serializers.media import _THUMBNAIL_DERIVATIVE_ORDER, _display_key_for_image
 from app.services.uploads import (
     MediaType,
     MediaUrlType,
@@ -356,6 +357,49 @@ def list_media(
         "page_size": page_size,
         "total_pages": (total + page_size - 1) // page_size,
     }
+
+
+# ============================================================================
+# The small picture of a file, by its id
+# ============================================================================
+
+
+@router.get(
+    "/api/organizations/{organization_id}/media/{media_id}/thumbnail",
+    status_code=302,
+    response_class=Response,
+    summary="Get a media thumbnail",
+)
+def get_media_thumbnail(
+    organization_id: UUID,
+    media_id: UUID,
+    auth: AuthContext = Depends(require_permission(Permission.MEDIA_VIEW)),
+    db: Session = Depends(get_db),
+):
+    """Redirect to the file's thumbnail, for screens that hold only its id.
+
+    The page editor keeps the id of each picture it places, not its address.
+    404 when there is no thumbnail to show, or when the person may not see it:
+    the original is never sent in its place.
+    """
+    media = _get_media_or_404(db, organization_id, media_id)
+    key = (
+        _display_key_for_image(media, db, prefer=_THUMBNAIL_DERIVATIVE_ORDER)
+        or media.thumbnail_s3_key
+    )
+    url = get_org_media_url(
+        key,
+        organization_id=str(organization_id),
+        db_session=db,
+        user_id=str(auth.user_id),
+        media_id=str(media_id),
+        url_type=MediaUrlType.VIEW,
+        is_published=bool(media.is_published),
+    ) if key else None
+    if not url:
+        raise HTTPException(status_code=404, detail={"code": "not_found", "message": "No thumbnail for this file"})
+    # Well inside the signature's hour, so a kept redirect never outlives it.
+    return RedirectResponse(url, status_code=302, headers={"Cache-Control": "private, max-age=300"})
 
 
 # ============================================================================
@@ -1159,6 +1203,17 @@ def list_media_versions(
         MediaVersion.media_id == media_id,
     ).order_by(MediaVersion.version_number.desc()).all()
 
+    # An earlier version is kept as it was uploaded, with no smaller copies,
+    # so looking at one takes the same permission as downloading an original.
+    from app.services.download_access import download_refusal
+
+    may_open = download_refusal(db, organization_id, media, auth.user_id) is None
+
+    def version_url(v: MediaVersion) -> str | None:
+        if not may_open:
+            return None
+        return get_org_media_url(v.s3_key, organization_id=str(organization_id), db_session=db)
+
     return {
         "media_id": str(media_id),
         "current_version": media.current_version,
@@ -1171,6 +1226,7 @@ def list_media_versions(
                 "change_note": v.change_note,
                 "created_by": str(v.created_by) if v.created_by else None,
                 "created_at": v.created_at.isoformat() if v.created_at else None,
+                "url": version_url(v),
             }
             for v in versions
         ],

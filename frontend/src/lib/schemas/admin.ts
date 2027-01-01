@@ -313,33 +313,6 @@ export const BrandingSignatureResponseSchema = z.object({
 
 export type BrandingSignatureResponse = z.infer<typeof BrandingSignatureResponseSchema>;
 
-// Document templates
-export const DocumentTemplateSchema = z.object({
-  template_id: z.string(),
-  organization_id: z.string().nullable().optional(),
-  template_type: z.string(),
-  name: z.string(),
-  description: z.string().nullable().optional(),
-  is_default: z.boolean(),
-  is_active: z.boolean(),
-  is_system: z.boolean(),
-  config: z.record(z.string(), z.unknown()),
-  terms_and_conditions: z.string().nullable().optional(),
-  created_at: z.string(),
-  updated_at: z.string(),
-}).passthrough();
-
-export type DocumentTemplate = z.infer<typeof DocumentTemplateSchema>;
-
-// Document preview
-export const DocumentPreviewResponseSchema = z.object({
-  pdf_base64: z.string(),
-  filename: z.string(),
-  size_bytes: z.number(),
-}).passthrough();
-
-export type DocumentPreviewResponse = z.infer<typeof DocumentPreviewResponseSchema>;
-
 // Field access
 export const FieldAccessPolicySchema = z.object({
   policy_id: z.string(),

@@ -76,7 +76,8 @@ export interface UseAutoSaveFormOptions<
   /** Navigation paths */
   paths: {
     afterCreate: (result: unknown) => string;
-    afterDelete: string;
+    /** Needed with `api.delete`. */
+    afterDelete?: string;
   };
 
   /** Save strategy: 'debounce' (default) or 'blur' (save on field blur) */
@@ -221,7 +222,7 @@ export function useAutoSaveForm<
     mutationFn: () => api.delete!(orgId!, entityId!),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.collection });
-      navigate(paths.afterDelete);
+      if (paths.afterDelete) navigate(paths.afterDelete);
     },
     onError: (error: Error) => {
       setErrorMessage(formatErrorMessage(error.message, entityLabel));

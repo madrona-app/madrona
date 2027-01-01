@@ -99,18 +99,6 @@ export async function createAuthority(
   return validate(PersonAuthoritySchema, data);
 }
 
-export async function updateAuthority(
-  organizationId: string,
-  authorityId: string,
-  updates: Partial<PersonAuthority>
-): Promise<PersonAuthority> {
-  const data = await apiFetch(`/organizations/${organizationId}/collections/authorities/${authorityId}`, {
-    method: 'PATCH',
-    body: JSON.stringify(updates),
-  });
-  return validate(PersonAuthoritySchema, data);
-}
-
 export async function deleteAuthority(
   organizationId: string,
   authorityId: string
@@ -329,46 +317,6 @@ export interface ULANSearchResult {
 export interface ULANSearchResponse {
   query: string;
   results: ULANSearchResult[];
-}
-
-/**
- * Search for person authorities including ULAN.
- * Returns local records first, then ULAN results.
- */
-export async function searchPersonAuthoritiesWithULAN(
-  organizationId: string,
-  query: string,
-  options?: {
-    include_ulan?: boolean;
-    limit?: number;
-  }
-): Promise<ULANSearchResponse> {
-  const params = buildQueryString({
-    q: query,
-    include_ulan: options?.include_ulan ?? true,
-    limit: options?.limit ?? 20,
-  });
-  return await apiFetch(`/organizations/${organizationId}/person-authorities/search${params}`);
-}
-
-/**
- * Import a ULAN record into local PersonAuthority.
- * Returns the created or existing authority.
- */
-export async function importULANRecord(
-  organizationId: string,
-  ulanId: string
-): Promise<{
-  authority_id: string;
-  preferred_name: string;
-  display_name: string;
-  ulan_id: string;
-  is_new: boolean;
-}> {
-  return await apiFetch(`/organizations/${organizationId}/person-authorities/import-ulan`, {
-    method: 'POST',
-    body: JSON.stringify({ ulan_id: ulanId }),
-  });
 }
 
 // ============================================================================

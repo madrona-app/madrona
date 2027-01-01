@@ -163,8 +163,6 @@ export function VersionHistoryTab({
       {/* Version Comparison */}
       {compareVersions && (
         <VersionComparisonView
-          organizationId={organizationId}
-          mediaId={mediaId}
           versionA={compareVersions[0]}
           versionB={compareVersions[1]}
           mediaType={mediaType}

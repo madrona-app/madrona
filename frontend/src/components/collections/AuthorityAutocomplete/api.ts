@@ -330,7 +330,9 @@ export class AutocompleteApiClient {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          'X-CSRF-Token': getCsrfToken() ?? '',
         },
+        credentials: 'include',
         body: JSON.stringify({ uri, source }),
       });
 

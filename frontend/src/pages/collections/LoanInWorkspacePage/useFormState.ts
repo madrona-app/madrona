@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { createLoanIn, updateLoanIn, deleteLoanIn, rollbackLoanIn } from '../../../lib/api';
+import { createLoanIn, updateLoanIn, rollbackLoanIn } from '../../../lib/api';
 import type { FormData, LoanInStatus, SaveStatus } from './types';
 import { defaultFormData } from './types';
 import type { LoanIn } from '../../../lib/schemas';
@@ -230,15 +230,6 @@ export function useFormState({
     },
   });
 
-  // Delete mutation
-  const deleteMutation = useMutation({
-    mutationFn: () => deleteLoanIn(orgId!, loanId!),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['loans-in', orgId] });
-      navigate(`/organizations/${orgId}/collections/loans-in`);
-    },
-  });
-
   // Perform save
   const performSave = useCallback(() => {
     const currentData = formDataRef.current;
@@ -317,7 +308,6 @@ export function useFormState({
     updateMutation,
     statusMutation,
     rollbackMutation,
-    deleteMutation,
     updateField,
     performSave,
     handleCreateSave,

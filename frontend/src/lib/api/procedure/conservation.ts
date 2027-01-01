@@ -94,11 +94,3 @@ export async function completeConservationTreatment(
   return validate(ConservationTreatmentSchema, data);
 }
 
-export async function deleteConservationTreatment(
-  organizationId: string,
-  treatmentId: string
-): Promise<{ success: boolean }> {
-  return await apiFetch(`/organizations/${organizationId}/collections/conservation/${treatmentId}`, {
-    method: 'DELETE',
-  });
-}

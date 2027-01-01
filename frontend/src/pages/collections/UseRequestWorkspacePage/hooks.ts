@@ -6,7 +6,6 @@ import { useLookupValues } from '../../../hooks/useLookupValues';
 import {
   createUseRequest,
   updateUseRequest,
-  deleteUseRequest,
   approveUseRequest,
   denyUseRequest,
   completeUseRequest,
@@ -114,15 +113,6 @@ export function useFormState({
     onError: (error: Error) => {
       setErrorMessage(formatErrorMessage(error.message, 'use_request'));
       setSaveStatus('error');
-    },
-  });
-
-  // Delete mutation
-  const deleteMutation = useMutation({
-    mutationFn: () => deleteUseRequest(orgId!, requestId!),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['use-requests', orgId] });
-      navigate(`/organizations/${orgId}/collections/use-requests`);
     },
   });
 
@@ -252,7 +242,6 @@ export function useFormState({
     queryClient,
     triggerSave,
     handleCreate,
-    deleteMutation,
     approveMutation,
     denyMutation,
     completeMutation,

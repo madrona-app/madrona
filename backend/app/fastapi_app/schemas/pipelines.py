@@ -1,7 +1,7 @@
 """Pydantic request/response models for pipeline endpoints."""
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from uuid import UUID
 
@@ -21,7 +21,7 @@ class PipelineDestinationBody(BaseModel):
     parameters: dict | None = None
     ordering: int = 0
     publish_deletes: bool = False
-    delete_strategy: str | None = None
+    delete_strategy: Literal["remove", "mark", "archive"] | None = None
 
 
 class CreatePipelineBody(BaseModel):
@@ -38,6 +38,10 @@ class UpdatePipelineBody(BaseModel):
     status: str | None = None
     sources: list[PipelineSourceBody] | None = None
     destinations: list[PipelineDestinationBody] | None = None
+    delete_detection_enabled: bool | None = None
+    delete_detection_method: Literal["full_sync", "incremental"] | None = None
+    target_profile: str | None = None
+    profile_validation_mode: Literal["strict", "warn", "none"] | None = None
 
 
 class CreateScheduleBody(BaseModel):
@@ -78,6 +82,8 @@ class PipelineDestinationOut(BaseModel):
     enabled: bool
     parameters: Any = None
     ordering: int
+    publish_deletes: bool = False
+    delete_strategy: str | None = None
 
 
 class PipelineOut(BaseModel):
@@ -88,7 +94,32 @@ class PipelineOut(BaseModel):
     destinations: list[PipelineDestinationOut]
     dataset_id: str | None = None
     status: str | None = None
+    delete_detection_enabled: bool = False
+    delete_detection_method: str | None = None
+    target_profile: str | None = None
+    profile_validation_mode: str | None = None
     created_at: str
+
+
+class ProfileFieldOut(BaseModel):
+    name: str
+    type: str
+    required: bool
+    description: str = ""
+
+
+class ProfileOut(BaseModel):
+    name: str
+    version: str
+    description: str
+    canonical_type: str | None = None
+    required_fields: list[ProfileFieldOut]
+    recommended_fields: list[ProfileFieldOut]
+    optional_fields: list[ProfileFieldOut]
+
+
+class ProfileListResponse(BaseModel):
+    profiles: list[ProfileOut]
 
 
 class LastJobOut(BaseModel):

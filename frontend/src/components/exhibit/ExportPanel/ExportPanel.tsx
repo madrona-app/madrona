@@ -53,7 +53,7 @@ export default function ExportPanel({ exhibitionId, organizationId, walls }: Exp
   const stateOf = (key: ExportKey) => states[key] ?? IDLE;
 
   const handleExport = async (key: ExportKey) => {
-    const requests: Record<ExportKey, [path: string, fallbackName: string, body: Record<string, unknown>]> = {
+    const requests = {
       elevation: ['elevation-pdf', 'elevation-drawings.pdf', {
         wall_id: selectedWall === 'all' ? null : selectedWall,
         scale,
@@ -69,7 +69,7 @@ export default function ExportPanel({ exhibitionId, organizationId, walls }: Exp
       objectListCsv: ['execution-pack/object-list-csv', 'object-list.csv', {}],
       objectListPdf: ['execution-pack/object-list-pdf', 'object-list.pdf', {}],
       budgetCsv: ['execution-pack/budget-csv', 'budget.csv', { include_line_items: includeLineItems }],
-    };
+    } as const satisfies Record<ExportKey, readonly [path: string, fallbackName: string, body: Record<string, unknown>]>;
     const [path, fallbackName, body] = requests[key];
 
     timeouts.cancel(key);

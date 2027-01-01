@@ -39,6 +39,7 @@ import {
 import { getDiscoverConfig, updateDiscoverConfig } from '../../lib/api/discover';
 import { listPages, listRedirects, createRedirect, updateRedirect, deleteRedirect } from '../../lib/api/content';
 import type { Redirect } from '../../lib/api/content';
+import { mediaThumbnailUrl } from '../../lib/api/media';
 import { useAuth } from '../../hooks/useAuth';
 import { MenuBuilder } from './components/MenuBuilder';
 import { MediaPickerModal } from '../../components/content/MediaPickerModal';
@@ -1393,7 +1394,7 @@ export default function ContentSiteSettingsPage() {
             <div className="flex items-center gap-3">
               <div className="w-16 h-16 border border-lichen rounded-lg overflow-hidden bg-stone/30">
                 <img
-                  src={`/api/media/${footerLogoMediaId}/thumbnail?size=200`}
+                  src={mediaThumbnailUrl(orgId!, footerLogoMediaId)}
                   alt="Footer logo"
                   className="w-full h-full object-contain"
                 />

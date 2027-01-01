@@ -21,30 +21,13 @@ import {
   Tag,
   ExternalLink,
   } from 'lucide-react';
-import { getDiscoverInfo, getExhibitionExportUrl } from '../../lib/api/discover';
+import { getDiscoverInfo, getExhibitionExportUrl, getPublicExhibition } from '../../lib/api/discover';
 import type { PublicExhibition } from '../../types/discover';
 import { CollectionSiteShell } from './components/CollectionSiteShell';
 import { MadronaLoader } from '../../components/ui/MadronaLoader';
 import { ResultsActions } from './components/ResultsActions';
 
 import { formatDateLong } from '@/lib/formatters';
-
-// =============================================================================
-// Fetch helper
-// =============================================================================
-
-async function fetchExhibitionDetail(
-  orgSlug: string,
-  slug: string,
-): Promise<PublicExhibition> {
-  const res = await fetch(`/api/discover/${orgSlug}/exhibitions/${encodeURIComponent(slug)}`);
-  if (!res.ok) {
-    if (res.status === 404) throw new Error('Exhibition not found');
-    throw new Error('Failed to load exhibition');
-  }
-  const json = await res.json();
-  return json.data;
-}
 
 // =============================================================================
 // Date formatting
@@ -125,7 +108,7 @@ export default function ExhibitionDetailPage() {
     error,
   } = useQuery({
     queryKey: ['discover-exhibition-detail', orgSlug, slug],
-    queryFn: () => fetchExhibitionDetail(orgSlug!, slug!),
+    queryFn: () => getPublicExhibition(orgSlug!, slug!),
     enabled: !!orgSlug && !!slug,
   });
 

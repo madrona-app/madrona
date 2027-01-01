@@ -51,7 +51,6 @@ import { CreateTaskSlideOver } from '../../../components/work/CreateTaskSlideOve
 import { cn } from '../../../lib/utils';
 import { useLookupValues } from '../../../hooks/useLookupValues';
 import { useWorkspacePage } from '../../../hooks/useWorkspacePage';
-import ConfirmDialog from '../../../components/ConfirmDialog';
 import RollbackDialog from '../../../components/RollbackDialog';
 import { ShipmentLinker } from '../../../components/collections/ShipmentLinker';
 
@@ -104,7 +103,6 @@ function DeaccessionWorkspacePageContent() {
     handleCreate,
     statusMutation,
     rollbackMutation,
-    deleteMutation,
   } = form;
 
   // Status advancement dialog state
@@ -1011,19 +1009,6 @@ function DeaccessionWorkspacePageContent() {
       )}
 
       {/* Dialogs */}
-      <ConfirmDialog
-        isOpen={dialogs.showDeleteConfirm}
-        onClose={() => dialogs.setShowDeleteConfirm(false)}
-        onConfirm={() => {
-          deleteMutation.mutate();
-          dialogs.setShowDeleteConfirm(false);
-        }}
-        title="Delete Deaccession"
-        message={<>Are you sure you want to delete <strong>{displayNumber || 'this deaccession record'}</strong>? This action cannot be undone.</>}
-        confirmText="Delete"
-        confirmStyle="danger"
-      />
-
       <ContactSelectorSlideOver
         isOpen={showAppraiserSelector}
         onClose={() => setShowAppraiserSelector(false)}
@@ -1129,10 +1114,8 @@ function DeaccessionWorkspacePageContent() {
           permissions={{
             canCreateTask: true,
             canViewHistory: true,
-            canDelete: canEdit,
           }}
           callbacks={{
-            onDelete: () => dialogs.setShowDeleteConfirm(true),
             onCreateTask: () => dialogs.setShowCreateTask(true),
           }}
           isEditing={isEditing}

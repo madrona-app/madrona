@@ -672,7 +672,7 @@ def approve_use_request(
     if not req:
         raise HTTPException(status_code=404, detail="Use request not found")
 
-    if req.status != "submitted":
+    if req.status not in ("submitted", "under_review"):
         raise HTTPException(status_code=400, detail=f"Cannot approve request with status '{req.status}'")
 
     req.status = "approved"
@@ -688,6 +688,50 @@ def approve_use_request(
         notify_approval(org_id, "use_request", req.request_id, ref, auth.user_id, entity=req)
     except Exception:
         logger.warning("Failed to send approval notification for use request %s", request_id)
+
+    db.refresh(req)
+    return _serialize_use_request(req)
+
+
+@router.post("/api/organizations/{org_id}/collections/use-requests/{request_id}/deny", response_model=UseRequestOut, summary="Deny use request")
+def deny_use_request(
+    org_id: UUID,
+    request_id: UUID,
+    body: dict | None = None,
+    auth: AuthContext = Depends(require_permission(Permission.USE_REQUESTS_APPROVE)),
+    db: Session = Depends(get_db),
+):
+    """Deny a use request. An optional ``denial_reason`` is kept with it."""
+    body = body or {}
+
+    req = db.query(UseRequest).filter(
+        UseRequest.request_id == request_id,
+        UseRequest.organization_id == org_id,
+    ).first()
+    if not req:
+        raise HTTPException(status_code=404, detail="Use request not found")
+
+    if req.status not in ("submitted", "under_review"):
+        raise HTTPException(status_code=400, detail=f"Cannot deny request with status '{req.status}'")
+
+    old_status = req.status
+    req.status = "denied"
+    req.reviewed_by_id = auth.user_id
+    req.review_date = date.today()
+    if body.get("denial_reason"):
+        req.denial_reason = body["denial_reason"]
+    req.updated_by_id = auth.user_id
+    req.updated_at = datetime.now(timezone.utc)
+
+    db.commit()
+
+    try:
+        notify_status_change(
+            org_id, "use_request", req.request_id, req.request_number,
+            old_status, "denied", auth.user_id, entity=req,
+        )
+    except Exception:
+        logger.warning("Failed to send status change notification for use request %s", request_id)
 
     db.refresh(req)
     return _serialize_use_request(req)

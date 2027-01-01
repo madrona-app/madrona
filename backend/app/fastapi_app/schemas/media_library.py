@@ -254,6 +254,9 @@ class MediaVersionOut(BaseModel):
     change_note: str | None = None
     created_by: str | None = None
     created_at: str | None = None
+    # Where the earlier file can be opened; absent without permission to
+    # download originals.
+    url: str | None = None
 
 
 class MediaVersionListResponse(BaseModel):

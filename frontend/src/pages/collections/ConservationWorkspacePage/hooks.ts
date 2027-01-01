@@ -7,7 +7,6 @@ import {
   getConservationTreatment,
   createConservationTreatment,
   updateConservationTreatment,
-  deleteConservationTreatment,
   getContact,
 } from '../../../lib/api';
 import { formatErrorMessage } from '../../../lib/formErrors';
@@ -180,15 +179,6 @@ export function useFormState({
     },
   });
 
-  // Delete mutation
-  const deleteMutation = useMutation({
-    mutationFn: () => deleteConservationTreatment(orgId!, conservationId!),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['conservation', orgId] });
-      navigate(`/organizations/${orgId}/collections/conservation`);
-    },
-  });
-
   const triggerSave = useCallback(() => {
     if (isCreateMode) return;
     const currentHasChanges = JSON.stringify(formDataRef.current) !== originalDataRef.current;
@@ -247,7 +237,6 @@ export function useFormState({
     triggerSave,
     handleCreate,
     statusMutation,
-    deleteMutation,
     getLookup,
     getLabel,
   };
